@@ -1,0 +1,6 @@
+flask
+gunicorn
+sqlalchemy
+pyodbc
+python-dotenv
+requests
