@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Menú Digital - A&D</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            line-height: 1.6;
+        }
+
+        .menu-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .menu-header {
+            text-align: center;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+
+        .menu-title {
+            color: #2c3e50;
+            font-size: 3rem;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .menu-subtitle {
+            color: #7f8c8d;
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+        }
+
+        .restaurant-info {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .info-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #666;
+        }
+
+        .categories-nav {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .category-btn {
+            background: white;
+            border: 2px solid #3498db;
+            color: #3498db;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .category-btn:hover,
+        .category-btn.active {
+            background: #3498db;
+            color: white;
+            transform: translateY(-2px);
+        }
+
+        .category-section {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .category-title {
+            color: #2c3e50;
+            font-size: 2rem;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 3px solid #e74c3c;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+        }
+
+        .product-card {
+            border: 1px solid #ecf0f1;
+            border-radius: 10px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            background: #f8f9fa;
+        }
+
+        .product-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        .product-header {
+            display: flex;
+            justify-content: between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+        }
+
+        .product-name {
+            font-size: 1.3rem;
+            color: #2c3e50;
+            margin-bottom: 5px;
+            flex: 1;
+        }
+
+        .product-price {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #27ae60;
+            margin-left: 15px;
+        }
+
+        .product-description {
+            color: #7f8c8d;
+            margin-bottom: 15px;
+            line-height: 1.4;
+        }
+
+        .product-details {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px dashed #bdc3c7;
+        }
+
+        .product-category {
+            background: #3498db;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 0.8rem;
+        }
+
+        .availability {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9rem;
+        }
+
+        .available {
+            color: #27ae60;
+        }
+
+        .unavailable {
+            color: #e74c3c;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: white;
+        }
+
+        .loading i {
+            font-size: 3rem;
+            margin-bottom: 20px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #7f8c8d;
+            background: white;
+            border-radius: 15px;
+        }
+
+        .footer {
+            text-align: center;
+            color: white;
+            padding: 30px 20px;
+            margin-top: 50px;
+        }
+
+        @media (max-width: 768px) {
+            .menu-title {
+                font-size: 2rem;
+            }
+            
+            .products-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .restaurant-info {
+                flex-direction: column;
+                align-items: center;
+                gap: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="menu-container">
+        <header class="menu-header">
+            <h1 class="menu-title">🍽️ Menú Digital</h1>
+            <p class="menu-subtitle">Descubre nuestra deliciosa selección de platos</p>
+            <div class="restaurant-info">
+                <div class="info-item">
+                    <i class="fas fa-clock"></i>
+                    <span>Abierto ahora</span>
+                </div>
+                <div class="info-item">
+                    <i class="fas fa-phone"></i>
+                    <span>Reserva: +1 234 567 890</span>
+                </div>
+                <div class="info-item">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <span>Tu Ciudad</span>
+                </div>
+            </div>
+        </header>
+
+        <nav class="categories-nav" id="categoriesNav">
+            <button class="category-btn active" data-category="all">Todos</button>
+            <!-- Las categorías se cargarán dinámicamente -->
+        </nav>
+
+        <main id="menuContent">
+            <div class="loading">
+                <i class="fas fa-spinner fa-spin"></i>
+                <p>Cargando menú...</p>
+            </div>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <p>&copy; 2024 A&D Restaurant. Todos los derechos reservados.</p>
+        <p>Menú digital actualizado automáticamente</p>
+    </footer>
+
+    <script>
+        // Cargar datos del menú
+        async function loadMenuData() {
+            try {
+                const response = await fetch('/api/menu-publico/data');
+                const result = await response.json();
+                
+                if (result.success) {
+                    renderMenu(result.products, result.categories);
+                } else {
+                    showError('Error al cargar el menú');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Error de conexión');
+            }
+        }
+
+        function renderMenu(products, categories) {
+            const menuContent = document.getElementById('menuContent');
+            const categoriesNav = document.getElementById('categoriesNav');
+            
+            // Limpiar contenido
+            menuContent.innerHTML = '';
+            categoriesNav.innerHTML = '<button class="category-btn active" data-category="all">Todos</button>';
+            
+            // Agrupar productos por categoría
+            const productsByCategory = {};
+            products.forEach(product => {
+                const category = product.category_name || product.category || 'Otros';
+                if (!productsByCategory[category]) {
+                    productsByCategory[category] = [];
+                }
+                productsByCategory[category].push(product);
+            });
+            
+            // Renderizar botones de categorías
+            Object.keys(productsByCategory).forEach(category => {
+                const button = document.createElement('button');
+                button.className = 'category-btn';
+                button.textContent = category;
+                button.setAttribute('data-category', category);
+                button.onclick = () => filterByCategory(category);
+                categoriesNav.appendChild(button);
+            });
+            
+            // Renderizar productos por categoría
+            Object.keys(productsByCategory).forEach(category => {
+                const section = document.createElement('div');
+                section.className = 'category-section';
+                section.id = `category-${category}`;
+                
+                section.innerHTML = `
+                    <h2 class="category-title">
+                        <i class="fas fa-utensils"></i>
+                        ${category}
+                    </h2>
+                    <div class="products-grid">
+                        ${productsByCategory[category].map(product => `
+                            <div class="product-card" data-category="${category}">
+                                <div class="product-header">
+                                    <h3 class="product-name">${product.name}</h3>
+                                    <span class="product-price">$${(product.price || 0).toFixed(2)}</span>
+                                </div>
+                                ${product.description ? `<p class="product-description">${product.description}</p>` : ''}
+                                <div class="product-details">
+                                    <span class="product-category">${category}</span>
+                                    <div class="availability ${product.stock > 0 ? 'available' : 'unavailable'}">
+                                        <i class="fas ${product.stock > 0 ? 'fa-check' : 'fa-times'}"></i>
+                                        ${product.stock > 0 ? 'Disponible' : 'Agotado'}
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                
+                menuContent.appendChild(section);
+            });
+            
+            // Agregar event listeners para filtros
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    const category = this.getAttribute('data-category');
+                    filterByCategory(category);
+                });
+            });
+        }
+
+        function filterByCategory(category) {
+            const allSections = document.querySelectorAll('.category-section');
+            const allProducts = document.querySelectorAll('.product-card');
+            
+            if (category === 'all') {
+                allSections.forEach(section => section.style.display = 'block');
+                allProducts.forEach(product => product.style.display = 'block');
+            } else {
+                allSections.forEach(section => {
+                    section.style.display = section.id === `category-${category}` ? 'block' : 'none';
+                });
+            }
+        }
+
+        function showError(message) {
+            const menuContent = document.getElementById('menuContent');
+            menuContent.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-exclamation-triangle" style="font-size: 3rem; color: #e74c3c; margin-bottom: 20px;"></i>
+                    <h3>${message}</h3>
+                    <p>Por favor, intenta recargar la página</p>
+                </div>
+            `;
+        }
+
+        // Inicializar cuando se carga la página
+        document.addEventListener('DOMContentLoaded', loadMenuData);
+    </script>
+</body>
+</html>

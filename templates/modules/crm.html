@@ -1,0 +1,571 @@
+{% extends "base.html" %}
+
+{% block title %}CRM - A&D{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/crm.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+{% endblock %}  
+
+{% block content %}
+<body>
+    <div class="dashboard-container">
+        <!-- Sidebar izquierdo -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-users"></i> CRM A&D</h2>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Resumen CRM</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-total-clients">0</div>
+                    <div class="stats-label">Clientes Totales</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-new-leads">0</div>
+                    <div class="stats-label">Nuevos Leads</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-pending-tasks">0</div>
+                    <div class="stats-label">Tareas Pendientes</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Canales Activos</h3>
+                <div class="channel-status" id="channel-status-container">
+                    <!-- Los canales se cargarán dinámicamente -->
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="quick-actions">
+                    <button class="quick-action-btn" onclick="CRM.openNewContactModal()">
+                        <i class="fas fa-user-plus"></i> Nuevo Contacto
+                    </button>
+                    <button class="quick-action-btn" onclick="CRM.openBroadcastModal()">
+                        <i class="fas fa-bullhorn"></i> Mensaje Masivo
+                    </button>
+                    <button class="quick-action-btn" onclick="CRM.openCampaignModal()">
+                        <i class="fas fa-chart-line"></i> Nueva Campaña
+                    </button>
+                </div>
+            </div>
+
+            <!-- Configuración Expandida -->
+            <div class="sidebar-section">
+                <h3>Configuración</h3>
+                <div class="quick-actions">
+                    <button class="quick-action-btn" onclick="CRM.openWhatsAppConfigModal()">
+                        <i class="fab fa-whatsapp"></i> Configurar WhatsApp
+                    </button>
+                    <button class="quick-action-btn" onclick="CRM.openFacebookAuthModal()">
+                        <i class="fab fa-facebook"></i> Conectar Facebook
+                    </button>
+                    <button class="quick-action-btn" onclick="CRM.openInstagramAuthModal()">
+                        <i class="fab fa-instagram"></i> Conectar Instagram
+                    </button>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Contenido principal -->
+        <main class="dashboard-main">
+            <!-- Top Bar -->
+            <header class="dashboard-topbar">
+                <div class="topbar-container">
+                    <!-- Búsqueda -->
+                    <div class="search-bar">
+                        <input type="text" id="global-search" placeholder="Buscar contactos...">
+                        <button onclick="CRM.handleGlobalSearch()">
+                            <i class="fas fa-search"></i>
+                        </button>
+                    </div>
+
+                    <!-- Navegación -->
+                    <nav class="dashboard-tabs">
+                        <button class="tab active" data-tab="dashboard" onclick="CRM.switchTab('dashboard')">
+                            <i class="fas fa-home"></i> Dashboard
+                        </button>
+                        <button class="tab" data-tab="contacts" onclick="CRM.switchTab('contacts')">
+                            <i class="fas fa-address-book"></i> Contactos
+                        </button>
+                        <button class="tab" data-tab="conversations" onclick="CRM.switchTab('conversations')">
+                            <i class="fas fa-comments"></i> Conversaciones
+                        </button>
+                        <button class="tab" data-tab="campaigns" onclick="CRM.switchTab('campaigns')">
+                            <i class="fas fa-bullhorn"></i> Campañas
+                        </button>
+                        <button class="tab" data-tab="reports" onclick="CRM.switchTab('reports')">
+                            <i class="fas fa-chart-line"></i> Reportes
+                        </button>
+                    </nav>
+
+                    <!-- Acciones -->
+                    <div class="topbar-actions">
+                        <button class="icon-btn" onclick="CRM.refreshData()" title="Actualizar datos">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                        <button class="icon-btn" onclick="CRM.openSettings()" title="Configuración">
+                            <i class="fas fa-cog"></i>
+                        </button>
+                    </div>
+                </div>
+            </header>
+            
+            <!-- Contenido del CRM -->
+            <div class="dashboard-content">
+                <!-- Pestaña Dashboard -->
+                <div class="tab-content active" id="tab-dashboard">
+                    <!-- Estadísticas CRM -->
+                    <div class="crm-stats">
+                        <div class="crm-stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-users"></i>
+                            </div>
+                            <div class="stat-info">
+                                <div class="stat-number" id="total-contacts">0</div>
+                                <div class="stat-label">Contactos Totales</div>
+                            </div>
+                            <div class="stat-trend positive">
+                                <i class="fas fa-arrow-up"></i> <span id="contacts-trend">0%</span>
+                            </div>
+                        </div>
+                        <div class="crm-stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-comments"></i>
+                            </div>
+                            <div class="stat-info">
+                                <div class="stat-number" id="active-conversations">0</div>
+                                <div class="stat-label">Conversaciones Activas</div>
+                            </div>
+                            <div class="stat-trend positive">
+                                <i class="fas fa-arrow-up"></i> <span id="conversations-trend">0%</span>
+                            </div>
+                        </div>
+                        <div class="crm-stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-tasks"></i>
+                            </div>
+                            <div class="stat-info">
+                                <div class="stat-number" id="pending-tasks">0</div>
+                                <div class="stat-label">Tareas Pendientes</div>
+                            </div>
+                            <div class="stat-trend negative">
+                                <i class="fas fa-arrow-down"></i> <span id="tasks-trend">0%</span>
+                            </div>
+                        </div>
+                        <div class="crm-stat-card">
+                            <div class="stat-icon">
+                                <i class="fas fa-chart-line"></i>
+                            </div>
+                            <div class="stat-info">
+                                <div class="stat-number" id="conversion-rate">0%</div>
+                                <div class="stat-label">Tasa de Conversión</div>
+                            </div>
+                            <div class="stat-trend positive">
+                                <i class="fas fa-arrow-up"></i> <span id="conversion-trend">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gráficos y Métricas -->
+                    <div class="metrics-container">
+                        <div class="metric-card">
+                            <div class="metric-header">
+                                <h3>Actividad por Canal</h3>
+                                <select class="metric-filter" id="channel-activity-filter" onchange="CRM.loadChannelActivity()">
+                                    <option value="7">Últimos 7 días</option>
+                                    <option value="30">Últimos 30 días</option>
+                                    <option value="month">Este mes</option>
+                                </select>
+                            </div>
+                            <div class="chart-placeholder" id="channel-activity-chart">
+                                <!-- Gráfico se cargará dinámicamente -->
+                            </div>
+                        </div>
+
+                        <div class="metric-card">
+                            <div class="metric-header">
+                                <h3>Estado de Conversaciones</h3>
+                            </div>
+                            <div class="conversation-stats" id="conversation-stats">
+                                <!-- Se cargará dinámicamente -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Conversaciones Recientes -->
+                    <div class="recent-conversations">
+                        <div class="section-header">
+                            <h3><i class="fas fa-comments"></i> Conversaciones Recientes</h3>
+                            <button class="btn-primary" onclick="CRM.openAllConversations()">
+                                Ver Todas
+                            </button>
+                        </div>
+                        <div class="conversations-list" id="recent-conversations-list">
+                            <!-- Se cargará dinámicamente -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pestaña Contactos -->
+                <div class="tab-content" id="tab-contacts">
+                    <div class="contacts-header">
+                        <h2><i class="fas fa-address-book"></i> Gestión de Contactos</h2>
+                        <div class="contacts-actions">
+                            <button class="btn-primary" onclick="CRM.openNewContactModal()">
+                                <i class="fas fa-plus"></i> Nuevo Contacto
+                            </button>
+                            <button class="btn-secondary" onclick="CRM.importContacts()">
+                                <i class="fas fa-upload"></i> Importar
+                            </button>
+                            <button class="btn-secondary" onclick="CRM.exportContacts()">
+                                <i class="fas fa-download"></i> Exportar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="contacts-filters">
+                        <input type="text" id="contacts-search" placeholder="Buscar contactos..." class="search-input" onkeyup="CRM.searchContacts()">
+                        <select class="filter-select" id="contacts-status-filter" onchange="CRM.filterContacts()">
+                            <option value="all">Todos los contactos</option>
+                            <option value="client">Clientes</option>
+                            <option value="prospect">Prospectos</option>
+                            <option value="qualified">Lead calificado</option>
+                        </select>
+                        <select class="filter-select" id="contacts-channel-filter" onchange="CRM.filterContacts()">
+                            <option value="all">Todos los canales</option>
+                            <option value="whatsapp">WhatsApp</option>
+                            <option value="messenger">Messenger</option>
+                            <option value="instagram">Instagram</option>
+                            <option value="email">Email</option>
+                        </select>
+                    </div>
+
+                    <div class="contacts-list" id="contacts-list-container">
+                        <!-- Los contactos se cargarán dinámicamente -->
+                    </div>
+
+                    <div class="pagination" id="contacts-pagination">
+                        <!-- Paginación se cargará dinámicamente -->
+                    </div>
+                </div>
+
+                <!-- Pestaña Conversaciones -->
+                <div class="tab-content" id="tab-conversations">
+                    <div class="conversations-container">
+                        <div class="conversations-sidebar">
+                            <div class="conversations-filter">
+                                <input type="text" id="conversations-search" placeholder="Buscar conversaciones..." class="search-input" onkeyup="CRM.searchConversations()">
+                                <div class="filter-tabs">
+                                    <button class="filter-tab active" onclick="CRM.filterConversations('all')">Todas</button>
+                                    <button class="filter-tab" onclick="CRM.filterConversations('unread')">Sin leer</button>
+                                    <button class="filter-tab" onclick="CRM.filterConversations('assigned')">Asignadas</button>
+                                </div>
+                            </div>
+                            <div class="conversations-list-detailed" id="conversations-sidebar-list">
+                                <!-- Lista de conversaciones se cargará dinámicamente -->
+                            </div>
+                        </div>
+                        <div class="conversation-detail" id="conversation-detail">
+                            <div class="no-conversation-selected">
+                                <i class="fas fa-comments fa-3x"></i>
+                                <p>Selecciona una conversación para comenzar</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pestaña Campañas -->
+                <div class="tab-content" id="tab-campaigns">
+                    <div class="campaigns-header">
+                        <h2><i class="fas fa-chart-line"></i> Gestión de Campañas</h2>
+                        <div class="campaigns-actions">
+                            <button class="btn-primary" onclick="CRM.openCampaignModal()">
+                                <i class="fas fa-plus"></i> Nueva Campaña
+                            </button>
+                        </div>
+                    </div>
+                    <div class="campaigns-list" id="campaigns-list-container">
+                        <!-- Las campañas se cargarán dinámicamente -->
+                    </div>
+                </div>
+
+                <!-- Pestaña Reportes -->
+                <div class="tab-content" id="tab-reports">
+                    <div class="reports-header">
+                        <h2><i class="fas fa-chart-bar"></i> Reportes y Analytics</h2>
+                        <div class="reports-period">
+                            <select id="reports-period-select" onchange="CRM.loadReports()">
+                                <option value="7">Últimos 7 días</option>
+                                <option value="30">Últimos 30 días</option>
+                                <option value="90">Últimos 3 meses</option>
+                                <option value="365">Último año</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="reports-container" id="reports-container">
+                        <!-- Los reportes se cargarán dinámicamente -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal Nuevo Contacto -->
+    <div class="modal-overlay" id="newContactModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-user-plus"></i> Nuevo Contacto</h3>
+                <button class="modal-close" onclick="CRM.closeModal('newContactModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="newContactForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Nombre *</label>
+                            <input type="text" class="form-input" id="contact-first-name" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Apellido *</label>
+                            <input type="text" class="form-input" id="contact-last-name" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-input" id="contact-email">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Teléfono</label>
+                        <input type="tel" class="form-input" id="contact-phone">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Canal Preferido</label>
+                        <select class="form-select" id="contact-preferred-channel">
+                            <option value="whatsapp">WhatsApp</option>
+                            <option value="messenger">Messenger</option>
+                            <option value="instagram">Instagram</option>
+                            <option value="email">Email</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Etiqueta</label>
+                        <select class="form-select" id="contact-tag">
+                            <option value="prospect">Prospecto</option>
+                            <option value="qualified">Lead calificado</option>
+                            <option value="client">Cliente</option>
+                            <option value="vendor">Proveedor</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notas</label>
+                        <textarea class="form-textarea" id="contact-notes" placeholder="Notas adicionales..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('newContactModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.saveContact()">Guardar Contacto</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Configuración WhatsApp Mejorado -->
+    <div class="modal-overlay" id="whatsappConfigModal">
+        <div class="modal modal-large">
+            <div class="modal-header">
+                <h3><i class="fab fa-whatsapp"></i> Configuración WhatsApp Business API</h3>
+                <button class="modal-close" onclick="CRM.closeModal('whatsappConfigModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="whatsapp-status">
+                    <div class="status-indicator" id="whatsapp-status-indicator">
+                        <div class="status-dot"></div>
+                        <span id="whatsapp-status-text">No configurado</span>
+                    </div>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Número de WhatsApp Business *</label>
+                        <input type="text" class="form-input" id="whatsapp-business-number" placeholder="+1234567890">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Business ID *</label>
+                        <input type="text" class="form-input" id="whatsapp-business-id" placeholder="123456789012345">
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Access Token *</label>
+                    <input type="password" class="form-input" id="whatsapp-access-token" placeholder="Ingresa tu access token">
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Mensaje de Bienvenida</label>
+                    <textarea class="form-textarea" id="whatsapp-welcome-message" placeholder="Mensaje automático para nuevos contactos..."></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Webhook URL</label>
+                    <input type="text" class="form-input" value="https://tudominio.com/webhook/whatsapp" readonly>
+                    <small class="form-text">Configura esta URL en tu panel de WhatsApp Business</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.testWhatsAppConnection()">
+                    <i class="fas fa-test"></i> Probar Conexión
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('whatsappConfigModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.saveWhatsAppConfig()">Guardar Configuración</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Autenticación Facebook -->
+    <div class="modal-overlay" id="facebookAuthModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fab fa-facebook"></i> Conectar Facebook</h3>
+                <button class="modal-close" onclick="CRM.closeModal('facebookAuthModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Access Token de Facebook</label>
+                    <input type="password" class="form-input" id="facebook-access-token" placeholder="Ingresa tu access token">
+                    <small class="form-text">
+                        Obtén tu token desde: 
+                        <a href="https://developers.facebook.com/tools/explorer/" target="_blank">Facebook Graph API Explorer</a>
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('facebookAuthModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.connectFacebook()">Conectar Facebook</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Autenticación Instagram -->
+    <div class="modal-overlay" id="instagramAuthModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fab fa-instagram"></i> Conectar Instagram</h3>
+                <button class="modal-close" onclick="CRM.closeModal('instagramAuthModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Access Token de Instagram</label>
+                    <input type="password" class="form-input" id="instagram-access-token" placeholder="Ingresa tu access token">
+                    <small class="form-text">
+                        Necesitas una cuenta de Instagram Business conectada a una página de Facebook
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('instagramAuthModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.connectInstagram()">Conectar Instagram</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Nueva Campaña -->
+    <div class="modal-overlay" id="campaignModal">
+        <div class="modal modal-large">
+            <div class="modal-header">
+                <h3><i class="fas fa-chart-line"></i> Nueva Campaña</h3>
+                <button class="modal-close" onclick="CRM.closeModal('campaignModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="campaignForm">
+                    <div class="form-group">
+                        <label class="form-label">Nombre de la Campaña *</label>
+                        <input type="text" class="form-input" id="campaign-name" required>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Canal *</label>
+                            <select class="form-select" id="campaign-channel" required>
+                                <option value="whatsapp">WhatsApp</option>
+                                <option value="email">Email</option>
+                                <option value="sms">SMS</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Segmento de Contactos</label>
+                            <select class="form-select" id="campaign-segment">
+                                <option value="all">Todos los contactos</option>
+                                <option value="clients">Solo clientes</option>
+                                <option value="prospects">Solo prospectos</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Mensaje *</label>
+                        <textarea class="form-textarea" id="campaign-message" required placeholder="Escribe el mensaje de la campaña..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Programar Envío</label>
+                        <input type="datetime-local" class="form-input" id="campaign-schedule">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('campaignModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.saveCampaign()">Crear Campaña</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Mensaje Masivo -->
+    <div class="modal-overlay" id="broadcastModal">
+        <div class="modal modal-large">
+            <div class="modal-header">
+                <h3><i class="fas fa-bullhorn"></i> Mensaje Masivo</h3>
+                <button class="modal-close" onclick="CRM.closeModal('broadcastModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="broadcastForm">
+                    <div class="form-group">
+                        <label class="form-label">Mensaje *</label>
+                        <textarea class="form-textarea" id="broadcast-message" required placeholder="Escribe el mensaje que enviarás a todos los contactos..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Canal *</label>
+                            <select class="form-select" id="broadcast-channel" required>
+                                <option value="whatsapp">WhatsApp</option>
+                                <option value="email">Email</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Filtrar por</label>
+                            <select class="form-select" id="broadcast-filter">
+                                <option value="all">Todos los contactos</option>
+                                <option value="clients">Solo clientes</option>
+                                <option value="prospects">Solo prospectos</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="broadcast-preview">
+                        <h4>Vista previa</h4>
+                        <div class="preview-content" id="broadcast-preview">
+                            El mensaje se mostrará aquí...
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="CRM.closeModal('broadcastModal')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="CRM.sendBroadcast()">Enviar Mensaje Masivo</button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{{ url_for('static', filename='js/crm.js') }}"></script>
+{% endblock %}
