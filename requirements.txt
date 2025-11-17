@@ -28,7 +28,7 @@ Jinja2==3.1.2
 # Firmas, PDF, QR, imágenes
 cryptography==41.0.7
 reportlab==4.0.4
-Pillow==10.0.1
+Pillow==10.3.0
 qrcode==7.4.2
 openpyxl==3.1.2
 weasyprint==58.0
