@@ -1044,7 +1044,6 @@ login_manager.session_protection = "strong"
 # =============================================
 # RUTA PRINCIPAL - REDIRECCIÓN SEGÚN ROL Y MÓDULOS
 # =============================================
-
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
 def validar_produccion():
@@ -3327,6 +3326,7 @@ def prueba_inicializacion_corregida():
 # =============================================================================
 # ENDPOINTS DE DIAGNÓSTICO Y CORRECCIÓN PARA FACTURACIÓN SRI
 # =============================================================================
+
 @app.route('/api/facturacion/debug-proceso-completo', methods=['POST'])
 @login_required
 def debug_proceso_completo():
@@ -18253,121 +18253,116 @@ def verificar_xml_disponible(clave_acceso):
             'disponible': False,
             'error': f'Error verificando XML: {str(e)}'
         }), 500
+# =============================================================================
+# RUTAS PRINCIPALES - DEBEN IR AL FINAL DEL ARCHIVO
+# =============================================================================
+
+@app.route('/')
+def index():
+    """Redirección principal a login"""
+    print("🔀 Redirigiendo desde / a /auth/login")
+    return redirect(url_for('login'))
+
+@app.route('/auth/login')
+def login():
+    """Ruta de login principal"""
+    try:
+        print("🔀 Sirviendo página de login...")
+        # Verificar si el usuario ya está autenticado
+        if current_user.is_authenticated:
+            return redirect(url_for('dashboard'))
+        
+        return render_template('auth/login.html')
+    except Exception as e:
+        print(f"❌ Error cargando login: {str(e)}")
+        return f"Error cargando página de login: {str(e)}", 500
+
+@app.route('/dashboard')
+@login_required
+def dashboard():
+    """Dashboard principal después del login"""
+    try:
+        print("🔀 Cargando dashboard...")
+        return render_template('modules/Inicio.html')
+    except Exception as e:
+        print(f"❌ Error cargando dashboard: {str(e)}")
+        return f"Error cargando dashboard: {str(e)}", 500
 
 # =============================================================================
-# RUTAS DE DIAGNÓSTICO - DEBEN IR AL FINAL
+# MANEJO DE ERRORES
 # =============================================================================
 
-@app.route('/debug-render')
-def debug_render():
-    """Prueba específica de renderizado de templates"""
-    try:
-        print("🎯 INTENTANDO RENDERIZAR LOGIN.HTML")
-        print(f"📁 Template dir: {TEMPLATE_DIR}")
-        print(f"📁 Existe directorio: {os.path.exists(TEMPLATE_DIR)}")
-        
-        # Listar todos los templates disponibles
-        templates = []
-        for root, dirs, files in os.walk(TEMPLATE_DIR):
-            for file in files:
-                if file.endswith('.html'):
-                    rel_path = os.path.relpath(os.path.join(root, file), TEMPLATE_DIR)
-                    templates.append(rel_path)
-        
-        print(f"📄 Templates encontrados: {len(templates)}")
-        
-        # Verificar si existe el template específico
-        login_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
-        print(f"🔍 Login template path: {login_path}")
-        print(f"🔍 Login template exists: {os.path.exists(login_path)}")
-        
-        result = render_template('auth/login.html')
-        print("✅ RENDER EXITOSO")
-        return result
-    except Exception as e:
-        print(f"❌ ERROR EN RENDER: {str(e)}")
-        import traceback
-        error_details = traceback.format_exc()
-        print(f"📜 TRACEBACK: {error_details}")
-        
-        return f"""
-        <h1>Error renderizando template</h1>
-        <p><strong>Error:</strong> {str(e)}</p>
-        <p><strong>Template path:</strong> {TEMPLATE_DIR}</p>
-        <p><strong>Template exists:</strong> {os.path.exists(TEMPLATE_DIR)}</p>
-        <p><strong>Current working dir:</strong> {os.getcwd()}</p>
-        <p><strong>Base dir:</strong> {BASE_DIR}</p>
-        <h3>Templates disponibles:</h3>
-        <ul>
-            {"".join([f'<li>{tpl}</li>' for tpl in sorted(templates)])}
-        </ul>
-        <pre>{error_details}</pre>
-        """
+@app.errorhandler(404)
+def not_found(error):
+    """Manejar errores 404 redirigiendo a login"""
+    print(f"🔀 Error 404, redirigiendo a login: {request.path}")
+    return redirect(url_for('login'))
 
-@app.route('/debug-templates')
-def debug_templates():
-    """Diagnóstico completo de templates"""
-    try:
-        templates = []
-        for root, dirs, files in os.walk(TEMPLATE_DIR):
-            for file in files:
-                if file.endswith('.html'):
-                    rel_path = os.path.relpath(os.path.join(root, file), TEMPLATE_DIR)
-                    full_path = os.path.join(root, file)
-                    templates.append({
-                        'relative_path': rel_path,
-                        'full_path': full_path,
-                        'exists': os.path.exists(full_path)
-                    })
-        
-        return jsonify({
-            'success': True,
-            'is_railway': IS_RAILWAY,
-            'base_dir': BASE_DIR,
-            'template_dir': TEMPLATE_DIR,
-            'dir_exists': os.path.exists(TEMPLATE_DIR),
-            'current_working_dir': os.getcwd(),
-            'templates_found': len(templates),
-            'templates': sorted(templates, key=lambda x: x['relative_path'])
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+@app.errorhandler(500)
+def internal_error(error):
+    """Manejar errores 500"""
+    print(f"❌ Error 500: {str(error)}")
+    return redirect(url_for('login'))
 
-@app.route('/debug-routes')
-def debug_routes():
-    """Listar todas las rutas disponibles"""
-    routes = []
-    for rule in app.url_map.iter_rules():
-        routes.append({
-            'endpoint': rule.endpoint,
-            'methods': list(rule.methods),
-            'path': str(rule)
-        })
-    
+# =============================================================================
+# INICIALIZACIÓN - VERIFICAR RUTAS DE TEMPLATES
+# =============================================================================
+
+def verificar_estructura_templates():
+    """Verificar que los templates existan"""
+    try:
+        template_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
+        print(f"📁 Verificando template: {template_path}")
+        print(f"📁 Existe: {os.path.exists(template_path)}")
+        
+        if os.path.exists(template_path):
+            print("✅ Template de login encontrado")
+        else:
+            print("❌ Template de login NO encontrado")
+            # Listar archivos en templates
+            templates_list = os.listdir(TEMPLATE_DIR)
+            print(f"📁 Archivos en templates: {templates_list}")
+            
+    except Exception as e:
+        print(f"❌ Error verificando templates: {str(e)}")
+
+# Ejecutar verificación al iniciar
+verificar_estructura_templates()
+
+print("🚀 Aplicación Flask inicializada - Lista para recibir requests")
+print(f"📁 TEMPLATE_DIR: {TEMPLATE_DIR}")
+print(f"📁 Directorio actual: {os.getcwd()}")
+
+@app.route('/debug')
+def debug():
+    """Endpoint de debug para verificar el estado"""
     return jsonify({
-        'total_routes': len(routes),
-        'routes': sorted(routes, key=lambda x: x['path'])
+        'status': 'running',
+        'template_dir': TEMPLATE_DIR,
+        'current_dir': os.getcwd(),
+        'files_in_templates': os.listdir(TEMPLATE_DIR) if os.path.exists(TEMPLATE_DIR) else 'NO_EXISTS',
+        'railway_environment': IS_RAILWAY,
+        'port': PORT
     })
+
 # =============================================================================
-# INICIALIZACIÓN PRINCIPAL
+# INICIALIZACIÓN FLASK-LOGIN
+# =============================================================================
+
+@login_manager.user_loader
+def load_user(user_id):
+    """Cargar usuario para Flask-Login"""
+    try:
+        return User.query.get(int(user_id))
+    except Exception as e:
+        print(f"❌ Error cargando usuario: {str(e)}")
+        return None
+
+# =============================================================================
+# EJECUCIÓN PRINCIPAL
 # =============================================================================
 
 if __name__ == '__main__':
-    print("🚀 Iniciando servidor Flask...")
-    print(f"📁 Template directory: {TEMPLATE_DIR}")
-    print(f"📁 Static directory: {STATIC_DIR}")
-    print(f"🌐 Environment: {'Railway' if IS_RAILWAY else 'Local'}")
-    print(f"🔧 Debug mode: {app.debug}")
-    
-    # Verificar estructura de templates
-    if os.path.exists(TEMPLATE_DIR):
-        print("✅ Template directory exists")
-        login_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
-        print(f"📄 Login template: {'EXISTS' if os.path.exists(login_path) else 'MISSING'}")
-    else:
-        print("❌ Template directory NOT FOUND")
-    
+    print(f"🚀 Iniciando servidor en puerto {PORT}")
+    print(f"🌐 Entorno: {'Railway' if IS_RAILWAY else 'Local'}")
     app.run(host='0.0.0.0', port=PORT, debug=True)
-
-
-
