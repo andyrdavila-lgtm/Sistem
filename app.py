@@ -56,6 +56,21 @@ except ImportError as e:
     print(f"⚠️ No se pudo parchear get_user_modules: {e}")
 from datetime import datetime, timedelta
 
+# Configuración específica para Railway
+PORT = int(os.environ.get('PORT', 5000))
+
+# Configurar rutas absolutas para templates
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
+
+# Verificar si estamos en Railway
+IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
+
+if IS_RAILWAY:
+    print("🚀 Ejecutando en entorno Railway")
+    print(f"📁 Template dir: {TEMPLATE_DIR}")
+    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
+
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -1018,7 +1033,11 @@ DB_CONNECTION_STRING = (
 encoded_connection_string = urllib.parse.quote_plus(DB_CONNECTION_STRING)
 SQLALCHEMY_DATABASE_URI = f"mssql+pyodbc:///?odbc_connect={encoded_connection_string}"
 
-app = Flask(__name__)
+# Inicializar Flask con configuración de templates
+if IS_RAILWAY:
+    app = Flask(__name__, template_folder=TEMPLATE_DIR)
+else:
+    app = Flask(__name__)
 
 # Configuración
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
