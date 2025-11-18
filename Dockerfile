@@ -1,10 +1,12 @@
 FROM python:3.11-slim
 
-# Instalar dependencias del sistema para ODBC
+# Instalar dependencias del sistema para ODBC (método moderno para Debian 12+)
 RUN apt-get update && \
     apt-get install -y curl gnupg2 && \
-    curl https://packages.microsoft.com/keys/microsoft.asc | apt-key add - && \
-    curl https://packages.microsoft.com/config/debian/11/prod.list > /etc/apt/sources.list.d/mssql-release.list && \
+    # Descargar y agregar la clave de Microsoft usando el método moderno
+    curl -sSL https://packages.microsoft.com/keys/microsoft.asc -o /usr/share/keyrings/microsoft.asc && \
+    # Agregar el repositorio usando el método con keyring
+    echo "deb [signed-by=/usr/share/keyrings/microsoft.asc] https://packages.microsoft.com/debian/11/prod bullseye main" > /etc/apt/sources.list.d/mssql-release.list && \
     apt-get update && \
     ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev unixodbc && \
     apt-get clean && \
