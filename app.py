@@ -3327,28 +3327,6 @@ def prueba_inicializacion_corregida():
 # =============================================================================
 # ENDPOINTS DE DIAGNÓSTICO Y CORRECCIÓN PARA FACTURACIÓN SRI
 # =============================================================================
-@app.route('/debug-render')
-def debug_render():
-    """Prueba específica de renderizado de templates"""
-    try:
-        print("🎯 INTENTANDO RENDERIZAR LOGIN.HTML")
-        result = render_template('auth/login.html')
-        print("✅ RENDER EXITOSO")
-        return result
-    except Exception as e:
-        print(f"❌ ERROR EN RENDER: {str(e)}")
-        import traceback
-        error_details = traceback.format_exc()
-        print(f"📜 TRACEBACK: {error_details}")
-        
-        return f"""
-        <h1>Error renderizando template</h1>
-        <p><strong>Error:</strong> {str(e)}</p>
-        <p><strong>Template path:</strong> /app/templates/auth/login.html</p>
-        <p><strong>Template exists:</strong> {os.path.exists('/app/templates/auth/login.html')}</p>
-        <pre>{error_details}</pre>
-        """
-
 @app.route('/api/facturacion/debug-proceso-completo', methods=['POST'])
 @login_required
 def debug_proceso_completo():
@@ -18400,4 +18378,5 @@ if __name__ == '__main__':
         print("❌ Template directory NOT FOUND")
     
     app.run(host='0.0.0.0', port=PORT, debug=True)
+
 
