@@ -27,55 +27,33 @@ import time
 import random
 import re
 
-
-# Agregar después de las importaciones existentes
-try:
-    from zeep import Client
-    from requests import Session
-    from requests.auth import HTTPBasicAuth
-    from zeep.transports import Transport
-    ZEEP_AVAILABLE = True
-except ImportError:
-    ZEEP_AVAILABLE = False
-    print("⚠️ Zeep no está instalado. La comunicación REAL con el SRI no funcionará.")
-
-# En app.py, después de las importaciones pero antes de las rutas
-try:
-    from utils import model_helpers
-    
-    # Sobreescribir la función problemática
-    original_get_user_modules = getattr(model_helpers, 'get_user_modules', None)
-    
-    def patched_get_user_modules(user_id, client_id):
-        """Parche temporal para get_user_modules"""
-        return get_user_modules_fixed(user_id, client_id)
-    
-    model_helpers.get_user_modules = patched_get_user_modules
-    print("✅ Función get_user_modules parcheada correctamente")
-    
-except ImportError as e:
-    print(f"⚠️ No se pudo parchear get_user_modules: {e}")
-from datetime import datetime, timedelta
+# =============================================================================
+# CONFIGURACIÓN DE RUTAS ABSOLUTAS - PARA RAILWAY
+# =============================================================================
 
 # Configuración específica para Railway
 PORT = int(os.environ.get('PORT', 5000))
 
 # Configurar rutas absolutas para templates
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-
-app = Flask(
-    __name__,
-    template_folder=os.path.join(BASE_DIR, "templates"),
-    static_folder=os.path.join(BASE_DIR, "static")
-)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
+STATIC_DIR = os.path.join(BASE_DIR, 'static')
 
 # Verificar si estamos en Railway
 IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
 
-if IS_RAILWAY:
-    print("🚀 Ejecutando en entorno Railway")
-    print(f"📁 Template dir: {TEMPLATE_DIR}")
-    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
+print(f"🚀 Ejecutando en entorno: {'Railway' if IS_RAILWAY else 'Local'}")
+print(f"📁 BASE_DIR: {BASE_DIR}")
+print(f"📁 TEMPLATE_DIR: {TEMPLATE_DIR}")
+print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
+print(f"🔍 Login template exists: {os.path.exists(os.path.join(TEMPLATE_DIR, 'auth', 'login.html'))}")
+
+# Configurar Flask con rutas absolutas
+app = Flask(
+    __name__,
+    template_folder=TEMPLATE_DIR,
+    static_folder=STATIC_DIR
+)
 
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
@@ -18331,6 +18309,7 @@ if __name__ == '__main__':
     
     print("🚀 Iniciando servidor Flask...")
     app.run(debug=True, host='0.0.0.0', port=8000)
+
 
 
 
