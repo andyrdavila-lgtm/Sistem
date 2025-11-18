@@ -18257,12 +18257,6 @@ def verificar_xml_disponible(clave_acceso):
 # RUTAS PRINCIPALES - DEBEN IR AL FINAL DEL ARCHIVO
 # =============================================================================
 
-@app.route('/')
-def index():
-    """Redirección principal a login"""
-    print("🔀 Redirigiendo desde / a /auth/login")
-    return redirect(url_for('login'))
-
 @app.route('/auth/login')
 def login():
     """Ruta de login principal"""
