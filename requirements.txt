@@ -1,13 +1,15 @@
 # Framework y servidor
 Flask==2.3.3
-gunicorn
+gunicorn==21.2.0
+Werkzeug==2.3.7
+Jinja2==3.1.2
 
 # Base de datos
 SQLAlchemy==2.0.23
 Flask-SQLAlchemy==3.0.5
 Flask-Migrate==4.0.5
 alembic==1.12.1
-pyodbc
+pyodbc==4.0.39
 
 # Autenticación
 Flask-Login==0.6.3
@@ -17,13 +19,10 @@ bcrypt==4.0.1
 Flask-WTF==1.1.1
 email-validator==2.1.0
 
-# Utilidades
+# Utilidades generales
 python-dotenv==1.0.0
-requests
-
-# Jinja y Werkzeug (compatibles con Flask 2.3.3)
-Werkzeug==2.3.7
-Jinja2==3.1.2
+requests==2.31.0
+pytz==2023.3
 
 # Firmas, PDF, QR, imágenes
 cryptography==41.0.7
@@ -32,7 +31,7 @@ Pillow==10.3.0
 qrcode==7.4.2
 openpyxl==3.1.2
 weasyprint==58.0
+lxml==4.9.3
 
-# SOAP para el SRI
-zeep
-lxml
+# SOAP (SRI)
+zeep==4.2.1
