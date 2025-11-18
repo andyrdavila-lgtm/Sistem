@@ -1044,28 +1044,6 @@ login_manager.session_protection = "strong"
 # =============================================
 # RUTA PRINCIPAL - REDIRECCIÓN SEGÚN ROL Y MÓDULOS
 # =============================================
-@app.route('/debug-templates')
-def debug_templates():
-    """Diagnóstico de templates en Railway"""
-    try:
-        templates = []
-        for root, dirs, files in os.walk(TEMPLATE_DIR):
-            for file in files:
-                if file.endswith('.html'):
-                    rel_path = os.path.relpath(os.path.join(root, file), TEMPLATE_DIR)
-                    templates.append(rel_path)
-        
-        return jsonify({
-            'success': True,
-            'is_railway': IS_RAILWAY,
-            'base_dir': BASE_DIR,
-            'template_dir': TEMPLATE_DIR,
-            'dir_exists': os.path.exists(TEMPLATE_DIR),
-            'templates_found': sorted(templates),
-            'current_working_dir': os.getcwd()
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
 
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
@@ -18422,3 +18400,4 @@ if __name__ == '__main__':
         print("❌ Template directory NOT FOUND")
     
     app.run(host='0.0.0.0', port=PORT, debug=True)
+
