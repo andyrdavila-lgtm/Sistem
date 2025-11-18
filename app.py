@@ -18297,20 +18297,128 @@ def verificar_xml_disponible(clave_acceso):
             'disponible': False,
             'error': f'Error verificando XML: {str(e)}'
         }), 500
+
 # =============================================================================
-# INICIALIZACIÓN DE LA APLICACIÓN
+# RUTAS DE DIAGNÓSTICO - DEBEN IR AL FINAL
 # =============================================================================
 
-# Asegurarse de que la aplicación se ejecute
-if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
-        print("✅ Tablas de la base de datos creadas/verificadas")
+@app.route('/debug-render')
+def debug_render():
+    """Prueba específica de renderizado de templates"""
+    try:
+        print("🎯 INTENTANDO RENDERIZAR LOGIN.HTML")
+        print(f"📁 Template dir: {TEMPLATE_DIR}")
+        print(f"📁 Existe directorio: {os.path.exists(TEMPLATE_DIR)}")
+        
+        # Listar todos los templates disponibles
+        templates = []
+        for root, dirs, files in os.walk(TEMPLATE_DIR):
+            for file in files:
+                if file.endswith('.html'):
+                    rel_path = os.path.relpath(os.path.join(root, file), TEMPLATE_DIR)
+                    templates.append(rel_path)
+        
+        print(f"📄 Templates encontrados: {len(templates)}")
+        
+        # Verificar si existe el template específico
+        login_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
+        print(f"🔍 Login template path: {login_path}")
+        print(f"🔍 Login template exists: {os.path.exists(login_path)}")
+        
+        result = render_template('auth/login.html')
+        print("✅ RENDER EXITOSO")
+        return result
+    except Exception as e:
+        print(f"❌ ERROR EN RENDER: {str(e)}")
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"📜 TRACEBACK: {error_details}")
+        
+        return f"""
+        <h1>Error renderizando template</h1>
+        <p><strong>Error:</strong> {str(e)}</p>
+        <p><strong>Template path:</strong> {TEMPLATE_DIR}</p>
+        <p><strong>Template exists:</strong> {os.path.exists(TEMPLATE_DIR)}</p>
+        <p><strong>Current working dir:</strong> {os.getcwd()}</p>
+        <p><strong>Base dir:</strong> {BASE_DIR}</p>
+        <h3>Templates disponibles:</h3>
+        <ul>
+            {"".join([f'<li>{tpl}</li>' for tpl in sorted(templates)])}
+        </ul>
+        <pre>{error_details}</pre>
+        """
+
+@app.route('/debug-templates')
+def debug_templates():
+    """Diagnóstico completo de templates"""
+    try:
+        templates = []
+        for root, dirs, files in os.walk(TEMPLATE_DIR):
+            for file in files:
+                if file.endswith('.html'):
+                    rel_path = os.path.relpath(os.path.join(root, file), TEMPLATE_DIR)
+                    full_path = os.path.join(root, file)
+                    templates.append({
+                        'relative_path': rel_path,
+                        'full_path': full_path,
+                        'exists': os.path.exists(full_path)
+                    })
+        
+        return jsonify({
+            'success': True,
+            'is_railway': IS_RAILWAY,
+            'base_dir': BASE_DIR,
+            'template_dir': TEMPLATE_DIR,
+            'dir_exists': os.path.exists(TEMPLATE_DIR),
+            'current_working_dir': os.getcwd(),
+            'templates_found': len(templates),
+            'templates': sorted(templates, key=lambda x: x['relative_path'])
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/debug-routes')
+def debug_routes():
+    """Listar todas las rutas disponibles"""
+    routes = []
+    for rule in app.url_map.iter_rules():
+        routes.append({
+            'endpoint': rule.endpoint,
+            'methods': list(rule.methods),
+            'path': str(rule)
+        })
     
+    return jsonify({
+        'total_routes': len(routes),
+        'routes': sorted(routes, key=lambda x: x['path'])
+    })
+
+@app.route('/')
+def index():
+    """Ruta raíz para prueba básica"""
+    return jsonify({
+        'message': '✅ App funcionando correctamente',
+        'environment': 'Railway' if IS_RAILWAY else 'Local',
+        'timestamp': datetime.utcnow().isoformat()
+    })
+
+# =============================================================================
+# INICIALIZACIÓN PRINCIPAL
+# =============================================================================
+
+if __name__ == '__main__':
     print("🚀 Iniciando servidor Flask...")
-    app.run(debug=True, host='0.0.0.0', port=8000)
-
-
-
-
-
+    print(f"📁 Template directory: {TEMPLATE_DIR}")
+    print(f"📁 Static directory: {STATIC_DIR}")
+    print(f"🌐 Environment: {'Railway' if IS_RAILWAY else 'Local'}")
+    print(f"🔧 Debug mode: {app.debug}")
+    
+    # Verificar estructura de templates
+    if os.path.exists(TEMPLATE_DIR):
+        print("✅ Template directory exists")
+        login_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
+        print(f"📄 Login template: {'EXISTS' if os.path.exists(login_path) else 'MISSING'}")
+    else:
+        print("❌ Template directory NOT FOUND")
+    
+    app.run(host='0.0.0.0', port=PORT, debug=True)
