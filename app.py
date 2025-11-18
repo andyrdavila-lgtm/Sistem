@@ -18348,16 +18348,6 @@ def debug_routes():
         'total_routes': len(routes),
         'routes': sorted(routes, key=lambda x: x['path'])
     })
-
-@app.route('/')
-def index():
-    """Ruta raíz para prueba básica"""
-    return jsonify({
-        'message': '✅ App funcionando correctamente',
-        'environment': 'Railway' if IS_RAILWAY else 'Local',
-        'timestamp': datetime.utcnow().isoformat()
-    })
-
 # =============================================================================
 # INICIALIZACIÓN PRINCIPAL
 # =============================================================================
@@ -18378,5 +18368,6 @@ if __name__ == '__main__':
         print("❌ Template directory NOT FOUND")
     
     app.run(host='0.0.0.0', port=PORT, debug=True)
+
 
 
