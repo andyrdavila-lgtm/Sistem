@@ -60,8 +60,13 @@ from datetime import datetime, timedelta
 PORT = int(os.environ.get('PORT', 5000))
 
 # Configurar rutas absolutas para templates
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, "templates"),
+    static_folder=os.path.join(BASE_DIR, "static")
+)
 
 # Verificar si estamos en Railway
 IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
@@ -18304,4 +18309,5 @@ if __name__ == '__main__':
     
     print("🚀 Iniciando servidor Flask...")
     app.run(debug=True, host='0.0.0.0', port=8000)
+
 
