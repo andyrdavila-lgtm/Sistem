@@ -1,0 +1,2249 @@
+// static/js/sales.js - VERSIÓN COMPLETA Y ACTUALIZADA
+
+// Estado global de la aplicación
+let currentSalesState = {
+    categories: [],
+    products: [],
+    currentOrder: {
+        items: [],
+        total: 0,
+        customer: {},
+        paymentMethod: ''
+    },
+    orders: [],
+    selectedCategory: null,
+    stats: {
+        totalSales: 0,
+        activeOrders: 0,
+        todayRevenue: 0,
+        totalOrders: 0,
+        totalRevenue: 0,
+        avgOrderValue: 0
+    }
+};
+
+// Control de inicialización
+let isModuleInitialized = false;
+let initializationAttempts = 0;
+const MAX_INITIALIZATION_ATTEMPTS = 5;
+
+// Inicialización del módulo
+function initializeSalesModule() {
+    if (isModuleInitialized) {
+        console.log('✅ Módulo de ventas ya inicializado');
+        return;
+    }
+
+    console.log('🚀 Inicializando módulo de ventas...');
+    initializationAttempts++;
+
+    // Verificar si el módulo está realmente disponible
+    if (!isSalesModuleAvailable()) {
+        if (initializationAttempts < MAX_INITIALIZATION_ATTEMPTS) {
+            console.log(`⏳ Módulo no disponible, reintentando... (${initializationAttempts}/${MAX_INITIALIZATION_ATTEMPTS})`);
+            setTimeout(initializeSalesModule, 1000);
+            return;
+        } else {
+            console.error('❌ Módulo de ventas no disponible después de múltiples intentos');
+            showNotification('Error: Módulo de ventas no disponible', 'error');
+            return;
+        }
+    }
+
+    try {
+        setupEventListeners();
+        setupTableDeleteEvents();
+        loadInitialData();
+        isModuleInitialized = true;
+        console.log('✅ Módulo de ventas inicializado correctamente');
+    } catch (error) {
+        console.error('❌ Error en inicialización:', error);
+        showNotification('Error al inicializar módulo de ventas', 'error');
+    }
+}
+
+// Verificar si el módulo está disponible
+function isSalesModuleAvailable() {
+    // Verificar elementos esenciales sin crearlos
+    const essentialElements = [
+        'categories-grid',
+        'products-grid',
+        'order-items-list',
+        'order-total'
+    ];
+
+    const missingElements = essentialElements.filter(id => !document.getElementById(id));
+    
+    if (missingElements.length > 0) {
+        console.log('❌ Elementos faltantes:', missingElements);
+        return false;
+    }
+
+    return true;
+}
+
+// Configurar event listeners
+function setupEventListeners() {
+    console.log('🔧 Configurando event listeners...');
+
+    // Event listener para el formulario de pedido
+    const orderForm = document.getElementById('order-form');
+    if (orderForm) {
+        orderForm.addEventListener('submit', handleOrderSubmit);
+    }
+
+    // Event listener para búsqueda
+    const searchInput = document.getElementById('search-products');
+    if (searchInput) {
+        searchInput.addEventListener('input', handleProductSearch);
+    }
+
+    // Event listeners para pestañas si existen
+    const tabs = document.querySelectorAll('.dashboard-tabs .tab');
+    tabs.forEach(tab => {
+        tab.addEventListener('click', (e) => {
+            const tabId = e.target.getAttribute('data-tab') || 
+                          e.target.closest('.tab').getAttribute('data-tab');
+            if (tabId) {
+                showTab(tabId);
+            }
+        });
+    });
+
+    console.log('✅ Event listeners configurados');
+}
+
+// Función mejorada para manejar errores de API
+async function apiCall(url, options = {}) {
+    try {
+        console.log(`📡 API Call: ${url}`);
+        const response = await fetch(url, {
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            },
+            ...options
+        });
+
+        if (!response.ok) {
+            // Si es un 404, no lanzar error para endpoints opcionales
+            if (response.status === 404 && 
+                (url.includes('/api/debug/') || url.includes('/api/sales/stats'))) {
+                console.log(`ℹ️ Endpoint no encontrado (opcional): ${url}`);
+                return { success: false, message: 'Endpoint no disponible' };
+            }
+            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
+        }
+
+        const result = await response.json();
+        
+        if (!result.success) {
+            throw new Error(result.message || 'Error en la respuesta del servidor');
+        }
+
+        return result;
+    } catch (error) {
+        console.error(`❌ Error en API call ${url}:`, error);
+        
+        // Mostrar error específico según el tipo
+        if (error.message.includes('500')) {
+            showNotification('Error del servidor. Verifica que las tablas existan.', 'error');
+        } else if (error.message.includes('404')) {
+            // Para endpoints opcionales, no mostrar error
+            if (url.includes('/api/debug/') || url.includes('/api/sales/stats')) {
+                console.log(`ℹ️ Endpoint opcional no disponible: ${url}`);
+                return { success: false, message: 'Endpoint no disponible' };
+            }
+            showNotification('Recurso no encontrado', 'error');
+        } else {
+            showNotification(error.message, 'error');
+        }
+        
+        throw error;
+    }
+}
+
+// Función para inicializar tablas si es necesario
+async function initializeSalesTables() {
+    try {
+        console.log('🔧 Inicializando tablas de ventas...');
+        const result = await apiCall('/api/debug/create-sales-tables', { method: 'POST' });
+        if (result.success) {
+            console.log('✅ Tablas de ventas inicializadas');
+        } else {
+            console.log('ℹ️ Tablas ya existen o no se pudieron crear');
+        }
+    } catch (error) {
+        console.log('ℹ️ Tablas ya existen o no se pudieron crear. Continuando...');
+        // No lanzar el error, continuar con la carga normal
+    }
+}
+
+// Cargar datos iniciales - VERSIÓN MEJORADA
+async function loadInitialData() {
+    try {
+        console.log('📥 Cargando datos iniciales...');
+        showLoadingState();
+        
+        // Primero inicializar tablas si es necesario
+        await initializeSalesTables();
+        
+        // Cargar datos en paralelo pero con manejo individual de errores
+        await Promise.allSettled([
+            loadCategories(),
+            loadProducts(),
+            loadOrdersFromBackend()
+        ]);
+        
+        // Cargar estadísticas después de tener los datos
+        await loadSalesStats();
+        
+        hideLoadingState();
+        renderSalesInterface();
+        console.log('✅ Datos iniciales cargados correctamente');
+        
+    } catch (error) {
+        console.error('❌ Error cargando datos iniciales:', error);
+        showNotification('Error al cargar datos: ' + error.message, 'error');
+        hideLoadingState();
+        
+        // Intentar renderizar con los datos que tengamos
+        renderSalesInterface();
+    }
+}
+
+// Cargar categorías desde backend
+async function loadCategories() {
+    try {
+        console.log('📂 Cargando categorías desde API...');
+        const result = await apiCall('/api/products/categories');
+        currentSalesState.categories = result.categories || [];
+        console.log(`✅ ${currentSalesState.categories.length} categorías cargadas desde API`);
+    } catch (error) {
+        console.error('❌ Error cargando categorías desde API:', error);
+        currentSalesState.categories = [];
+        // No relanzar el error para permitir que continúe la carga de otros datos
+    }
+}
+
+// Cargar productos desde backend
+async function loadProducts() {
+    try {
+        console.log('📦 Cargando productos desde API...');
+        const result = await apiCall('/api/products');
+        currentSalesState.products = result.products || [];
+        console.log(`✅ ${currentSalesState.products.length} productos cargados desde API`);
+    } catch (error) {
+        console.error('❌ Error cargando productos desde API:', error);
+        currentSalesState.products = [];
+        // No relanzar el error para permitir que continúe la carga de otros datos
+    }
+}
+
+// Cargar órdenes desde el backend - VERSIÓN MEJORADA
+async function loadOrdersFromBackend() {
+    try {
+        console.log('📋 Cargando órdenes desde API...');
+        const result = await apiCall('/api/orders');
+        currentSalesState.orders = result.orders || [];
+        console.log(`✅ ${currentSalesState.orders.length} órdenes cargadas desde API`);
+    } catch (error) {
+        console.log('⚠️ No se pudieron cargar órdenes, usando datos vacíos');
+        currentSalesState.orders = [];
+        // No relanzar el error para permitir que continúe la carga
+    }
+}
+
+// Cargar estadísticas de ventas
+async function loadSalesStats() {
+    try {
+        console.log('📊 Cargando estadísticas de ventas...');
+        const result = await apiCall('/api/sales/stats');
+        
+        if (result.success && result.stats) {
+            currentSalesState.stats = { ...currentSalesState.stats, ...result.stats };
+            console.log('✅ Estadísticas cargadas desde API');
+        } else {
+            // Calcular estadísticas básicas desde los datos locales
+            calculateLocalStats();
+            console.log('ℹ️ Usando estadísticas calculadas localmente');
+        }
+        
+        updateStatsDisplay();
+    } catch (error) {
+        console.log('⚠️ No se pudieron cargar estadísticas, calculando localmente');
+        calculateLocalStats();
+        updateStatsDisplay();
+    }
+}
+
+// Calcular estadísticas locales
+function calculateLocalStats() {
+    const orders = currentSalesState.orders;
+    const today = new Date().toDateString();
+    
+    const todayOrders = orders.filter(order => {
+        const orderDate = new Date(order.created_at).toDateString();
+        return orderDate === today;
+    });
+    
+    currentSalesState.stats = {
+        totalSales: todayOrders.length,
+        activeOrders: orders.filter(o => 
+            o.status && o.status !== 'delivered' && o.status !== 'cancelled'
+        ).length,
+        todayRevenue: todayOrders.reduce((sum, order) => sum + (order.total || 0), 0),
+        totalOrders: orders.length,
+        totalRevenue: orders.reduce((sum, order) => sum + (order.total || 0), 0),
+        avgOrderValue: orders.length > 0 ? 
+            orders.reduce((sum, order) => sum + (order.total || 0), 0) / orders.length : 0,
+        pendingOrders: orders.filter(o => o.status === 'pending').length,
+        preparingOrders: orders.filter(o => o.status === 'preparing').length,
+        readyOrders: orders.filter(o => o.status === 'ready').length,
+        deliveredOrders: orders.filter(o => o.status === 'delivered').length
+    };
+}
+
+// Actualizar display de estadísticas
+function updateStatsDisplay() {
+    const stats = currentSalesState.stats;
+    
+    // Actualizar elementos del DOM
+    const statElements = {
+        'total-ventas': stats.totalSales,
+        'pedidos-activos': stats.activeOrders,
+        'ingresos-hoy': `$${stats.todayRevenue.toFixed(2)}`,
+        'total-orders': stats.totalOrders,
+        'total-revenue': `$${stats.totalRevenue.toFixed(2)}`,
+        'avg-prep-time': `${Math.round(stats.avgOrderValue)} min`,
+        'satisfaction-rate': '94%', // Placeholder
+        'pending-orders': stats.pendingOrders,
+        'preparing-orders': stats.preparingOrders,
+        'ready-orders': stats.readyOrders,
+        'delivered-orders': stats.deliveredOrders
+    };
+    
+    Object.entries(statElements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    });
+}
+
+// Renderizar interfaz de ventas
+function renderSalesInterface() {
+    console.log('🎨 Renderizando interfaz de ventas...');
+    
+    try {
+        renderCategories();
+        renderProducts();
+        renderOrderSummary();
+        renderRecentOrders();
+        updateOrderCounters();
+        
+        console.log('✅ Interfaz renderizada correctamente');
+    } catch (error) {
+        console.error('❌ Error renderizando interfaz:', error);
+    }
+}
+
+// Renderizar categorías
+function renderCategories() {
+    const categoriesGrid = document.getElementById('categories-grid');
+    if (!categoriesGrid) return;
+    
+    categoriesGrid.innerHTML = '';
+    
+    if (currentSalesState.categories.length === 0) {
+        categoriesGrid.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-tags"></i>
+                <p>No hay categorías disponibles</p>
+            </div>
+        `;
+        return;
+    }
+    
+    // Agregar opción "Todas"
+    const allCategoriesCard = document.createElement('div');
+    allCategoriesCard.className = `category-card ${currentSalesState.selectedCategory === null ? 'active' : ''}`;
+    allCategoriesCard.innerHTML = `
+        <div class="category-header">
+            <h3 class="category-name">Todas las Categorías</h3>
+            <span class="product-count">${currentSalesState.products.length}</span>
+        </div>
+        <p class="category-description">Ver todos los productos</p>
+    `;
+    allCategoriesCard.addEventListener('click', () => selectCategory(null));
+    categoriesGrid.appendChild(allCategoriesCard);
+    
+    // Renderizar categorías
+    currentSalesState.categories.forEach(category => {
+        const productCount = currentSalesState.products.filter(p => 
+            p.category === category.name
+        ).length;
+        
+        const categoryCard = document.createElement('div');
+        categoryCard.className = `category-card ${currentSalesState.selectedCategory === category.id ? 'active' : ''}`;
+        categoryCard.innerHTML = `
+            <div class="category-header">
+                <h3 class="category-name">${category.name}</h3>
+                <span class="product-count">${productCount}</span>
+            </div>
+            <p class="category-description">${category.description || 'Sin descripción'}</p>
+        `;
+        categoryCard.addEventListener('click', () => selectCategory(category.id));
+        categoriesGrid.appendChild(categoryCard);
+    });
+}
+
+// Renderizar productos
+function renderProducts(categoryId = null) {
+    const productsGrid = document.getElementById('products-grid');
+    if (!productsGrid) return;
+    
+    productsGrid.innerHTML = '';
+    
+    let productsToShow = currentSalesState.products;
+    
+    // Filtrar por categoría
+    if (categoryId) {
+        const category = currentSalesState.categories.find(cat => cat.id === categoryId);
+        if (category) {
+            productsToShow = currentSalesState.products.filter(product => 
+                product.category === category.name
+            );
+        }
+    }
+    
+    if (productsToShow.length === 0) {
+        productsGrid.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-utensils"></i>
+                <p>No hay productos disponibles</p>
+            </div>
+        `;
+        return;
+    }
+    
+    productsToShow.forEach(product => {
+        const isAvailable = product.stock > 0;
+        const productCard = document.createElement('div');
+        productCard.className = 'product-card';
+        productCard.innerHTML = `
+            <div class="product-image">
+                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
+                <div class="product-badge ${getStockBadgeClass(product.stock)}">
+                    ${getStockBadgeText(product.stock)}
+                </div>
+            </div>
+            <div class="product-info">
+                <h3 class="product-name">${product.name}</h3>
+                <p class="product-description">${product.description || 'Sin descripción'}</p>
+                <div class="product-details">
+                    <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
+                    <span class="product-category">${product.category || 'General'}</span>
+                </div>
+                <div class="product-stock">
+                    <span>Stock: ${product.stock || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                        <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
+                    </button>
+                </div>
+            </div>
+        `;
+        productsGrid.appendChild(productCard);
+    });
+}
+
+// Renderizar resumen del pedido
+function renderOrderSummary() {
+    const orderItemsList = document.getElementById('order-items-list');
+    const orderTotal = document.getElementById('order-total');
+    
+    if (!orderItemsList || !orderTotal) return;
+    
+    orderItemsList.innerHTML = '';
+    
+    if (currentSalesState.currentOrder.items.length === 0) {
+        orderItemsList.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-shopping-cart"></i>
+                <p>No hay productos en el pedido</p>
+            </div>
+        `;
+        orderTotal.value = '$0.00';
+        return;
+    }
+    
+    // Renderizar items
+    currentSalesState.currentOrder.items.forEach(item => {
+        const orderItemRow = document.createElement('div');
+        orderItemRow.className = 'order-item-row';
+        orderItemRow.innerHTML = `
+            <div class="order-item-info">
+                <div class="order-item-name">${item.product.name}</div>
+                <div class="order-item-details">
+                    <span>Precio: $${item.product.price.toFixed(2)}</span>
+                    <span>Subtotal: $${(item.product.price * item.quantity).toFixed(2)}</span>
+                </div>
+            </div>
+            <div class="order-item-controls">
+                <div class="quantity-control">
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity - 1})">-</button>
+                    <input type="number" class="quantity-input" value="${item.quantity}" min="1" 
+                           onchange="updateOrderItemQuantity(${item.product.id}, parseInt(this.value))">
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity + 1})">+</button>
+                </div>
+                <button class="remove-item" onclick="removeOrderItem(${item.product.id})">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+        `;
+        orderItemsList.appendChild(orderItemRow);
+    });
+    
+    // Actualizar total
+    const total = currentSalesState.currentOrder.items.reduce((sum, item) => {
+        return sum + (item.product.price * item.quantity);
+    }, 0);
+    
+    currentSalesState.currentOrder.total = total;
+    orderTotal.value = `$${total.toFixed(2)}`;
+}
+
+// Renderizar órdenes recientes
+function renderRecentOrders() {
+    const ordersTable = document.getElementById('orders-table');
+    if (!ordersTable) return;
+    
+    ordersTable.innerHTML = '';
+    
+    const activeOrders = currentSalesState.orders.filter(order => 
+        order.status && order.status !== 'delivered' && order.status !== 'cancelled'
+    );
+    
+    if (activeOrders.length === 0) {
+        ordersTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <i class="fas fa-receipt"></i>
+                    <p>No hay órdenes activas</p>
+                    <small>Todos los pedidos han sido completados</small>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    activeOrders.forEach(order => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name}</td>
+            <td>${order.table_number || 'N/A'}</td>
+            <td>${order.items ? order.items.length : 0} items</td>
+            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
+            <td>${getTimeElapsed(order.created_at)}</td>
+            <td>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="En preparación">
+                        <i class="fas fa-utensils"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Listo">
+                        <i class="fas fa-check"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </td>
+        `;
+        ordersTable.appendChild(row);
+    });
+}
+
+// Actualizar contadores de órdenes
+function updateOrderCounters() {
+    const stats = currentSalesState.stats;
+    
+    // Actualizar elementos del DOM si existen
+    const elements = {
+        'pending-orders': stats.pendingOrders || 0,
+        'preparing-orders': stats.preparingOrders || 0,
+        'ready-orders': stats.readyOrders || 0,
+        'delivered-orders': stats.deliveredOrders || 0
+    };
+
+    Object.entries(elements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+    });
+}
+
+// =============================================
+// FUNCIONES PARA HISTORIAL DE PEDIDOS
+// =============================================
+
+// Cargar historial de pedidos
+async function loadOrderHistory() {
+    try {
+        console.log('📜 Cargando historial de pedidos...');
+        
+        // Obtener filtros
+        const startDate = document.getElementById('start-date')?.value;
+        const endDate = document.getElementById('end-date')?.value;
+        const statusFilter = document.getElementById('status-filter')?.value;
+        
+        // Construir parámetros de consulta
+        const params = new URLSearchParams();
+        if (startDate) params.append('start_date', startDate);
+        if (endDate) params.append('end_date', endDate);
+        if (statusFilter) params.append('status', statusFilter);
+        
+        const queryString = params.toString();
+        const url = queryString ? `/api/orders?${queryString}` : '/api/orders';
+        
+        const result = await apiCall(url);
+        
+        if (result.success) {
+            currentSalesState.orders = result.orders || [];
+            renderOrderHistory();
+            showNotification(`Historial cargado: ${currentSalesState.orders.length} pedidos`, 'success');
+        } else {
+            throw new Error(result.message || 'Error al cargar historial');
+        }
+        
+    } catch (error) {
+        console.error('❌ Error cargando historial de pedidos:', error);
+        showNotification('Error al cargar historial de pedidos', 'error');
+        // Mostrar datos de ejemplo para desarrollo
+        renderOrderHistoryWithSampleData();
+    }
+}
+
+// Renderizar historial de pedidos
+function renderOrderHistory() {
+    const orderHistoryTable = document.getElementById('order-history-table');
+    if (!orderHistoryTable) return;
+    
+    orderHistoryTable.innerHTML = '';
+    
+    if (currentSalesState.orders.length === 0) {
+        orderHistoryTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <i class="fas fa-history"></i>
+                    <p>No hay pedidos en el historial</p>
+                    <small>Los pedidos completados aparecerán aquí</small>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    // Ordenar pedidos por fecha (más reciente primero)
+    const sortedOrders = [...currentSalesState.orders].sort((a, b) => 
+        new Date(b.created_at) - new Date(a.created_at)
+    );
+    
+    sortedOrders.forEach(order => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name || 'N/A'}</td>
+            <td>${order.table_number || 'N/A'}</td>
+            <td>${order.items ? order.items.length : 0} items</td>
+            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
+            <td>${formatOrderDate(order.created_at)}</td>
+            <td>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    ${order.status === 'delivered' ? `
+                    <button class="btn btn-sm btn-outline" onclick="reprintOrder(${order.id})" title="Reimprimir">
+                        <i class="fas fa-print"></i>
+                    </button>
+                    ` : ''}
+                </div>
+            </td>
+        `;
+        orderHistoryTable.appendChild(row);
+    });
+}
+
+// Formatear fecha del pedido
+function formatOrderDate(dateString) {
+    if (!dateString) return 'N/A';
+    
+    try {
+        const date = new Date(dateString);
+        return date.toLocaleDateString('es-ES', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch (error) {
+        return dateString;
+    }
+}
+
+// Filtrar pedidos
+function filterOrders() {
+    loadOrderHistory();
+}
+
+// Exportar historial
+function exportOrderHistory() {
+    try {
+        if (currentSalesState.orders.length === 0) {
+            showNotification('No hay datos para exportar', 'warning');
+            return;
+        }
+        
+        // Crear CSV
+        let csv = 'ID,Cliente,Mesa,Items,Total,Estado,Fecha\n';
+        
+        currentSalesState.orders.forEach(order => {
+            csv += `"${order.id}","${order.customer_name || ''}","${order.table_number || ''}",`;
+            csv += `"${order.items ? order.items.length : 0}","${order.total || 0}","${getStatusText(order.status)}",`;
+            csv += `"${formatOrderDate(order.created_at)}"\n`;
+        });
+        
+        // Descargar archivo
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        
+        link.setAttribute('href', url);
+        link.setAttribute('download', `historial_pedidos_${new Date().toISOString().split('T')[0]}.csv`);
+        link.style.visibility = 'hidden';
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        showNotification('Historial exportado correctamente', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error exportando historial:', error);
+        showNotification('Error al exportar historial', 'error');
+    }
+}
+
+// Datos de ejemplo para desarrollo
+function renderOrderHistoryWithSampleData() {
+    const orderHistoryTable = document.getElementById('order-history-table');
+    if (!orderHistoryTable) return;
+    
+    const sampleOrders = [
+        {
+            id: 1001,
+            customer_name: 'Juan Pérez',
+            table_number: 'Mesa 1',
+            items: [{}, {}, {}],
+            total: 45.50,
+            status: 'delivered',
+            created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+        },
+        {
+            id: 1002,
+            customer_name: 'María García',
+            table_number: 'Mesa 3',
+            items: [{}, {}],
+            total: 32.75,
+            status: 'delivered',
+            created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString()
+        },
+        {
+            id: 1003,
+            customer_name: 'Carlos López',
+            table_number: 'Barra',
+            items: [{}],
+            total: 18.00,
+            status: 'cancelled',
+            created_at: new Date().toISOString()
+        }
+    ];
+    
+    currentSalesState.orders = sampleOrders;
+    renderOrderHistory();
+    showNotification('Mostrando datos de ejemplo para desarrollo', 'info');
+}
+
+// Reimprimir pedido
+function reprintOrder(orderId) {
+    showNotification(`Función de reimpresión para pedido #${orderId}`, 'info');
+    // Aquí iría la lógica para reimprimir el pedido
+}
+
+// =============================================
+// FUNCIONES PRINCIPALES DE GESTIÓN
+// =============================================
+
+// Agregar producto al pedido
+function addProductToOrder(productId) {
+    try {
+        const product = currentSalesState.products.find(p => p.id === productId);
+        if (!product) {
+            showNotification('Producto no encontrado', 'error');
+            return;
+        }
+
+        if (product.stock <= 0) {
+            showNotification('Producto sin stock disponible', 'error');
+            return;
+        }
+
+        const existingItem = currentSalesState.currentOrder.items.find(
+            item => item.product.id === productId
+        );
+
+        if (existingItem) {
+            existingItem.quantity += 1;
+        } else {
+            currentSalesState.currentOrder.items.push({
+                product: product,
+                quantity: 1
+            });
+        }
+
+        renderOrderSummary();
+        showNotification(`${product.name} agregado al pedido`, 'success');
+        
+    } catch (error) {
+        console.error('❌ Error agregando producto:', error);
+        showNotification('Error al agregar producto', 'error');
+    }
+}
+
+// Actualizar cantidad de item
+function updateOrderItemQuantity(productId, newQuantity) {
+    try {
+        if (newQuantity < 1) {
+            removeOrderItem(productId);
+            return;
+        }
+
+        const orderItem = currentSalesState.currentOrder.items.find(
+            item => item.product.id === productId
+        );
+
+        if (orderItem) {
+            if (newQuantity > orderItem.product.stock) {
+                showNotification(`Stock insuficiente. Disponible: ${orderItem.product.stock}`, 'warning');
+                return;
+            }
+            
+            orderItem.quantity = newQuantity;
+            renderOrderSummary();
+        }
+    } catch (error) {
+        console.error('❌ Error actualizando cantidad:', error);
+    }
+}
+
+// Remover item del pedido
+function removeOrderItem(productId) {
+    try {
+        currentSalesState.currentOrder.items = currentSalesState.currentOrder.items.filter(
+            item => item.product.id !== productId
+        );
+        renderOrderSummary();
+        showNotification('Producto removido del pedido', 'info');
+    } catch (error) {
+        console.error('❌ Error removiendo item:', error);
+    }
+}
+
+// Seleccionar categoría
+function selectCategory(categoryId) {
+    currentSalesState.selectedCategory = categoryId;
+    renderCategories();
+    renderProducts(categoryId);
+}
+
+// Manejar envío del pedido
+// Manejar envío del pedido - VERSIÓN CORREGIDA
+async function handleOrderSubmit(e) {
+    e.preventDefault();
+    
+    try {
+        if (currentSalesState.currentOrder.items.length === 0) {
+            showNotification('Agrega al menos un producto al pedido', 'error');
+            return;
+        }
+
+        // Obtener datos del formulario CON VERIFICACIÓN
+        const customerName = document.getElementById('customer-name');
+        const customerPhone = document.getElementById('customer-phone');
+        const deliveryAddress = document.getElementById('delivery-address');
+        const tableNumber = document.getElementById('table-number');
+        const paymentMethod = document.getElementById('payment-method');
+
+        // Verificar que los elementos existen antes de usar .value
+        if (!customerName || !customerPhone || !deliveryAddress || !paymentMethod) {
+            console.error('❌ Elementos del formulario no encontrados:', {
+                customerName: !!customerName,
+                customerPhone: !!customerPhone,
+                deliveryAddress: !!deliveryAddress,
+                tableNumber: !!tableNumber,
+                paymentMethod: !!paymentMethod
+            });
+            showNotification('Error: Formulario incompleto. Recarga la página.', 'error');
+            return;
+        }
+
+        // Obtener valores
+        const customerNameValue = customerName.value;
+        const customerPhoneValue = customerPhone.value;
+        const deliveryAddressValue = deliveryAddress.value;
+        const tableNumberValue = tableNumber ? tableNumber.value : null;
+        const paymentMethodValue = paymentMethod.value;
+
+        // Validar campos requeridos
+        if (!customerNameValue.trim() || !customerPhoneValue.trim() || !deliveryAddressValue.trim() || !paymentMethodValue.trim()) {
+            showNotification('Completa todos los campos requeridos', 'error');
+            return;
+        }
+
+        // Preparar datos para enviar
+        const orderData = {
+            customer_name: customerNameValue,
+            customer_phone: customerPhoneValue,
+            delivery_address: deliveryAddressValue,
+            table_number: tableNumberValue,
+            payment_method: paymentMethodValue,
+            total: currentSalesState.currentOrder.total,
+            items: currentSalesState.currentOrder.items.map(item => ({
+                product_id: item.product.id,
+                quantity: item.quantity,
+                price: item.product.price
+            }))
+        };
+
+        console.log('📤 Enviando pedido:', orderData);
+
+        // Enviar pedido al backend
+        const result = await apiCall('/api/orders', {
+            method: 'POST',
+            body: JSON.stringify(orderData)
+        });
+
+        if (result.success) {
+            showNotification('Pedido creado exitosamente', 'success');
+            resetOrderForm();
+            
+            // Recargar datos
+            await loadOrdersFromBackend();
+            await loadSalesStats();
+            renderRecentOrders();
+            updateOrderCounters();
+            
+        } else {
+            throw new Error(result.message || 'Error al crear pedido');
+        }
+
+    } catch (error) {
+        console.error('❌ Error creando pedido:', error);
+        showNotification('Error al crear pedido: ' + error.message, 'error');
+    }
+}
+
+// Reiniciar formulario de pedido
+function resetOrderForm() {
+    currentSalesState.currentOrder = {
+        items: [],
+        total: 0,
+        customer: {},
+        paymentMethod: ''
+    };
+
+    const orderForm = document.getElementById('order-form');
+    if (orderForm) orderForm.reset();
+
+    renderOrderSummary();
+    showNotification('Formulario reiniciado', 'info');
+}
+
+// =============================================
+// FUNCIONES ADICIONALES PARA GESTIÓN DE ÓRDENES
+// =============================================
+
+// Ver detalles de orden
+async function viewOrderDetails(orderId) {
+    try {
+        const result = await apiCall(`/api/orders/${orderId}`);
+        if (result.success) {
+            showOrderDetailsModal(result.order);
+        }
+    } catch (error) {
+        console.error('❌ Error cargando detalles de orden:', error);
+        showNotification('Error al cargar detalles de la orden', 'error');
+    }
+}
+
+// Actualizar estado de orden rápidamente
+async function updateOrderStatusQuick(orderId, newStatus) {
+    try {
+        const result = await apiCall(`/api/orders/${orderId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ status: newStatus })
+        });
+
+        if (result.success) {
+            showNotification(`Orden actualizada a: ${getStatusText(newStatus)}`, 'success');
+            
+            // Recargar datos
+            await loadOrdersFromBackend();
+            await loadSalesStats();
+            renderRecentOrders();
+            updateOrderCounters();
+        }
+    } catch (error) {
+        console.error('❌ Error actualizando orden:', error);
+        showNotification('Error al actualizar orden', 'error');
+    }
+}
+
+// Cancelar orden
+async function cancelOrder(orderId) {
+    if (!confirm('¿Estás seguro de que deseas cancelar esta orden?')) {
+        return;
+    }
+
+    try {
+        const result = await apiCall(`/api/orders/${orderId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ status: 'cancelled' })
+        });
+
+        if (result.success) {
+            showNotification('Orden cancelada exitosamente', 'success');
+            
+            // Recargar datos
+            await loadOrdersFromBackend();
+            await loadSalesStats();
+            renderRecentOrders();
+            updateOrderCounters();
+        }
+    } catch (error) {
+        console.error('❌ Error cancelando orden:', error);
+        showNotification('Error al cancelar orden', 'error');
+    }
+}
+
+// Mostrar modal de detalles de orden
+function showOrderDetailsModal(order) {
+    const modalContent = document.getElementById('order-details-content');
+    if (!modalContent) return;
+
+    const itemsHtml = order.items.map(item => `
+        <div class="order-detail-item">
+            <div class="item-name">${item.product_name}</div>
+            <div class="item-quantity">${item.quantity} x $${item.price.toFixed(2)}</div>
+            <div class="item-subtotal">$${(item.quantity * item.price).toFixed(2)}</div>
+        </div>
+    `).join('');
+
+    modalContent.innerHTML = `
+        <div class="order-details">
+            <div class="detail-section">
+                <h4>Información del Cliente</h4>
+                <p><strong>Nombre:</strong> ${order.customer_name}</p>
+                <p><strong>Teléfono:</strong> ${order.customer_phone}</p>
+                <p><strong>Dirección:</strong> ${order.delivery_address}</p>
+                ${order.table_number ? `<p><strong>Mesa:</strong> ${order.table_number}</p>` : ''}
+            </div>
+            
+            <div class="detail-section">
+                <h4>Detalles del Pedido</h4>
+                <div class="order-items-details">
+                    ${itemsHtml}
+                </div>
+                <div class="order-total-detail">
+                    <strong>Total: $${order.total.toFixed(2)}</strong>
+                </div>
+            </div>
+            
+            <div class="detail-section">
+                <h4>Información de Pago</h4>
+                <p><strong>Método:</strong> ${order.payment_method}</p>
+                <p><strong>Estado:</strong> <span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></p>
+                <p><strong>Creado por:</strong> ${order.created_by_name || 'Sistema'}</p>
+                <p><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleString()}</p>
+            </div>
+        </div>
+    `;
+
+    // Abrir modal
+    const modal = document.getElementById('order-details-modal');
+    if (modal) {
+        modal.classList.add('active');
+    }
+}
+
+// =============================================
+// FUNCIONES PARA MAPA DE MESAS
+// =============================================
+
+// Reiniciar posiciones de las mesas
+function resetTablePositions() {
+    try {
+        console.log('🔄 Reiniciando posiciones de mesas...');
+        
+        if (!confirm('¿Estás seguro de que deseas reiniciar todas las posiciones de las mesas? Esta acción no se puede deshacer.')) {
+            return;
+        }
+
+        // Obtener todas las mesas
+        const tables = document.querySelectorAll('.table');
+        
+        tables.forEach(table => {
+            // Remover estilos de posición personalizados
+            table.style.removeProperty('left');
+            table.style.removeProperty('top');
+            table.style.removeProperty('position');
+            
+            // Remover atributos de posición guardados
+            table.removeAttribute('data-x');
+            table.removeAttribute('data-y');
+        });
+
+        showNotification('Posiciones de mesas reiniciadas correctamente', 'success');
+        
+        // Guardar en localStorage si es necesario
+        if (typeof(Storage) !== "undefined") {
+            localStorage.removeItem('tablePositions');
+        }
+        
+    } catch (error) {
+        console.error('❌ Error reiniciando posiciones:', error);
+        showNotification('Error al reiniciar posiciones', 'error');
+    }
+}
+
+// Hacer la función disponible globalmente
+window.resetTablePositions = resetTablePositions;
+
+// Función para guardar posiciones de mesas (si las mesas son arrastrables)
+// Guardar posiciones en localStorage - VERSIÓN MEJORADA
+function saveTablePositions() {
+    try {
+        const tables = document.querySelectorAll('.table');
+        const positions = {};
+        
+        console.log(`💾 Guardando ${tables.length} mesas...`);
+        
+        tables.forEach(table => {
+            const tableId = table.getAttribute('data-table-id');
+            if (tableId) {
+                const tableNumberElem = table.querySelector('.table-number');
+                const tableCapacityElem = table.querySelector('.table-capacity');
+                const tableStatusElem = table.querySelector('.table-status');
+                
+                positions[tableId] = {
+                    x: table.style.left,
+                    y: table.style.top,
+                    number: tableNumberElem ? tableNumberElem.textContent : 'Mesa',
+                    capacity: tableCapacityElem ? tableCapacityElem.textContent : '4 pers.',
+                    status: table.classList.contains('table-occupied') ? 'occupied' : 'available'
+                };
+            }
+        });
+        
+        if (typeof(Storage) !== "undefined") {
+            localStorage.setItem('tablePositions', JSON.stringify(positions));
+            console.log(`✅ ${Object.keys(positions).length} mesas guardadas en localStorage`);
+        } else {
+            console.log('❌ localStorage no disponible');
+        }
+        
+        return positions;
+    } catch (error) {
+        console.error('❌ Error guardando posiciones:', error);
+        return {};
+    }
+}
+
+// Función para cargar posiciones de mesas
+function loadTablePositions() {
+    try {
+        if (typeof(Storage) !== "undefined") {
+            const saved = localStorage.getItem('tablePositions');
+            if (saved) {
+                return JSON.parse(saved);
+            }
+        }
+        return {};
+    } catch (error) {
+        console.error('❌ Error cargando posiciones:', error);
+        return {};
+    }
+}
+
+// Hacer arrastrables las mesas (si es necesario)
+function makeTablesDraggable() {
+    try {
+        const tables = document.querySelectorAll('.table');
+        let isDragging = false;
+        let currentTable = null;
+        let offsetX, offsetY;
+
+        tables.forEach(table => {
+            // Hacer la mesa arrastrable
+            table.addEventListener('mousedown', startDrag);
+            
+            // Agregar estilo cursor
+            table.style.cursor = 'grab';
+        });
+
+        function startDrag(e) {
+            isDragging = true;
+            currentTable = e.target.closest('.table');
+            
+            if (!currentTable) return;
+            
+            const rect = currentTable.getBoundingClientRect();
+            offsetX = e.clientX - rect.left;
+            offsetY = e.clientY - rect.top;
+            
+            currentTable.style.cursor = 'grabbing';
+            currentTable.style.zIndex = '1000';
+            
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+            
+            e.preventDefault();
+        }
+
+        function drag(e) {
+            if (!isDragging || !currentTable) return;
+            
+            const container = document.querySelector('.table-map-container');
+            if (!container) return;
+            
+            const containerRect = container.getBoundingClientRect();
+            
+            let x = e.clientX - containerRect.left - offsetX;
+            let y = e.clientY - containerRect.top - offsetY;
+            
+            // Limitar dentro del contenedor
+            x = Math.max(0, Math.min(x, containerRect.width - currentTable.offsetWidth));
+            y = Math.max(0, Math.min(y, containerRect.height - currentTable.offsetHeight));
+            
+            currentTable.style.position = 'absolute';
+            currentTable.style.left = x + 'px';
+            currentTable.style.top = y + 'px';
+            
+            // Guardar posición
+            currentTable.setAttribute('data-x', x);
+            currentTable.setAttribute('data-y', y);
+        }
+
+        function stopDrag() {
+            if (isDragging && currentTable) {
+                currentTable.style.cursor = 'grab';
+                currentTable.style.zIndex = '';
+                
+                // Guardar todas las posiciones
+                saveTablePositions();
+            }
+            
+            isDragging = false;
+            currentTable = null;
+            
+            document.removeEventListener('mousemove', drag);
+            document.removeEventListener('mouseup', stopDrag);
+        }
+
+        // Cargar posiciones guardadas
+        const savedPositions = loadTablePositions();
+        tables.forEach(table => {
+            const tableId = table.getAttribute('data-table-id') || table.id;
+            if (tableId && savedPositions[tableId]) {
+                table.style.position = 'absolute';
+                table.style.left = savedPositions[tableId].x;
+                table.style.top = savedPositions[tableId].y;
+            }
+        });
+
+        console.log('✅ Mesas configuradas como arrastrables');
+    } catch (error) {
+        console.error('❌ Error configurando mesas arrastrables:', error);
+    }
+}
+
+// Inicializar funcionalidad de mesas cuando se cambie a la pestaña table-map
+// Inicializar funcionalidad de mesas - VERSIÓN MEJORADA
+function initializeTableMap() {
+    console.log('🗺️ Inicializando mapa de mesas...');
+    
+    // Verificar que el contenedor existe
+    if (!ensureTableMapContainer()) {
+        console.error('❌ No se pudo inicializar el mapa de mesas');
+        return;
+    }
+    
+    // Cargar mesas existentes
+    loadTablesFromBackend();
+    
+    console.log('✅ Mapa de mesas inicializado completamente');
+}
+
+// Verificar y preparar el contenedor de mesas - VERSIÓN MEJORADA
+function ensureTableMapContainer() {
+    try {
+        const tableMapArea = document.getElementById('table-map-area');
+        if (!tableMapArea) {
+            console.error('❌ table-map-area no encontrado en el DOM');
+            return false;
+        }
+        
+        // Asegurar estilos básicos
+        tableMapArea.style.position = 'relative';
+        tableMapArea.style.minHeight = '500px';
+        tableMapArea.style.background = '#f8f9fa';
+        tableMapArea.style.border = '2px dashed #dee2e6';
+        tableMapArea.style.borderRadius = '8px';
+        tableMapArea.style.overflow = 'auto';
+        
+        console.log('✅ Contenedor de mesas verificado y preparado');
+        return true;
+        
+    } catch (error) {
+        console.error('❌ Error preparando contenedor de mesas:', error);
+        return false;
+    }
+}
+
+// Diagnosticar el estado del mapa de mesas
+function diagnoseTableMap() {
+    console.log('🔍 Diagnóstico del Mapa de Mesas:');
+    console.log('📍 table-map-area:', document.getElementById('table-map-area'));
+    console.log('📍 tables-list:', document.getElementById('tables-list'));
+    console.log('📍 Mesas en DOM:', document.querySelectorAll('.table').length);
+    console.log('📍 Ancho contenedor:', document.getElementById('table-map-area')?.clientWidth);
+    console.log('📍 Alto contenedor:', document.getElementById('table-map-area')?.clientHeight);
+    
+    // Verificar estructura de cada mesa
+    const tables = document.querySelectorAll('.table');
+    tables.forEach((table, index) => {
+        console.log(`📋 Mesa ${index + 1}:`, {
+            id: table.getAttribute('data-table-id'),
+            number: table.querySelector('.table-number')?.textContent,
+            capacity: table.querySelector('.table-capacity')?.textContent,
+            status: table.querySelector('.table-status')?.textContent
+        });
+    });
+}
+
+// =============================================
+// FUNCIONES ACTUALIZADAS PARA GESTIÓN DE MESAS
+// =============================================
+
+// Eliminar una mesa - VERSIÓN ACTUALIZADA
+function removeTable(tableId) {
+    try {
+        if (!confirm('¿Estás seguro de que deseas eliminar esta mesa? Esta acción no se puede deshacer.')) {
+            return;
+        }
+        
+        console.log(`🗑️ Intentando eliminar mesa con ID: ${tableId}`);
+        
+        // Buscar la mesa en el mapa
+        const table = document.querySelector(`.table[data-table-id="${tableId}"]`);
+        if (table) {
+            // Marcar como eliminada en lugar de remover inmediatamente
+            const tableStatus = table.querySelector('.table-status');
+            if (tableStatus) {
+                tableStatus.textContent = 'Eliminada';
+                table.style.opacity = '0.5';
+                table.style.background = '#6c757d';
+            }
+            
+            console.log(`✅ Mesa ${tableId} marcada como eliminada`);
+        }
+        
+        // Actualizar lista y select
+        updateTablesList();
+        updateTableSelect();
+        
+        // Guardar cambios
+        saveTablePositions();
+        
+        showNotification('Mesa eliminada correctamente', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error eliminando mesa:', error);
+        showNotification('Error al eliminar mesa', 'error');
+    }
+}
+
+// Cargar mesas existentes - VERSIÓN ACTUALIZADA
+function loadTablesFromBackend() {
+    try {
+        console.log('📋 Cargando configuración de mesas desde localStorage...');
+        
+        // Cargar posiciones guardadas
+        const savedPositions = loadTablePositions();
+        
+        if (Object.keys(savedPositions).length > 0) {
+            console.log(`💾 Encontradas ${Object.keys(savedPositions).length} mesas guardadas`);
+            
+            // Limpiar mesas existentes para evitar duplicados
+            const tableMapArea = document.getElementById('table-map-area');
+            if (tableMapArea) {
+                tableMapArea.innerHTML = '';
+            }
+            
+            // Recrear mesas desde localStorage
+            Object.entries(savedPositions).forEach(([tableId, tableData]) => {
+                try {
+                    console.log(`🔄 Cargando mesa: ${tableData.number}`, tableData);
+                    
+                    // Crear la mesa
+                    const table = document.createElement('div');
+                    table.className = `table table-${tableData.status || 'available'}`;
+                    table.setAttribute('data-table-id', tableId);
+                    table.innerHTML = `
+                        <div class="table-number">${tableData.number}</div>
+                        <div class="table-capacity">${tableData.capacity}</div>
+                        <div class="table-status">${tableData.status === 'occupied' ? 'Ocupada' : 'Disponible'}</div>
+                    `;
+                    
+                    // Restaurar posición
+                    if (tableData.x && tableData.y) {
+                        table.style.position = 'absolute';
+                        table.style.left = tableData.x;
+                        table.style.top = tableData.y;
+                    } else {
+                        // Posición por defecto si no hay coordenadas guardadas
+                        table.style.position = 'absolute';
+                        table.style.left = '50px';
+                        table.style.top = '50px';
+                    }
+                    
+                    // Hacerla arrastrable
+                    makeTableDraggable(table);
+                    
+                    // Agregar evento de click para selección
+                    table.addEventListener('click', function() {
+                        selectTableForOrder({
+                            id: tableId,
+                            number: tableData.number,
+                            capacity: parseInt(tableData.capacity) || 4,
+                            status: tableData.status || 'available'
+                        });
+                    });
+                    
+                    // Agregar al DOM
+                    const tableMapArea = document.getElementById('table-map-area');
+                    if (tableMapArea) {
+                        tableMapArea.appendChild(table);
+                        console.log(`✅ Mesa ${tableData.number} cargada correctamente`);
+                    }
+                    
+                } catch (tableError) {
+                    console.error(`❌ Error cargando mesa ${tableId}:`, tableError);
+                }
+            });
+            
+            // Actualizar lista de mesas
+            updateTablesList();
+            
+            // ✅ ACTUALIZAR SELECT DE MESAS
+            updateTableSelect();
+            
+            console.log('✅ Mesas cargadas y select actualizado');
+            
+        } else {
+            console.log('ℹ️ No hay mesas guardadas, creando mesas por defecto');
+            createDefaultTables();
+        }
+        
+    } catch (error) {
+        console.error('❌ Error cargando mesas:', error);
+        // Crear mesas por defecto en caso de error
+        createDefaultTables();
+    }
+}
+
+// Función para cambiar pestañas - VERSIÓN MEJORADA
+function showTab(tabName) {
+    console.log(`📑 Cambiando a pestaña: ${tabName}`);
+    
+    // Ocultar todas las pestañas
+    const tabPanes = document.querySelectorAll('.tab-pane');
+    tabPanes.forEach(pane => {
+        pane.classList.remove('active');
+    });
+    
+    // Remover activo de todas las pestañas
+    const tabs = document.querySelectorAll('.dashboard-tabs .tab');
+    tabs.forEach(tab => {
+        tab.classList.remove('active');
+    });
+    
+    // Activar pestaña seleccionada
+    const selectedTab = document.querySelector(`[data-tab="${tabName}"]`);
+    const selectedPane = document.getElementById(tabName);
+    
+    if (selectedTab && selectedPane) {
+        selectedTab.classList.add('active');
+        selectedPane.classList.add('active');
+        
+        // Ejecutar acciones específicas de cada pestaña
+        switch(tabName) {
+            case 'active-orders':
+                loadOrdersFromBackend();
+                renderRecentOrders();
+                break;
+            case 'order-history':
+                loadOrderHistory();
+                break;
+            case 'table-map':
+                initializeTableMap();
+                break;
+            case 'new-order':
+                // ✅ ACTUALIZAR SELECT DE MESAS AL CAMBIAR A NUEVO PEDIDO
+                updateTableSelect();
+                break;
+            case 'reports':
+                // generateReport(); // Si tienes esta función
+                break;
+        }
+    }
+}
+
+// Actualizar el select de mesas en el formulario de pedido
+function updateTableSelect() {
+    try {
+        const tableSelect = document.getElementById('table-number');
+        if (!tableSelect) {
+            console.log('ℹ️ Select de mesas no encontrado');
+            return;
+        }
+
+        // Obtener todas las mesas disponibles
+        const tables = document.querySelectorAll('.table');
+        const availableTables = Array.from(tables).filter(table => {
+            const statusElement = table.querySelector('.table-status');
+            return statusElement && statusElement.textContent !== 'Eliminada';
+        });
+
+        // Guardar la selección actual
+        const currentValue = tableSelect.value;
+
+        // Limpiar el select
+        tableSelect.innerHTML = '<option value="">Seleccionar mesa</option>';
+
+        // Agregar opción para delivery/takeaway
+        tableSelect.innerHTML += '<option value="Delivery">Delivery</option>';
+        tableSelect.innerHTML += '<option value="Takeaway">Takeaway</option>';
+
+        // Agregar las mesas disponibles
+        availableTables.forEach(table => {
+            const tableNumberElement = table.querySelector('.table-number');
+            if (tableNumberElement) {
+                const tableNumber = tableNumberElement.textContent;
+                const option = document.createElement('option');
+                option.value = tableNumber;
+                option.textContent = tableNumber;
+                tableSelect.appendChild(option);
+            }
+        });
+
+        // Restaurar la selección si aún existe
+        if (currentValue && Array.from(tableSelect.options).some(option => option.value === currentValue)) {
+            tableSelect.value = currentValue;
+        }
+
+        console.log(`✅ Select de mesas actualizado con ${availableTables.length} mesas disponibles`);
+    } catch (error) {
+        console.error('❌ Error actualizando select de mesas:', error);
+    }
+}
+
+// Crear mesas por defecto
+function createDefaultTables() {
+    const defaultTables = [
+        { name: 'Mesa 1', capacity: 4 },
+        { name: 'Mesa 2', capacity: 2 },
+        { name: 'Mesa 3', capacity: 6 },
+        { name: 'Mesa 4', capacity: 4 }
+    ];
+    
+    defaultTables.forEach(table => {
+        addNewTable(table.name, table.capacity);
+    });
+}
+
+// Renderizar mesas en el mapa
+function renderTables(tables) {
+    const tableMap = document.querySelector('.table-map-container');
+    if (!tableMap) return;
+    
+    tableMap.innerHTML = '';
+    
+    tables.forEach(table => {
+        const tableElement = document.createElement('div');
+        tableElement.className = `table table-${table.status}`;
+        tableElement.setAttribute('data-table-id', table.id);
+        tableElement.innerHTML = `
+            <div class="table-number">${table.number}</div>
+            <div class="table-capacity">${table.capacity} pers.</div>
+            <div class="table-status">${getTableStatusText(table.status)}</div>
+        `;
+        
+        // Agregar evento de click para asignar mesa a orden
+        tableElement.addEventListener('click', () => {
+            selectTableForOrder(table);
+        });
+        
+        tableMap.appendChild(tableElement);
+    });
+    
+    // Hacer las mesas arrastrables después de renderizar
+    makeTablesDraggable();
+}
+
+// Obtener texto del estado de la mesa
+function getTableStatusText(status) {
+    const statusMap = {
+        'available': 'Disponible',
+        'occupied': 'Ocupada',
+        'reserved': 'Reservada',
+        'cleaning': 'Limpieza'
+    };
+    return statusMap[status] || status;
+}
+
+// Seleccionar mesa para la orden actual
+function selectTableForOrder(table) {
+    try {
+        if (table.status !== 'available') {
+            showNotification(`La ${table.number} no está disponible`, 'warning');
+            return;
+        }
+        
+        const tableNumberInput = document.getElementById('table-number');
+        if (tableNumberInput) {
+            tableNumberInput.value = table.number;
+            showNotification(`${table.number} seleccionada para el pedido`, 'success');
+        }
+        
+        // Resaltar la mesa seleccionada
+        const tables = document.querySelectorAll('.table');
+        tables.forEach(t => t.classList.remove('selected'));
+        
+        const selectedTable = document.querySelector(`[data-table-id="${table.id}"]`);
+        if (selectedTable) {
+            selectedTable.classList.add('selected');
+        }
+    } catch (error) {
+        console.error('❌ Error seleccionando mesa:', error);
+    }
+}
+
+// =============================================
+// FUNCIONES PARA GESTIÓN DE MESAS - CORREGIDAS
+// =============================================
+
+// Manejar el envío del formulario de agregar mesa
+function handleAddTableForm(event) {
+    try {
+        // ✅ PREVENIR LA RECARGA DE PÁGINA
+        event.preventDefault();
+        
+        console.log('📝 Procesando formulario de mesa...');
+        
+        // Obtener valores del formulario
+        const tableName = document.getElementById('table-name').value;
+        const tableCapacity = document.getElementById('table-capacity').value;
+        
+        if (!tableName || !tableCapacity) {
+            showNotification('Por favor, completa todos los campos', 'error');
+            return false;
+        }
+        
+        // Agregar la nueva mesa
+        addNewTable(tableName, parseInt(tableCapacity));
+        
+        // Limpiar el formulario
+        document.getElementById('add-table-form').reset();
+        
+        // ✅ IMPORTANTE: Retornar false para prevenir el submit
+        return false;
+        
+    } catch (error) {
+        console.error('❌ Error en handleAddTableForm:', error);
+        showNotification('Error al procesar el formulario', 'error');
+        return false;
+    }
+}
+
+// Agregar nueva mesa al mapa
+// Agregar nueva mesa al mapa - VERSIÓN MEJORADA
+function addNewTable(name, capacity = 4) {
+    try {
+        console.log('➕ Agregando nueva mesa:', name, 'Capacidad:', capacity);
+        
+        // Obtener el contenedor de mesas
+        const tableMapArea = document.getElementById('table-map-area');
+        if (!tableMapArea) {
+            console.error('❌ No se encontró el área de mesas (table-map-area)');
+            showNotification('Error: No se encontró el área de mesas', 'error');
+            return null;
+        }
+        
+        // Validar parámetros
+        const tableName = name && name.trim() !== '' ? name.trim() : `Mesa ${tableMapArea.children.length + 1}`;
+        const tableCapacity = parseInt(capacity) || 4;
+        
+        // Contar mesas existentes
+        const existingTables = tableMapArea.querySelectorAll('.table');
+        const newTableId = `table-${Date.now()}`;
+        
+        console.log(`🆕 Creando mesa: ${tableName} (ID: ${newTableId})`);
+        
+        // Crear nueva mesa con estructura robusta
+        const newTable = document.createElement('div');
+        newTable.className = 'table table-available';
+        newTable.setAttribute('data-table-id', newTableId);
+        
+        // ✅ USAR innerHTML CON ESTRUCTURA COMPLETA Y VERIFICADA
+        newTable.innerHTML = `
+            <div class="table-number">${tableName}</div>
+            <div class="table-capacity">${tableCapacity} pers.</div>
+            <div class="table-status">Disponible</div>
+        `;
+        
+        // Posicionar la nueva mesa de forma inteligente
+        const containerWidth = tableMapArea.clientWidth;
+        const containerHeight = tableMapArea.clientHeight;
+        
+        // Calcular posición para evitar superposición
+        const tablesPerRow = Math.floor((containerWidth - 100) / 120); // 120px por mesa + margen
+        const row = Math.floor(existingTables.length / tablesPerRow);
+        const col = existingTables.length % tablesPerRow;
+        
+        const posX = 50 + (col * 120);
+        const posY = 50 + (row * 120);
+        
+        // Asegurar que esté dentro de los límites
+        const safeX = Math.max(20, Math.min(posX, containerWidth - 120));
+        const safeY = Math.max(20, Math.min(posY, containerHeight - 120));
+        
+        newTable.style.position = 'absolute';
+        newTable.style.left = safeX + 'px';
+        newTable.style.top = safeY + 'px';
+        
+        console.log(`📍 Posicionando mesa en: ${safeX}px, ${safeY}px`);
+        
+        // Hacerla arrastrable
+        makeTableDraggable(newTable);
+        
+        // Agregar evento de click para selección
+        newTable.addEventListener('click', function() {
+            console.log(`🎯 Mesa ${tableName} seleccionada`);
+            selectTableForOrder({
+                id: newTableId,
+                number: tableName,
+                capacity: tableCapacity,
+                status: 'available'
+            });
+        });
+        
+        // Agregar al DOM
+        tableMapArea.appendChild(newTable);
+        
+        console.log('✅ Mesa agregada al DOM correctamente');
+        
+        // Actualizar la lista de mesas
+        updateTablesList();
+        
+        // Actualizar el select de mesas
+        updateTableSelect();
+        
+        showNotification(`Mesa "${tableName}" agregada correctamente`, 'success');
+        
+        return newTable;
+        
+    } catch (error) {
+        console.error('❌ Error crítico en addNewTable:', error);
+        showNotification('Error al agregar mesa', 'error');
+        return null;
+    }
+}
+
+// Limpiar todas las mesas y localStorage
+function clearAllTables() {
+    try {
+        if (!confirm('¿Estás seguro de que deseas eliminar TODAS las mesas? Esta acción no se puede deshacer.')) {
+            return;
+        }
+        
+        // Eliminar todas las mesas del DOM
+        const tables = document.querySelectorAll('.table');
+        tables.forEach(table => table.remove());
+        
+        // Limpiar localStorage
+        if (typeof(Storage) !== "undefined") {
+            localStorage.removeItem('tablePositions');
+        }
+        
+        // Actualizar lista
+        updateTablesList();
+        
+        // Actualizar select
+        updateTableSelect();
+        
+        showNotification('Todas las mesas han sido eliminadas', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error limpiando mesas:', error);
+        showNotification('Error al limpiar mesas', 'error');
+    }
+}
+
+// Actualizar la lista de mesas en el sidebar - VERSIÓN CON EVENT DELEGATION
+function updateTablesList() {
+    try {
+        const tablesList = document.getElementById('tables-list');
+        if (!tablesList) {
+            console.log('⚠️ Elemento tables-list no encontrado en el DOM');
+            return;
+        }
+        
+        const tables = document.querySelectorAll('.table');
+        console.log(`📊 Encontradas ${tables.length} mesas para actualizar lista`);
+
+        if (tables.length === 0) {
+            tablesList.innerHTML = `
+                <h5>Lista de Mesas</h5>
+                <div class="empty-state">
+                    <i class="fas fa-table"></i>
+                    <p>No hay mesas</p>
+                    <small>Agrega mesas usando el formulario</small>
+                </div>
+            `;
+            return;
+        }
+
+        let html = `
+            <h5>Lista de Mesas</h5>
+            <div class="tables-list-items" id="tables-list-items">
+        `;
+        
+        tables.forEach((table, index) => {
+            try {
+                const tableNumberElem = table.querySelector('.table-number');
+                const tableCapacityElem = table.querySelector('.table-capacity');
+                const tableStatusElem = table.querySelector('.table-status');
+                
+                const tableNumber = tableNumberElem ? tableNumberElem.textContent : `Mesa ${index + 1}`;
+                const tableCapacity = tableCapacityElem ? tableCapacityElem.textContent : '? pers.';
+                const tableStatus = tableStatusElem ? tableStatusElem.textContent : 'Desconocido';
+                const tableId = table.getAttribute('data-table-id') || `table-${Date.now()}-${index}`;
+                
+                html += `
+                    <div class="table-list-item" data-table-id="${tableId}">
+                        <div class="table-list-info">
+                            <div class="table-list-name">${tableNumber}</div>
+                            <div class="table-list-details">${tableCapacity} - ${tableStatus}</div>
+                        </div>
+                        <button class="table-list-action" data-table-id="${tableId}" title="Eliminar mesa">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+            } catch (tableError) {
+                console.error(`❌ Error procesando mesa ${index}:`, tableError);
+            }
+        });
+        
+        html += '</div>';
+        tablesList.innerHTML = html;
+        
+        // ✅ CONFIGURAR EVENT DELEGATION PARA LOS BOTONES DE ELIMINAR
+        setupTableDeleteEvents();
+        
+        console.log('✅ Lista de mesas actualizada correctamente');
+        
+    } catch (error) {
+        console.error('❌ Error crítico en updateTablesList:', error);
+    }
+}
+
+function setupTableDeleteEvents() {
+    const tablesList = document.getElementById('tables-list');
+    if (!tablesList) return;
+    
+    // Usar event delegation para manejar los clics en los botones de eliminar
+    tablesList.addEventListener('click', function(event) {
+        // Verificar si el clic fue en un botón de eliminar o en el icono dentro del botón
+        const deleteButton = event.target.closest('.table-list-action');
+        if (deleteButton) {
+            const tableId = deleteButton.getAttribute('data-table-id');
+            if (tableId) {
+                removeTable(tableId);
+            }
+        }
+    });
+}
+
+// Hacer una mesa individual arrastrable
+function makeTableDraggable(table) {
+    let isDragging = false;
+    let offsetX, offsetY;
+
+    table.addEventListener('mousedown', startDrag);
+    table.style.cursor = 'grab';
+
+    function startDrag(e) {
+        isDragging = true;
+        const rect = table.getBoundingClientRect();
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        
+        table.style.cursor = 'grabbing';
+        table.style.zIndex = '1000';
+        
+        document.addEventListener('mousemove', drag);
+        document.addEventListener('mouseup', stopDrag);
+        
+        e.preventDefault();
+    }
+
+    function drag(e) {
+        if (!isDragging) return;
+        
+        const container = document.querySelector('.table-map-area');
+        if (!container) return;
+        
+        const containerRect = container.getBoundingClientRect();
+        
+        let x = e.clientX - containerRect.left - offsetX;
+        let y = e.clientY - containerRect.top - offsetY;
+        
+        // Limitar dentro del contenedor
+        x = Math.max(10, Math.min(x, containerRect.width - table.offsetWidth - 10));
+        y = Math.max(10, Math.min(y, containerRect.height - table.offsetHeight - 10));
+        
+        table.style.left = x + 'px';
+        table.style.top = y + 'px';
+        
+        table.setAttribute('data-x', x);
+        table.setAttribute('data-y', y);
+    }
+
+    function stopDrag() {
+        isDragging = false;
+        table.style.cursor = 'grab';
+        table.style.zIndex = '';
+        
+        document.removeEventListener('mousemove', drag);
+        document.removeEventListener('mouseup', stopDrag);
+        
+        // Guardar posición
+        saveTablePositions();
+    }
+}
+
+// Guardar diseño de mesas
+function saveTableLayout() {
+    try {
+        const positions = saveTablePositions();
+        showNotification('Diseño de mesas guardado correctamente', 'success');
+        console.log('💾 Diseño guardado:', positions);
+    } catch (error) {
+        console.error('❌ Error guardando diseño:', error);
+        showNotification('Error al guardar diseño', 'error');
+    }
+}
+
+// =============================================
+// FUNCIONES DE UTILIDAD
+// =============================================
+
+// Mostrar notificación
+function showNotification(message, type = 'info') {
+    console.log(`📢 [${type.toUpperCase()}] ${message}`);
+    
+    // Buscar contenedor de notificaciones existente o crear uno
+    let notificationContainer = document.querySelector('.notification-container');
+    if (!notificationContainer) {
+        notificationContainer = document.createElement('div');
+        notificationContainer.className = 'notification-container';
+        document.body.appendChild(notificationContainer);
+    }
+    
+    const notification = document.createElement('div');
+    notification.className = `notification notification-${type}`;
+    notification.innerHTML = `
+        <div class="notification-content">
+            <i class="fas fa-${getNotificationIcon(type)}"></i>
+            <span>${message}</span>
+        </div>
+        <button class="notification-close" onclick="this.parentElement.remove()">
+            <i class="fas fa-times"></i>
+        </button>
+    `;
+
+    notificationContainer.appendChild(notification);
+
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+        if (notification.parentElement) {
+            notification.remove();
+        }
+    }, 5000);
+}
+
+// Obtener icono de notificación
+function getNotificationIcon(type) {
+    const icons = {
+        'success': 'check-circle',
+        'error': 'exclamation-circle',
+        'warning': 'exclamation-triangle',
+        'info': 'info-circle'
+    };
+    return icons[type] || 'info-circle';
+}
+
+// Obtener texto del estado
+function getStatusText(status) {
+    const statusMap = {
+        'pending': 'Pendiente',
+        'preparing': 'En Preparación',
+        'ready': 'Listo',
+        'delivered': 'Entregado',
+        'cancelled': 'Cancelado'
+    };
+    return statusMap[status] || status;
+}
+
+// Obtener tiempo transcurrido
+function getTimeElapsed(date) {
+    if (!date) return 'N/A';
+    
+    const now = new Date();
+    const orderDate = new Date(date);
+    const diffMs = now - orderDate;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    
+    if (diffMins < 1) return 'Ahora';
+    if (diffMins < 60) return `${diffMins} min`;
+    if (diffHours < 24) return `${diffHours} h`;
+    return `${Math.floor(diffHours / 24)} d`;
+}
+
+// Obtener imagen del producto
+function getProductImage(product) {
+    if (product.image_url) return product.image_url;
+    
+    const categoryImages = {
+        'Hamburguesas': 'https://via.placeholder.com/200x120/FF6B6B/FFFFFF?text=Hamburguesa',
+        'Pizzas': 'https://via.placeholder.com/200x120/4ECDC4/FFFFFF?text=Pizza',
+        'Bebidas': 'https://via.placeholder.com/200x120/45B7D1/FFFFFF?text=Bebida',
+        'Postres': 'https://via.placeholder.com/200x120/96CEB4/FFFFFF?text=Postre'
+    };
+    
+    return categoryImages[product.category] || getPlaceholderImage();
+}
+
+// Obtener imagen placeholder
+function getPlaceholderImage() {
+    return 'https://via.placeholder.com/200x120/CCCCCC/FFFFFF?text=Producto';
+}
+
+// Obtener clase del badge de stock
+function getStockBadgeClass(stock) {
+    if (stock === 0) return 'out-of-stock';
+    if (stock <= 5) return 'low-stock';
+    return 'in-stock';
+}
+
+// Obtener texto del badge de stock
+function getStockBadgeText(stock) {
+    if (stock === 0) return 'Sin Stock';
+    if (stock <= 5) return 'Stock Bajo';
+    return 'En Stock';
+}
+
+// Manejar búsqueda de productos
+function handleProductSearch(e) {
+    const searchTerm = e.target.value.toLowerCase().trim();
+    
+    if (!searchTerm) {
+        renderProducts(currentSalesState.selectedCategory);
+        return;
+    }
+
+    const filteredProducts = currentSalesState.products.filter(product => 
+        product.name.toLowerCase().includes(searchTerm) ||
+        (product.description && product.description.toLowerCase().includes(searchTerm)) ||
+        (product.category && product.category.toLowerCase().includes(searchTerm))
+    );
+
+    renderFilteredProducts(filteredProducts);
+}
+
+// Renderizar productos filtrados
+function renderFilteredProducts(products) {
+    const productsGrid = document.getElementById('products-grid');
+    if (!productsGrid) return;
+
+    productsGrid.innerHTML = '';
+
+    if (products.length === 0) {
+        productsGrid.innerHTML = `
+            <div class="empty-state">
+                <i class="fas fa-search"></i>
+                <p>No se encontraron productos</p>
+            </div>
+        `;
+        return;
+    }
+
+    products.forEach(product => {
+        const isAvailable = product.stock > 0;
+        const productCard = document.createElement('div');
+        productCard.className = 'product-card';
+        productCard.innerHTML = `
+            <div class="product-image">
+                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
+                <div class="product-badge ${getStockBadgeClass(product.stock)}">
+                    ${getStockBadgeText(product.stock)}
+                </div>
+            </div>
+            <div class="product-info">
+                <h3 class="product-name">${product.name}</h3>
+                <p class="product-description">${product.description || 'Sin descripción'}</p>
+                <div class="product-details">
+                    <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
+                    <span class="product-category">${product.category || 'General'}</span>
+                </div>
+                <div class="product-stock">
+                    <span>Stock: ${product.stock || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                        <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
+                    </button>
+                </div>
+            </div>
+        `;
+        productsGrid.appendChild(productCard);
+    });
+}
+
+// Función de loading state
+function showLoadingState() {
+    const content = document.querySelector('.dashboard-content');
+    if (content && !content.querySelector('.loading-state')) {
+        const loading = document.createElement('div');
+        loading.className = 'loading-state';
+        loading.innerHTML = `
+            <i class="fas fa-spinner fa-spin"></i>
+            <p>Cargando módulo de ventas...</p>
+        `;
+        content.appendChild(loading);
+    }
+}
+
+function hideLoadingState() {
+    const loading = document.querySelector('.loading-state');
+    if (loading) loading.remove();
+}
+
+// =============================================
+// FUNCIONES GLOBALES
+// =============================================
+
+// Hacer funciones disponibles globalmente
+window.addProductToOrder = addProductToOrder;
+window.updateOrderItemQuantity = updateOrderItemQuantity;
+window.removeOrderItem = removeOrderItem;
+window.selectCategory = selectCategory;
+window.handleOrderSubmit = handleOrderSubmit;
+window.resetOrderForm = resetOrderForm;
+window.handleProductSearch = handleProductSearch;
+window.viewOrderDetails = viewOrderDetails;
+window.updateOrderStatusQuick = updateOrderStatusQuick;
+window.cancelOrder = cancelOrder;
+window.initializeTableMap = initializeTableMap;
+window.makeTablesDraggable = makeTablesDraggable;
+window.saveTablePositions = saveTablePositions;
+window.loadTablePositions = loadTablePositions;
+window.showTab = showTab;
+window.handleAddTableForm = handleAddTableForm;
+window.addNewTable = addNewTable;
+window.updateTablesList = updateTablesList;
+window.removeTable = removeTable;
+window.resetTablePositions = resetTablePositions;
+window.diagnoseTableMap = diagnoseTableMap;
+window.clearAllTables = clearAllTables;
+window.loadOrderHistory = loadOrderHistory;
+window.filterOrders = filterOrders;
+window.exportOrderHistory = exportOrderHistory;
+window.reprintOrder = reprintOrder;
+window.updateTableSelect = updateTableSelect;
+
+// Función para reinicialización
+window.reinitializeSalesModule = function() {
+    console.log('🔄 Reinicializando módulo de ventas...');
+    isModuleInitialized = false;
+    initializationAttempts = 0;
+    initializeSalesModule();
+};
+
+// Inicialización cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('📄 DOM cargado, verificando módulo de ventas...');
+    
+    // Esperar a que el sistema principal esté listo
+    setTimeout(() => {
+        // Verificar si estamos en la ruta de ventas
+        if (window.location.pathname.includes('ventas') || 
+            document.querySelector('[data-module="sales"]')) {
+            initializeSalesModule();
+        }
+    }, 500);
+});
+
+// Inicialización cuando se detecta cambio de módulo
+if (typeof window.onModuleChange === 'function') {
+    const originalOnModuleChange = window.onModuleChange;
+    window.onModuleChange = function(moduleName) {
+        originalOnModuleChange(moduleName);
+        if (moduleName === 'sales' || moduleName === 'ventas') {
+            window.reinitializeSalesModule();
+        }
+    };
+    
+}
+
+// Función para cerrar modales
+window.closeModal = function(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) {
+        modal.classList.remove('active');
+    }
+};
+
+// Cerrar modal al hacer click fuera
+document.addEventListener('click', function(e) {
+    if (e.target.classList.contains('modal-overlay')) {
+        e.target.classList.remove('active');
+    }
+});
