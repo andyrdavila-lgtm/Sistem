@@ -1,9 +1,10 @@
-# models/base.py
+# models/base.py - VERSIÓN CORREGIDA PARA POSTGRESQL
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
-from sqlalchemy import func
-
+from sqlalchemy import func, text
+from sqlalchemy.dialects.postgresql import JSONB
+import json
 
 db = SQLAlchemy()
 
@@ -36,24 +37,20 @@ def calcular_mora_prestamo(loan_id):
             
         hoy = datetime.utcnow().date()
         
-        # Verificar si está vencido
         if prestamo.next_due_date and prestamo.next_due_date < hoy:
-            dias_mora = (hoy - prestamo.next_due_date).days - 5  # 5 días de gracia
+            dias_mora = (hoy - prestamo.next_due_date).days - 5
             dias_mora = max(0, dias_mora)
             
             if dias_mora > 0:
-                # Calcular interés de mora
-                tasa_mora = prestamo.tasa_mora or 0.001  # 0.1% diario por defecto
+                tasa_mora = float(prestamo.tasa_mora or 0.001)
                 interes_mora_diario = float(prestamo.outstanding_balance) * tasa_mora
                 interes_mora_acumulado = interes_mora_diario * dias_mora
                 
-                # Actualizar préstamo
                 prestamo.dias_mora = dias_mora
                 prestamo.interes_mora_acumulado = interes_mora_acumulado
                 prestamo.status = 'En mora'
                 prestamo.fecha_ultimo_calculo = hoy
                 
-                # Crear registro de cargo por mora si no existe
                 cargo_existente = LoanCharge.query.filter_by(
                     loan_id=prestamo.id,
                     charge_type='mora',
@@ -79,7 +76,7 @@ def calcular_mora_prestamo(loan_id):
         return False
 
 # =============================================
-# MODELOS CORREGIDOS Y OPTIMIZADOS
+# MODELOS CORREGIDOS PARA POSTGRESQL
 # =============================================
 
 class BusinessType(db.Model):
@@ -105,10 +102,7 @@ class Client(db.Model):
     payment_method = db.Column(db.String(50))
     last_payment_date = db.Column(db.DateTime)
     next_payment_date = db.Column(db.DateTime)
-    
-    # CORREGIDO: Solo una definición de clave foránea
     business_type_id = db.Column(db.Integer, db.ForeignKey('business_types.id'))
-    
     subscription_plan = db.Column(db.String(50), default='basic')
     subscription_status = db.Column(db.String(50), default='active')
     subscription_start = db.Column(db.DateTime)
@@ -118,7 +112,6 @@ class Client(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    # Relaciones optimizadas
     business_type = db.relationship('BusinessType', back_populates='clients')
     users = db.relationship('User', back_populates='client', cascade='all, delete-orphan')
     
@@ -144,17 +137,16 @@ class User(db.Model):
     
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
     
-    # Relaciones
     client = db.relationship('Client', back_populates='users')
     
-    # Métodos para Flask-Login
+    # Métodos corregidos para Flask-Login
     @property
     def is_authenticated(self):
         return True
         
     @property
-    def is_active_property(self):
-        return self.is_active  
+    def is_active_user(self):
+        return self.is_active
     
     @property
     def is_anonymous(self):
@@ -259,7 +251,7 @@ class Subclient(db.Model):
     parent_client = db.relationship('Client', backref=db.backref('subclients', lazy=True))
 
 # =============================================
-# MÓDULO DE FINANZAS
+# MÓDULO DE FINANZAS - CORREGIDO
 # =============================================
 
 class FinanceCustomer(db.Model):
@@ -289,9 +281,9 @@ class SavingsAccount(db.Model):
     account_number = db.Column(db.String(50), unique=True, nullable=False)
     account_type = db.Column(db.String(50), nullable=False)
     opening_date = db.Column(db.Date, nullable=False)
-    current_balance = db.Column(db.Numeric(15,2), default=0)
-    interest_rate = db.Column(db.Numeric(5,2), default=0)
-    accumulated_interest = db.Column(db.Numeric(15,2), default=0)
+    current_balance = db.Column(db.Numeric(15, 2), default=0.00)
+    interest_rate = db.Column(db.Numeric(5, 2), default=0.00)
+    accumulated_interest = db.Column(db.Numeric(15, 2), default=0.00)
     status = db.Column(db.String(20), default='active')
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -308,9 +300,9 @@ class Loan(db.Model):
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     loan_number = db.Column(db.String(50), unique=True, nullable=False)
-    original_amount = db.Column(db.Numeric(15,2), nullable=False)
-    outstanding_balance = db.Column(db.Numeric(15,2), nullable=False)
-    interest_rate = db.Column(db.Numeric(5,2), nullable=False)
+    original_amount = db.Column(db.Numeric(15, 2), nullable=False)
+    outstanding_balance = db.Column(db.Numeric(15, 2), nullable=False)
+    interest_rate = db.Column(db.Numeric(5, 2), nullable=False)
     term_months = db.Column(db.Integer, nullable=False)
     disbursement_date = db.Column(db.Date, nullable=False)
     guarantee_type = db.Column(db.String(50), nullable=False)
@@ -318,15 +310,15 @@ class Loan(db.Model):
     cuotas_pagadas = db.Column(db.Integer, default=0)
     status = db.Column(db.String(20), default='active')
     description = db.Column(db.Text)
-    monthly_payment = db.Column(db.Numeric(15,2))
-    total_interest = db.Column(db.Numeric(15,2), default=0)
-    total_amount = db.Column(db.Numeric(15,2))
-    tasa_mora = db.Column(db.Numeric(5,4), default=0.001)
-    cargos_adicionales = db.Column(db.Numeric(15,2), default=0)
+    monthly_payment = db.Column(db.Numeric(15, 2), default=0.00)
+    total_interest = db.Column(db.Numeric(15, 2), default=0.00)
+    total_amount = db.Column(db.Numeric(15, 2), default=0.00)
+    tasa_mora = db.Column(db.Numeric(5, 4), default=0.0010)
+    cargos_adicionales = db.Column(db.Numeric(15, 2), default=0.00)
     unidad_tiempo = db.Column(db.String(20), default='diario')
     frecuencia_mora = db.Column(db.String(20), default='diario')
     dias_mora = db.Column(db.Integer, default=0)
-    interes_mora_acumulado = db.Column(db.Numeric(15,2), default=0)
+    interes_mora_acumulado = db.Column(db.Numeric(15, 2), default=0.00)
     fecha_ultimo_pago = db.Column(db.Date)
     fecha_ultimo_calculo = db.Column(db.Date)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
@@ -343,7 +335,7 @@ class LoanCharge(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'), nullable=False)
     charge_type = db.Column(db.String(50), nullable=False)
-    amount = db.Column(db.Numeric(15,2), nullable=False)
+    amount = db.Column(db.Numeric(15, 2), nullable=False)
     applied_date = db.Column(db.Date, nullable=False)
     description = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -361,8 +353,8 @@ class Transaction(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     transaction_type = db.Column(db.String(50), nullable=False)
     concept = db.Column(db.String(255), nullable=False)
-    amount = db.Column(db.Numeric(15,2), nullable=False)
-    balance_after = db.Column(db.Numeric(15,2))
+    amount = db.Column(db.Numeric(15, 2), nullable=False)
+    balance_after = db.Column(db.Numeric(15, 2))
     transaction_date = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(20), default='completed')
     related_entity_id = db.Column(db.Integer)
@@ -380,7 +372,7 @@ class Payment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'), nullable=False)
-    amount = db.Column(db.Numeric(15,2), nullable=False)
+    amount = db.Column(db.Numeric(15, 2), nullable=False)
     payment_date = db.Column(db.Date, nullable=False)
     payment_method = db.Column(db.String(50), nullable=False)
     description = db.Column(db.Text)
@@ -418,17 +410,16 @@ class Product(db.Model):
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
-    price = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    price = db.Column(db.Numeric(10, 2), nullable=False, default=0.00)
     stock = db.Column(db.Integer, default=0)
     image_url = db.Column(db.String(500))
-    category = db.Column(db.String(100))  # Esta columna SÍ existe
-    low_stock_threshold = db.Column(db.Integer, default=0)  # Esta columna SÍ existe
+    category = db.Column(db.String(100))
+    low_stock_threshold = db.Column(db.Integer, default=0)
     is_active = db.Column(db.Boolean, default=True)
-    created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)  # Esta columna SÍ existe
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    # Relaciones
     client = db.relationship('Client', backref=db.backref('products', lazy=True))
     creator = db.relationship('User', foreign_keys=[created_by])
     
@@ -456,7 +447,7 @@ class InventoryAdjustment(db.Model):
         return f'<InventoryAdjustment {self.adjustment_type} {self.quantity}>'
 
 # =============================================
-# MÓDULO DE MENÚ DIGITAL Y PEDIDOS
+# MÓDULO DE MENÚ DIGITAL Y PEDIDOS - CORREGIDO
 # =============================================
 
 class DigitalMenu(db.Model):
@@ -466,7 +457,7 @@ class DigitalMenu(db.Model):
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(100), nullable=False, default='Menú Principal')
     description = db.Column(db.Text)
-    theme_settings = db.Column(db.JSON)
+    theme_settings = db.Column(JSONB)  # CORREGIDO: JSONB para PostgreSQL
     layout_type = db.Column(db.String(50), default='grid')
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
