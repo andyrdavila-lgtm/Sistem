@@ -20673,10 +20673,25 @@ def sincronizar_cuentas_por_pagar():
 # INICIALIZACIÓN DE LA APLICACIÓN
 # =============================================================================
 
-# Al final de app.py, agrega:
+def create_tables():
+    """Crear tablas automáticamente al iniciar"""
+    try:
+        with app.app_context():
+            db.create_all()
+            print("✅ Tablas verificadas/creadas")
+            
+            # Crear tablas de compras si no existen
+            crear_tablas_compras_automatico()
+            
+    except Exception as e:
+        print(f"❌ Error creando tablas: {str(e)}")
+
 if __name__ == '__main__':
+    # Crear tablas al iniciar
+    create_tables()
+    
+    # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
-    print(f"🚀 Iniciando servidor en puerto {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
 
 
