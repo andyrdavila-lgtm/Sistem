@@ -64,12 +64,17 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 
 # Verificar si estamos en Railway
-IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
-
+# Después de crear la app Flask, agrega:
 if IS_RAILWAY:
-    print("🚀 Ejecutando en entorno Railway")
-    print(f"📁 Template dir: {TEMPLATE_DIR}")
-    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
+    app = Flask(__name__, 
+                template_folder=TEMPLATE_DIR,
+                static_folder='static')  # ← AÑADE ESTO
+else:
+    app = Flask(__name__)
+
+# Configuración explícita para static files
+app.config['STATIC_FOLDER'] = 'static'
+app.config['STATIC_URL_PATH'] = '/static'
 
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
@@ -1244,6 +1249,25 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
+@app.route('/health')
+def health_check():
+    """Health check endpoint"""
+    import os
+    return jsonify({
+        'status': 'running',
+        'templates_exist': os.path.exists(TEMPLATE_DIR),
+        'static_exist': os.path.exists('static'),
+        'template_files': os.listdir(TEMPLATE_DIR) if os.path.exists(TEMPLATE_DIR) else [],
+        'static_files': os.listdir('static') if os.path.exists('static') else []
+    })
+
+@app.route('/test-template')
+def test_template():
+    """Test template rendering"""
+    try:
+        return render_template('index.html')
+    except Exception as e:
+        return f"Template Error: {str(e)}", 500
     
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
@@ -20619,12 +20643,9 @@ def sincronizar_cuentas_por_pagar():
 # INICIALIZACIÓN DE LA APLICACIÓN
 # =============================================================================
 
-# Asegurarse de que la aplicación se ejecute
 if __name__ == '__main__':
-    with app.app_context():
-        db.create_all()
-        crear_tablas_compras_automatico()
-        print("✅ Tablas de la base de datos creadas/verificadas")
-    
-    print("🚀 Iniciando servidor Flask...")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    print("🚀 Starting Flask development server...")
+    print(f"📁 Templates: {TEMPLATE_DIR}")
+    print(f"📁 Static: {app.static_folder}")
+    app.run(host='0.0.0.0', port=PORT, debug=True)
+
