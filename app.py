@@ -1292,7 +1292,8 @@ def debug_database_info():
         db_info['database_type'] = 'Error al conectar'
     
     return jsonify(db_info)
-    @app.route('/api/debug/reset-database', methods=['POST'])
+
+@app.route('/api/debug/reset-database', methods=['POST'])
 def reset_database():
     """Resetear base de datos (SOLO PARA DESARROLLO)"""
     try:
@@ -20759,6 +20760,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
