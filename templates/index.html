@@ -1,888 +1,190 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A&D Company Global - Soluciones de Gestión Empresarial</title>
-    <style>
-        :root {
-            --color-primary-light: #A7EBF2;
-            --color-primary-medium: #54ACBF;
-            --color-primary-dark: #26658C;
-            --color-secondary-dark: #023859;
-            --color-secondary-darker: #011C40;
-            --white: #ffffff;
-            --light-gray: #f5f7fa;
-            --dark-gray: #333333;
-        }
-        
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        
-        body {
-            color: var(--dark-gray);
-            line-height: 1.6;
-            background-color: var(--white);
-        }
-        
-        .container {
-            width: 100%;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
-        
-        /* Header Styles */
-        header {
-            background-color: var(--white);
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            position: fixed;
-            width: 100%;
-            z-index: 1000;
-        }
-        
-        .header-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 15px 0;
-        }
-        
-        .logo {
-            display: flex;
-            align-items: center;
-        }
-        
-        .logo-text {
-            font-size: 24px;
-            font-weight: 700;
-            color: var(--color-secondary-dark);
-        }
-        
-        .logo-text span {
-            color: var(--color-primary-dark);
-        }
-        
-        nav ul {
-            display: flex;
-            list-style: none;
-        }
-        
-        nav ul li {
-            margin-left: 30px;
-        }
-        
-        nav ul li a {
-            text-decoration: none;
-            color: var(--color-secondary-dark);
-            font-weight: 600;
-            transition: color 0.3s;
-        }
-        
-        nav ul li a:hover {
-            color: var(--color-primary-medium);
-        }
-        
-        .header-buttons {
-            display: flex;
-            gap: 15px;
-        }
-        
-        .btn {
-            display: inline-block;
-            padding: 10px 25px;
-            border-radius: 4px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.3s;
-            cursor: pointer;
-            text-align: center;
-        }
-        
-        .btn-primary {
-            background-color: var(--color-primary-medium);
-            color: var(--white);
-            border: none;
-        }
-        
-        .btn-primary:hover {
-            background-color: var(--color-primary-dark);
-        }
-        
-        .btn-outline {
-            background-color: transparent;
-            color: var(--color-secondary-dark);
-            border: 2px solid var(--color-secondary-dark);
-        }
-        
-        .btn-outline:hover {
-            background-color: var(--color-secondary-dark);
-            color: var(--white);
-        }
-        
-        .btn-secondary {
-            background-color: var(--color-secondary-dark);
-            color: var(--white);
-            border: none;
-        }
-        
-        .btn-secondary:hover {
-            background-color: var(--color-secondary-darker);
-        }
-        
-        /* Hero Section */
-        .hero {
-            background: linear-gradient(135deg, var(--color-primary-light) 0%, var(--color-primary-dark) 100%);
-            padding: 150px 0 100px;
-            color: var(--white);
-            text-align: center;
-        }
-        
-        .hero h1 {
-            font-size: 3rem;
-            margin-bottom: 20px;
-            font-weight: 700;
-        }
-        
-        .hero p {
-            font-size: 1.2rem;
-            max-width: 700px;
-            margin: 0 auto 30px;
-        }
-        
-        .hero-buttons {
-            display: flex;
-            justify-content: center;
-            gap: 15px;
-            margin-top: 30px;
-        }
-        
-        .hero .btn {
-            padding: 12px 30px;
-        }
-        
-        /* Features Section */
-        .features {
-            padding: 100px 0;
-            background-color: var(--light-gray);
-        }
-        
-        .section-title {
-            text-align: center;
-            margin-bottom: 60px;
-        }
-        
-        .section-title h2 {
-            font-size: 2.5rem;
-            color: var(--color-secondary-dark);
-            margin-bottom: 15px;
-        }
-        
-        .section-title p {
-            color: var(--color-primary-dark);
-            max-width: 700px;
-            margin: 0 auto;
-        }
-        
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
-        }
-        
-        .feature-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            transition: transform 0.3s;
-        }
-        
-        .feature-card:hover {
-            transform: translateY(-10px);
-        }
-        
-        .feature-icon {
-            width: 60px;
-            height: 60px;
-            background-color: var(--color-primary-light);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 20px;
-            color: var(--color-primary-dark);
-            font-size: 24px;
-        }
-        
-        .feature-card h3 {
-            font-size: 1.5rem;
-            margin-bottom: 15px;
-            color: var(--color-secondary-dark);
-        }
-        
-        /* Modules Section */
-        .modules {
-            padding: 100px 0;
-        }
-        
-        .modules-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 25px;
-        }
-        
-        .module-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 25px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            text-align: center;
-            transition: all 0.3s;
-            border-top: 4px solid var(--color-primary-medium);
-        }
-        
-        .module-card:hover {
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-        }
-        
-        .module-icon {
-            font-size: 40px;
-            color: var(--color-primary-medium);
-            margin-bottom: 15px;
-        }
-        
-        .module-card h3 {
-            font-size: 1.3rem;
-            margin-bottom: 10px;
-            color: var(--color-secondary-dark);
-        }
-        
-        /* Pricing Section */
-        .pricing {
-            padding: 100px 0;
-            background-color: var(--light-gray);
-        }
-        
-        .pricing-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
-        }
-        
-        .pricing-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 40px 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            text-align: center;
-            position: relative;
-            transition: all 0.3s;
-        }
-        
-        .pricing-card:hover {
-            transform: scale(1.03);
-        }
-        
-        .pricing-card.featured {
-            border: 2px solid var(--color-primary-medium);
-            transform: scale(1.05);
-        }
-        
-        .pricing-card.featured:hover {
-            transform: scale(1.08);
-        }
-        
-        .pricing-badge {
-            position: absolute;
-            top: -10px;
-            left: 50%;
-            transform: translateX(-50%);
-            background-color: var(--color-primary-medium);
-            color: var(--white);
-            padding: 5px 15px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-        
-        .pricing-header {
-            margin-bottom: 30px;
-        }
-        
-        .pricing-name {
-            font-size: 1.5rem;
-            color: var(--color-secondary-dark);
-            margin-bottom: 10px;
-        }
-        
-        .pricing-price {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: var(--color-primary-dark);
-            margin-bottom: 5px;
-        }
-        
-        .pricing-period {
-            color: var(--color-primary-medium);
-        }
-        
-        .pricing-features {
-            list-style: none;
-            margin-bottom: 30px;
-        }
-        
-        .pricing-features li {
-            padding: 8px 0;
-            border-bottom: 1px solid var(--light-gray);
-        }
-        
-        .pricing-features li:last-child {
-            border-bottom: none;
-        }
-        
-        /* CTA Section */
-        .cta {
-            padding: 100px 0;
-            background: linear-gradient(135deg, var(--color-secondary-dark) 0%, var(--color-secondary-darker) 100%);
-            color: var(--white);
-            text-align: center;
-        }
-        
-        .cta h2 {
-            font-size: 2.5rem;
-            margin-bottom: 20px;
-        }
-        
-        .cta p {
-            max-width: 700px;
-            margin: 0 auto 30px;
-            font-size: 1.2rem;
-        }
-        
-        /* Footer */
-        footer {
-            background-color: var(--color-secondary-darker);
-            color: var(--white);
-            padding: 70px 0 30px;
-        }
-        
-        .footer-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 40px;
-            margin-bottom: 50px;
-        }
-        
-        .footer-column h3 {
-            font-size: 1.3rem;
-            margin-bottom: 20px;
-            color: var(--color-primary-light);
-        }
-        
-        .footer-links {
-            list-style: none;
-        }
-        
-        .footer-links li {
-            margin-bottom: 10px;
-        }
-        
-        .footer-links a {
-            color: var(--white);
-            text-decoration: none;
-            transition: color 0.3s;
-        }
-        
-        .footer-links a:hover {
-            color: var(--color-primary-light);
-        }
-        
-        .footer-bottom {
-            text-align: center;
-            padding-top: 30px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-        }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}TechDigital Solutions{% endblock %}</title>
 
-        /* Menu Hamburguesa para móviles */
-        .menu-toggle {
-            display: none;
-            background: none;
-            border: none;
-            font-size: 1.5rem;
-            cursor: pointer;
-            color: var(--color-secondary-dark);
-        }
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Segoe UI", Arial, sans-serif; }
+    
+    :root {
+      --color-primary: #0066ff;
+      --color-primary-dark: #0052c4;
+      --color-text: #2b2b2b;
+      --color-dark: #0d1b2a;
+      --color-light: #ffffff;
+      --color-border: #e7e7e7;
+    }
+    
+    header { width: 100%; background: var(--color-light); border-bottom: 1px solid var(--color-border); position: sticky; top: 0; z-index: 1000; }
+    .header-container { max-width: 1250px; margin: 0 auto; padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; }
+    .logo { font-size: 1.7rem; font-weight: 700; color: var(--color-dark); letter-spacing: -0.5px; white-space: nowrap; }
+    nav { flex: 1; display: flex; justify-content: center; }
+    nav ul { list-style: none; display: flex; gap: 28px; flex-wrap: wrap; }
+    nav ul li a { text-decoration: none; color: var(--color-text); font-size: 1rem; transition: 0.25s ease; }
+    nav ul li a:hover { color: var(--color-primary); }
+    .header-buttons { display: flex; gap: 12px; white-space: nowrap; }
+    .btn { padding: 10px 20px; border-radius: 6px; font-size: 0.95rem; cursor: pointer; transition: 0.25s; border: 2px solid transparent; text-decoration: none; display: inline-block; }
+    .btn-outline { border: 2px solid var(--color-primary); background: transparent; color: var(--color-primary); }
+    .btn-outline:hover { background: var(--color-primary); color: var(--color-light); }
+    .btn-primary { background: var(--color-primary); color: var(--color-light); border: 2px solid var(--color-primary); }
+    .btn-primary:hover { background: var(--color-primary-dark); border-color: var(--color-primary-dark); }
 
-        /* Responsive Styles */
-        @media (max-width: 1024px) {
-            .hero h1 {
-                font-size: 2.5rem;
-            }
-            
-            .section-title h2 {
-                font-size: 2.2rem;
-            }
-        }
-        
-        @media (max-width: 768px) {
-            .header-container {
-                flex-direction: row;
-                padding: 15px 0;
-            }
-            
-            .menu-toggle {
-                display: block;
-            }
-            
-            nav {
-                position: absolute;
-                top: 100%;
-                left: 0;
-                width: 100%;
-                background-color: var(--white);
-                box-shadow: 0 5px 10px rgba(0, 0, 0, 0.1);
-                transform: translateY(-10px);
-                opacity: 0;
-                visibility: hidden;
-                transition: all 0.3s ease;
-            }
-            
-            nav.active {
-                transform: translateY(0);
-                opacity: 1;
-                visibility: visible;
-            }
-            
-            nav ul {
-                flex-direction: column;
-                padding: 20px;
-            }
-            
-            nav ul li {
-                margin: 10px 0;
-            }
-            
-            .header-buttons {
-                flex-direction: column;
-                padding: 0 20px 20px;
-                gap: 10px;
-            }
-            
-            .header-buttons .btn {
-                width: 100%;
-            }
-            
-            .hero {
-                padding: 120px 0 80px;
-            }
-            
-            .hero h1 {
-                font-size: 2.2rem;
-            }
-            
-            .hero p {
-                font-size: 1.1rem;
-            }
-            
-            .hero-buttons {
-                flex-direction: column;
-                align-items: center;
-            }
-            
-            .hero-buttons .btn {
-                width: 80%;
-                margin-bottom: 10px;
-            }
-            
-            .features, .modules, .pricing, .cta {
-                padding: 80px 0;
-            }
-            
-            .section-title h2 {
-                font-size: 2rem;
-            }
-            
-            .pricing-card.featured {
-                transform: scale(1);
-            }
-            
-            .pricing-card.featured:hover {
-                transform: scale(1.03);
-            }
-        }
-        
-        @media (max-width: 480px) {
-            .container {
-                padding: 0 15px;
-            }
-            
-            .hero {
-                padding: 100px 0 60px;
-            }
-            
-            .hero h1 {
-                font-size: 1.8rem;
-            }
-            
-            .hero p {
-                font-size: 1rem;
-            }
-            
-            .hero-buttons .btn {
-                width: 100%;
-            }
-            
-            .features, .modules, .pricing, .cta {
-                padding: 60px 0;
-            }
-            
-            .section-title h2 {
-                font-size: 1.8rem;
-            }
-            
-            .section-title p {
-                font-size: 1rem;
-            }
-            
-            .features-grid, .modules-grid, .pricing-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .feature-card, .module-card, .pricing-card {
-                padding: 20px;
-            }
-            
-            .footer-grid {
-                grid-template-columns: 1fr;
-                gap: 30px;
-            }
-            
-            .cta h2 {
-                font-size: 2rem;
-            }
-            
-            .cta p {
-                font-size: 1rem;
-            }
-        }
-    </style>
+    /* Menu Hamburguesa para móviles */
+    .menu-toggle {
+      display: none;
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: var(--color-dark);
+    }
+
+    /* Responsive Styles */
+    @media (max-width: 1024px) {
+      .header-container {
+        padding: 16px 20px;
+      }
+      
+      nav ul {
+        gap: 20px;
+      }
+    }
+    
+    @media (max-width: 768px) {
+      .header-container {
+        flex-direction: row;
+        padding: 16px 20px;
+      }
+      
+      .menu-toggle {
+        display: block;
+        order: 2;
+      }
+      
+      nav {
+        order: 3;
+        width: 100%;
+        justify-content: flex-start;
+        display: none;
+      }
+      
+      nav.active {
+        display: block;
+      }
+      
+      nav ul {
+        flex-direction: column;
+        gap: 15px;
+        padding: 20px 0;
+      }
+      
+      .header-buttons {
+        order: 2;
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        gap: 10px;
+        padding: 15px 0;
+      }
+      
+      .header-buttons.active {
+        display: flex;
+      }
+      
+      .header-buttons .btn {
+        width: 100%;
+        text-align: center;
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .header-container {
+        padding: 12px 15px;
+      }
+      
+      .logo {
+        font-size: 1.5rem;
+      }
+      
+      nav ul {
+        gap: 12px;
+      }
+    }
+  </style>
 </head>
+
 <body>
-    <!-- Header -->
-    <header>
-        <div class="container header-container">
-            <div class="logo">
-                <div class="logo-text">A&D <span>Company Global</span></div>
-            </div>
-            <button class="menu-toggle" id="menuToggle">☰</button>
-            <nav id="mainNav">
-                <ul>
-                    <li><a href="#inicio">Inicio</a></li>
-                    <li><a href="#caracteristicas">Características</a></li>
-                    <li><a href="#modulos">Módulos</a></li>
-                    <li><a href="#planes">Planes</a></li>
-                    <li><a href="#contacto">Contacto</a></li>
-                </ul>
-                <div class="header-buttons">
-                    <a href="/auth/login" class="btn btn-outline">Acceder</a>
-                    <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo</a>
-                </div>
-            </nav>
-        </div>
-    </header>
+<header>
+  <div class="header-container">
+    <div class="logo">TechDigital Solutions</div>
+    
+    <button class="menu-toggle" id="menuToggle">☰</button>
 
-    <!-- Hero Section -->
-    <section class="hero" id="inicio">
-        <div class="container">
-            <h1>Gestión Empresarial Digitalizada y Eficiente</h1>
-            <p>Optimiza la administración de tu empresa con nuestros módulos personalizables adaptados a cada tipo de negocio. Planes mensuales o software local según tus necesidades.</p>
-            <div class="hero-buttons">
-                <a href="#planes" class="btn btn-primary">Ver Planes</a>
-                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-outline">Solicitar Demo</a>
-            </div>
-        </div>
-    </section>
+    <nav id="mainNav">
+      <ul>
+        <li><a href="{{ url_for('servicios') }}">Servicios</a></li>
+        <li><a href="{{ url_for('digitalizacion') }}">Digitalización</a></li>
+        <li><a href="{{ url_for('capacitacion') }}">Capacitación</a></li>
+        <li><a href="{{ url_for('asesoria') }}">Asesoría Administrativa</a></li>
+        <li><a href="{{ url_for('contacto') }}">Contacto</a></li>
+      </ul>
+    </nav>
 
-    <!-- Features Section -->
-    <section class="features" id="caracteristicas">
-        <div class="container">
-            <div class="section-title">
-                <h2>¿Por qué elegir A&D Company Global?</h2>
-                <p>Nuestra plataforma está diseñada para optimizar todos los aspectos de la gestión empresarial</p>
-            </div>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>⚙️</i>
-                    </div>
-                    <h3>Módulos Personalizables</h3>
-                    <p>Selecciona solo los módulos que tu empresa necesita y personalízalos según tus procesos específicos.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>📊</i>
-                    </div>
-                    <h3>Análisis en Tiempo Real</h3>
-                    <p>Obtén informes detallados y dashboards interactivos para tomar decisiones basadas en datos actualizados.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>🔒</i>
-                    </div>
-                    <h3>Seguridad de Datos</h3>
-                    <p>Protección avanzada de la información de tu empresa con cifrado y respaldos automáticos.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>🔄</i>
-                    </div>
-                    <h3>Integración Completa</h3>
-                    <p>Conecta todos los departamentos de tu empresa en una sola plataforma unificada.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>📱</i>
-                    </div>
-                    <h3>Acceso Móvil</h3>
-                    <p>Gestiona tu empresa desde cualquier lugar con nuestra aplicación móvil responsive.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <i>💼</i>
-                    </div>
-                    <h3>Soporte Especializado</h3>
-                    <p>Asesoramiento continuo y soporte técnico especializado en gestión empresarial.</p>
-                </div>
-            </div>
-        </div>
-    </section>
+    <div class="header-buttons" id="headerButtons">
+      <a href="{{ url_for('login') }}" class="btn btn-outline">Acceder</a>
+      <a href="{{ url_for('demo') }}" class="btn btn-primary">Solicitar Demo</a>
+    </div>
+  </div>
+</header>
 
-    <!-- Modules Section -->
-    <section class="modules" id="modulos">
-        <div class="container">
-            <div class="section-title">
-                <h2>Módulos Especializados</h2>
-                <p>Selecciona los módulos que se adapten a las necesidades específicas de tu empresa</p>
-            </div>
-            <div class="modules-grid">
-                <div class="module-card">
-                    <div class="module-icon">💰</div>
-                    <h3>Facturación Electrónica</h3>
-                    <p>Emisión y gestión de comprobantes electrónicos según normativa SRI.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📦</div>
-                    <h3>Gestión de Inventarios</h3>
-                    <p>Control de stock, alertas de reposición y gestión de proveedores.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">👥</div>
-                    <h3>Recursos Humanos</h3>
-                    <p>Gestión de nómina, contratos, vacaciones y evaluación de desempeño.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📈</div>
-                    <h3>Análisis Financiero</h3>
-                    <p>Reportes de rentabilidad, flujo de caja y proyecciones financieras.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">🛒</div>
-                    <h3>Punto de Venta</h3>
-                    <p>Sistema completo de ventas con integración a inventario y facturación.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📋</div>
-                    <h3>Gestión de Proyectos</h3>
-                    <p>Planificación, seguimiento y control de proyectos empresariales.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">🤝</div>
-                    <h3>CRM</h3>
-                    <p>Gestión de relaciones con clientes y pipeline de ventas.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📊</div>
-                    <h3>Business Intelligence</h3>
-                    <p>Dashboards interactivos y análisis predictivo para toma de decisiones.</p>
-                </div>
-            </div>
-        </div>
-    </section>
+<main>
+  {% block content %}{% endblock %}
+</main>
 
-    <!-- Pricing Section -->
-    <section class="pricing" id="planes">
-        <div class="container">
-            <div class="section-title">
-                <h2>Planes de Suscripción</h2>
-                <p>Elige el plan que mejor se adapte a las necesidades de tu empresa</p>
-            </div>
-            <div class="pricing-grid">
-                <div class="pricing-card">
-                    <div class="pricing-header">
-                        <h3 class="pricing-name">Básico</h3>
-                        <div class="pricing-price">$49<span class="pricing-period">/mes</span></div>
-                        <p>Para pequeñas empresas</p>
-                    </div>
-                    <ul class="pricing-features">
-                        <li>Hasta 5 usuarios</li>
-                        <li>3 módulos básicos</li>
-                        <li>Facturación electrónica</li>
-                        <li>Soporte por email</li>
-                        <li>Actualizaciones mensuales</li>
-                    </ul>
-                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Básico" target="_blank" class="btn btn-outline">Seleccionar Plan</a>
-                </div>
-                <div class="pricing-card featured">
-                    <div class="pricing-badge">Más Popular</div>
-                    <div class="pricing-header">
-                        <h3 class="pricing-name">Profesional</h3>
-                        <div class="pricing-price">$99<span class="pricing-period">/mes</span></div>
-                        <p>Para empresas en crecimiento</p>
-                    </div>
-                    <ul class="pricing-features">
-                        <li>Hasta 15 usuarios</li>
-                        <li>8 módulos incluidos</li>
-                        <li>Facturación electrónica</li>
-                        <li>Soporte prioritario</li>
-                        <li>Integraciones API</li>
-                        <li>Reportes avanzados</li>
-                        <li>Acceso móvil</li>
-                    </ul>
-                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Profesional" target="_blank" class="btn btn-primary">Seleccionar Plan</a>
-                </div>
-                <div class="pricing-card">
-                    <div class="pricing-header">
-                        <h3 class="pricing-name">Empresarial</h3>
-                        <div class="pricing-price">$199<span class="pricing-period">/mes</span></div>
-                        <p>Para grandes empresas</p>
-                    </div>
-                    <ul class="pricing-features">
-                        <li>Usuarios ilimitados</li>
-                        <li>Todos los módulos</li>
-                        <li>Facturación electrónica</li>
-                        <li>Soporte 24/7</li>
-                        <li>Integraciones personalizadas</li>
-                        <li>Business Intelligence</li>
-                        <li>Implementación asistida</li>
-                    </ul>
-                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Empresarial" target="_blank" class="btn btn-outline">Seleccionar Plan</a>
-                </div>
-            </div>
-            <div style="text-align: center; margin-top: 40px;">
-                <p>¿Necesitas un plan personalizado? <a href="https://wa.me/593983880761?text=Necesito%20un%20plan%20personalizado" target="_blank" style="color: var(--color-primary-dark); font-weight: 600;">Contáctanos</a> para una solución a medida.</p>
-            </div>
-        </div>
-    </section>
+<script>
+  // Menú hamburguesa para móviles
+  const menuToggle = document.getElementById('menuToggle');
+  const mainNav = document.getElementById('mainNav');
+  const headerButtons = document.getElementById('headerButtons');
+  
+  menuToggle.addEventListener('click', function() {
+    mainNav.classList.toggle('active');
+    headerButtons.classList.toggle('active');
+  });
+  
+  // Cerrar menú al hacer clic en un enlace (solo en móviles)
+  if (window.innerWidth <= 768) {
+    document.querySelectorAll('nav a').forEach(link => {
+      link.addEventListener('click', () => {
+        mainNav.classList.remove('active');
+        headerButtons.classList.remove('active');
+      });
+    });
+  }
+  
+  // Cerrar menú al hacer clic fuera de él
+  document.addEventListener('click', function(event) {
+    const isClickInsideNav = mainNav.contains(event.target);
+    const isClickOnButtons = headerButtons.contains(event.target);
+    const isClickOnToggle = menuToggle.contains(event.target);
+    
+    if (!isClickInsideNav && !isClickOnButtons && !isClickOnToggle && 
+        (mainNav.classList.contains('active') || headerButtons.classList.contains('active'))) {
+      mainNav.classList.remove('active');
+      headerButtons.classList.remove('active');
+    }
+  });
+  
+  // Ajustar comportamiento en redimensionamiento de ventana
+  window.addEventListener('resize', function() {
+    if (window.innerWidth > 768) {
+      mainNav.classList.remove('active');
+      headerButtons.classList.remove('active');
+    }
+  });
+</script>
 
-    <!-- CTA Section -->
-    <section class="cta" id="contacto">
-        <div class="container">
-            <h2>¿Listo para transformar la gestión de tu empresa?</h2>
-            <p>Solicita una demostración gratuita y descubre cómo A&D Company Global puede optimizar tus procesos administrativos.</p>
-            <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo Gratuita</a>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <div class="container">
-            <div class="footer-grid">
-                <div class="footer-column">
-                    <h3>A&D Company Global</h3>
-                    <p>Soluciones de gestión empresarial digitalizada para todo tipo de empresas.</p>
-                </div>
-                <div class="footer-column">
-                    <h3>Enlaces Rápidos</h3>
-                    <ul class="footer-links">
-                        <li><a href="#inicio">Inicio</a></li>
-                        <li><a href="#caracteristicas">Características</a></li>
-                        <li><a href="#modulos">Módulos</a></li>
-                        <li><a href="#planes">Planes</a></li>
-                        <li><a href="#contacto">Contacto</a></li>
-                    </ul>
-                </div>
-                <div class="footer-column">
-                    <h3>Módulos</h3>
-                    <ul class="footer-links">
-                        <li><a href="#modulos">Facturación Electrónica</a></li>
-                        <li><a href="#modulos">Gestión de Inventarios</a></li>
-                        <li><a href="#modulos">Recursos Humanos</a></li>
-                        <li><a href="#modulos">Análisis Financiero</a></li>
-                        <li><a href="#modulos">Punto de Venta</a></li>
-                    </ul>
-                </div>
-                <div class="footer-column">
-                    <h3>Contacto</h3>
-                    <ul class="footer-links">
-                        <li>Email: info@adcompanyglobal.com</li>
-                        <li>Teléfono: +593 123 456 789</li>
-                        <li>Dirección: Quito, Ecuador</li>
-                    </ul>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>&copy; 2023 A&D Company Global. Todos los derechos reservados.</p>
-            </div>
-        </div>
-    </footer>
-
-    <script>
-        // Smooth scrolling for navigation links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                
-                const targetId = this.getAttribute('href');
-                if(targetId === '#') return;
-                
-                const targetElement = document.querySelector(targetId);
-                if(targetElement) {
-                    window.scrollTo({
-                        top: targetElement.offsetTop - 80,
-                        behavior: 'smooth'
-                    });
-                    
-                    // Cerrar menú móvil si está abierto
-                    const nav = document.getElementById('mainNav');
-                    if (nav.classList.contains('active')) {
-                        nav.classList.remove('active');
-                    }
-                }
-            });
-        });
-        
-        // Header background on scroll
-        window.addEventListener('scroll', function() {
-            const header = document.querySelector('header');
-            if(window.scrollY > 50) {
-                header.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.1)';
-            } else {
-                header.style.boxShadow = 'none';
-            }
-        });
-        
-        // Menú hamburguesa para móviles
-        const menuToggle = document.getElementById('menuToggle');
-        const mainNav = document.getElementById('mainNav');
-        
-        menuToggle.addEventListener('click', function() {
-            mainNav.classList.toggle('active');
-        });
-        
-        // Cerrar menú al hacer clic fuera de él
-        document.addEventListener('click', function(event) {
-            const isClickInsideNav = mainNav.contains(event.target);
-            const isClickOnToggle = menuToggle.contains(event.target);
-            
-            if (!isClickInsideNav && !isClickOnToggle && mainNav.classList.contains('active')) {
-                mainNav.classList.remove('active');
-            }
-        });
-    </script>
 </body>
 </html>
