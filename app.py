@@ -57,21 +57,28 @@ try:
     
 except ImportError as e:
     print(f"⚠️ No se pudo parchear get_user_modules: {e}")
-from datetime import datetime, timedelta
-
-# Configuración específica para Railway
-PORT = int(os.environ.get('PORT', 5000))
-
-# Configurar rutas absolutas para templates
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 
 # =============================================================================
-# CONFIGURACIÓN DE RAILWAY - MOVER AL PRINCIPIO
+# CONFIGURACIÓN DE BASE DE DATOS - MOVER AL PRINCIPIO
 # =============================================================================
 
+# --- CONFIGURACIÓN DE BASE DE DATOS SQL SERVER ---
+DB_SERVER = 'localhost'
+DB_NAME = 'SISTEMACOM'
+DB_DRIVER = 'ODBC Driver 17 for SQL Server'
+
+DB_CONNECTION_STRING = (
+    f'DRIVER={{{DB_DRIVER}}};'
+    f'SERVER={DB_SERVER};'
+    f'DATABASE={DB_NAME};'
+    f'Trusted_Connection=yes;'
+)
+
+encoded_connection_string = urllib.parse.quote_plus(DB_CONNECTION_STRING)
+SQLALCHEMY_DATABASE_URI = f"mssql+pyodbc:///?odbc_connect={encoded_connection_string}"
+
 # =============================================================================
-# CONFIGURACIÓN DE RAILWAY - MOVER AL PRINCIPIO
+# CONFIGURACIÓN DE RAILWAY
 # =============================================================================
 
 # Configuración específica para Railway
@@ -20677,6 +20684,3 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     print(f"🚀 Iniciando servidor en puerto {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
-
-
-
