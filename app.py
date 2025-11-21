@@ -91,21 +91,22 @@ app.config['STATIC_URL_PATH'] = '/static'
 # =============================================================================
 
 # Configuración para PostgreSQL en Railway
+# Configuración para PostgreSQL en Railway
 if os.environ.get('DATABASE_URL'):
     # Railway proporciona DATABASE_URL automáticamente
-    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
+    app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
     print("✅ Usando PostgreSQL en Railway")
+    print(f"📊 Database URL: {os.environ.get('DATABASE_URL')[:30]}...")  # Log parcial por seguridad
 else:
-    # Desarrollo local con SQLite (o puedes usar PostgreSQL local)
-    SQLALCHEMY_DATABASE_URI = 'sqlite:///sistemacom.db'
+    # Desarrollo local con SQLite
+    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///sistemacom.db'
     print("✅ Usando SQLite local para desarrollo")
 
-# Configuración de la aplicación
-app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
+# El resto de la configuración
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
-app.config['DEBUG'] = True
+app.config['DEBUG'] = os.environ.get('FLASK_ENV') != 'production'
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -1147,22 +1148,6 @@ def get_core_modules_fallback():
         print(f"❌ Error en fallback: {e}")
         return []
 
-# El resto de tu código...
-# --- CONFIGURACIÓN DE BASE DE DATOS SQL SERVER ---
-DB_SERVER = 'localhost'
-DB_NAME = 'SISTEMACOM'
-DB_DRIVER = 'ODBC Driver 17 for SQL Server'
-
-DB_CONNECTION_STRING = (
-    f'DRIVER={{{DB_DRIVER}}};'
-    f'SERVER={DB_SERVER};'
-    f'DATABASE={DB_NAME};'
-    f'Trusted_Connection=yes;'
-)
-
-encoded_connection_string = urllib.parse.quote_plus(DB_CONNECTION_STRING)
-SQLALCHEMY_DATABASE_URI = f"mssql+pyodbc:///?odbc_connect={encoded_connection_string}"
-
 # Inicializar Flask con configuración de templates
 if IS_RAILWAY:
     app = Flask(__name__, template_folder=TEMPLATE_DIR)
@@ -1279,6 +1264,59 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
+
+@app.route('/api/debug/database-info')
+def debug_database_info():
+    """Información completa de la base de datos"""
+    import sqlalchemy
+    
+    db_info = {
+        'sqlalchemy_version': sqlalchemy.__version__,
+        'database_uri': str(app.config.get('SQLALCHEMY_DATABASE_URI', 'No configurado')),
+        'database_driver': app.config.get('SQLALCHEMY_DATABASE_URI', '').split('://')[0] if '://' in str(app.config.get('SQLALCHEMY_DATABASE_URI', '')) else 'Desconocido',
+        'environment': {
+            'RAILWAY_ENVIRONMENT': os.environ.get('RAILWAY_ENVIRONMENT'),
+            'DATABASE_URL_exists': bool(os.environ.get('DATABASE_URL')),
+            'PORT': os.environ.get('PORT')
+        }
+    }
+    
+    # Intentar conexión
+    try:
+        with app.app_context():
+            db.session.execute('SELECT 1')
+            db_info['connection_test'] = '✅ CONEXIÓN EXITOSA'
+            db_info['database_type'] = 'PostgreSQL'
+    except Exception as e:
+        db_info['connection_test'] = f'❌ ERROR: {str(e)}'
+        db_info['database_type'] = 'Error al conectar'
+    
+    return jsonify(db_info)
+    @app.route('/api/debug/reset-database', methods=['POST'])
+def reset_database():
+    """Resetear base de datos (SOLO PARA DESARROLLO)"""
+    try:
+        with app.app_context():
+            # Eliminar todas las tablas
+            db.drop_all()
+            print("🗑️ Tablas eliminadas")
+            
+            # Crear todas las tablas
+            db.create_all()
+            print("✅ Tablas creadas")
+            
+            # Crear tablas de compras
+            crear_tablas_compras_automatico()
+            
+            return jsonify({
+                'success': True,
+                'message': 'Base de datos reseteada exitosamente'
+            })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 @app.route('/health')
 def health_check():
     """Health check endpoint"""
@@ -20721,6 +20759,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
