@@ -1298,6 +1298,34 @@ def test_template():
         return render_template('index.html')
     except Exception as e:
         return f"Template Error: {str(e)}", 500
+
+@app.route('/api/diagnostic/database')
+def diagnostic_database():
+    """Diagnóstico completo de la base de datos"""
+    try:
+        # Verificar conexión
+        db.session.execute('SELECT 1')
+        
+        # Obtener información de la base de datos
+        from sqlalchemy import inspect
+        inspector = inspect(db.engine)
+        tables = inspector.get_table_names()
+        
+        return jsonify({
+            'success': True,
+            'database_type': 'PostgreSQL',
+            'tables_exist': len(tables) > 0,
+            'tables_count': len(tables),
+            'tables_list': tables,
+            'connection_string': str(app.config['SQLALCHEMY_DATABASE_URI'])[:50] + '...' if app.config['SQLALCHEMY_DATABASE_URI'] else 'Not set'
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'database_type': 'Unknown',
+            'connection_string': str(app.config.get('SQLALCHEMY_DATABASE_URI', 'Not set'))
+        }), 500
     
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
@@ -20693,5 +20721,6 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
