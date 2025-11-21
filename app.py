@@ -29,7 +29,6 @@ import time
 import random
 import re
 
-
 # Agregar después de las importaciones existentes
 try:
     from zeep import Client
@@ -57,25 +56,6 @@ try:
     
 except ImportError as e:
     print(f"⚠️ No se pudo parchear get_user_modules: {e}")
-
-# =============================================================================
-# CONFIGURACIÓN DE BASE DE DATOS - MOVER AL PRINCIPIO
-# =============================================================================
-
-# --- CONFIGURACIÓN DE BASE DE DATOS SQL SERVER ---
-DB_SERVER = 'localhost'
-DB_NAME = 'SISTEMACOM'
-DB_DRIVER = 'ODBC Driver 17 for SQL Server'
-
-DB_CONNECTION_STRING = (
-    f'DRIVER={{{DB_DRIVER}}};'
-    f'SERVER={DB_SERVER};'
-    f'DATABASE={DB_NAME};'
-    f'Trusted_Connection=yes;'
-)
-
-encoded_connection_string = urllib.parse.quote_plus(DB_CONNECTION_STRING)
-SQLALCHEMY_DATABASE_URI = f"mssql+pyodbc:///?odbc_connect={encoded_connection_string}"
 
 # =============================================================================
 # CONFIGURACIÓN DE RAILWAY
@@ -106,9 +86,23 @@ else:
 app.config['STATIC_FOLDER'] = 'static'
 app.config['STATIC_URL_PATH'] = '/static'
 
-# El resto de tu configuración...
+# =============================================================================
+# CONFIGURACIÓN DE BASE DE DATOS - POSTGRESQL EN RAILWAY
+# =============================================================================
+
+# Configuración para PostgreSQL en Railway
+if os.environ.get('DATABASE_URL'):
+    # Railway proporciona DATABASE_URL automáticamente
+    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
+    print("✅ Usando PostgreSQL en Railway")
+else:
+    # Desarrollo local con SQLite (o puedes usar PostgreSQL local)
+    SQLALCHEMY_DATABASE_URI = 'sqlite:///sistemacom.db'
+    print("✅ Usando SQLite local para desarrollo")
+
+# Configuración de la aplicación
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
-app.config['SECRET_KEY'] = 'mi-clave-secreta-muy-segura-sistemacom-2025'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
 app.config['DEBUG'] = True
@@ -20684,4 +20678,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     print(f"🚀 Iniciando servidor en puerto {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
