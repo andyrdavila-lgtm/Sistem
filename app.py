@@ -90,23 +90,37 @@ app.config['STATIC_URL_PATH'] = '/static'
 # CONFIGURACIÓN DE BASE DE DATOS - POSTGRESQL EN RAILWAY
 # =============================================================================
 
-# Configuración para PostgreSQL en Railway
-# Configuración para PostgreSQL en Railway
 if os.environ.get('DATABASE_URL'):
-    # Railway proporciona DATABASE_URL automáticamente
-    app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
+    # Railway proporciona DATABASE_URL automáticamente - USAR POSTGRESQL
+    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
     print("✅ Usando PostgreSQL en Railway")
-    print(f"📊 Database URL: {os.environ.get('DATABASE_URL')[:30]}...")  # Log parcial por seguridad
 else:
-    # Desarrollo local con SQLite
-    app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///sistemacom.db'
-    print("✅ Usando SQLite local para desarrollo")
+    # NO usar SQLite local - Forzar PostgreSQL o error claro
+    SQLALCHEMY_DATABASE_URI = None
+    print("❌ DATABASE_URL no encontrado - PostgreSQL requerido")
 
-# El resto de la configuración
+# Verificar que tenemos una URI válida
+if not SQLALCHEMY_DATABASE_URI:
+    raise ValueError("❌ DATABASE_URL es requerido para PostgreSQL")
+
+# ✅ CREAR LA APLICACIÓN FLASK PRIMERO
+if IS_RAILWAY:
+    app = Flask(__name__, template_folder=TEMPLATE_DIR)
+else:
+    app = Flask(__name__)
+
+# ✅ AHORA SÍ CONFIGURAR (app YA EXISTE)
+app.config['STATIC_FOLDER'] = 'static'
+app.config['STATIC_URL_PATH'] = '/static'
+
+# Configuración de base de datos
+app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
-app.config['DEBUG'] = os.environ.get('FLASK_ENV') != 'production'
+app.config['DEBUG'] = os.environ.get('FLASK_ENV') == 'development'
+
+print(f"🔧 Configuración de BD: {SQLALCHEMY_DATABASE_URI[:50]}...")  # Solo mostrar parte por seguridad
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -20760,6 +20774,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
