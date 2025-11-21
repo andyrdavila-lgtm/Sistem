@@ -6,152 +6,134 @@
     <title>A&D Company Global - Soluciones de Gestión Empresarial</title>
     <style>
         :root {
-            --color-primary: #0066ff;
-            --color-primary-dark: #0052c4;
-            --color-primary-light: #e6f0ff;
-            --color-secondary: #0d1b2a;
-            --color-secondary-light: #1b2b3a;
-            --color-text: #2b2b2b;
-            --color-text-light: #5a5a5a;
-            --color-light: #ffffff;
-            --color-light-gray: #f8f9fa;
-            --color-border: #e7e7e7;
-            --color-success: #28a745;
-            --shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-            --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.12);
+            --color-primary-light: #A7EBF2;
+            --color-primary-medium: #54ACBF;
+            --color-primary-dark: #26658C;
+            --color-secondary-dark: #023859;
+            --color-secondary-darker: #011C40;
+            --white: #ffffff;
+            --light-gray: #f5f7fa;
+            --dark-gray: #333333;
         }
         
-        * { 
-            margin: 0; 
-            padding: 0; 
-            box-sizing: border-box; 
-            font-family: "Segoe UI", Arial, sans-serif; 
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         
         body {
-            color: var(--color-text);
+            color: var(--dark-gray);
             line-height: 1.6;
-            background-color: var(--color-light);
+            background-color: var(--white);
         }
         
         .container {
             width: 100%;
-            max-width: 1250px;
+            max-width: 1200px;
             margin: 0 auto;
             padding: 0 20px;
         }
         
         /* Header Styles */
-        header { 
-            width: 100%; 
-            background: var(--color-light); 
-            border-bottom: 1px solid var(--color-border); 
-            position: sticky; 
-            top: 0; 
-            z-index: 1000; 
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        header {
+            background-color: var(--white);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: fixed;
+            width: 100%;
+            z-index: 1000;
         }
         
-        .header-container { 
-            max-width: 1250px; 
-            margin: 0 auto; 
-            padding: 16px 28px; 
-            display: flex; 
-            align-items: center; 
-            justify-content: space-between; 
-            flex-wrap: wrap; 
-            gap: 18px; 
+        .header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
         }
         
-        .logo { 
-            font-size: 1.7rem; 
-            font-weight: 700; 
-            color: var(--color-secondary); 
-            letter-spacing: -0.5px; 
-            white-space: nowrap; 
+        .logo {
+            display: flex;
+            align-items: center;
         }
         
-        .logo span {
-            color: var(--color-primary);
+        .logo-text {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--color-secondary-dark);
         }
         
-        nav { 
-            flex: 1; 
-            display: flex; 
-            justify-content: center; 
+        .logo-text span {
+            color: var(--color-primary-dark);
         }
         
-        nav ul { 
-            list-style: none; 
-            display: flex; 
-            gap: 28px; 
-            flex-wrap: wrap; 
+        nav ul {
+            display: flex;
+            list-style: none;
         }
         
-        nav ul li a { 
-            text-decoration: none; 
-            color: var(--color-text); 
-            font-size: 1rem; 
-            font-weight: 500;
-            transition: 0.25s ease; 
+        nav ul li {
+            margin-left: 30px;
         }
         
-        nav ul li a:hover { 
-            color: var(--color-primary); 
-        }
-        
-        .header-buttons { 
-            display: flex; 
-            gap: 12px; 
-            white-space: nowrap; 
-        }
-        
-        .btn { 
-            padding: 10px 20px; 
-            border-radius: 6px; 
-            font-size: 0.95rem; 
-            cursor: pointer; 
-            transition: 0.25s; 
-            border: 2px solid transparent; 
+        nav ul li a {
             text-decoration: none;
-            display: inline-block;
-            text-align: center;
+            color: var(--color-secondary-dark);
             font-weight: 600;
+            transition: color 0.3s;
         }
         
-        .btn-outline { 
-            border: 2px solid var(--color-primary); 
-            background: transparent; 
-            color: var(--color-primary); 
+        nav ul li a:hover {
+            color: var(--color-primary-medium);
         }
         
-        .btn-outline:hover { 
-            background: var(--color-primary); 
-            color: var(--color-light); 
+        .header-buttons {
+            display: flex;
+            gap: 15px;
         }
         
-        .btn-primary { 
-            background: var(--color-primary); 
-            color: var(--color-light); 
-            border: 2px solid var(--color-primary); 
+        .btn {
+            display: inline-block;
+            padding: 10px 25px;
+            border-radius: 4px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.3s;
+            cursor: pointer;
+            text-align: center;
         }
         
-        .btn-primary:hover { 
-            background: var(--color-primary-dark); 
-            border-color: var(--color-primary-dark); 
+        .btn-primary {
+            background-color: var(--color-primary-medium);
+            color: var(--white);
+            border: none;
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--color-primary-dark);
+        }
+        
+        .btn-outline {
+            background-color: transparent;
+            color: var(--color-secondary-dark);
+            border: 2px solid var(--color-secondary-dark);
+        }
+        
+        .btn-outline:hover {
+            background-color: var(--color-secondary-dark);
+            color: var(--white);
         }
         
         .btn-secondary {
-            background: var(--color-secondary);
-            color: var(--color-light);
-            border: 2px solid var(--color-secondary);
+            background-color: var(--color-secondary-dark);
+            color: var(--white);
+            border: none;
         }
         
         .btn-secondary:hover {
-            background: var(--color-secondary-light);
-            border-color: var(--color-secondary-light);
+            background-color: var(--color-secondary-darker);
         }
-
+        
         /* Menu Hamburguesa para móviles */
         .menu-toggle {
             display: none;
@@ -159,15 +141,15 @@
             border: none;
             font-size: 1.5rem;
             cursor: pointer;
-            color: var(--color-secondary);
+            color: var(--color-secondary-dark);
             padding: 5px;
         }
-
+        
         /* Hero Section */
         .hero {
-            background: linear-gradient(135deg, var(--color-primary-light) 0%, var(--color-light) 100%);
+            background: linear-gradient(135deg, var(--color-primary-light) 0%, var(--color-primary-dark) 100%);
             padding: 150px 0 100px;
-            color: var(--color-text);
+            color: var(--white);
             text-align: center;
         }
         
@@ -175,14 +157,12 @@
             font-size: 3rem;
             margin-bottom: 20px;
             font-weight: 700;
-            color: var(--color-secondary);
         }
         
         .hero p {
             font-size: 1.2rem;
             max-width: 700px;
             margin: 0 auto 30px;
-            color: var(--color-text-light);
         }
         
         .hero-buttons {
@@ -196,10 +176,10 @@
             padding: 12px 30px;
         }
         
-        /* Services Section */
-        .services {
+        /* Features Section */
+        .features {
             padding: 100px 0;
-            background-color: var(--color-light-gray);
+            background-color: var(--light-gray);
         }
         
         .section-title {
@@ -209,38 +189,36 @@
         
         .section-title h2 {
             font-size: 2.5rem;
-            color: var(--color-secondary);
+            color: var(--color-secondary-dark);
             margin-bottom: 15px;
         }
         
         .section-title p {
-            color: var(--color-text-light);
+            color: var(--color-primary-dark);
             max-width: 700px;
             margin: 0 auto;
-            font-size: 1.1rem;
         }
         
-        .services-grid {
+        .features-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
             gap: 30px;
         }
         
-        .service-card {
-            background-color: var(--color-light);
+        .feature-card {
+            background-color: var(--white);
             border-radius: 8px;
             padding: 30px;
-            box-shadow: var(--shadow);
-            transition: all 0.3s;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s;
             text-align: center;
         }
         
-        .service-card:hover {
+        .feature-card:hover {
             transform: translateY(-10px);
-            box-shadow: var(--shadow-hover);
         }
         
-        .service-icon {
+        .feature-icon {
             width: 70px;
             height: 70px;
             background-color: var(--color-primary-light);
@@ -249,144 +227,141 @@
             align-items: center;
             justify-content: center;
             margin: 0 auto 20px;
-            color: var(--color-primary);
+            color: var(--color-primary-dark);
             font-size: 28px;
         }
         
-        .service-card h3 {
+        .feature-card h3 {
             font-size: 1.5rem;
             margin-bottom: 15px;
-            color: var(--color-secondary);
+            color: var(--color-secondary-dark);
         }
         
-        /* Digitalization Section */
-        .digitalization {
+        /* Modules Section */
+        .modules {
             padding: 100px 0;
         }
         
-        .digitalization-content {
+        .modules-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 50px;
-            align-items: center;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
         }
         
-        .digitalization-text h2 {
-            font-size: 2.5rem;
-            color: var(--color-secondary);
-            margin-bottom: 20px;
-        }
-        
-        .digitalization-text p {
-            margin-bottom: 20px;
-            color: var(--color-text-light);
-        }
-        
-        .digitalization-features {
-            list-style: none;
-            margin: 25px 0;
-        }
-        
-        .digitalization-features li {
-            padding: 10px 0;
-            display: flex;
-            align-items: center;
-        }
-        
-        .digitalization-features li:before {
-            content: "✓";
-            color: var(--color-success);
-            font-weight: bold;
-            margin-right: 10px;
-            font-size: 1.2rem;
-        }
-        
-        .digitalization-image {
-            text-align: center;
-        }
-        
-        .digitalization-image img {
-            max-width: 100%;
+        .module-card {
+            background-color: var(--white);
             border-radius: 8px;
-            box-shadow: var(--shadow);
+            padding: 25px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+            text-align: center;
+            transition: all 0.3s;
+            border-top: 4px solid var(--color-primary-medium);
         }
         
-        /* Training Section */
-        .training {
+        .module-card:hover {
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .module-icon {
+            font-size: 40px;
+            color: var(--color-primary-medium);
+            margin-bottom: 15px;
+        }
+        
+        .module-card h3 {
+            font-size: 1.3rem;
+            margin-bottom: 10px;
+            color: var(--color-secondary-dark);
+        }
+        
+        /* Pricing Section */
+        .pricing {
             padding: 100px 0;
-            background-color: var(--color-light-gray);
+            background-color: var(--light-gray);
         }
         
-        .training-grid {
+        .pricing-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
             gap: 30px;
         }
         
-        .training-card {
-            background-color: var(--color-light);
+        .pricing-card {
+            background-color: var(--white);
             border-radius: 8px;
-            padding: 30px;
-            box-shadow: var(--shadow);
+            padding: 40px 30px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+            text-align: center;
+            position: relative;
             transition: all 0.3s;
         }
         
-        .training-card:hover {
-            transform: translateY(-5px);
-            box-shadow: var(--shadow-hover);
+        .pricing-card:hover {
+            transform: scale(1.03);
         }
         
-        .training-card h3 {
+        .pricing-card.featured {
+            border: 2px solid var(--color-primary-medium);
+            transform: scale(1.05);
+        }
+        
+        .pricing-card.featured:hover {
+            transform: scale(1.08);
+        }
+        
+        .pricing-badge {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: var(--color-primary-medium);
+            color: var(--white);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        
+        .pricing-header {
+            margin-bottom: 30px;
+        }
+        
+        .pricing-name {
             font-size: 1.5rem;
-            margin-bottom: 15px;
-            color: var(--color-secondary);
-            display: flex;
-            align-items: center;
+            color: var(--color-secondary-dark);
+            margin-bottom: 10px;
         }
         
-        .training-card h3 span {
-            margin-right: 10px;
-            font-size: 1.8rem;
-        }
-        
-        /* Advisory Section */
-        .advisory {
-            padding: 100px 0;
-        }
-        
-        .advisory-content {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 50px;
-            align-items: center;
-        }
-        
-        .advisory-text h2 {
+        .pricing-price {
             font-size: 2.5rem;
-            color: var(--color-secondary);
-            margin-bottom: 20px;
+            font-weight: 700;
+            color: var(--color-primary-dark);
+            margin-bottom: 5px;
         }
         
-        .advisory-text p {
-            margin-bottom: 20px;
-            color: var(--color-text-light);
+        .pricing-period {
+            color: var(--color-primary-medium);
         }
         
-        .advisory-image {
-            text-align: center;
+        .pricing-features {
+            list-style: none;
+            margin-bottom: 30px;
         }
         
-        .advisory-image img {
-            max-width: 100%;
-            border-radius: 8px;
-            box-shadow: var(--shadow);
+        .pricing-features li {
+            padding: 8px 0;
+            border-bottom: 1px solid var(--light-gray);
+        }
+        
+        .pricing-features li:last-child {
+            border-bottom: none;
         }
         
         /* CTA Section */
         .cta {
             padding: 100px 0;
-            background: linear-gradient(135deg, var(--color-secondary) 0%, var(--color-secondary-light) 100%);
-            color: var(--color-light);
+            background: linear-gradient(135deg, var(--color-secondary-dark) 0%, var(--color-secondary-darker) 100%);
+            color: var(--white);
             text-align: center;
         }
         
@@ -399,13 +374,12 @@
             max-width: 700px;
             margin: 0 auto 30px;
             font-size: 1.2rem;
-            opacity: 0.9;
         }
         
         /* Contact Section */
         .contact {
             padding: 100px 0;
-            background-color: var(--color-light-gray);
+            background-color: var(--light-gray);
         }
         
         .contact-grid {
@@ -415,16 +389,16 @@
         }
         
         .contact-info {
-            background-color: var(--color-light);
+            background-color: var(--white);
             border-radius: 8px;
             padding: 30px;
-            box-shadow: var(--shadow);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
         }
         
         .contact-info h3 {
             font-size: 1.5rem;
             margin-bottom: 20px;
-            color: var(--color-secondary);
+            color: var(--color-secondary-dark);
         }
         
         .contact-details {
@@ -443,16 +417,16 @@
         }
         
         .contact-form {
-            background-color: var(--color-light);
+            background-color: var(--white);
             border-radius: 8px;
             padding: 30px;
-            box-shadow: var(--shadow);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
         }
         
         .contact-form h3 {
             font-size: 1.5rem;
             margin-bottom: 20px;
-            color: var(--color-secondary);
+            color: var(--color-secondary-dark);
         }
         
         .form-group {
@@ -468,7 +442,7 @@
         .form-control {
             width: 100%;
             padding: 12px 15px;
-            border: 1px solid var(--color-border);
+            border: 1px solid #ddd;
             border-radius: 6px;
             font-size: 1rem;
             transition: border 0.3s;
@@ -476,7 +450,7 @@
         
         .form-control:focus {
             outline: none;
-            border-color: var(--color-primary);
+            border-color: var(--color-primary-medium);
         }
         
         textarea.form-control {
@@ -486,8 +460,8 @@
         
         /* Footer */
         footer {
-            background-color: var(--color-secondary);
-            color: var(--color-light);
+            background-color: var(--color-secondary-darker);
+            color: var(--white);
             padding: 70px 0 30px;
         }
         
@@ -513,51 +487,26 @@
         }
         
         .footer-links a {
-            color: var(--color-light);
+            color: var(--white);
             text-decoration: none;
             transition: color 0.3s;
-            opacity: 0.8;
         }
         
         .footer-links a:hover {
             color: var(--color-primary-light);
-            opacity: 1;
         }
         
         .footer-bottom {
             text-align: center;
             padding-top: 30px;
             border-top: 1px solid rgba(255, 255, 255, 0.1);
-            opacity: 0.7;
         }
         
         /* Responsive Styles */
-        @media (max-width: 1024px) {
-            .header-container {
-                padding: 16px 20px;
-            }
-            
-            nav ul {
-                gap: 20px;
-            }
-            
-            .hero h1 {
-                font-size: 2.5rem;
-            }
-            
-            .section-title h2 {
-                font-size: 2.2rem;
-            }
-            
-            .digitalization-content, .advisory-content {
-                gap: 40px;
-            }
-        }
-        
         @media (max-width: 768px) {
             .header-container {
                 flex-direction: row;
-                padding: 16px 20px;
+                padding: 15px 0;
             }
             
             .menu-toggle {
@@ -580,6 +529,11 @@
                 flex-direction: column;
                 gap: 15px;
                 padding: 20px 0;
+                margin-top: 0;
+            }
+            
+            nav ul li {
+                margin-left: 0;
             }
             
             .header-buttons {
@@ -600,16 +554,8 @@
                 text-align: center;
             }
             
-            .hero {
-                padding: 120px 0 80px;
-            }
-            
             .hero h1 {
                 font-size: 2.2rem;
-            }
-            
-            .hero p {
-                font-size: 1.1rem;
             }
             
             .hero-buttons {
@@ -622,84 +568,12 @@
                 margin-bottom: 10px;
             }
             
-            .services, .digitalization, .training, .advisory, .cta, .contact {
-                padding: 80px 0;
+            .pricing-card.featured {
+                transform: scale(1);
             }
             
-            .section-title h2 {
-                font-size: 2rem;
-            }
-            
-            .digitalization-content, .advisory-content {
-                grid-template-columns: 1fr;
-                gap: 30px;
-            }
-            
-            .digitalization-image, .advisory-image {
-                order: -1;
-            }
-        }
-        
-        @media (max-width: 480px) {
-            .header-container {
-                padding: 12px 15px;
-            }
-            
-            .logo {
-                font-size: 1.5rem;
-            }
-            
-            nav ul {
-                gap: 12px;
-            }
-            
-            .hero {
-                padding: 100px 0 60px;
-            }
-            
-            .hero h1 {
-                font-size: 1.8rem;
-            }
-            
-            .hero p {
-                font-size: 1rem;
-            }
-            
-            .hero-buttons .btn {
-                width: 100%;
-            }
-            
-            .services, .digitalization, .training, .advisory, .cta, .contact {
-                padding: 60px 0;
-            }
-            
-            .section-title h2 {
-                font-size: 1.8rem;
-            }
-            
-            .section-title p {
-                font-size: 1rem;
-            }
-            
-            .services-grid, .training-grid, .contact-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .service-card, .training-card, .contact-info, .contact-form {
-                padding: 20px;
-            }
-            
-            .footer-grid {
-                grid-template-columns: 1fr;
-                gap: 30px;
-            }
-            
-            .cta h2 {
-                font-size: 2rem;
-            }
-            
-            .cta p {
-                font-size: 1rem;
+            .pricing-card.featured:hover {
+                transform: scale(1.03);
             }
         }
     </style>
@@ -708,23 +582,25 @@
     <!-- Header -->
     <header>
         <div class="container header-container">
-            <div class="logo">Tech<span>Digital</span> Solutions</div>
+            <div class="logo">
+                <div class="logo-text">A&D <span>Company Global</span></div>
+            </div>
             
             <button class="menu-toggle" id="menuToggle">☰</button>
-    
+            
             <nav id="mainNav">
                 <ul>
-                    <li><a href="#servicios">Servicios</a></li>
-                    <li><a href="#digitalizacion">Digitalización</a></li>
-                    <li><a href="#capacitacion">Capacitación</a></li>
-                    <li><a href="#asesoria">Asesoría Administrativa</a></li>
+                    <li><a href="#inicio">Inicio</a></li>
+                    <li><a href="#caracteristicas">Características</a></li>
+                    <li><a href="#modulos">Módulos</a></li>
+                    <li><a href="#planes">Planes</a></li>
                     <li><a href="#contacto">Contacto</a></li>
                 </ul>
             </nav>
-    
+            
             <div class="header-buttons" id="headerButtons">
-                <a href="#login" class="btn btn-outline">Acceder</a>
-                <a href="#demo" class="btn btn-primary">Solicitar Demo</a>
+                <a href="/auth/login" class="btn btn-outline">Acceder</a>
+                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo</a>
             </div>
         </div>
     </header>
@@ -732,223 +608,205 @@
     <!-- Hero Section -->
     <section class="hero" id="inicio">
         <div class="container">
-            <h1>Transformación Digital para Empresas Modernas</h1>
-            <p>Impulsamos el crecimiento de tu negocio mediante soluciones tecnológicas innovadoras, capacitación especializada y asesoría administrativa de vanguardia.</p>
+            <h1>Gestión Empresarial Digitalizada y Eficiente</h1>
+            <p>Optimiza la administración de tu empresa con nuestros módulos personalizables adaptados a cada tipo de negocio. Planes mensuales o software local según tus necesidades.</p>
             <div class="hero-buttons">
-                <a href="#servicios" class="btn btn-primary">Nuestros Servicios</a>
-                <a href="#contacto" class="btn btn-outline">Contactar Ahora</a>
+                <a href="#planes" class="btn btn-primary">Ver Planes</a>
+                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-outline">Solicitar Demo</a>
             </div>
         </div>
     </section>
 
-    <!-- Services Section -->
-    <section class="services" id="servicios">
+    <!-- Features Section -->
+    <section class="features" id="caracteristicas">
         <div class="container">
             <div class="section-title">
-                <h2>Nuestros Servicios</h2>
-                <p>Soluciones integrales diseñadas para optimizar cada aspecto de tu empresa</p>
+                <h2>¿Por qué elegir A&D Company Global?</h2>
+                <p>Nuestra plataforma está diseñada para optimizar todos los aspectos de la gestión empresarial</p>
             </div>
-            <div class="services-grid">
-                <div class="service-card">
-                    <div class="service-icon">
-                        <span>🚀</span>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <span>⚙️</span>
                     </div>
-                    <h3>Digitalización Empresarial</h3>
-                    <p>Transformamos tus procesos manuales en sistemas digitales eficientes que ahorran tiempo y reducen errores.</p>
+                    <h3>Módulos Personalizables</h3>
+                    <p>Selecciona solo los módulos que tu empresa necesita y personalízalos según tus procesos específicos.</p>
                 </div>
-                <div class="service-card">
-                    <div class="service-icon">
-                        <span>📚</span>
-                    </div>
-                    <h3>Capacitación Especializada</h3>
-                    <p>Programas de formación adaptados a las necesidades de tu equipo y los objetivos de tu organización.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">
-                        <span>💼</span>
-                    </div>
-                    <h3>Asesoría Administrativa</h3>
-                    <p>Optimizamos la estructura organizacional y los procesos administrativos para maximizar la productividad.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">
-                        <span>🔧</span>
-                    </div>
-                    <h3>Implementación de Software</h3>
-                    <p>Desplegamos y configuramos las herramientas tecnológicas que tu empresa necesita para crecer.</p>
-                </div>
-                <div class="service-card">
-                    <div class="service-icon">
+                <div class="feature-card">
+                    <div class="feature-icon">
                         <span>📊</span>
                     </div>
-                    <h3>Análisis de Datos</h3>
-                    <p>Convertimos tus datos en información valiosa para la toma de decisiones estratégicas.</p>
+                    <h3>Análisis en Tiempo Real</h3>
+                    <p>Obtén informes detallados y dashboards interactivos para tomar decisiones basadas en datos actualizados.</p>
                 </div>
-                <div class="service-card">
-                    <div class="service-icon">
-                        <span>🛡️</span>
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <span>🔒</span>
                     </div>
-                    <h3>Consultoría en Ciberseguridad</h3>
-                    <p>Protegemos tus activos digitales con estrategias de seguridad robustas y actualizadas.</p>
+                    <h3>Seguridad de Datos</h3>
+                    <p>Protección avanzada de la información de tu empresa con cifrado y respaldos automáticos.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <span>🔄</span>
+                    </div>
+                    <h3>Integración Completa</h3>
+                    <p>Conecta todos los departamentos de tu empresa en una sola plataforma unificada.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <span>📱</span>
+                    </div>
+                    <h3>Acceso Móvil</h3>
+                    <p>Gestiona tu empresa desde cualquier lugar con nuestra aplicación móvil responsive.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">
+                        <span>💼</span>
+                    </div>
+                    <h3>Soporte Especializado</h3>
+                    <p>Asesoramiento continuo y soporte técnico especializado en gestión empresarial.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Digitalization Section -->
-    <section class="digitalization" id="digitalizacion">
-        <div class="container">
-            <div class="digitalization-content">
-                <div class="digitalization-text">
-                    <h2>Digitalización Empresarial</h2>
-                    <p>En la era digital, adaptarse no es una opción, es una necesidad. Nuestro proceso de digitalización transforma operaciones manuales en flujos de trabajo automatizados que aumentan la eficiencia y reducen costos.</p>
-                    <p>Implementamos soluciones personalizadas que se integran perfectamente con tus sistemas existentes, garantizando una transición fluida y sin interrupciones en tus operaciones.</p>
-                    <ul class="digitalization-features">
-                        <li>Automatización de procesos repetitivos</li>
-                        <li>Implementación de sistemas en la nube</li>
-                        <li>Digitalización de documentos y archivos</li>
-                        <li>Integración de herramientas colaborativas</li>
-                        <li>Desarrollo de aplicaciones empresariales</li>
-                    </ul>
-                    <a href="#contacto" class="btn btn-primary">Solicitar Evaluación</a>
-                </div>
-                <div class="digitalization-image">
-                    <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1170&q=80" alt="Proceso de digitalización empresarial">
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Training Section -->
-    <section class="training" id="capacitacion">
+    <!-- Modules Section -->
+    <section class="modules" id="modulos">
         <div class="container">
             <div class="section-title">
-                <h2>Programas de Capacitación</h2>
-                <p>Desarrollamos el potencial de tu equipo con formación especializada y actualizada</p>
+                <h2>Módulos Especializados</h2>
+                <p>Selecciona los módulos que se adapten a las necesidades específicas de tu empresa</p>
             </div>
-            <div class="training-grid">
-                <div class="training-card">
-                    <h3><span>💻</span> Competencias Digitales</h3>
-                    <p>Formación en herramientas ofimáticas, gestión de proyectos digitales y uso de plataformas colaborativas para mejorar la productividad del equipo.</p>
+            <div class="modules-grid">
+                <div class="module-card">
+                    <div class="module-icon">💰</div>
+                    <h3>Facturación Electrónica</h3>
+                    <p>Emisión y gestión de comprobantes electrónicos según normativa SRI.</p>
                 </div>
-                <div class="training-card">
-                    <h3><span>📈</span> Análisis de Datos</h3>
-                    <p>Capacitación en interpretación de métricas, uso de herramientas de BI y toma de decisiones basada en datos para todos los niveles organizacionales.</p>
+                <div class="module-card">
+                    <div class="module-icon">📦</div>
+                    <h3>Gestión de Inventarios</h3>
+                    <p>Control de stock, alertas de reposición y gestión de proveedores.</p>
                 </div>
-                <div class="training-card">
-                    <h3><span>🛡️</span> Ciberseguridad</h3>
-                    <p>Programas de concienciación y mejores prácticas para proteger la información empresarial frente a amenazas digitales.</p>
+                <div class="module-card">
+                    <div class="module-icon">👥</div>
+                    <h3>Recursos Humanos</h3>
+                    <p>Gestión de nómina, contratos, vacaciones y evaluación de desempeño.</p>
                 </div>
-                <div class="training-card">
-                    <h3><span>🤖</span> Automatización</h3>
-                    <p>Formación en herramientas de automatización de procesos para optimizar tareas repetitivas y liberar tiempo para actividades de mayor valor.</p>
+                <div class="module-card">
+                    <div class="module-icon">📈</div>
+                    <h3>Análisis Financiero</h3>
+                    <p>Reportes de rentabilidad, flujo de caja y proyecciones financieras.</p>
                 </div>
-                <div class="training-card">
-                    <h3><span>📱</span> Marketing Digital</h3>
-                    <p>Estrategias y herramientas para potenciar la presencia online de tu empresa y conectar con tu audiencia objetivo.</p>
+                <div class="module-card">
+                    <div class="module-icon">🛒</div>
+                    <h3>Punto de Venta</h3>
+                    <p>Sistema completo de ventas con integración a inventario y facturación.</p>
                 </div>
-                <div class="training-card">
-                    <h3><span>🔗</span> Transformación Cultural</h3>
-                    <p>Programas para fomentar una mentalidad digital e innovadora en todos los niveles de la organización.</p>
+                <div class="module-card">
+                    <div class="module-icon">📋</div>
+                    <h3>Gestión de Proyectos</h3>
+                    <p>Planificación, seguimiento y control de proyectos empresariales.</p>
+                </div>
+                <div class="module-card">
+                    <div class="module-icon">🤝</div>
+                    <h3>CRM</h3>
+                    <p>Gestión de relaciones con clientes y pipeline de ventas.</p>
+                </div>
+                <div class="module-card">
+                    <div class="module-icon">📊</div>
+                    <h3>Business Intelligence</h3>
+                    <p>Dashboards interactivos y análisis predictivo para toma de decisiones.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Advisory Section -->
-    <section class="advisory" id="asesoria">
+    <!-- Pricing Section -->
+    <section class="pricing" id="planes">
         <div class="container">
-            <div class="advisory-content">
-                <div class="advisory-image">
-                    <img src="https://images.unsplash.com/photo-1552664730-d307ca884978?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1170&q=80" alt="Asesoría administrativa empresarial">
-                </div>
-                <div class="advisory-text">
-                    <h2>Asesoría Administrativa</h2>
-                    <p>Optimizamos la estructura y los procesos administrativos de tu empresa para lograr máxima eficiencia operativa. Nuestro enfoque combina mejores prácticas con soluciones tecnológicas adaptadas a tu negocio.</p>
-                    <p>Analizamos tus flujos de trabajo, identificamos cuellos de botella y diseñamos estrategias para simplificar operaciones, reducir costos y mejorar la experiencia tanto de clientes como empleados.</p>
-                    <ul class="digitalization-features">
-                        <li>Reingeniería de procesos administrativos</li>
-                        <li>Optimización de estructuras organizacionales</li>
-                        <li>Gestión del cambio organizacional</li>
-                        <li>Implementación de sistemas de calidad</li>
-                        <li>Análisis y mejora de experiencia del cliente</li>
+            <div class="section-title">
+                <h2>Planes de Suscripción</h2>
+                <p>Elige el plan que mejor se adapte a las necesidades de tu empresa</p>
+            </div>
+            <div class="pricing-grid">
+                <div class="pricing-card">
+                    <div class="pricing-header">
+                        <h3 class="pricing-name">Básico</h3>
+                        <div class="pricing-price">$30<span class="pricing-period">/mes</span></div>
+                        <p>Para pequeñas empresas</p>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>Hasta 5 usuarios</li>
+                        <li>3 módulos básicos</li>
+                        <li>Facturación electrónica</li>
+                        <li>Soporte por email</li>
+                        <li>Actualizaciones mensuales</li>
                     </ul>
-                    <a href="#contacto" class="btn btn-primary">Solicitar Asesoría</a>
+                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Básico" target="_blank" class="btn btn-outline">Seleccionar Plan</a>
                 </div>
+                <div class="pricing-card featured">
+                    <div class="pricing-badge">Más Popular</div>
+                    <div class="pricing-header">
+                        <h3 class="pricing-name">Profesional</h3>
+                        <div class="pricing-price">$50<span class="pricing-period">/mes</span></div>
+                        <p>Para empresas en crecimiento</p>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>Hasta 15 usuarios</li>
+                        <li>8 módulos incluidos</li>
+                        <li>Facturación electrónica</li>
+                        <li>Soporte prioritario</li>
+                        <li>Integraciones API</li>
+                        <li>Reportes avanzados</li>
+                        <li>Acceso móvil</li>
+                    </ul>
+                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Profesional" target="_blank" class="btn btn-primary">Seleccionar Plan</a>
+                </div>
+                <div class="pricing-card">
+                    <div class="pricing-header">
+                        <h3 class="pricing-name">Empresarial</h3>
+                        <div class="pricing-price">$199<span class="pricing-period">/mes</span></div>
+                        <p>Para grandes empresas</p>
+                    </div>
+                    <ul class="pricing-features">
+                        <li>Usuarios ilimitados</li>
+                        <li>Todos los módulos</li>
+                        <li>Facturación electrónica</li>
+                        <li>Soporte 24/7</li>
+                        <li>Integraciones personalizadas</li>
+                        <li>Business Intelligence</li>
+                        <li>Implementación asistida</li>
+                    </ul>
+                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Empresarial" target="_blank" class="btn btn-outline">Seleccionar Plan</a>
+                </div>
+            </div>
+            <div style="text-align: center; margin-top: 40px;">
+                <p>¿Necesitas un plan personalizado? <a href="https://wa.me/593983880761?text=Necesito%20un%20plan%20personalizado" target="_blank" style="color: var(--color-primary-dark); font-weight: 600;">Contáctanos</a> para una solución a medida.</p>
             </div>
         </div>
     </section>
 
     <!-- CTA Section -->
-    <section class="cta">
+    <section class="cta" id="contacto">
         <div class="container">
-            <h2>¿Listo para transformar tu empresa?</h2>
-            <p>Comienza hoy mismo el camino hacia la digitalización completa de tu organización con el acompañamiento de expertos.</p>
-            <a href="#contacto" class="btn btn-secondary">Comenzar Ahora</a>
+            <h2>¿Listo para transformar la gestión de tu empresa?</h2>
+            <p>Solicita una demostración gratuita y descubre cómo A&D Company Global puede optimizar tus procesos administrativos.</p>
+            <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo Gratuita</a>
         </div>
     </section>
 
     <!-- Contact Section -->
-    <section class="contact" id="contacto">
+    <section class="contact">
         <div class="container">
             <div class="section-title">
                 <h2>Contáctanos</h2>
                 <p>Estamos listos para ayudarte a llevar tu empresa al siguiente nivel</p>
-            </div>
-            <div class="contact-grid">
-                <div class="contact-info">
-                    <h3>Información de Contacto</h3>
-                    <ul class="contact-details">
-                        <li><span>📧</span> info@techdigitalsolutions.com</li>
-                        <li><span>📞</span> +1 (555) 123-4567</li>
-                        <li><span>📍</span> Av. Principal 123, Ciudad, País</li>
-                        <li><span>🕒</span> Lun - Vie: 9:00 am - 6:00 pm</li>
-                    </ul>
-                    <div style="margin-top: 30px;">
-                        <h3>Síguenos en redes sociales</h3>
-                        <div style="display: flex; gap: 15px; margin-top: 15px;">
-                            <a href="#" style="color: var(--color-primary); font-size: 1.5rem;">📘</a>
-                            <a href="#" style="color: var(--color-primary); font-size: 1.5rem;">📷</a>
-                            <a href="#" style="color: var(--color-primary); font-size: 1.5rem;">🐦</a>
-                            <a href="#" style="color: var(--color-primary); font-size: 1.5rem;">💼</a>
-                        </div>
-                    </div>
-                </div>
-                <div class="contact-form">
-                    <h3>Envíanos un Mensaje</h3>
-                    <form id="contactForm">
-                        <div class="form-group">
-                            <label for="name">Nombre completo</label>
-                            <input type="text" id="name" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="email">Correo electrónico</label>
-                            <input type="email" id="email" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="company">Empresa</label>
-                            <input type="text" id="company" class="form-control">
-                        </div>
-                        <div class="form-group">
-                            <label for="service">Servicio de interés</label>
-                            <select id="service" class="form-control">
-                                <option value="">Selecciona un servicio</option>
-                                <option value="digitalizacion">Digitalización Empresarial</option>
-                                <option value="capacitacion">Capacitación</option>
-                                <option value="asesoria">Asesoría Administrativa</option>
-                                <option value="software">Implementación de Software</option>
-                                <option value="otros">Otros</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="message">Mensaje</label>
-                            <textarea id="message" class="form-control" required></textarea>
-                        </div>
-                        <button type="submit" class="btn btn-primary" style="width: 100%;">Enviar Mensaje</button>
-                    </form>
+                <div class="hero-buttons">
+                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-outline">Mensaje</a>
                 </div>
             </div>
-        </div>
     </section>
 
     <!-- Footer -->
@@ -956,40 +814,40 @@
         <div class="container">
             <div class="footer-grid">
                 <div class="footer-column">
-                    <h3>TechDigital Solutions</h3>
-                    <p>Impulsamos la transformación digital de empresas mediante soluciones tecnológicas innovadoras, capacitación especializada y asesoría administrativa de vanguardia.</p>
+                    <h3>A&D Company Global</h3>
+                    <p>Soluciones de gestión empresarial digitalizada para todo tipo de empresas.</p>
                 </div>
                 <div class="footer-column">
                     <h3>Enlaces Rápidos</h3>
                     <ul class="footer-links">
                         <li><a href="#inicio">Inicio</a></li>
-                        <li><a href="#servicios">Servicios</a></li>
-                        <li><a href="#digitalizacion">Digitalización</a></li>
-                        <li><a href="#capacitacion">Capacitación</a></li>
-                        <li><a href="#asesoria">Asesoría</a></li>
+                        <li><a href="#caracteristicas">Características</a></li>
+                        <li><a href="#modulos">Módulos</a></li>
+                        <li><a href="#planes">Planes</a></li>
+                        <li><a href="#contacto">Contacto</a></li>
                     </ul>
                 </div>
                 <div class="footer-column">
-                    <h3>Servicios</h3>
+                    <h3>Módulos</h3>
                     <ul class="footer-links">
-                        <li><a href="#servicios">Digitalización Empresarial</a></li>
-                        <li><a href="#servicios">Capacitación Especializada</a></li>
-                        <li><a href="#servicios">Asesoría Administrativa</a></li>
-                        <li><a href="#servicios">Implementación de Software</a></li>
-                        <li><a href="#servicios">Consultoría en Ciberseguridad</a></li>
+                        <li><a href="#modulos">Facturación Electrónica</a></li>
+                        <li><a href="#modulos">Gestión de Inventarios</a></li>
+                        <li><a href="#modulos">Recursos Humanos</a></li>
+                        <li><a href="#modulos">Análisis Financiero</a></li>
+                        <li><a href="#modulos">Punto de Venta</a></li>
                     </ul>
                 </div>
                 <div class="footer-column">
                     <h3>Contacto</h3>
                     <ul class="footer-links">
-                        <li>Email: info@techdigitalsolutions.com</li>
-                        <li>Teléfono: +1 (555) 123-4567</li>
-                        <li>Dirección: Av. Principal 123, Ciudad</li>
+                        <li>Email: andy_rdavila@hotmail.com</li>
+                        <li>Teléfono: +593 983 880 761</li>
+                        <li>Dirección: Quito, Ecuador</li>
                     </ul>
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>&copy; 2023 TechDigital Solutions. Todos los derechos reservados.</p>
+                <p>&copy; 2023 A&D Company Global. Todos los derechos reservados.</p>
             </div>
         </div>
     </footer>
@@ -1054,12 +912,16 @@
             });
         });
         
-        // Manejo del formulario de contacto
-        document.getElementById('contactForm').addEventListener('submit', function(e) {
-            e.preventDefault();
-            alert('¡Gracias por tu mensaje! Nos pondremos en contacto contigo pronto.');
-            this.reset();
+        // Header background on scroll
+        window.addEventListener('scroll', function() {
+            const header = document.querySelector('header');
+            if(window.scrollY > 50) {
+                header.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.1)';
+            } else {
+                header.style.boxShadow = 'none';
+            }
         });
+        
     </script>
 </body>
 </html>
