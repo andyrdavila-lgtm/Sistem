@@ -63,14 +63,24 @@ PORT = int(os.environ.get('PORT', 5000))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 
+# =============================================================================
+# CONFIGURACIÓN DE RAILWAY - MOVER AL PRINCIPIO
+# =============================================================================
+
+# Configuración específica para Railway
+PORT = int(os.environ.get('PORT', 5000))
+
+# Configurar rutas absolutas para templates
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
+
 # Verificar si estamos en Railway
-# Después de crear la app Flask, agrega:
+IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
+
 if IS_RAILWAY:
-    app = Flask(__name__, 
-                template_folder=TEMPLATE_DIR,
-                static_folder='static')  # ← AÑADE ESTO
-else:
-    app = Flask(__name__)
+    print("🚀 Ejecutando en entorno Railway")
+    print(f"📁 Template dir: {TEMPLATE_DIR}")
+    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
 
 # Configuración explícita para static files
 app.config['STATIC_FOLDER'] = 'static'
@@ -20643,9 +20653,9 @@ def sincronizar_cuentas_por_pagar():
 # INICIALIZACIÓN DE LA APLICACIÓN
 # =============================================================================
 
+# Al final de app.py, agrega:
 if __name__ == '__main__':
-    print("🚀 Starting Flask development server...")
-    print(f"📁 Templates: {TEMPLATE_DIR}")
-    print(f"📁 Static: {app.static_folder}")
-    app.run(host='0.0.0.0', port=PORT, debug=True)
+    port = int(os.environ.get('PORT', 5000))
+    print(f"🚀 Iniciando servidor en puerto {port}")
+    app.run(host='0.0.0.0', port=port, debug=True)
 
