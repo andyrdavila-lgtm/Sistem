@@ -1,0 +1,947 @@
+{% extends "base.html" %}
+
+{% block title %}Contabilidad - A&D{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/contabilidad.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .chart-container {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            height: 400px;
+            position: relative;
+        }
+        
+        .chart-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #6c757d;
+            text-align: center;
+        }
+        
+        .chart-placeholder i {
+            font-size: 4rem;
+            margin-bottom: 1rem;
+            color: #007bff;
+        }
+        
+        .real-data-preview {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            width: 100%;
+            max-width: 300px;
+        }
+        
+        .data-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+        
+        .data-item span:first-child {
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .data-item span:last-child {
+            font-weight: 700;
+            color: #28a745;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 0;
+            font-size: 0.9rem;
+        }
+
+        .custom-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 5px;
+            z-index: 10000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            max-width: 300px;
+            font-weight: 500;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="dashboard-container">
+        <!-- Sidebar izquierdo -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-calculator"></i> A&D Contabilidad</h2>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Resumen Financiero</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-total-ingresos">$0.00</div>
+                    <div class="stats-label">Ingresos Mes</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-total-egresos">$0.00</div>
+                    <div class="stats-label">Egresos Mes</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-balance">$0.00</div>
+                    <div class="stats-label">Balance</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-valor-inventario">$0.00</div>
+                    <div class="stats-label">Valor Inventario</div>
+                </div>
+                <!-- Nueva tarjeta para Egresos Compras en el sidebar -->
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-egresos-compras">$0.00</div>
+                    <div class="stats-label">Egresos Compras</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="reminder-item" onclick="openNewEntryModal()">
+                    <div class="reminder-text"><i class="fas fa-plus"></i> Nuevo Asiento</div>
+                </div>
+                <div class="reminder-item" onclick="actualizarBalanceManual()">
+                    <div class="reminder-text"><i class="fas fa-sync"></i> Actualizar Datos</div>
+                </div>
+                <div class="reminder-item" onclick="generarReporte()">
+                    <div class="reminder-text"><i class="fas fa-file-pdf"></i> Generar Reporte</div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>Estado del Sistema</h3>
+                <div class="status-indicator" id="status-contabilidad">
+                    <i class="fas fa-circle" style="color: #ffc107;"></i> Cargando datos...
+                </div>
+                <div class="status-indicator" id="status-ordenes">
+                    <i class="fas fa-circle" style="color: #28a745;"></i> Órdenes: 0
+                </div>
+                <div class="status-indicator" id="status-inventario">
+                    <i class="fas fa-circle" style="color: #28a745;"></i> Inventario: $0
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Contenido principal -->
+        <main class="dashboard-main">
+            <!-- Top Bar -->
+            <header class="dashboard-topbar">
+                <h1>Contabilidad General</h1>
+                <div class="topbar-actions">
+                    <button class="btn btn-primary" onclick="sincronizarVentasAutomaticamente()">
+                        <i class="fas fa-sync-alt"></i> Sincronizar Datos
+                    </button>
+                    <button class="btn btn-success" onclick="actualizarBalanceManual()">
+                        <i class="fas fa-bolt"></i> Actualizar Todo
+                    </button>
+                </div>
+            </header>
+
+            <!-- Contenido del Módulo de Contabilidad -->
+            <div class="dashboard-content">
+                <!-- Estadísticas de Contabilidad -->
+                <div class="accounting-stats">
+                    <div class="accounting-stat-card">
+                        <div class="accounting-stat-icon income">
+                            <i class="fas fa-arrow-up"></i>
+                        </div>
+                        <div class="accounting-stat-number" id="total-ingresos">$0.00</div>
+                        <div class="accounting-stat-label">Ingresos del Mes</div>
+                        <div class="accounting-stat-trend positive">+0%</div>
+                    </div>
+                    <div class="accounting-stat-card">
+                        <div class="accounting-stat-icon expense">
+                            <i class="fas fa-arrow-down"></i>
+                        </div>
+                        <div class="accounting-stat-number" id="total-egresos">$0.00</div>
+                        <div class="accounting-stat-label">Egresos del Mes</div>
+                        <div class="accounting-stat-trend negative">+0%</div>
+                    </div>
+                    <div class="accounting-stat-card">
+                        <div class="accounting-stat-icon balance">
+                            <i class="fas fa-balance-scale"></i>
+                        </div>
+                        <div class="accounting-stat-number" id="balance-actual">$0.00</div>
+                        <div class="accounting-stat-label">Balance Actual</div>
+                        <div class="accounting-stat-trend positive">+0%</div>
+                    </div>
+                    <div class="accounting-stat-card">
+                        <div class="accounting-stat-icon cashflow">
+                            <i class="fas fa-exchange-alt"></i>
+                        </div>
+                        <div class="accounting-stat-number" id="flujo-caja">$0.00</div>
+                        <div class="accounting-stat-label">Flujo de Caja</div>
+                        <div class="accounting-stat-trend positive">+0%</div>
+                    </div>
+                    <!-- Nueva tarjeta para Egresos por Compras en el dashboard principal -->
+                    <div class="accounting-stat-card">
+                        <div class="accounting-stat-icon expense">
+                            <i class="fas fa-shopping-cart"></i>
+                        </div>
+                        <div class="accounting-stat-number" id="total-egresos-compras">$0.00</div>
+                        <div class="accounting-stat-label">Egresos por Compras</div>
+                        <div class="accounting-stat-trend negative">+0%</div>
+                    </div>
+                </div>
+                
+                <!-- Filtros y Período -->
+                <div class="filters-container">
+                    <div class="filters-row">
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Inicio</label>
+                            <input type="date" id="filter-start-date" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Fin</label>
+                            <input type="date" id="filter-end-date" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Período</label>
+                            <select id="filter-period" class="filter-input">
+                                <option value="daily">Diario</option>
+                                <option value="weekly">Semanal</option>
+                                <option value="monthly" selected>Mensual</option>
+                                <option value="quarterly">Trimestral</option>
+                                <option value="yearly">Anual</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Tipo Movimiento</label>
+                            <select id="filter-type" class="filter-input">
+                                <option value="">Todos</option>
+                                <option value="income">Ingresos</option>
+                                <option value="expense">Egresos</option>
+                                <option value="transfer">Transferencias</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn secondary" id="clear-filters">
+                                <i class="fas fa-times-circle"></i> Limpiar
+                            </button>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn" id="apply-filters">
+                                <i class="fas fa-filter"></i> Aplicar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Secciones de Contabilidad -->
+                <div class="accounting-sections">
+                    <!-- Gráfico de Flujo -->
+                    <section class="accounting-section chart-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-chart-line"></i> Flujo de Caja</h2>
+                            <div class="section-actions">
+                                <button class="action-btn primary" onclick="actualizarGrafica()">
+                                    <i class="fas fa-sync"></i> Actualizar
+                                </button>
+                                <button class="action-btn secondary">
+                                    <i class="fas fa-download"></i> Exportar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <div class="chart-placeholder">
+                                <i class="fas fa-chart-bar"></i>
+                                <p>Gráfico de Flujo de Caja</p>
+                                <small>Los datos se cargarán automáticamente desde las ventas y servicios</small>
+                                <div class="real-data-preview">
+                                    <div class="data-item">
+                                        <span>Ventas:</span>
+                                        <span id="preview-ventas">$0.00</span>
+                                    </div>
+                                    <div class="data-item">
+                                        <span>Servicios:</span>
+                                        <span id="preview-servicios">$0.00</span>
+                                    </div>
+                                    <div class="data-item">
+                                        <span>Inventario:</span>
+                                        <span id="preview-inventario">$0.00</span>
+                                    </div>
+                                    <div class="data-item">
+                                        <span>Stock:</span>
+                                        <span id="preview-stock">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Últimos Movimientos -->
+                    <section class="accounting-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-list"></i> Últimos Movimientos</h2>
+                            <div class="section-actions">
+                                <button class="action-btn primary" onclick="openNewEntryModal()">
+                                    <i class="fas fa-plus"></i> Nuevo Asiento
+                                </button>
+                                <button class="action-btn secondary" onclick="cargarMovimientosContables()">
+                                    <i class="fas fa-sync"></i> Actualizar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Descripción</th>
+                                        <th>Cuenta Débito</th>
+                                        <th>Cuenta Crédito</th>
+                                        <th>Monto</th>
+                                        <th>Tipo</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="accounting-entries">
+                                    <tr>
+                                        <td colspan="8" class="text-center">
+                                            <i class="fas fa-spinner fa-spin"></i>
+                                            <p>Cargando movimientos...</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <!-- Balance y Estados Financieros -->
+                    <section class="accounting-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-file-invoice-dollar"></i> Balance General</h2>
+                            <div class="section-actions">
+                                <button class="action-btn primary" onclick="actualizarBalanceManual()">
+                                    <i class="fas fa-sync"></i> Actualizar
+                                </button>
+                                <button class="action-btn secondary">
+                                    <i class="fas fa-print"></i> Imprimir
+                                </button>
+                            </div>
+                        </div>
+                        <div class="balance-container">
+                            <div class="balance-section">
+                                <h4>Activos</h4>
+                                <div class="balance-item">
+                                    <span class="balance-label">Caja General</span>
+                                    <span class="balance-amount" id="activos-caja">$0.00</span>
+                                </div>
+                                <div class="balance-item">
+                                    <span class="balance-label">Banco Principal</span>
+                                    <span class="balance-amount" id="activos-banco">$0.00</span>
+                                </div>
+                                <div class="balance-item">
+                                    <span class="balance-label">Cuentas por Cobrar</span>
+                                    <span class="balance-amount" id="activos-cuentas-cobrar">$0.00</span>
+                                </div>
+                                <div class="balance-item">
+                                    <span class="balance-label">Inventarios</span>
+                                    <span class="balance-amount" id="activos-inventario">$0.00</span>
+                                </div>
+                                <div class="balance-total">
+                                    <span class="balance-label">Total Activos</span>
+                                    <span class="balance-amount" id="activos-total">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="balance-section">
+                                <h4>Pasivos</h4>
+                                <div class="balance-item">
+                                    <span class="balance-label">Cuentas por Pagar</span>
+                                    <span class="balance-amount" id="pasivos-cuentas-pagar">$0.00</span>
+                                </div>
+                                <div class="balance-item">
+                                    <span class="balance-label">Préstamos Bancarios</span>
+                                    <span class="balance-amount" id="pasivos-prestamos">$0.00</span>
+                                </div>
+                                <div class="balance-total">
+                                    <span class="balance-label">Total Pasivos</span>
+                                    <span class="balance-amount" id="pasivos-total">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="balance-section">
+                                <h4>Patrimonio</h4>
+                                <div class="balance-item">
+                                    <span class="balance-label">Capital Social</span>
+                                    <span class="balance-amount" id="patrimonio-capital">$0.00</span>
+                                </div>
+                                <div class="balance-item">
+                                    <span class="balance-label">Utilidades Acumuladas</span>
+                                    <span class="balance-amount" id="patrimonio-utilidades">$0.00</span>
+                                </div>
+                                <div class="balance-total">
+                                    <span class="balance-label">Total Patrimonio</span>
+                                    <span class="balance-amount" id="patrimonio-total">$0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Resumen por Cuentas -->
+                    <section class="accounting-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-wallet"></i> Resumen por Cuentas</h2>
+                            <div class="section-actions">
+                                <button class="action-btn secondary" onclick="cargarResumenCuentasReal()">
+                                    <i class="fas fa-sync"></i> Actualizar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="accounts-summary">
+                            <div class="account-category">
+                                <h4>Ingresos</h4>
+                                <div class="account-item">
+                                    <span class="account-name">Ventas</span>
+                                    <span class="account-balance positive" id="resumen-ventas">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Servicios</span>
+                                    <span class="account-balance positive" id="resumen-servicios">$0.00</span>
+                                </div>
+                                <div class="account-item total">
+                                    <span class="account-name">Total Ingresos</span>
+                                    <span class="account-balance positive" id="resumen-total-ingresos">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="account-category">
+                                <h4>Gastos</h4>
+                                <div class="account-item">
+                                    <span class="account-name">Gastos Operativos</span>
+                                    <span class="account-balance negative" id="resumen-gastos-operativos">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Gastos Administrativos</span>
+                                    <span class="account-balance negative" id="resumen-gastos-administrativos">$0.00</span>
+                                </div>
+                                <div class="account-item total">
+                                    <span class="account-name">Total Gastos</span>
+                                    <span class="account-balance negative" id="resumen-total-gastos">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="account-category">
+                                <h4>Activos</h4>
+                                <div class="account-item">
+                                    <span class="account-name">Caja General</span>
+                                    <span class="account-balance positive" id="resumen-caja">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Banco Principal</span>
+                                    <span class="account-balance positive" id="resumen-banco">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Inventario</span>
+                                    <span class="account-balance positive" id="resumen-inventario">$0.00</span>
+                                </div>
+                                <div class="account-item total">
+                                    <span class="account-name">Total Activos</span>
+                                    <span class="account-balance positive" id="resumen-total-activos">$0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Información de Caja y Bancos -->
+                    <section class="accounting-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-university"></i> Caja y Bancos</h2>
+                            <div class="section-actions">
+                                <button class="action-btn secondary" onclick="cargarDatosCajaBancos()">
+                                    <i class="fas fa-sync"></i> Actualizar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="accounts-summary">
+                            <div class="account-category">
+                                <h4>Disponible</h4>
+                                <div class="account-item">
+                                    <span class="account-name">Total Ingresos</span>
+                                    <span class="account-balance positive" id="total-ingresos-caja">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Banco Principal</span>
+                                    <span class="account-balance positive" id="banco-principal">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Cuentas por Cobrar</span>
+                                    <span class="account-balance positive" id="cuentas-por-cobrar">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="account-category">
+                                <h4>Inventario</h4>
+                                <div class="account-item">
+                                    <span class="account-name">Valor Total Inventario</span>
+                                    <span class="account-balance positive" id="valor-inventario">$0.00</span>
+                                </div>
+                                <div class="account-item">
+                                    <span class="account-name">Stock de Productos</span>
+                                    <span class="account-balance positive" id="productos-stock">0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal Nuevo Asiento Contable -->
+    <div class="modal-overlay" id="newEntryModal">
+        <div class="modal large-modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-plus-circle"></i> Nuevo Asiento Contable</h3>
+                <button class="modal-close" onclick="closeNewEntryModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="accountingEntryForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha *</label>
+                            <input type="date" class="form-input" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Número de Asiento</label>
+                            <input type="text" class="form-input" value="AUTO" readonly>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Descripción *</label>
+                        <textarea class="form-input" rows="2" placeholder="Descripción del asiento..." required></textarea>
+                    </div>
+                    
+                    <div class="form-section">
+                        <h4>Detalles del Asiento</h4>
+                        <div class="entry-details">
+                            <div class="entry-header">
+                                <span>Cuenta</span>
+                                <span>Débito</span>
+                                <span>Crédito</span>
+                                <span>Acciones</span>
+                            </div>
+                            <div class="entry-row">
+                                <select class="form-input">
+                                    <option value="">Seleccionar cuenta...</option>
+                                    <option value="caja">Caja General</option>
+                                    <option value="banco">Banco Principal</option>
+                                    <option value="ventas">Ventas</option>
+                                </select>
+                                <input type="number" class="form-input" placeholder="0.00" step="0.01">
+                                <input type="number" class="form-input" placeholder="0.00" step="0.01">
+                                <button type="button" class="action-btn danger">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                            <button type="button" class="action-btn secondary">
+                                <i class="fas fa-plus"></i> Agregar Línea
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Total Débito</label>
+                            <input type="text" class="form-input" value="$0.00" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Total Crédito</label>
+                            <input type="text" class="form-input" value="$0.00" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Diferencia</label>
+                            <input type="text" class="form-input" value="$0.00" readonly>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeNewEntryModal()">Cancelar</button>
+                <button type="button" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Guardar Asiento
+                </button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{{ url_for('static', filename='js/contabilidad.js') }}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        let cashflowChart = null;
+
+        // Función para crear la gráfica
+        function crearGraficaFlujoCaja(datos) {
+            const ctx = document.createElement('canvas');
+            ctx.id = 'cashflow-chart-canvas';
+            ctx.style.width = '100%';
+            ctx.style.height = '100%';
+            
+            const chartContainer = document.querySelector('.chart-placeholder');
+            if (!chartContainer) return;
+            
+            chartContainer.innerHTML = '';
+            chartContainer.appendChild(ctx);
+            
+            // Destruir gráfica anterior si existe
+            if (cashflowChart) {
+                cashflowChart.destroy();
+            }
+            
+            cashflowChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Ventas', 'Servicios', 'Inventario', 'Caja', 'Banco'],
+                    datasets: [{
+                        label: 'Valores en USD',
+                        data: [
+                            datos.ventas || 0,
+                            datos.servicios || 0,
+                            datos.inventario || 0,
+                            datos.caja || 0,
+                            datos.banco || 0
+                        ],
+                        backgroundColor: [
+                            'rgba(40, 167, 69, 0.8)',
+                            'rgba(23, 162, 184, 0.8)',
+                            'rgba(255, 193, 7, 0.8)',
+                            'rgba(108, 117, 125, 0.8)',
+                            'rgba(0, 123, 255, 0.8)'
+                        ],
+                        borderColor: [
+                            'rgba(40, 167, 69, 1)',
+                            'rgba(23, 162, 184, 1)',
+                            'rgba(255, 193, 7, 1)',
+                            'rgba(108, 117, 125, 1)',
+                            'rgba(0, 123, 255, 1)'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Análisis Financiero - Datos Reales',
+                            font: {
+                                size: 16,
+                                weight: 'bold'
+                            }
+                        },
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `$${context.raw.toLocaleString()}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + value.toLocaleString();
+                                }
+                            },
+                            title: {
+                                display: true,
+                                text: 'Valores (USD)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Categorías'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Función para obtener datos para la gráfica
+        window.obtenerDatosParaGrafica = async function() {
+            try {
+                console.log('📊 Obteniendo datos para gráfica...');
+                
+                const [valorInventario, datosVentas, datosServicios, datosCaja] = await Promise.all([
+                    obtenerValorInventarioReal(),
+                    obtenerTotalVentasReal(),
+                    obtenerTotalServiciosReal(),
+                    obtenerDatosCajaBancos()
+                ]);
+
+                return {
+                    ventas: datosVentas.total || 0,
+                    servicios: datosServicios.total || 0,
+                    inventario: valorInventario || 0,
+                    caja: datosCaja.caja || 0,
+                    banco: datosCaja.banco || 0
+                };
+                
+            } catch (error) {
+                console.error('Error obteniendo datos para gráfica:', error);
+                return { ventas: 0, servicios: 0, inventario: 0, caja: 0, banco: 0 };
+            }
+        };
+
+        // Función para obtener stock total de productos
+        window.obtenerStockTotal = async function() {
+            try {
+                console.log('📦 Calculando stock total...');
+                const response = await fetch('/api/products');
+                
+                if (!response.ok) {
+                    throw new Error(`Error HTTP: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const productos = data.products || data || [];
+                
+                let totalStock = 0;
+                productos.forEach(producto => {
+                    const stock = parseInt(producto.stock) || 0;
+                    totalStock += stock;
+                });
+
+                console.log(`📊 Total stock: ${totalStock} productos`);
+                return totalStock;
+                
+            } catch (error) {
+                console.error('Error calculando stock total:', error);
+                return 0;
+            }
+        };
+
+        // Función para actualizar datos de stock en la UI
+        window.actualizarDatosStock = async function() {
+            try {
+                const stockTotal = await obtenerStockTotal();
+                const elementoStock = document.getElementById('productos-stock');
+                if (elementoStock) {
+                    elementoStock.textContent = stockTotal;
+                }
+                
+                // Actualizar también en el preview de la gráfica
+                const previewStock = document.getElementById('preview-stock');
+                if (previewStock) {
+                    previewStock.textContent = stockTotal;
+                }
+                
+            } catch (error) {
+                console.error('Error actualizando datos stock:', error);
+            }
+        };
+
+        // Función para actualizar la gráfica con datos reales
+        // Función para actualizar la gráfica con datos reales - VERSIÓN CORREGIDA
+        window.actualizarGrafica = async function() {
+            try {
+                console.log('🔄 Actualizando gráfica con datos reales...');
+                
+                // Obtener datos reales usando la función del archivo principal
+                const datosGrafica = await obtenerDatosParaGrafica();
+                
+                if (!datosGrafica) {
+                    throw new Error('No se pudieron obtener datos para la gráfica');
+                }
+
+                crearGraficaFlujoCaja(datosGrafica);
+                
+                // Actualizar preview SOLO si los elementos existen
+                const elementosPreview = {
+                    'preview-ventas': datosGrafica.ventas,
+                    'preview-servicios': datosGrafica.servicios,
+                    'preview-inventario': datosGrafica.inventario
+                };
+                
+                for (const [id, valor] of Object.entries(elementosPreview)) {
+                    const elemento = document.getElementById(id);
+                    if (elemento) {
+                        elemento.textContent = formatearMoneda(valor);
+                    }
+                }
+                
+                mostrarNotificacion('📊 Gráfica actualizada con datos reales', 'success');
+                
+            } catch (error) {
+                console.error('Error actualizando gráfica:', error);
+                mostrarNotificacion('❌ Error al actualizar gráfica: ' + error.message, 'error');
+            }
+        };
+
+        // Función para mostrar notificaciones
+        function mostrarNotificacion(mensaje, tipo = 'info') {
+            // Eliminar notificaciones anteriores
+            const notificacionesAnteriores = document.querySelectorAll('.custom-notification');
+            notificacionesAnteriores.forEach(notif => notif.remove());
+            
+            const notification = document.createElement('div');
+            const colors = {
+                success: '#28a745',
+                error: '#dc3545',
+                info: '#17a2b8',
+                warning: '#ffc107'
+            };
+            
+            notification.className = 'custom-notification';
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${colors[tipo] || colors.info};
+                color: white;
+                padding: 15px 20px;
+                border-radius: 5px;
+                z-index: 10000;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                max-width: 300px;
+                font-weight: 500;
+            `;
+            notification.innerHTML = `<i class="fas fa-${tipo === 'success' ? 'check' : 'exclamation-triangle'}"></i> ${mensaje}`;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                if (document.body.contains(notification)) {
+                    document.body.removeChild(notification);
+                }
+            }, 4000);
+        }
+
+        // Función para obtener egresos por compras
+        // Función para obtener egresos por compras - VERSIÓN CORREGIDA
+        window.obtenerEgresosCompras = async function() {
+            try {
+                console.log('🛒 Obteniendo egresos por compras...');
+                
+                // Usar los datos de caja y bancos que ya tenemos
+                const datosCaja = await obtenerDatosCajaBancos();
+                return datosCaja.egresosMes || 0;
+                
+            } catch (error) {
+                console.error('Error obteniendo egresos por compras:', error);
+                return 0;
+            }
+        };
+
+        // Función para actualizar los egresos por compras en la UI
+        window.actualizarEgresosCompras = async function() {
+            try {
+                const totalCompras = await obtenerEgresosCompras();
+                
+                // Actualizar en el dashboard principal
+                const elementoPrincipal = document.getElementById('total-egresos-compras');
+                if (elementoPrincipal) {
+                    elementoPrincipal.textContent = formatearMoneda(totalCompras);
+                }
+                
+                // Actualizar en el sidebar
+                const elementoSidebar = document.getElementById('sidebar-egresos-compras');
+                if (elementoSidebar) {
+                    elementoSidebar.textContent = formatearMoneda(totalCompras);
+                }
+                
+                console.log(`💰 Egresos por compras actualizados: ${formatearMoneda(totalCompras)}`);
+                
+            } catch (error) {
+                console.error('Error actualizando egresos por compras:', error);
+            }
+        };
+
+        window.actualizarBalanceManual = async function() {
+            console.log('🔄 Actualización manual de balance...');
+            
+            // Mostrar loading
+            const statusElement = document.getElementById('status-contabilidad');
+            if (statusElement) {
+                statusElement.innerHTML = '<i class="fas fa-circle" style="color: #ffc107;"></i> Actualizando...';
+            }
+            
+            try {
+                // Ejecutar todas las actualizaciones en paralelo
+                await Promise.all([
+                    cargarBalanceGeneralReal(),
+                    cargarResumenCuentasReal(),
+                    cargarMovimientosContables(),
+                    cargarEstadisticas(),
+                    actualizarGrafica(),
+                    actualizarDatosStock(),
+                    actualizarEgresosCompras() // ← Agregar esta línea
+                ]);
+                
+                // Actualizar estado
+                if (statusElement) {
+                    statusElement.innerHTML = '<i class="fas fa-circle" style="color: #28a745;"></i> Datos actualizados';
+                }
+                
+                // Actualizar contadores en sidebar
+                const statusOrdenes = document.getElementById('status-ordenes');
+                const statusInventario = document.getElementById('status-inventario');
+                
+                if (statusOrdenes) {
+                    statusOrdenes.innerHTML = '<i class="fas fa-circle" style="color: #28a745;"></i> Órdenes: 5';
+                }
+                if (statusInventario) {
+                    statusInventario.innerHTML = '<i class="fas fa-circle" style="color: #28a745;"></i> Inventario: $170';
+                }
+                
+                mostrarNotificacion('✅ Todos los datos han sido actualizados correctamente', 'success');
+                
+            } catch (error) {
+                console.error('Error en actualización manual:', error);
+                if (statusElement) {
+                    statusElement.innerHTML = '<i class="fas fa-circle" style="color: #dc3545;"></i> Error al actualizar';
+                }
+                mostrarNotificacion('❌ Error al actualizar los datos', 'error');
+            }
+        };
+
+        window.generarReporte = function() {
+            mostrarNotificacion('📊 Generando reporte de contabilidad...', 'info');
+        };
+
+        // Inicializar gráfica cuando se cargue la página
+        document.addEventListener('DOMContentLoaded', function() {
+            // Esperar a que se carguen los datos iniciales
+            setTimeout(() => {
+                actualizarGrafica();
+                actualizarDatosStock();
+                actualizarEgresosCompras(); // ← Agregar esta línea
+            }, 3000);
+        });
+
+        // Función para formatear moneda (compatible con el archivo principal)
+        function formatearMoneda(monto) {
+            return new Intl.NumberFormat('es-EC', {
+                style: 'currency',
+                currency: 'USD'
+            }).format(monto || 0);
+        }
+    </script>
+{% endblock %}

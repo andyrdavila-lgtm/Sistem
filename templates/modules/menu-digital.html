@@ -1,0 +1,1043 @@
+{% extends "base.html" %}
+
+{% block title %}Menu - A&D{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/menu-digital.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* ============================== */
+        /* VARIABLES - Línea Gráfica Principal */
+        /* ============================== */
+        :root {
+            --color-primary-light: #A7EBF2;
+            --color-primary-medium: #54ACBF;
+            --color-primary-dark: #26658C;
+            --color-secondary-dark: #023859;
+            --color-secondary-darker: #011C40;
+            --color-white: #FFFFFF;
+            --color-gray-light: #F5F7FA;
+            --color-gray-medium: #E4E7EB;
+            --color-gray-dark: #64748B;
+            --color-text: #334155;
+            --color-success: #28a745;
+            --color-warning: #ffc107;
+            --color-danger: #dc3545;
+            
+            --shadow-light: 0 2px 8px rgba(0,0,0,0.1);
+            --shadow-medium: 0 4px 12px rgba(0,0,0,0.15);
+            --border-radius: 8px;
+            --transition: all 0.3s ease;
+        }
+
+        /* ============================== */
+        /* SIDEBAR MÓVIL - ESTILOS MEJORADOS */
+        /* ============================== */
+        
+        /* Sidebar oculto por defecto en móviles */
+        #mobileSidebar {
+            position: fixed;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: calc(var(--vh, 1vh) * 100);
+            min-height: 100%;
+            background: linear-gradient(to bottom, var(--color-secondary-darker), var(--color-secondary-dark));
+            color: var(--color-white);
+            transition: left 0.3s ease;
+            z-index: 1000;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+        }
+
+        /* Sidebar abierto */
+        #mobileSidebar.mobile-open {
+            left: 0;
+        }
+
+        /* Fondo oscuro detrás */
+        #sidebarOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease;
+            z-index: 999;
+        }
+
+        #sidebarOverlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* Botón hamburguesa - esquina inferior izquierda */
+        #sidebarToggle {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: var(--color-primary-dark);
+            border: none;
+            border-radius: 50%;
+            width: 55px;
+            height: 55px;
+            cursor: pointer;
+            font-size: 1.8rem;
+            color: white;
+            z-index: 1100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s ease;
+            display: none;
+        }
+
+        #sidebarToggle:hover {
+            transform: scale(1.1);
+        }
+
+        #sidebarToggleIcon {
+            pointer-events: none;
+        }
+
+        /* Botón de cierre en el sidebar (oculto por defecto) */
+        #sidebarClose {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: var(--color-primary-dark);
+            border: none;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            cursor: pointer;
+            font-size: 1.5rem;
+            color: white;
+            z-index: 1101;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s ease;
+            display: none;
+        }
+
+        #sidebarClose:hover {
+            transform: scale(1.1);
+        }
+
+        /* Header del sidebar móvil */
+        .mobile-sidebar-header {
+            padding: 15px 0;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .mobile-sidebar-header h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0;
+        }
+
+        .close-sidebar {
+            background: none;
+            border: none;
+            color: var(--color-white);
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Secciones del sidebar móvil */
+        .mobile-sidebar-section {
+            margin-bottom: 30px;
+        }
+
+        .mobile-sidebar-section h3 {
+            font-size: 1rem;
+            margin-bottom: 15px;
+            color: var(--color-primary-light);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Tarjetas de estadísticas */
+        .mobile-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .mobile-stats-card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: var(--border-radius);
+            padding: 15px;
+            text-align: center;
+            transition: var(--transition);
+        }
+
+        .mobile-stats-card:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .mobile-stats-number {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+            color: var(--color-white);
+        }
+
+        .mobile-stats-label {
+            font-size: 0.8rem;
+            color: var(--color-primary-light);
+        }
+
+        /* Botones de acción rápida */
+        .mobile-quick-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .mobile-quick-action-btn {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: var(--color-white);
+            padding: 12px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+
+        .mobile-quick-action-btn:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+            transform: translateX(5px);
+        }
+
+        /* ============================== */
+        /* RESPONSIVE DESIGN */
+        /* ============================== */
+
+        /* Sidebar de escritorio oculto en móviles */
+        @media (max-width: 1024px) {
+            .dashboard-sidebar {
+                display: none;
+            }
+            
+            .dashboard-main {
+                margin-left: 0;
+            }
+            
+            #sidebarToggle {
+                display: flex;
+            }
+            
+            /* Mostrar botón de cierre cuando el sidebar está abierto */
+            #mobileSidebar.mobile-open #sidebarClose {
+                display: flex;
+            }
+        }
+
+        /* Desktop: mantener sidebar fijo */
+        @media (min-width: 1025px) {
+            #mobileSidebar {
+                display: none;
+            }
+
+            #sidebarOverlay {
+                display: none;
+            }
+
+            #sidebarToggle {
+                display: none;
+            }
+            
+            #sidebarClose {
+                display: none;
+            }
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="dashboard-container">
+        <!-- Overlay para el sidebar móvil -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        
+        <!-- Sidebar móvil -->
+        <aside class="dashboard-sidebar" id="mobileSidebar">
+            <!-- Botón de cierre en la parte superior derecha del sidebar -->
+            <button class="sidebar-close" id="sidebarClose" onclick="closeMobileSidebar()">
+                <i class="fas fa-times"></i>
+            </button>
+            
+            <div class="sidebar-header">
+                <h2><i class="fas fa-utensils"></i> Menú Digital</h2>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Estadísticas Menú</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-total-productos">0</div>
+                    <div class="stats-label">Productos</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-categorias-activas">0</div>
+                    <div class="stats-label">Categorías</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-productos-populares">0</div>
+                    <div class="stats-label">Populares</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Categorías</h3>
+                <!-- Se cargarán dinámicamente -->
+                <div id="mobile-sidebar-categories">
+                    <div class="empty-categories">
+                        <small>No hay categorías</small>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="quick-action-item" onclick="handleNewProduct(); closeMobileSidebar();">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>Nuevo Producto</span>
+                </div>
+                <div class="quick-action-item" onclick="handleNewCategory(); closeMobileSidebar();">
+                    <i class="fas fa-folder-plus"></i>
+                    <span>Gestionar Categorías</span>
+                </div>
+                <div class="quick-action-item" onclick="handlePreview(); closeMobileSidebar();">
+                    <i class="fas fa-eye"></i>
+                    <span>Vista Previa</span>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Sidebar izquierdo (escritorio) -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-utensils"></i> Menú Digital</h2>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Estadísticas Menú</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="total-productos">0</div>
+                    <div class="stats-label">Productos</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="categorias-activas">0</div>
+                    <div class="stats-label">Categorías</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="productos-populares">0</div>
+                    <div class="stats-label">Populares</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Categorías</h3>
+                <!-- Se cargarán dinámicamente -->
+                <div id="sidebar-categories">
+                    <div class="empty-categories">
+                        <small>No hay categorías</small>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="reminder-item" onclick="handleNewProduct()" style="cursor: pointer;">
+                    <div class="reminder-text">Nuevo Producto</div>
+                </div>
+                <div class="reminder-item" onclick="handleNewCategory()" style="cursor: pointer;">
+                    <div class="reminder-text">Gestionar Categorías</div>
+                </div>
+                <div class="reminder-item" onclick="handlePreview()" style="cursor: pointer;">
+                    <div class="reminder-text">Vista Previa</div>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Contenido principal -->
+        <main class="dashboard-main">
+            <!-- Top Bar -->
+            <header class="dashboard-topbar">
+                <div class="topbar-left">
+                    <button class="sidebar-toggle" id="sidebarToggle">
+                        <i class="fas fa-bars" id="sidebarToggleIcon"></i>
+                    </button>
+                    <nav class="dashboard-tabs">
+                        <button class="tab" id="ventas-btn">Ventas</button>
+                        <button class="tab active">Menú Digital</button>
+                    </nav>
+                </div>
+            </header>
+            
+            <!-- Contenido del Módulo -->
+            <div class="dashboard-content">
+                <!-- Estado de carga inicial -->
+                <div class="loading-state">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <p>Cargando módulo de menú digital...</p>
+                </div>
+
+                <!-- Contenido dinámico se cargará aquí -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal para crear/editar categorías -->
+    <div id="categoryModal" class="category-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="categoryModalTitle">Nueva Categoría</h3>
+                <button class="close-modal" onclick="closeCategoryModal()">&times;</button>
+            </div>
+            <form id="categoryForm">
+                <input type="hidden" id="categoryId">
+                <div class="form-group">
+                    <label for="categoryName">Nombre de la categoría *</label>
+                    <input type="text" id="categoryName" class="form-control" required maxlength="100">
+                    <small class="text-muted">Máximo 100 caracteres</small>
+                </div>
+                <div class="form-group">
+                    <label for="categoryDescription">Descripción</label>
+                    <textarea id="categoryDescription" class="form-control" rows="3" maxlength="255" placeholder="Descripción opcional de la categoría..."></textarea>
+                    <small class="text-muted">Máximo 255 caracteres</small>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn-cancel" onclick="closeCategoryModal()">Cancelar</button>
+                    <button type="submit" class="btn-save" id="saveCategoryBtn">
+                        <span class="btn-text">Guardar</span>
+                        <span class="btn-loading" style="display: none;">
+                            <i class="fas fa-spinner fa-spin"></i> Guardando...
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal para Vista Previa -->
+    <div id="previewModal" class="preview-modal">
+        <div class="preview-content">
+            <div class="preview-header">
+                <h3><i class="fas fa-eye"></i> Vista Previa del Menú Digital</h3>
+                <button class="close-modal" onclick="closePreviewModal()">&times;</button>
+            </div>
+            
+            <div class="preview-options">
+                <div class="preview-option" onclick="generateQRCode()">
+                    <i class="fas fa-qrcode"></i>
+                    <h4>Generar Código QR</h4>
+                    <p>Crea un código QR para que los clientes escaneen y vean el menú digital</p>
+                </div>
+                <div class="preview-option" onclick="generatePDFMenu()">
+                    <i class="fas fa-file-pdf"></i>
+                    <h4>Generar PDF del Menú</h4>
+                    <p>Descarga un menú en PDF con diseño profesional para imprimir</p>
+                </div>
+            </div>
+
+            <div id="qrSection" style="display: none;">
+                <div class="qr-container">
+                    <h4>Código QR del Menú Digital</h4>
+                    <div id="qrcode" class="qr-code"></div>
+                    <p>Los clientes pueden escanear este código para ver el menú completo</p>
+                    <button class="btn primary" onclick="downloadQRCode()">
+                        <i class="fas fa-download"></i> Descargar QR
+                    </button>
+                </div>
+            </div>
+
+            <div id="pdfSection" style="display: none;">
+                <div class="menu-preview">
+                    <h4 style="text-align: center; margin-bottom: 20px;">Vista Previa del PDF</h4>
+                    <div id="pdfPreviewContent"></div>
+                </div>
+                <button class="btn primary" onclick="downloadPDFMenu()">
+                    <i class="fas fa-download"></i> Descargar PDF del Menú
+                </button>
+            </div>
+
+            <div id="previewLoading" class="loading-preview" style="display: none;">
+                <i class="fas fa-spinner fa-spin"></i>
+                <p>Generando vista previa...</p>
+            </div>
+
+            <div class="preview-footer">
+                <button class="btn secondary" onclick="closePreviewModal()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <!-- Incluir las librerías necesarias -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <script src="{{ url_for('static', filename='js/menu-digital.js') }}"></script>
+    <script>
+        // ==============================
+        // FUNCIONALIDAD DEL SIDEBAR MÓVIL
+        // ==============================
+
+        // Función para actualizar la variable de altura de la ventana
+        function updateViewportHeightVar() {
+            const vh = window.innerHeight * 0.01;
+            document.documentElement.style.setProperty('--vh', `${vh}px`);
+        }
+        
+        // Inicializar y agregar event listeners
+        updateViewportHeightVar();
+        window.addEventListener('resize', updateViewportHeightVar);
+        window.addEventListener('orientationchange', updateViewportHeightVar);
+
+        // Funcionalidad del sidebar móvil
+        document.addEventListener('DOMContentLoaded', function() {
+            const sidebar = document.getElementById('mobileSidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+            const sidebarToggleIcon = document.getElementById('sidebarToggleIcon');
+            const sidebarClose = document.getElementById('sidebarClose');
+
+            // Función para abrir/cerrar el sidebar
+            function toggleSidebar() {
+                const isOpen = sidebar.classList.contains('mobile-open');
+                
+                if (isOpen) {
+                    closeMobileSidebar();
+                } else {
+                    openMobileSidebar();
+                }
+            }
+
+            // Función para abrir el sidebar
+            function openMobileSidebar() {
+                sidebar.classList.add('mobile-open');
+                sidebarOverlay.classList.add('active');
+                document.body.style.overflow = 'hidden';
+                sidebarToggleIcon.className = 'fas fa-bars';
+                updateMobileSidebar(); // Sincronizar datos
+            }
+
+            // Función para cerrar el sidebar (globalmente accesible)
+            window.closeMobileSidebar = function() {
+                sidebar.classList.remove('mobile-open');
+                sidebarOverlay.classList.remove('active');
+                document.body.style.overflow = '';
+                sidebarToggleIcon.className = 'fas fa-bars';
+            }
+
+            // Event listeners
+            sidebarToggle.addEventListener('click', toggleSidebar);
+            sidebarOverlay.addEventListener('click', closeMobileSidebar);
+            sidebarClose.addEventListener('click', closeMobileSidebar);
+
+            // Cerrar con tecla Escape
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                    closeMobileSidebar();
+                }
+            });
+
+            // Cerrar automáticamente al cambiar a escritorio
+            window.addEventListener('resize', function() {
+                if (window.innerWidth > 1024 && sidebar.classList.contains('mobile-open')) {
+                    closeMobileSidebar();
+                }
+            });
+        });
+
+        // Sincronizar datos entre sidebar de escritorio y móvil
+        function updateMobileSidebar() {
+            // Sincronizar estadísticas
+            document.getElementById('mobile-total-productos').textContent = 
+                document.getElementById('total-productos').textContent;
+            document.getElementById('mobile-categorias-activas').textContent = 
+                document.getElementById('categorias-activas').textContent;
+            document.getElementById('mobile-productos-populares').textContent = 
+                document.getElementById('productos-populares').textContent;
+            
+            // Sincronizar categorías
+            const desktopCategories = document.getElementById('sidebar-categories').innerHTML;
+            document.getElementById('mobile-sidebar-categories').innerHTML = desktopCategories;
+        }
+
+        // ==============================
+        // FUNCIONES DEL MENÚ DIGITAL
+        // ==============================
+
+        // Funciones adicionales para el manejo de categorías
+        function openCategoryModal(category = null) {
+            const modal = document.getElementById('categoryModal');
+            const title = document.getElementById('categoryModalTitle');
+            const form = document.getElementById('categoryForm');
+            
+            if (category) {
+                title.textContent = 'Editar Categoría';
+                document.getElementById('categoryId').value = category.id;
+                document.getElementById('categoryName').value = category.name;
+                document.getElementById('categoryDescription').value = category.description || '';
+            } else {
+                title.textContent = 'Nueva Categoría';
+                form.reset();
+                document.getElementById('categoryId').value = '';
+            }
+            
+            modal.classList.add('show');
+        }
+
+        function closeCategoryModal() {
+            const modal = document.getElementById('categoryModal');
+            modal.classList.remove('show');
+        }
+
+        // Cerrar modal al hacer clic fuera
+        document.getElementById('categoryModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeCategoryModal();
+            }
+        });
+
+        // Manejar envío del formulario
+        document.getElementById('categoryForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            await saveCategory();
+        });
+
+        async function saveCategory() {
+            const saveBtn = document.getElementById('saveCategoryBtn');
+            const btnText = saveBtn.querySelector('.btn-text');
+            const btnLoading = saveBtn.querySelector('.btn-loading');
+            const categoryId = document.getElementById('categoryId').value;
+            const name = document.getElementById('categoryName').value.trim();
+            const description = document.getElementById('categoryDescription').value.trim();
+
+            if (!name) {
+                showNotification('El nombre de la categoría es requerido', 'error');
+                return;
+            }
+
+            // Mostrar estado de carga
+            saveBtn.disabled = true;
+            btnText.style.display = 'none';
+            btnLoading.style.display = 'inline';
+
+            try {
+                const url = categoryId ? `/api/products/categories/${categoryId}` : '/api/products/categories';
+                const method = categoryId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        description: description
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification(
+                        categoryId ? 'Categoría actualizada exitosamente' : 'Categoría creada exitosamente', 
+                        'success'
+                    );
+                    closeCategoryModal();
+                    loadCategories(); // Recargar la lista de categorías
+                } else {
+                    throw new Error(result.message);
+                }
+            } catch (error) {
+                console.error('Error guardando categoría:', error);
+                showNotification('Error: ' + error.message, 'error');
+            } finally {
+                // Restaurar estado del botón
+                saveBtn.disabled = false;
+                btnText.style.display = 'inline';
+                btnLoading.style.display = 'none';
+            }
+        }
+
+        async function deleteCategory(categoryId, categoryName) {
+            if (!confirm(`¿Estás seguro de que deseas eliminar la categoría "${categoryName}"? Los productos asociados no se eliminarán, pero quedarán sin categoría.`)) {
+                return;
+            }
+
+            try {
+                showNotification('Eliminando categoría...', 'info');
+                
+                const response = await fetch(`/api/products/categories/${categoryId}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification('Categoría eliminada exitosamente', 'success');
+                    loadCategories(); // Recargar la lista de categorías
+                } else {
+                    throw new Error(result.message);
+                }
+            } catch (error) {
+                console.error('Error eliminando categoría:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
+        }
+
+        // Funciones para el modal de vista previa
+        function openPreviewModal() {
+            const modal = document.getElementById('previewModal');
+            modal.classList.add('show');
+            resetPreviewSections();
+        }
+
+        function closePreviewModal() {
+            const modal = document.getElementById('previewModal');
+            modal.classList.remove('show');
+            resetPreviewSections();
+        }
+
+        function resetPreviewSections() {
+            document.getElementById('qrSection').style.display = 'none';
+            document.getElementById('pdfSection').style.display = 'none';
+            document.getElementById('previewLoading').style.display = 'none';
+        }
+
+        function showLoadingPreview() {
+            resetPreviewSections();
+            document.getElementById('previewLoading').style.display = 'block';
+        }
+
+        function hideLoadingPreview() {
+            document.getElementById('previewLoading').style.display = 'none';
+        }
+
+        // Función para generar código QR
+        function generateQRCode() {
+            showLoadingPreview();
+            
+            setTimeout(() => {
+                const qrSection = document.getElementById('qrSection');
+                const qrcodeElement = document.getElementById('qrcode');
+                
+                // Limpiar QR anterior
+                qrcodeElement.innerHTML = '';
+                
+                // Generar URL del menú público
+                const menuUrl = window.location.origin + '/menu-digital';
+                
+                // Generar QR
+                new QRCode(qrcodeElement, {
+                    text: menuUrl,
+                    width: 200,
+                    height: 200,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+                
+                hideLoadingPreview();
+                resetPreviewSections();
+                qrSection.style.display = 'block';
+                
+                // Guardar la URL para copiar
+                window.qrMenuUrl = menuUrl;
+                
+            }, 500);
+        }
+
+        function downloadQRCode() {
+            const qrCanvas = document.querySelector('#qrcode canvas');
+            if (qrCanvas) {
+                const link = document.createElement('a');
+                link.download = 'menu-digital-qr.png';
+                link.href = qrCanvas.toDataURL('image/png');
+                link.click();
+            }
+        }
+
+        function copyQRUrl() {
+            if (window.qrMenuUrl) {
+                navigator.clipboard.writeText(window.qrMenuUrl).then(() => {
+                    showNotification('URL copiada al portapapeles', 'success');
+                }).catch(err => {
+                    console.error('Error al copiar URL: ', err);
+                    showNotification('Error al copiar URL', 'error');
+                });
+            }
+        }
+
+        // Función para generar vista previa del PDF
+        function generatePDFMenu() {
+            showLoadingPreview();
+            
+            setTimeout(() => {
+                // Verificar que currentProducts esté disponible
+                if (!window.currentProducts || window.currentProducts.length === 0) {
+                    hideLoadingPreview();
+                    showNotification('No hay productos para generar el PDF', 'error');
+                    return;
+                }
+
+                const pdfSection = document.getElementById('pdfSection');
+                const previewContent = document.getElementById('pdfPreviewContent');
+                
+                // Generar contenido de vista previa
+                previewContent.innerHTML = generatePDFPreviewHTML();
+                
+                hideLoadingPreview();
+                resetPreviewSections();
+                pdfSection.style.display = 'block';
+                
+            }, 500);
+        }
+
+        function generatePDFPreviewHTML() {
+            // Verificar que currentProducts esté disponible
+            if (!window.currentProducts || window.currentProducts.length === 0) {
+                return '<div style="text-align: center; padding: 20px; color: #666;">No hay productos para mostrar</div>';
+            }
+
+            // Agrupar productos por categoría
+            const productsByCategory = {};
+            window.currentProducts.forEach(product => {
+                const category = product.category_name || product.category || 'Sin categoría';
+                if (!productsByCategory[category]) {
+                    productsByCategory[category] = [];
+                }
+                productsByCategory[category].push(product);
+            });
+
+            let html = `
+                <div style="font-family: Arial, sans-serif; color: #333;">
+                    <div style="text-align: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 2px solid #e74c3c;">
+                        <h1 style="color: #e74c3c; margin: 0; font-size: 28px;">MENÚ DIGITAL</h1>
+                        <p style="color: #666; margin: 5px 0; font-size: 14px;">Todos nuestros productos disponibles</p>
+                    </div>
+            `;
+
+            // Agregar cada categoría con sus productos
+            Object.keys(productsByCategory).forEach(category => {
+                html += `
+                    <div style="margin-bottom: 25px;">
+                        <h2 style="color: #2c3e50; background: #ecf0f1; padding: 10px; border-left: 4px solid #e74c3c; margin: 0 0 15px 0;">
+                            ${category}
+                        </h2>
+                `;
+
+                productsByCategory[category].forEach(product => {
+                    const price = (product.price || 0).toFixed(2);
+                    const isAvailable = product.stock > 0;
+                    
+                    html += `
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed #bdc3c7;">
+                            <div style="flex: 1;">
+                                <h3 style="margin: 0 0 5px 0; color: #2c3e50; font-size: 16px;">
+                                    ${product.name}
+                                    ${!isAvailable ? '<span style="color: #e74c3c; font-size: 12px;"> (Agotado)</span>' : ''}
+                                </h3>
+                                ${product.description ? `<p style="margin: 0; color: #7f8c8d; font-size: 13px; line-height: 1.3;">${product.description}</p>` : ''}
+                            </div>
+                            <div style="text-align: right; min-width: 80px;">
+                                <span style="font-weight: bold; color: #27ae60; font-size: 16px;">$${price}</span>
+                                ${!isAvailable ? '<div style="color: #e74c3c; font-size: 11px;">No disponible</div>' : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                html += `</div>`;
+            });
+
+            html += `
+                    <div style="text-align: center; margin-top: 30px; padding-top: 15px; border-top: 1px solid #bdc3c7; color: #7f8c8d; font-size: 12px;">
+                        <p>Escanea el código QR para ver el menú digital actualizado</p>
+                        <p>© ${new Date().getFullYear()} - Todos los derechos reservados</p>
+                    </div>
+                </div>
+            `;
+
+            return html;
+        }
+
+        function downloadPDFMenu() {
+            showLoadingPreview();
+
+            setTimeout(() => {
+                // Verificar que currentProducts esté disponible
+                if (!window.currentProducts || window.currentProducts.length === 0) {
+                    hideLoadingPreview();
+                    showNotification('No hay productos para generar el PDF', 'error');
+                    return;
+                }
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                
+                // Agrupar productos por categoría
+                const productsByCategory = {};
+                window.currentProducts.forEach(product => {
+                    const category = product.category_name || product.category || 'Sin categoría';
+                    if (!productsByCategory[category]) {
+                        productsByCategory[category] = [];
+                    }
+                    productsByCategory[category].push(product);
+                });
+
+                let yPosition = 20;
+                const pageWidth = doc.internal.pageSize.width;
+                const margin = 15;
+                const contentWidth = pageWidth - (2 * margin);
+
+                // Título del menú
+                doc.setFontSize(20);
+                doc.setTextColor(231, 76, 60); // Rojo
+                doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
+                
+                doc.setFontSize(10);
+                doc.setTextColor(102, 102, 102);
+                yPosition += 8;
+                doc.text('Todos nuestros productos disponibles', pageWidth / 2, yPosition, { align: 'center' });
+                
+                yPosition += 15;
+
+                // Agregar cada categoría
+                Object.keys(productsByCategory).forEach((category, categoryIndex) => {
+                    // Verificar si necesitamos nueva página
+                    if (yPosition > 250) {
+                        doc.addPage();
+                        yPosition = 20;
+                    }
+
+                    // Encabezado de categoría
+                    doc.setFontSize(16);
+                    doc.setTextColor(44, 62, 80);
+                    doc.setFillColor(236, 240, 241);
+                    doc.rect(margin, yPosition - 5, contentWidth, 10, 'F');
+                    doc.text(category, margin + 5, yPosition + 2);
+                    yPosition += 15;
+
+                    // Productos de la categoría
+                    productsByCategory[category].forEach((product, productIndex) => {
+                        // Verificar si necesitamos nueva página
+                        if (yPosition > 270) {
+                            doc.addPage();
+                            yPosition = 20;
+                        }
+
+                        const price = (product.price || 0).toFixed(2);
+                        const isAvailable = product.stock > 0;
+
+                        // Nombre del producto
+                        doc.setFontSize(12);
+                        doc.setTextColor(44, 62, 80);
+                        let productName = product.name;
+                        if (!isAvailable) {
+                            productName += ' (Agotado)';
+                        }
+                        doc.text(productName, margin, yPosition);
+
+                        // Precio
+                        doc.setFontSize(12);
+                        doc.setTextColor(39, 174, 96); // Verde
+                        const priceWidth = doc.getTextWidth(`$${price}`);
+                        doc.text(`$${price}`, pageWidth - margin - priceWidth, yPosition);
+
+                        yPosition += 6;
+
+                        // Descripción (si existe)
+                        if (product.description) {
+                            doc.setFontSize(9);
+                            doc.setTextColor(127, 140, 141);
+                            
+                            const descriptionLines = doc.splitTextToSize(product.description, contentWidth - 10);
+                            descriptionLines.forEach(line => {
+                                if (yPosition > 270) {
+                                    doc.addPage();
+                                    yPosition = 20;
+                                }
+                                doc.text(line, margin + 5, yPosition);
+                                yPosition += 4;
+                            });
+                        }
+
+                        yPosition += 8;
+
+                        // Línea separadora
+                        if (productIndex < productsByCategory[category].length - 1) {
+                            doc.setDrawColor(189, 195, 199);
+                            doc.setLineWidth(0.3);
+                            doc.line(margin, yPosition - 4, pageWidth - margin, yPosition - 4);
+                        }
+                    });
+
+                    yPosition += 10;
+                });
+
+                // Pie de página
+                doc.setFontSize(8);
+                doc.setTextColor(127, 140, 141);
+                doc.text('Escanea el código QR para ver el menú digital actualizado', pageWidth / 2, 280, { align: 'center' });
+                doc.text(`© ${new Date().getFullYear()} - Todos los derechos reservados`, pageWidth / 2, 285, { align: 'center' });
+
+                // Descargar PDF
+                doc.save('menu-digital.pdf');
+                hideLoadingPreview();
+                
+            }, 1000);
+        }
+
+        // Cerrar modal al hacer clic fuera
+        document.getElementById('previewModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closePreviewModal();
+            }
+        });
+
+        // Hacer funciones disponibles globalmente
+        window.openCategoryModal = openCategoryModal;
+        window.closeCategoryModal = closeCategoryModal;
+        window.deleteCategory = deleteCategory;
+        window.openPreviewModal = openPreviewModal;
+        window.closePreviewModal = closePreviewModal;
+        window.generateQRCode = generateQRCode;
+        window.generatePDFMenu = generatePDFMenu;
+        window.downloadQRCode = downloadQRCode;
+        window.downloadPDFMenu = downloadPDFMenu;
+        window.copyQRUrl = copyQRUrl;
+    </script>
+{% endblock %}

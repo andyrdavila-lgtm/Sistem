@@ -1,0 +1,1132 @@
+{% extends "base.html" %}
+
+{% block title %}Finanzas - A&D{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/finanzas.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>/* ============================== */
+        /* VARIABLES - Línea Gráfica Principal */
+        /* ============================== */
+        :root {
+            --color-primary-light: #A7EBF2;
+            --color-primary-medium: #54ACBF;
+            --color-primary-dark: #26658C;
+            --color-secondary-dark: #023859;
+            --color-secondary-darker: #011C40;
+            --color-white: #FFFFFF;
+            --color-gray-light: #F5F7FA;
+            --color-gray-medium: #E4E7EB;
+            --color-gray-dark: #64748B;
+            --color-text: #334155;
+            --color-success: #28a745;
+            --color-warning: #ffc107;
+            --color-danger: #dc3545;
+            
+            --shadow-light: 0 2px 8px rgba(0,0,0,0.1);
+            --shadow-medium: 0 4px 12px rgba(0,0,0,0.15);
+            --border-radius: 8px;
+            --transition: all 0.3s ease;
+        }
+
+        /* ============================== */
+        /* SIDEBAR MÓVIL - ESTILOS MEJORADOS */
+        /* ============================== */
+        
+        /* Sidebar oculto por defecto en móviles */
+        #mobileSidebar {
+            position: fixed;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: calc(var(--vh, 1vh) * 100);
+            min-height: 100%;
+            background: linear-gradient(to bottom, var(--color-secondary-darker), var(--color-secondary-dark));
+            color: var(--color-white);
+            transition: left 0.3s ease;
+            z-index: 1000;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+        }
+
+        /* Sidebar abierto */
+        #mobileSidebar.mobile-open {
+            left: 0;
+        }
+
+        /* Fondo oscuro detrás */
+        #sidebarOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease;
+            z-index: 999;
+        }
+
+        #sidebarOverlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* Botón hamburguesa - esquina inferior izquierda */
+        #sidebarToggle {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: var(--color-primary-dark);
+            border: none;
+            border-radius: 50%;
+            width: 55px;
+            height: 55px;
+            cursor: pointer;
+            font-size: 1.8rem;
+            color: white;
+            z-index: 1100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s ease;
+            display: none;
+        }
+
+        #sidebarToggle:hover {
+            transform: scale(1.1);
+        }
+
+        #sidebarToggleIcon {
+            pointer-events: none;
+        }
+
+        /* Header del sidebar móvil */
+        .mobile-sidebar-header {
+            padding: 15px 0;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .mobile-sidebar-header h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0;
+        }
+
+        .close-sidebar {
+            background: none;
+            border: none;
+            color: var(--color-white);
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Secciones del sidebar móvil */
+        .mobile-sidebar-section {
+            margin-bottom: 30px;
+        }
+
+        .mobile-sidebar-section h3 {
+            font-size: 1rem;
+            margin-bottom: 15px;
+            color: var(--color-primary-light);
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Tarjetas de estadísticas */
+        .mobile-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .mobile-stats-card {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: var(--border-radius);
+            padding: 15px;
+            text-align: center;
+            transition: var(--transition);
+        }
+
+        .mobile-stats-card:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .mobile-stats-number {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+            color: var(--color-white);
+        }
+
+        .mobile-stats-label {
+            font-size: 0.8rem;
+            color: var(--color-primary-light);
+        }
+
+        /* Alertas de stock */
+        #mobile-stock-alerts {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .mobile-alert-item {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: var(--border-radius);
+            padding: 12px;
+            border-left: 3px solid var(--color-warning);
+            font-size: 0.9rem;
+        }
+
+        .mobile-alert-item.low {
+            border-left-color: var(--color-warning);
+        }
+
+        .mobile-alert-item.out {
+            border-left-color: var(--color-danger);
+        }
+
+        /* Botones de acción rápida */
+        .mobile-quick-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .mobile-quick-action-btn {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: var(--color-white);
+            padding: 12px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+
+        .mobile-quick-action-btn:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+            transform: translateX(5px);
+        }
+
+        /* ============================== */
+        /* RESPONSIVE DESIGN */
+        /* ============================== */
+
+        /* Sidebar de escritorio oculto en móviles */
+        @media (max-width: 1024px) {
+            .dashboard-sidebar {
+                display: none;
+            }
+            
+            .dashboard-main {
+                margin-left: 0;
+            }
+            
+            #sidebarToggle {
+                display: flex;
+            }
+        }
+
+        /* Desktop: mantener sidebar fijo */
+        @media (min-width: 1025px) {
+            #mobileSidebar {
+                display: none;
+            }
+
+            #sidebarOverlay {
+                display: none;
+            }
+
+            #sidebarToggle {
+                display: none;
+            }
+            #sidebarToggle.mobile-open {
+                display: none;
+            }
+            .mobile-open #sidebarToggle {
+                display: none;
+            }
+            body.sidebar-mobile-open #sidebarToggle {
+                display: none;
+            }
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <!-- Información del usuario desde Flask -->
+    <script>
+        window.userInfo = {
+            success: {{ 'true' if current_user.is_authenticated else 'false' }},
+            clientId: {{ current_user.id if current_user.is_authenticated else 'null' }},
+            userId: {{ current_user.id if current_user.is_authenticated else 'null' }},
+            name: '{{ current_user.nombre if current_user.is_authenticated else "Usuario" }}',
+            isAdmin: {{ 'true' if current_user.is_authenticated and current_user.es_admin else 'false' }}
+        };
+    </script>
+
+    <div class="dashboard-container">
+        <!-- Overlay para el sidebar móvil -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        
+        <!-- Sidebar izquierdo -->
+        <!-- Overlay para el sidebar móvil -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- Sidebar de escritorio (visible en desktop) -->
+<aside class="dashboard-sidebar">
+    <div class="sidebar-header">
+        <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
+    </div>
+    
+    <div class="sidebar-section">
+        <h3>Resumen Financiero</h3>
+        <div class="stats-card">
+            <div class="stats-number" id="sidebar-total-ahorros">$0</div>
+            <div class="stats-label">Total Ahorrado</div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-number" id="sidebar-prestamos-activos">0</div>
+            <div class="stats-label">Préstamos Activos</div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-number" id="sidebar-mora">0</div>
+            <div class="stats-label">En Mora</div>
+        </div>
+    </div>
+    
+    <div class="sidebar-section">
+        <h3>Próximos Vencimientos</h3>
+        <div id="proximos-vencimientos">
+            <div class="reminder-item">
+                <div class="reminder-text">Cargando...</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="sidebar-section">
+        <h3>Acciones Rápidas</h3>
+        <div class="quick-action-item" onclick="openModal('ahorro')">
+            <i class="fas fa-plus-circle"></i>
+            <span>Registrar Ahorro</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('prestamo')">
+            <i class="fas fa-hand-holding-usd"></i>
+            <span>Nuevo Préstamo</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('pago')">
+            <i class="fas fa-money-check"></i>
+            <span>Registrar Pago</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('cliente')">
+            <i class="fas fa-user-plus"></i>
+            <span>Nuevo Cliente</span>
+        </div>
+    </div>
+
+    <div class="sidebar-footer">
+        <div class="system-status">
+            <i class="fas fa-circle status-online"></i>
+            <span>Sistema Conectado</span>
+        </div>
+    </div>
+</aside>
+
+<!-- Sidebar móvil (oculto por defecto) -->
+<aside class="dashboard-sidebar" id="mobileSidebar">
+    <div class="sidebar-header">
+        <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
+        <button class="close-sidebar" onclick="closeMobileSidebar()">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+    
+    <!-- Mismo contenido que el sidebar de escritorio -->
+    <div class="sidebar-section">
+        <h3>Resumen Financiero</h3>
+        <div class="stats-card">
+            <div class="stats-number" id="mobile-total-ahorros">$0</div>
+            <div class="stats-label">Total Ahorrado</div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-number" id="mobile-prestamos-activos">0</div>
+            <div class="stats-label">Préstamos Activos</div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-number" id="mobile-mora">0</div>
+            <div class="stats-label">En Mora</div>
+        </div>
+    </div>
+    
+    <div class="sidebar-section">
+        <h3>Próximos Vencimientos</h3>
+        <div id="mobile-proximos-vencimientos">
+            <div class="reminder-item">
+                <div class="reminder-text">Cargando...</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="sidebar-section">
+        <h3>Acciones Rápidas</h3>
+        <div class="quick-action-item" onclick="openModal('ahorro'); closeMobileSidebar();">
+            <i class="fas fa-plus-circle"></i>
+            <span>Registrar Ahorro</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('prestamo'); closeMobileSidebar();">
+            <i class="fas fa-hand-holding-usd"></i>
+            <span>Nuevo Préstamo</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('pago'); closeMobileSidebar();">
+            <i class="fas fa-money-check"></i>
+            <span>Registrar Pago</span>
+        </div>
+        <div class="quick-action-item" onclick="openModal('cliente'); closeMobileSidebar();">
+            <i class="fas fa-user-plus"></i>
+            <span>Nuevo Cliente</span>
+        </div>
+    </div>
+
+    <div class="sidebar-footer">
+        <div class="system-status">
+            <i class="fas fa-circle status-online"></i>
+            <span>Sistema Conectado</span>
+        </div>
+    </div>
+</aside>
+        
+        <!-- Contenido principal -->
+        <main class="dashboard-main">
+            <!-- Top Bar -->
+            <header class="dashboard-topbar">
+                <div class="topbar-left">
+                    <button class="sidebar-toggle" id="sidebarToggle">
+                        <i class="fas fa-bars" id="sidebarToggleIcon"></i>
+                    </button>
+                    <div>
+                        <h1 id="user-welcome">Bienvenido, Usuario</h1>
+                        <span class="last-update" id="last-update">Última actualización: --:--:--</span>
+                    </div>
+                </div>
+                <div class="topbar-actions">
+                    <button class="btn btn-secondary" onclick="generarReporte()">
+                        <i class="fas fa-chart-bar"></i> Reporte
+                    </button>
+                    <button class="btn btn-primary" onclick="actualizarDatos()">
+                        <i class="fas fa-sync-alt"></i> Actualizar
+                    </button>
+                </div>
+            </header>
+            
+            <!-- Contenido del Módulo Financiero -->
+            <div class="dashboard-content">
+                <!-- Estadísticas Financieras -->
+                <div class="finance-stats">
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-piggy-bank"></i>
+                        </div>
+                        <div class="finance-stat-number" id="total-ahorros">$0</div>
+                        <div class="finance-stat-label">Total Ahorrado</div>
+                        <div class="finance-stat-trend positive">
+                            <i class="fas fa-arrow-up"></i> <span id="trend-ahorros">0%</span>
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-hand-holding-usd"></i>
+                        </div>
+                        <div class="finance-stat-number" id="prestamos-activos">0</div>
+                        <div class="finance-stat-label">Préstamos Activos</div>
+                        <div class="finance-stat-trend">
+                            <i class="fas fa-minus"></i> <span id="trend-prestamos">0%</span>
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-money-bill-wave"></i>
+                        </div>
+                        <div class="finance-stat-number" id="ingresos-mes">$0</div>
+                        <div class="finance-stat-label">Ingresos del Mes</div>
+                        <div class="finance-stat-trend positive">
+                            <i class="fas fa-arrow-up"></i> <span id="trend-ingresos">0%</span>
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <div class="finance-stat-number" id="prestamos-mora">0</div>
+                        <div class="finance-stat-label">Préstamos en Mora</div>
+                        <div class="finance-stat-trend negative">
+                            <i class="fas fa-arrow-up"></i> <span id="trend-mora">0%</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Filtros -->
+                <div class="filters-container">
+                    <div class="filters-row">
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Inicio</label>
+                            <input type="date" id="filter-fecha-inicio" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Fin</label>
+                            <input type="date" id="filter-fecha-fin" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Tipo</label>
+                            <select id="filter-tipo" class="filter-input">
+                                <option value="">Todos los tipos</option>
+                                <option value="deposito_ahorro">Depósito Ahorro</option>
+                                <option value="desembolso_prestamo">Desembolso Préstamo</option>
+                                <option value="pago_prestamo">Pago Préstamo</option>
+                                <option value="interes">Interés</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Estado</label>
+                            <select id="filter-estado" class="filter-input">
+                                <option value="">Todos los estados</option>
+                                <option value="completed">Completado</option>
+                                <option value="pending">Pendiente</option>
+                                <option value="cancelled">Cancelado</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn secondary" id="clear-filters">
+                                <i class="fas fa-times-circle"></i> Limpiar
+                            </button>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn" id="export-btn">
+                                <i class="fas fa-download"></i> Exportar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Indicador de filtros activos -->
+                <div id="filter-indicator" class="filter-indicator" style="display: none;">
+                    <div class="filter-indicator-content">
+                        <div>
+                            <strong>Filtros aplicados:</strong> 
+                            <span id="filter-text"></span>
+                        </div>
+                        <button class="action-btn primary" onclick="limpiarFiltros()">
+                            <i class="fas fa-times"></i> Limpiar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="action-buttons">
+                    <button class="action-main-btn" onclick="openModal('ahorro')">
+                        <i class="fas fa-plus-circle"></i> Registrar Ahorro
+                    </button>
+                    <button class="action-main-btn" onclick="openModal('prestamo')">
+                        <i class="fas fa-hand-holding-usd"></i> Nuevo Préstamo
+                    </button>
+                    <button class="action-main-btn" onclick="openModal('pago')">
+                        <i class="fas fa-money-check"></i> Registrar Pago
+                    </button>
+                    <button class="action-main-btn secondary" onclick="openModal('cliente')">
+                        <i class="fas fa-user-plus"></i> Nuevo Cliente
+                    </button>
+                    <button class="action-main-btn secondary" onclick="generarReporte()">
+                        <i class="fas fa-chart-bar"></i> Generar Reporte
+                    </button>
+                </div>
+
+                <!-- Tabs de Navegación -->
+                <div class="content-tabs">
+                    <button class="content-tab active" data-tab="movimientos">
+                        <i class="fas fa-exchange-alt"></i> Movimientos
+                    </button>
+                    <button class="content-tab" data-tab="ahorros">
+                        <i class="fas fa-piggy-bank"></i> Cuentas de Ahorro
+                    </button>
+                    <button class="content-tab" data-tab="prestamos">
+                        <i class="fas fa-hand-holding-usd"></i> Préstamos Activos
+                    </button>
+                    <button class="content-tab" data-tab="clientes">
+                        <i class="fas fa-users"></i> Clientes
+                    </button>
+                </div>
+
+                <!-- Contenido de Movimientos -->
+                <div class="tab-content active" id="movimientos-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-exchange-alt"></i> Movimientos Recientes</h2>
+                            <div class="table-actions">
+                                <span class="table-counter" id="movimientos-counter">0 movimientos</span>
+                                <button class="filter-btn" onclick="openModal('ahorro')">
+                                    <i class="fas fa-plus"></i> Nuevo Movimiento
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Cliente</th>
+                                        <th>Tipo</th>
+                                        <th>Concepto</th>
+                                        <th>Monto</th>
+                                        <th>Saldo</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="movimientos-body">
+                                    <!-- Los movimientos se cargarán aquí por API -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Ahorros -->
+                <div class="tab-content" id="ahorros-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-piggy-bank"></i> Cuentas de Ahorro</h2>
+                            <div class="table-actions">
+                                <span class="table-counter" id="ahorros-counter">0 cuentas</span>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Cuenta</th>
+                                        <th>Cliente</th>
+                                        <th>Fecha Apertura</th>
+                                        <th>Saldo Actual</th>
+                                        <th>Interés Acumulado</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ahorros-body">
+                                    <!-- Las cuentas de ahorro se cargarán aquí por API -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Préstamos -->
+                <div class="tab-content" id="prestamos-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-hand-holding-usd"></i> Préstamos Activos</h2>
+                            <div class="table-actions">
+                                <span class="table-counter" id="prestamos-counter">0 préstamos</span>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Préstamo</th>
+                                        <th>Cliente</th>
+                                        <th>Fecha Desembolso</th>
+                                        <th>Monto Original</th>
+                                        <th>Saldo Pendiente</th>
+                                        <th>Progreso de Pagos</th>
+                                        <th>Próximo Vencimiento</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="prestamos-body">
+                                    <!-- Los préstamos se cargarán aquí por API -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Clientes -->
+                <div class="tab-content" id="clientes-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-users"></i> Clientes</h2>
+                            <div class="table-actions">
+                                <span class="table-counter" id="clientes-counter">0 clientes</span>
+                                <button class="filter-btn" onclick="openModal('cliente')">
+                                    <i class="fas fa-user-plus"></i> Nuevo Cliente
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Nombre</th>
+                                        <th>Identificación</th>
+                                        <th>Teléfono</th>
+                                        <th>Email</th>
+                                        <th>Ahorro Total</th>
+                                        <th>Préstamos Activos</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="clientes-body">
+                                    <!-- Los clientes se cargarán aquí por API -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal para Registrar Ahorro -->
+    <div class="modal-overlay" id="ahorroModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-piggy-bank"></i> Registrar Ahorro</h3>
+                <button class="modal-close" onclick="closeModal('ahorro')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="ahorroForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cliente *</label>
+                            <select class="form-select" id="ahorro-cliente" required>
+                                <option value="">Seleccionar cliente</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto *</label>
+                            <input type="number" class="form-input" id="ahorro-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha *</label>
+                            <input type="date" class="form-input" id="ahorro-fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Tipo de Ahorro *</label>
+                            <select class="form-select" id="ahorro-tipo" required>
+                                <option value="voluntario">Voluntario</option>
+                                <option value="programado">Programado</option>
+                                <option value="navideno">Navideño</option>
+                                <option value="escolar">Escolar</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="ahorro-descripcion" rows="3" placeholder="Descripción del depósito..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('ahorro')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarAhorro()">
+                    <i class="fas fa-save"></i> Registrar Ahorro
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Nuevo Préstamo -->
+    <div class="modal-overlay" id="prestamoModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-hand-holding-usd"></i> Nuevo Préstamo</h3>
+                <button class="modal-close" onclick="closeModal('prestamo')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="prestamoForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cliente *</label>
+                            <select class="form-select" id="prestamo-cliente" required>
+                                <option value="">Seleccionar cliente</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto del Préstamo *</label>
+                            <input type="number" class="form-input" id="prestamo-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Tasa de Interés (%) *</label>
+                            <input type="number" class="form-input" id="prestamo-tasa" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Plazo *</label>
+                            <input type="number" class="form-input" id="prestamo-plazo" min="1" required placeholder="12">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Unidad de Tiempo *</label>
+                            <select class="form-select" id="prestamo-unidad-tiempo" required>
+                                <option value="diario">Diario</option>
+                                <option value="semanal">Semanal</option>
+                                <option value="mensual" selected>Mensual</option>
+                                <option value="bimestral">Bimestral</option>
+                                <option value="trimestral">Trimestral</option>
+                                <option value="semestral">Semestral</option>
+                                <option value="anual">Anual</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Fecha de Desembolso *</label>
+                            <input type="date" class="form-input" id="prestamo-fecha" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Tasa de Mora (%)</label>
+                            <input type="number" class="form-input" id="prestamo-tasa-mora" step="0.01" min="0" value="0.1" placeholder="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Frecuencia de Mora</label>
+                            <select class="form-select" id="prestamo-frecuencia-mora">
+                                <option value="diario">Diario</option>
+                                <option value="semanal">Semanal</option>
+                                <option value="mensual">Mensual</option>
+                                <option value="bimestral">Bimestral</option>
+                                <option value="trimestral">Trimestral</option>
+                                <option value="semestral">Semestral</option>
+                                <option value="anual">Anual</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cargos Adicionales ($)</label>
+                            <input type="number" class="form-input" id="prestamo-cargos-adicionales" step="0.01" min="0" value="0.00" placeholder="0.00">
+                            <small class="form-help">Ej: Costo de transferencia $0.40</small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Tipo de Garantía *</label>
+                            <select class="form-select" id="prestamo-garantia" required>
+                                <option value="personal">Personal</option>
+                                <option value="hipotecaria">Hipotecaria</option>
+                                <option value="prendaria">Prendaria</option>
+                                <option value="aval">Aval</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="prestamo-descripcion" rows="3" placeholder="Descripción del préstamo..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Calculadora de Cuotas</label>
+                        <div class="calculator-result">
+                            <div class="calc-item">
+                                <strong>Cuota:</strong> 
+                                <span class="calc-value">$<span id="cuota-mensual">0.00</span></span>
+                            </div>
+                            <div class="calc-item">
+                                <strong>Total a Pagar:</strong> 
+                                <span class="calc-value">$<span id="total-pagar">0.00</span></span>
+                            </div>
+                            <div class="calc-item">
+                                <strong>Interés Total:</strong> 
+                                <span class="calc-value">$<span id="interes-total">0.00</span></span>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('prestamo')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarPrestamo()">
+                    <i class="fas fa-save"></i> Registrar Préstamo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Registrar Pago -->
+    <div class="modal-overlay" id="pagoModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-money-check"></i> Registrar Pago</h3>
+                <button class="modal-close" onclick="closeModal('pago')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="pagoForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Préstamo *</label>
+                            <select class="form-select" id="pago-prestamo" required>
+                                <option value="">Seleccionar préstamo</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto del Pago *</label>
+                            <input type="number" class="form-input" id="pago-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha de Pago *</label>
+                            <input type="date" class="form-input" id="pago-fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Método de Pago *</label>
+                            <select class="form-select" id="pago-metodo" required>
+                                <option value="efectivo">Efectivo</option>
+                                <option value="transferencia">Transferencia</option>
+                                <option value="cheque">Cheque</option>
+                                <option value="tarjeta">Tarjeta</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="pago-descripcion" rows="3" placeholder="Descripción del pago..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Información del Préstamo</label>
+                        <div class="prestamo-info">
+                            <div class="info-item">
+                                <strong>Cliente:</strong> 
+                                <span id="pago-cliente-info">-</span>
+                            </div>
+                            <div class="info-item">
+                                <strong>Saldo Pendiente:</strong> 
+                                <span class="amount">$<span id="pago-saldo-info">0.00</span></span>
+                            </div>
+                            <div class="info-item">
+                                <strong>Próxima Cuota:</strong> 
+                                <span class="amount">$<span id="pago-cuota-info">0.00</span></span>
+                            </div>
+                            <div class="info-item negative">
+                                <strong>Interés por Mora:</strong> 
+                                <span class="amount">$<span id="pago-mora-info">0.00</span></span>
+                            </div>
+                            <div class="info-item">
+                                <strong>Cargos Adicionales:</strong> 
+                                <span class="amount">$<span id="pago-cargos-info">0.00</span></span>
+                            </div>
+                            <div class="info-item total">
+                                <strong>Total a Pagar:</strong> 
+                                <span class="amount">$<span id="pago-total-info">0.00</span></span>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('pago')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarPago()">
+                    <i class="fas fa-save"></i> Registrar Pago
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Nuevo Cliente -->
+    <div class="modal-overlay" id="clienteModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-user-plus"></i> Nuevo Cliente</h3>
+                <button class="modal-close" onclick="closeModal('cliente')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="clienteForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Nombre Completo *</label>
+                            <input type="text" class="form-input" id="cliente-nombre" required placeholder="Ej: Juan Pérez García">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Identificación *</label>
+                            <input type="text" class="form-input" id="cliente-identificacion" required placeholder="Ej: 001-1234567-8">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Teléfono *</label>
+                            <input type="tel" class="form-input" id="cliente-telefono" required placeholder="Ej: 809-123-4567">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-input" id="cliente-email" placeholder="Ej: juan@example.com">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Dirección</label>
+                        <textarea class="form-input" id="cliente-direccion" rows="2" placeholder="Dirección completa"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Información Adicional</label>
+                        <textarea class="form-input" id="cliente-informacion-adicional" rows="3" placeholder="Información adicional del cliente..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('cliente')">
+                    <i class="fas fa-times"></i> Cancelar
+                </button>
+                <button type="button" class="btn btn-primary" onclick="registrarCliente()">
+                    <i class="fas fa-save"></i> Registrar Cliente
+                </button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{{ url_for('static', filename='js/finanzas.js') }}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script>
+        // Función para actualizar la variable de altura de la ventana
+        function updateViewportHeightVar() {
+            const vh = window.innerHeight * 0.01;
+            document.documentElement.style.setProperty('--vh', `${vh}px`);
+        }
+        
+        // Inicializar y agregar event listeners
+        updateViewportHeightVar();
+        window.addEventListener('resize', updateViewportHeightVar);
+        window.addEventListener('orientationchange', updateViewportHeightVar);
+
+        // Funcionalidad del sidebar móvil
+        document.addEventListener('DOMContentLoaded', function() {
+            const sidebar = document.getElementById('mobileSidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+            const sidebarToggleIcon = document.getElementById('sidebarToggleIcon');
+
+            // Función para abrir/cerrar el sidebar
+            function toggleSidebar() {
+                const isOpen = sidebar.classList.contains('mobile-open');
+                
+                if (isOpen) {
+                    closeMobileSidebar();
+                } else {
+                    openMobileSidebar();
+                }
+            }
+
+            // Función para abrir el sidebar
+            function openMobileSidebar() {
+                sidebar.classList.add('mobile-open');
+                sidebarOverlay.classList.add('active');
+                document.body.style.overflow = 'hidden';
+                document.body.classList.add('sidebar-mobile-open'); // Agregar clase al body
+                updateMobileSidebar();
+            }
+
+            function closeMobileSidebar() {
+                sidebar.classList.remove('mobile-open');
+                sidebarOverlay.classList.remove('active');
+                document.body.style.overflow = '';
+                document.body.classList.remove('sidebar-mobile-open'); // Quitar clase del body
+            }
+
+            // Función para cerrar el sidebar (globalmente accesible)
+            window.closeMobileSidebar = function() {
+                sidebar.classList.remove('mobile-open');
+                sidebarOverlay.classList.remove('active');
+                document.body.style.overflow = '';
+                sidebarToggleIcon.className = 'fas fa-bars';
+            }
+
+            // Event listeners
+            sidebarToggle.addEventListener('click', toggleSidebar);
+            sidebarOverlay.addEventListener('click', closeMobileSidebar);
+
+            // Cerrar con tecla Escape
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                    closeMobileSidebar();
+                }
+            });
+
+            // Cerrar automáticamente al cambiar a escritorio
+            window.addEventListener('resize', function() {
+                if (window.innerWidth > 1024 && sidebar.classList.contains('mobile-open')) {
+                    closeMobileSidebar();
+                }
+            });
+
+            // Funcionalidad de las pestañas del contenido principal
+            const tabs = document.querySelectorAll('.content-tab');
+            const tabContents = document.querySelectorAll('.tab-content');
+            
+            tabs.forEach(tab => {
+                tab.addEventListener('click', function() {
+                    const tabId = this.getAttribute('data-tab');
+                    
+                    // Remover clase active de todas las pestañas y contenidos
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tabContents.forEach(c => c.classList.remove('active'));
+                    
+                    // Agregar clase active a la pestaña y contenido seleccionados
+                    this.classList.add('active');
+                    document.getElementById(`${tabId}-content`).classList.add('active');
+                });
+            });
+
+            // Función global para cambiar pestañas
+            window.showTab = function(tabName) {
+                tabs.forEach(t => t.classList.remove('active'));
+                tabContents.forEach(c => c.classList.remove('active'));
+                
+                document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+                document.getElementById(`${tabName}-content`).classList.add('active');
+            }
+        });
+
+        // Sincronizar datos entre sidebar de escritorio y móvil
+        function updateMobileSidebar() {
+            // Sincronizar estadísticas
+            document.getElementById('sidebar-total-ahorros').textContent = 
+                document.getElementById('total-ahorros').textContent;
+            document.getElementById('sidebar-prestamos-activos').textContent = 
+                document.getElementById('prestamos-activos').textContent;
+            document.getElementById('sidebar-mora').textContent = 
+                document.getElementById('prestamos-mora').textContent;
+            
+            // Sincronizar próximos vencimientos
+            const desktopVencimientos = document.getElementById('proximos-vencimientos').innerHTML;
+            document.getElementById('proximos-vencimientos').innerHTML = desktopVencimientos;
+        }
+    </script>
+{% endblock %}

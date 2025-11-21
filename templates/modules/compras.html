@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+
+{% block title %}Compras - A&D{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/compras.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+{% endblock %}
+
+{% block content %}
+    <div class="dashboard-container">
+        <!-- Sidebar izquierdo -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-shopping-cart"></i> A&D Compras</h2>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Resumen de Compras</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-total-compras">$0</div>
+                    <div class="stats-label">Total Compras</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-ordenes-pendientes">0</div>
+                    <div class="stats-label">Órdenes Pendientes</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-proveedores">0</div>
+                    <div class="stats-label">Proveedores Activos</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Próximas Entregas</h3>
+                <div id="proximas-entregas">
+                    <!-- Las entregas se cargarán dinámicamente -->
+                    <div class="reminder-item">
+                        <div class="reminder-text">Cargando entregas...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="reminder-item" onclick="openModal('orden')">
+                    <div class="reminder-text">Nueva Orden</div>
+                </div>
+                <div class="reminder-item" onclick="openModal('proveedor')">
+                    <div class="reminder-text">Nuevo Proveedor</div>
+                </div>
+                <div class="reminder-item" onclick="openModal('producto')">
+                    <div class="reminder-text">Nuevo Producto</div>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Contenido principal -->
+        <main class="dashboard-main">
+            <!-- Top Bar -->
+            <header class="dashboard-topbar">
+                <div class="company-info">
+                    <!-- Información de la empresa -->
+                </div>
+                                
+                <div class="topbar-actions">
+                    <!-- Acciones del topbar -->
+                </div>
+            </header>
+            
+            <!-- Contenido del Módulo de Compras -->
+            <div class="dashboard-content">
+                <!-- Estadísticas de Compras -->
+                <div class="finance-stats">
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-shopping-cart"></i>
+                        </div>
+                        <div class="finance-stat-number" id="total-compras">$0</div>
+                        <div class="finance-stat-label">Total Compras</div>
+                        <div class="finance-stat-trend" id="trend-total-compras">
+                            <!-- Tendencia se cargará dinámicamente -->
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                        </div>
+                        <div class="finance-stat-number" id="ordenes-activas">0</div>
+                        <div class="finance-stat-label">Órdenes Activas</div>
+                        <div class="finance-stat-trend" id="trend-ordenes-activas">
+                            <!-- Tendencia se cargará dinámicamente -->
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-truck"></i>
+                        </div>
+                        <div class="finance-stat-number" id="entregas-pendientes">0</div>
+                        <div class="finance-stat-label">Entregas Pendientes</div>
+                        <div class="finance-stat-trend" id="trend-entregas-pendientes">
+                            <!-- Tendencia se cargará dinámicamente -->
+                        </div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-building"></i>
+                        </div>
+                        <div class="finance-stat-number" id="proveedores-activos">0</div>
+                        <div class="finance-stat-label">Proveedores Activos</div>
+                        <div class="finance-stat-trend" id="trend-proveedores-activos">
+                            <!-- Tendencia se cargará dinámicamente -->
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Filtros -->
+                <div class="filters-container">
+                    <div class="filters-row">
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Inicio</label>
+                            <input type="date" id="filter-fecha-inicio" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Fecha Fin</label>
+                            <input type="date" id="filter-fecha-fin" class="filter-input">
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Proveedor</label>
+                            <select id="filter-proveedor" class="filter-input">
+                                <option value="">Todos los proveedores</option>
+                                <!-- Opciones de proveedores se cargarán dinámicamente -->
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <label class="filter-label">Estado</label>
+                            <select id="filter-estado" class="filter-input">
+                                <option value="">Todos los estados</option>
+                                <option value="pendiente">Pendiente</option>
+                                <option value="aprobado">Aprobado</option>
+                                <option value="en-proceso">En Proceso</option>
+                                <option value="completado">Completado</option>
+                                <option value="cancelado">Cancelado</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn secondary" id="clear-filters">
+                                <i class="fas fa-times-circle"></i> Limpiar
+                            </button>
+                        </div>
+                        <div class="filter-group">
+                            <button class="filter-btn" id="export-btn">
+                                <i class="fas fa-download"></i> Exportar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="action-buttons">
+                    <button class="action-main-btn" onclick="openModal('orden')">
+                        <i class="fas fa-plus-circle"></i> Nueva Orden
+                    </button>
+                    <button class="action-main-btn" onclick="openModal('proveedor')">
+                        <i class="fas fa-building"></i> Nuevo Proveedor
+                    </button>
+                    <button class="action-main-btn" onclick="openModal('producto')">
+                        <i class="fas fa-box"></i> Nuevo Producto
+                    </button>
+                    <button class="action-main-btn secondary" onclick="generarReporteCompras()">
+                        <i class="fas fa-chart-bar"></i> Generar Reporte
+                    </button>
+                </div>
+
+                <!-- Indicador de filtros activos -->
+                <div id="filter-indicator" class="filter-indicator" style="display: none;">
+                    <div class="filter-indicator-content">
+                        <div>
+                            <strong>Filtros aplicados:</strong> 
+                            <span id="filter-text"></span>
+                        </div>
+                        <button class="action-btn primary" onclick="clearAllFilters()">
+                            <i class="fas fa-times"></i> Limpiar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tabs de Navegación -->
+                <div class="content-tabs">
+                    <button class="content-tab active" data-tab="ordenes">Órdenes de Compra</button>
+                    <button class="content-tab" data-tab="proveedores">Proveedores</button>
+                    <button class="content-tab" data-tab="productos">Productos/Servicios</button>
+                    <button class="content-tab" data-tab="historial">Historial de Compras</button>
+                </div>
+
+                <!-- Contenido de Órdenes de Compra -->
+                <div class="tab-content active" id="ordenes-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-clipboard-list"></i> Órdenes de Compra</h2>
+                            <div class="table-actions">
+                                <button class="filter-btn" onclick="openModal('orden')">
+                                    <i class="fas fa-plus"></i> Nueva Orden
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>N° Orden</th>
+                                        <th>Proveedor</th>
+                                        <th>Fecha</th>
+                                        <th>Total</th>
+                                        <th>Estado</th>
+                                        <th>Fecha Entrega</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ordenes-body">
+                                    <!-- Las órdenes se cargarán aquí por API -->
+                                    <tr>
+                                        <td colspan="7" style="text-align: center; padding: 20px;">
+                                            Cargando órdenes de compra...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Proveedores -->
+                <div class="tab-content" id="proveedores-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-building"></i> Proveedores</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Nombre</th>
+                                        <th>Contacto</th>
+                                        <th>Teléfono</th>
+                                        <th>Email</th>
+                                        <th>Productos/Servicios</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="proveedores-body">
+                                    <!-- Los proveedores se cargarán aquí por API -->
+                                    <tr>
+                                        <td colspan="8" style="text-align: center; padding: 20px;">
+                                            Cargando proveedores...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Productos/Servicios -->
+                <div class="tab-content" id="productos-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-box"></i> Productos/Servicios</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Código</th>
+                                        <th>Nombre</th>
+                                        <th>Categoría</th>
+                                        <th>Proveedor</th>
+                                        <th>Precio Unitario</th>
+                                        <th>Stock</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="productos-body">
+                                    <!-- Los productos se cargarán aquí por API -->
+                                    <tr>
+                                        <td colspan="8" style="text-align: center; padding: 20px;">
+                                            Cargando productos...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contenido de Historial de Compras -->
+                <div class="tab-content" id="historial-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-history"></i> Historial de Compras</h2>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Proveedor</th>
+                                        <th>N° Orden</th>
+                                        <th>Producto/Servicio</th>
+                                        <th>Cantidad</th>
+                                        <th>Precio Unitario</th>
+                                        <th>Total</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="historial-body">
+                                    <!-- El historial se cargará aquí por API -->
+                                    <tr>
+                                        <td colspan="9" style="text-align: center; padding: 30px; color: #666;">
+                                            <i class="fas fa-inbox" style="font-size: 48px; margin-bottom: 16px; display: block; opacity: 0.5;"></i>
+                                            <h4 style="margin: 0; color: #333;">No hay historial de compras</h4>
+                                            <p style="margin: 8px 0 0 0; font-size: 14px;">
+                                                Las compras realizadas aparecerán aquí.
+                                            </p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal para Nueva Orden de Compra -->
+    <div class="modal-overlay" id="ordenModal">
+        <div class="modal modal-lg">
+            <div class="modal-header">
+                <h3><i class="fas fa-clipboard-list"></i> Nueva Orden de Compra</h3>
+                <button class="modal-close" onclick="closeModal('orden')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="ordenForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Proveedor</label>
+                            <select class="form-select" id="orden-proveedor" required>
+                                <option value="">Seleccionar proveedor</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Fecha de Entrega</label>
+                            <input type="date" class="form-input" id="orden-fecha-entrega" required>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Productos/Servicios</label>
+                        <div class="productos-container">
+                            <div id="productos-lista">
+                                <!-- Los productos se agregarán aquí dinámicamente -->
+                            </div>
+                            <button type="button" class="btn btn-secondary" onclick="agregarProducto()">
+                                <i class="fas fa-plus"></i> Agregar Producto
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Subtotal</label>
+                            <input type="text" class="form-input" id="orden-subtotal" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Impuestos</label>
+                            <input type="number" class="form-input" id="orden-impuestos" step="0.01" min="0" value="0">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Total</label>
+                            <input type="text" class="form-input" id="orden-total" readonly>
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Observaciones</label>
+                        <textarea class="form-input" id="orden-observaciones" rows="3"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('orden')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarOrden()">
+                    <i class="fas fa-save"></i> Crear Orden
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Nuevo Proveedor -->
+    <div class="modal-overlay" id="proveedorModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-building"></i> Nuevo Proveedor</h3>
+                <button class="modal-close" onclick="closeModal('proveedor')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="proveedorForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Nombre</label>
+                            <input type="text" class="form-input" id="proveedor-nombre" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">RIF/NIT</label>
+                            <input type="text" class="form-input" id="proveedor-rif" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Contacto</label>
+                            <input type="text" class="form-input" id="proveedor-contacto" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Teléfono</label>
+                            <input type="tel" class="form-input" id="proveedor-telefono" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-input" id="proveedor-email" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Dirección</label>
+                            <input type="text" class="form-input" id="proveedor-direccion" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Productos/Servicios</label>
+                        <textarea class="form-input" id="proveedor-productos" rows="3" placeholder="Lista de productos o servicios que ofrece"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Condiciones de Pago</label>
+                        <select class="form-select" id="proveedor-condiciones" required>
+                            <option value="contado">Contado</option>
+                            <option value="15-dias">15 días</option>
+                            <option value="30-dias">30 días</option>
+                            <option value="60-dias">60 días</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('proveedor')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarProveedor()">
+                    <i class="fas fa-save"></i> Registrar Proveedor
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Nuevo Producto -->
+    <div class="modal-overlay" id="productoModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-box"></i> Nuevo Producto/Servicio</h3>
+                <button class="modal-close" onclick="closeModal('producto')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="productoForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Código</label>
+                            <input type="text" class="form-input" id="producto-codigo" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Nombre</label>
+                            <input type="text" class="form-input" id="producto-nombre" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Categoría</label>
+                            <select class="form-select" id="producto-categoria" required>
+                                <option value="">Seleccionar categoría</option>
+                                <option value="materia-prima">Materia Prima</option>
+                                <option value="insumos">Insumos</option>
+                                <option value="equipos">Equipos</option>
+                                <option value="servicios">Servicios</option>
+                                <option value="otros">Otros</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Proveedor Principal</label>
+                            <select class="form-select" id="producto-proveedor" required>
+                                <option value="">Seleccionar proveedor</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Precio Unitario</label>
+                            <input type="number" class="form-input" id="producto-precio" step="0.01" min="0" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Unidad de Medida</label>
+                            <input type="text" class="form-input" id="producto-unidad" placeholder="kg, unidades, litros, etc." required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="producto-descripcion" rows="3"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('producto')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarProducto()">
+                    <i class="fas fa-save"></i> Registrar Producto
+                </button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{{ url_for('static', filename='js/compras.js') }}"></script>
+{% endblock %}

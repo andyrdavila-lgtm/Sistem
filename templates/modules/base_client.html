@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}BAC - A&D{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/client.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+{% endblock %}
+
+{% block content %}
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>{{ g.tenant.business_name if g.tenant else 'Sistema' }}</h2>
+                <p>{{ g.user.full_name or g.user.username }}</p>
+            </div>
+            
+            <!-- En la sección del sidebar -->
+            <nav class="sidebar-nav">
+                {% for module in user_modules %}
+                <a href="{{ url_for(module.route) }}" class="nav-link">
+                    <i class="{{ module.icon }}"></i>
+                    <span class="nav-text">{{ module.display_name }}</span>
+                </a>
+                {% else %}
+                <div class="nav-link">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <span class="nav-text">No hay módulos disponibles</span>
+                </div>
+                {% endfor %}
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="content-header">
+                <h1>{% block page_title %}{% endblock %}</h1>
+                <div class="user-info">
+                    <span>{{ g.user.full_name or g.user.username }}</span>
+                </div>
+            </header>
+            
+            <div class="content">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/client.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html> 
