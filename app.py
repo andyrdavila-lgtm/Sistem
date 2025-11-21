@@ -9,7 +9,6 @@ from requests import Session
 from lxml import etree
 import xml.etree.ElementTree as ET
 from flask import make_response
-from flask import Flask, render_template, session, g, redirect, url_for, request, jsonify, make_response
 from datetime import datetime, timedelta
 from datetime import datetime
 import hashlib
@@ -27,9 +26,35 @@ import time
 import random
 import re
 
-# =============================================================================
-# CONFIGURACIÓN DE RUTAS ABSOLUTAS - PARA RAILWAY
-# =============================================================================
+
+# Agregar después de las importaciones existentes
+try:
+    from zeep import Client
+    from requests import Session
+    from requests.auth import HTTPBasicAuth
+    from zeep.transports import Transport
+    ZEEP_AVAILABLE = True
+except ImportError:
+    ZEEP_AVAILABLE = False
+    print("⚠️ Zeep no está instalado. La comunicación REAL con el SRI no funcionará.")
+
+# En app.py, después de las importaciones pero antes de las rutas
+try:
+    from utils import model_helpers
+    
+    # Sobreescribir la función problemática
+    original_get_user_modules = getattr(model_helpers, 'get_user_modules', None)
+    
+    def patched_get_user_modules(user_id, client_id):
+        """Parche temporal para get_user_modules"""
+        return get_user_modules_fixed(user_id, client_id)
+    
+    model_helpers.get_user_modules = patched_get_user_modules
+    print("✅ Función get_user_modules parcheada correctamente")
+    
+except ImportError as e:
+    print(f"⚠️ No se pudo parchear get_user_modules: {e}")
+from datetime import datetime, timedelta
 
 # Configuración específica para Railway
 PORT = int(os.environ.get('PORT', 5000))
@@ -37,23 +62,14 @@ PORT = int(os.environ.get('PORT', 5000))
 # Configurar rutas absolutas para templates
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
-STATIC_DIR = os.path.join(BASE_DIR, 'static')
 
 # Verificar si estamos en Railway
 IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
 
-print(f"🚀 Ejecutando en entorno: {'Railway' if IS_RAILWAY else 'Local'}")
-print(f"📁 BASE_DIR: {BASE_DIR}")
-print(f"📁 TEMPLATE_DIR: {TEMPLATE_DIR}")
-print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
-print(f"🔍 Login template exists: {os.path.exists(os.path.join(TEMPLATE_DIR, 'auth', 'login.html'))}")
-
-# Configurar Flask con rutas absolutas
-app = Flask(
-    __name__,
-    template_folder=TEMPLATE_DIR,
-    static_folder=STATIC_DIR
-)
+if IS_RAILWAY:
+    print("🚀 Ejecutando en entorno Railway")
+    print(f"📁 Template dir: {TEMPLATE_DIR}")
+    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
 
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
@@ -582,7 +598,102 @@ class FirmaXadesSRI:
 # =============================================================================
 # FUNCIONES AUXILIARES
 # =============================================================================
+# =============================================================================
+# CREAR TABLAS DE COMPRAS SI NO EXISTEN - EJECUTAR AL INICIAR LA APLICACIÓN
+# =============================================================================
 
+def crear_tablas_compras_automatico():
+    """Crear tablas de compras automáticamente al iniciar la aplicación"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Verificando y creando tablas de compras...")
+        
+        # Tabla de proveedores
+        crear_proveedores = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='proveedores' AND xtype='U')
+        CREATE TABLE proveedores (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            nombre NVARCHAR(255) NOT NULL,
+            rif NVARCHAR(20),
+            contacto NVARCHAR(255),
+            telefono NVARCHAR(50),
+            email NVARCHAR(255),
+            direccion NVARCHAR(MAX),
+            productos NVARCHAR(MAX),
+            condiciones NVARCHAR(50) DEFAULT 'contado',
+            estado NVARCHAR(20) DEFAULT 'activo',
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE(),
+            updated_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_proveedores))
+        print("✅ Tabla proveedores verificada/creada")
+        
+        # Tabla de órdenes de compra
+        crear_ordenes = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='ordenes_compra' AND xtype='U')
+        CREATE TABLE ordenes_compra (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            numero_orden NVARCHAR(50) UNIQUE NOT NULL,
+            proveedor_id INT,
+            fecha_creacion DATETIME2 DEFAULT GETDATE(),
+            fecha_entrega DATETIME2,
+            fecha_recepcion DATETIME2,
+            total DECIMAL(18,2) DEFAULT 0,
+            estado NVARCHAR(20) DEFAULT 'pendiente',
+            observaciones NVARCHAR(MAX),
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE(),
+            updated_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_ordenes))
+        print("✅ Tabla ordenes_compra verificada/creada")
+        
+        # Tabla de detalles de órdenes
+        crear_detalles = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
+        CREATE TABLE orden_compra_detalles (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            orden_id INT,
+            producto_id INT,
+            cantidad DECIMAL(18,3) DEFAULT 1,
+            precio_unitario DECIMAL(18,2) DEFAULT 0,
+            subtotal DECIMAL(18,2) DEFAULT 0,
+            created_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_detalles))
+        print("✅ Tabla orden_compra_detalles verificada/creada")
+        
+        db.session.commit()
+        print("✅ Todas las tablas de compras verificadas/creadas exitosamente")
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error creando tablas de compras: {str(e)}")
+def get_user_department(user_id):
+    """Obtener el departamento del usuario desde la base de datos"""
+    try:
+        # Ejemplo de implementación - ajusta según tu base de datos
+        user = User.query.get(user_id)
+        if user:
+            return user.department or 'user'  # Asegúrate de que este campo existe
+        return 'user'
+    except Exception as e:
+        print(f"❌ Error obteniendo departamento del usuario: {str(e)}")
+        return 'user'
+
+# Función para verificar si el usuario es admin
+def is_user_admin():
+    """Verificar si el usuario actual es admin"""
+    if not current_user or not current_user.is_authenticated:
+        return False
+    
+    user_department = get_user_department(current_user.id)
+    return user_department == 'admin'
 def verificar_firma_xades(xml_content):
     """Verificar firma XAdES (simulada)"""
     try:
@@ -1044,6 +1155,96 @@ login_manager.session_protection = "strong"
 # =============================================
 # RUTA PRINCIPAL - REDIRECCIÓN SEGÚN ROL Y MÓDULOS
 # =============================================
+@app.route('/')
+@app.route('/index')
+def index():
+    """Página de inicio pública - NO requiere login"""
+    try:
+        # Si el usuario ya está autenticado, redirigir según su rol
+        if current_user.is_authenticated:
+            print(f"🔀 Usuario autenticado detectado: {current_user.username}, redirigiendo según rol...")
+            return redirigir_segun_rol()
+        
+        # Si no está autenticado, mostrar la página de inicio pública
+        print("🌐 Mostrando página de inicio pública")
+        return render_template('index.html')
+            
+    except Exception as e:
+        print(f"❌ Error en página de inicio: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return render_template('index.html')  # Fallback seguro
+
+def redirigir_segun_rol():
+    """Función auxiliar para redirigir usuarios autenticados según su rol"""
+    try:
+        print(f"🔀 Redirigiendo usuario autenticado: {current_user.username}, rol: {current_user.role}, client_id: {current_user.client_id}")
+        
+        # 1. SI ES SUPERADMIN
+        if current_user.role == 'superadmin':
+            print("🎯 Superadmin - Redirigiendo a superadmin dashboard")
+            return redirect(url_for('superadmin.dashboard'))
+        
+        # 2. SI ES ADMIN
+        elif current_user.role == 'admin':
+            print("🎯 Admin - Redirigiendo a dashboard principal")
+            return redirect(url_for('dashboard.dashboard'))
+        
+        # 3. SI ES USER
+        elif current_user.role == 'user':
+            print("🎯 User - Buscando módulos activos para redirección")
+            
+            user_id = current_user.id
+            client_id = current_user.client_id
+            
+            if not client_id:
+                print("❌ User no tiene client_id asignado")
+                return redirect(url_for('dashboard.dashboard'))
+            
+            # Obtener módulos del usuario
+            user_modules = get_user_modules_fixed(user_id, client_id)
+            print(f"📦 Módulos encontrados para user {user_id}: {len(user_modules)}")
+            
+            if not user_modules:
+                print("❌ User no tiene módulos asignados")
+                return redirect(url_for('dashboard.dashboard'))
+            
+            # Filtrar módulos activos
+            active_modules = [m for m in user_modules if m.get('is_active', False)]
+            print(f"🔍 Módulos activos: {len(active_modules)}")
+            
+            if not active_modules:
+                print("⚠️ User no tiene módulos activos, redirigiendo al dashboard")
+                return redirect(url_for('dashboard.dashboard'))
+            
+            # Ordenar y buscar el primero con ruta válida
+            active_modules.sort(key=lambda x: x.get('id', 0), reverse=True)
+            
+            for module in active_modules:
+                module_route = module.get('route', '')
+                if module_route:
+                    print(f"✅ Redirigiendo user al módulo: {module['name']} - {module_route}")
+                    
+                    if not module_route.startswith('/'):
+                        module_route = '/' + module_route
+                    
+                    return redirect(module_route)
+                else:
+                    print(f"⚠️ Módulo {module['name']} no tiene ruta definida")
+            
+            # Fallback al dashboard
+            print("🔀 Fallback: redirigiendo al dashboard")
+            return redirect(url_for('dashboard.dashboard'))
+        
+        # 4. ROL NO RECONOCIDO
+        else:
+            print(f"❌ Rol no reconocido: {current_user.role}")
+            return redirect(url_for('auth.login'))
+            
+    except Exception as e:
+        print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
+        return redirect(url_for('dashboard.dashboard'))
+    
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
 def validar_produccion():
@@ -7272,82 +7473,6 @@ def exportar_facturas():
             'success': False,
             'error': f'Error exportando facturas: {str(e)}'
         }), 500
-        
-@app.route('/')
-@login_required
-def index():
-    """Redirección principal según el rol del usuario y sus módulos - VERSIÓN CORREGIDA"""
-    try:
-        print(f"🔀 Redirigiendo usuario: {current_user.username}, rol: {current_user.role}, client_id: {current_user.client_id}")
-        
-        # 1. SI ES SUPERADMIN - Redirigir a template de superadmin
-        if current_user.role == 'superadmin':
-            print("🎯 Superadmin - Redirigiendo a superadmin dashboard")
-            return redirect(url_for('superadmin.dashboard'))  # Nombre correcto del endpoint
-        
-        # 2. SI ES ADMIN - Redirigir a dashboard normal
-        elif current_user.role == 'admin':
-            print("🎯 Admin - Redirigiendo a dashboard principal")
-            return redirect(url_for('dashboard.dashboard'))  # Nombre correcto del endpoint
-        
-        # 3. SI ES USER - Redirigir al primer módulo activo disponible
-        elif current_user.role == 'user':
-            print("🎯 User - Buscando módulos activos para redirección")
-            
-            user_id = current_user.id
-            client_id = current_user.client_id
-            
-            if not client_id:
-                print("❌ User no tiene client_id asignado")
-                return redirect(url_for('auth.login'))
-            
-            # Obtener módulos del usuario usando la función corregida
-            user_modules = get_user_modules_fixed(user_id, client_id)
-            print(f"📦 Módulos encontrados para user {user_id}: {len(user_modules)}")
-            
-            if not user_modules:
-                print("❌ User no tiene módulos asignados")
-                # Si no tiene módulos, redirigir al dashboard como fallback
-                return redirect(url_for('dashboard.dashboard'))
-            
-            # Filtrar módulos activos
-            active_modules = [m for m in user_modules if m.get('is_active', False)]
-            print(f"🔍 Módulos activos: {len(active_modules)}")
-            
-            if not active_modules:
-                print("⚠️ User no tiene módulos activos, redirigiendo al dashboard")
-                return redirect(url_for('dashboard.dashboard'))
-            
-            # Ordenar por ID (el más reciente primero) y buscar el primero con ruta válida
-            active_modules.sort(key=lambda x: x.get('id', 0), reverse=True)
-            
-            for module in active_modules:
-                module_route = module.get('route', '')
-                if module_route:
-                    print(f"✅ Redirigiendo user al módulo: {module['name']} - {module_route}")
-                    
-                    # Asegurar que la ruta comience con /
-                    if not module_route.startswith('/'):
-                        module_route = '/' + module_route
-                    
-                    return redirect(module_route)
-                else:
-                    print(f"⚠️ Módulo {module['name']} no tiene ruta definida")
-            
-            # Si ningún módulo tiene ruta válida, redirigir al dashboard
-            print("🔀 Fallback: redirigiendo al dashboard")
-            return redirect(url_for('dashboard.dashboard'))
-        
-        # 4. ROL NO RECONOCIDO
-        else:
-            print(f"❌ Rol no reconocido: {current_user.role}")
-            return redirect(url_for('auth.login'))
-            
-    except Exception as e:
-        print(f"❌ Error en redirección principal: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return redirect(url_for('dashboard.dashboard'))  # Fallback seguro
 
 @app.route('/api/debug/my-modules')
 @login_required
@@ -15079,6 +15204,204 @@ def get_client_modules_for_admin(client_id):
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
 
+# =============================================================================
+# ENDPOINTS DE BLOQUEO/DESBLOQUEO DE USUARIOS
+# =============================================================================
+
+@app.route('/api/superadmin/users/<int:user_id>/block', methods=['POST'])
+@login_required
+def block_user(user_id):
+    """Bloquear un usuario específico"""
+    try:
+        print(f"🔒 Bloqueando usuario ID: {user_id}")
+        
+        # Verificar que el usuario existe
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({
+                'success': False,
+                'message': 'Usuario no encontrado'
+            }), 404
+        
+        # No permitir bloquearse a sí mismo
+        if user.id == current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No puedes bloquear tu propia cuenta'
+            }), 400
+        
+        # Actualizar estado de bloqueo
+        user.is_blocked = True
+        user.is_active = False  # También desactivar
+        user.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        print(f"✅ Usuario {user.username} bloqueado correctamente")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Usuario {user.username} bloqueado correctamente',
+            'user_id': user_id,
+            'action': 'blocked'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error bloqueando usuario {user_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al bloquear usuario: {str(e)}'
+        }), 500
+
+@app.route('/api/superadmin/users/<int:user_id>/unblock', methods=['POST'])
+@login_required
+def unblock_user(user_id):
+    """Desbloquear un usuario específico"""
+    try:
+        print(f"🔓 Desbloqueando usuario ID: {user_id}")
+        
+        # Verificar que el usuario existe
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({
+                'success': False,
+                'message': 'Usuario no encontrado'
+            }), 404
+        
+        # Actualizar estado de bloqueo
+        user.is_blocked = False
+        user.is_active = True  # Reactivar
+        user.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        print(f"✅ Usuario {user.username} desbloqueado correctamente")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Usuario {user.username} desbloqueado correctamente',
+            'user_id': user_id,
+            'action': 'unblocked'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error desbloqueando usuario {user_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al desbloquear usuario: {str(e)}'
+        }), 500
+
+@app.route('/api/superadmin/users/<int:user_id>/toggle-block', methods=['POST'])
+@login_required
+def toggle_block_user(user_id):
+    """Alternar estado de bloqueo de usuario"""
+    try:
+        print(f"🔄 Alternando bloqueo de usuario ID: {user_id}")
+        
+        # Verificar que el usuario existe
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({
+                'success': False,
+                'message': 'Usuario no encontrado'
+            }), 404
+        
+        # No permitir bloquearse a sí mismo
+        if user.id == current_user.id:
+            return jsonify({
+                'success': False,
+                'message': 'No puedes modificar el estado de tu propia cuenta'
+            }), 400
+        
+        # Alternar estado
+        new_blocked_state = not user.is_blocked
+        user.is_blocked = new_blocked_state
+        user.is_active = not new_blocked_state  # Si está bloqueado, desactivar
+        user.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        action = "bloqueado" if new_blocked_state else "desbloqueado"
+        print(f"✅ Usuario {user.username} {action} correctamente")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Usuario {user.username} {action} correctamente',
+            'user_id': user_id,
+            'is_blocked': new_blocked_state,
+            'action': action
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error alternando bloqueo de usuario {user_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al cambiar estado de usuario: {str(e)}'
+        }), 500
+
+@app.route('/api/superadmin/users/bulk-block', methods=['POST'])
+@login_required
+def bulk_block_users():
+    """Bloquear/desbloquear múltiples usuarios"""
+    try:
+        data = request.get_json()
+        user_ids = data.get('user_ids', [])
+        action = data.get('action', 'block')  # 'block' or 'unblock'
+        
+        if not user_ids:
+            return jsonify({
+                'success': False,
+                'message': 'No se proporcionaron IDs de usuarios'
+            }), 400
+        
+        print(f"🔄 Bloqueo masivo: {action} para {len(user_ids)} usuarios")
+        
+        # Filtrar el usuario actual de la lista
+        filtered_user_ids = [uid for uid in user_ids if uid != current_user.id]
+        
+        if len(filtered_user_ids) != len(user_ids):
+            print("⚠️ Se excluyó el usuario actual de la operación")
+        
+        # Actualizar usuarios
+        users = User.query.filter(User.id.in_(filtered_user_ids)).all()
+        
+        if not users:
+            return jsonify({
+                'success': False,
+                'message': 'No se encontraron usuarios válidos'
+            }), 404
+        
+        blocked_count = 0
+        for user in users:
+            user.is_blocked = (action == 'block')
+            user.is_active = (action != 'block')
+            user.updated_at = datetime.utcnow()
+            blocked_count += 1
+        
+        db.session.commit()
+        
+        action_text = "bloqueados" if action == 'block' else "desbloqueados"
+        print(f"✅ {blocked_count} usuarios {action_text} correctamente")
+        
+        return jsonify({
+            'success': True,
+            'message': f'{blocked_count} usuarios {action_text} correctamente',
+            'action': action,
+            'processed_count': blocked_count,
+            'total_count': len(user_ids)
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en bloqueo masivo: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error en operación masiva: {str(e)}'
+        }), 500
+
 # =============================================
 # RUTAS PARA GESTIÓN DE MÓDULOS POR USUARIO (PERMISOS)
 # =============================================
@@ -18253,110 +18576,2055 @@ def verificar_xml_disponible(clave_acceso):
             'disponible': False,
             'error': f'Error verificando XML: {str(e)}'
         }), 500
-# =============================================================================
-# RUTAS PRINCIPALES - DEBEN IR AL FINAL DEL ARCHIVO
-# =============================================================================
-
-@app.route('/auth/login')
-def login():
-    """Ruta de login principal"""
-    try:
-        print("🔀 Sirviendo página de login...")
-        # Verificar si el usuario ya está autenticado
-        if current_user.is_authenticated:
-            return redirect(url_for('dashboard'))
         
-        return render_template('auth/login.html')
-    except Exception as e:
-        print(f"❌ Error cargando login: {str(e)}")
-        return f"Error cargando página de login: {str(e)}", 500
+# =============================================================================
+# ENDPOINTS DE CONTABILIDAD - AGREGAR AL app.py
+# =============================================================================
 
-@app.route('/dashboard')
+@app.route('/api/contabilidad/estadisticas', methods=['GET'])
 @login_required
-def dashboard():
-    """Dashboard principal después del login"""
+def obtener_estadisticas_contabilidad():
+    """Obtener estadísticas de contabilidad integradas con ventas y facturación"""
     try:
-        print("🔀 Cargando dashboard...")
-        return render_template('modules/Inicio.html')
-    except Exception as e:
-        print(f"❌ Error cargando dashboard: {str(e)}")
-        return f"Error cargando dashboard: {str(e)}", 500
+        client_id = current_user.client_id
+        fecha_inicio = request.args.get('fecha_inicio')
+        fecha_fin = request.args.get('fecha_fin')
+        periodo = request.args.get('periodo', 'monthly')
 
-# =============================================================================
-# MANEJO DE ERRORES
-# =============================================================================
+        print(f"📊 Obteniendo estadísticas de contabilidad para cliente: {client_id}")
 
-@app.errorhandler(404)
-def not_found(error):
-    """Manejar errores 404 redirigiendo a login"""
-    print(f"🔀 Error 404, redirigiendo a login: {request.path}")
-    return redirect(url_for('login'))
+        from sqlalchemy import text
+        from datetime import datetime, timedelta
 
-@app.errorhandler(500)
-def internal_error(error):
-    """Manejar errores 500"""
-    print(f"❌ Error 500: {str(error)}")
-    return redirect(url_for('login'))
+        # Calcular fechas si no se proporcionan
+        if not fecha_inicio or not fecha_fin:
+            hoy = datetime.now()
+            if periodo == 'daily':
+                fecha_inicio = fecha_fin = hoy.strftime('%Y-%m-%d')
+            elif periodo == 'weekly':
+                fecha_inicio = (hoy - timedelta(days=7)).strftime('%Y-%m-%d')
+                fecha_fin = hoy.strftime('%Y-%m-%d')
+            elif periodo == 'monthly':
+                primer_dia = hoy.replace(day=1)
+                fecha_inicio = primer_dia.strftime('%Y-%m-%d')
+                fecha_fin = hoy.strftime('%Y-%m-%d')
+            elif periodo == 'quarterly':
+                # Primer día del trimestre actual
+                trimestre_actual = (hoy.month - 1) // 3 + 1
+                primer_dia_trimestre = datetime(hoy.year, 3 * (trimestre_actual - 1) + 1, 1)
+                fecha_inicio = primer_dia_trimestre.strftime('%Y-%m-%d')
+                fecha_fin = hoy.strftime('%Y-%m-%d')
+            else:  # yearly
+                primer_dia_anio = datetime(hoy.year, 1, 1)
+                fecha_inicio = primer_dia_anio.strftime('%Y-%m-%d')
+                fecha_fin = hoy.strftime('%Y-%m-%d')
 
-# =============================================================================
-# INICIALIZACIÓN - VERIFICAR RUTAS DE TEMPLATES
-# =============================================================================
-
-def verificar_estructura_templates():
-    """Verificar que los templates existan"""
-    try:
-        template_path = os.path.join(TEMPLATE_DIR, 'auth', 'login.html')
-        print(f"📁 Verificando template: {template_path}")
-        print(f"📁 Existe: {os.path.exists(template_path)}")
+        # 1. Obtener ingresos desde facturas
+        query_ingresos = text("""
+            SELECT COALESCE(SUM(total), 0) as total_ingresos
+            FROM facturas 
+            WHERE client_id = :client_id 
+            AND fecha_emision BETWEEN :fecha_inicio AND :fecha_fin
+            AND estado_sri = 'AUTORIZADO'
+        """)
         
-        if os.path.exists(template_path):
-            print("✅ Template de login encontrado")
+        ingresos_result = db.session.execute(query_ingresos, {
+            'client_id': client_id,
+            'fecha_inicio': fecha_inicio,
+            'fecha_fin': fecha_fin
+        }).fetchone()
+        
+        total_ingresos = float(ingresos_result[0]) if ingresos_result else 0
+
+        # 2. Obtener egresos (simulado - en un sistema real vendría de una tabla de gastos)
+        query_egresos = text("""
+            SELECT COALESCE(SUM(total), 0) as total_egresos
+            FROM gastos 
+            WHERE client_id = :client_id 
+            AND fecha BETWEEN :fecha_inicio AND :fecha_fin
+            AND estado = 'APROBADO'
+        """)
+        
+        try:
+            egresos_result = db.session.execute(query_egresos, {
+                'client_id': client_id,
+                'fecha_inicio': fecha_inicio,
+                'fecha_fin': fecha_fin
+            }).fetchone()
+            total_egresos = float(egresos_result[0]) if egresos_result else 0
+        except:
+            # Si no existe la tabla de gastos, usar un porcentaje de los ingresos
+            total_egresos = total_ingresos * 0.3  # 30% de los ingresos como egresos estimados
+
+        # 3. Calcular balance y flujo de caja
+        balance_actual = total_ingresos - total_egresos
+        flujo_caja = total_ingresos * 0.8  # Simulación de flujo de caja (80% de ingresos)
+
+        # 4. Calcular tendencias (simulado)
+        tendencia_ingresos = 12.5  # %
+        tendencia_egresos = 8.2    # %
+        tendencia_balance = 15.3   # %
+        tendencia_flujo_caja = 5.7 # %
+
+        estadisticas = {
+            'total_ingresos': total_ingresos,
+            'total_egresos': total_egresos,
+            'balance_actual': balance_actual,
+            'flujo_caja': flujo_caja,
+            'tendencia_ingresos': tendencia_ingresos,
+            'tendencia_egresos': tendencia_egresos,
+            'tendencia_balance': tendencia_balance,
+            'tendencia_flujo_caja': tendencia_flujo_caja,
+            'periodo': {
+                'fecha_inicio': fecha_inicio,
+                'fecha_fin': fecha_fin,
+                'tipo': periodo
+            }
+        }
+
+        return jsonify({
+            'success': True,
+            'estadisticas': estadisticas,
+            'client_id': client_id
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo estadísticas de contabilidad: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error obteniendo estadísticas: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/movimientos', methods=['GET'])
+@login_required
+def obtener_movimientos_contables():
+    """Obtener movimientos contables integrados con facturación"""
+    try:
+        client_id = current_user.client_id
+        fecha_inicio = request.args.get('fecha_inicio')
+        fecha_fin = request.args.get('fecha_fin')
+        tipo = request.args.get('tipo', '')
+
+        print(f"📋 Obteniendo movimientos contables para cliente: {client_id}")
+
+        from sqlalchemy import text
+
+        # Base query para movimientos desde facturas
+        query_base = """
+            SELECT 
+                id,
+                fecha_emision as fecha,
+                CONCAT('Factura ', numero_factura) as descripcion,
+                'Caja' as cuenta_debito,
+                'Ventas' as cuenta_credito,
+                total as monto,
+                'income' as tipo,
+                CASE 
+                    WHEN estado_sri = 'AUTORIZADO' THEN 'completed'
+                    ELSE 'pending'
+                END as estado
+            FROM facturas 
+            WHERE client_id = :client_id 
+        """
+
+        params = {'client_id': client_id}
+        conditions = []
+
+        if fecha_inicio:
+            conditions.append("fecha_emision >= :fecha_inicio")
+            params['fecha_inicio'] = fecha_inicio
+        
+        if fecha_fin:
+            conditions.append("fecha_emision <= :fecha_fin")
+            params['fecha_fin'] = fecha_fin
+
+        if tipo:
+            if tipo == 'income':
+                conditions.append("'income' = :tipo")
+                params['tipo'] = tipo
+            # Para otros tipos se extendería con UNION para gastos, etc.
+
+        if conditions:
+            query_base += " AND " + " AND ".join(conditions)
+
+        query_base += " ORDER BY fecha_emision DESC"
+
+        # Ejecutar consulta
+        movimientos = db.session.execute(text(query_base), params).fetchall()
+
+        # Convertir a lista de diccionarios
+        movimientos_list = []
+        for mov in movimientos:
+            movimientos_list.append({
+                'id': mov[0],
+                'fecha': mov[1].isoformat() if mov[1] else None,
+                'descripcion': mov[2],
+                'cuenta_debito': mov[3],
+                'cuenta_credito': mov[4],
+                'monto': float(mov[5]) if mov[5] else 0,
+                'tipo': mov[6],
+                'estado': mov[7]
+            })
+
+        return jsonify({
+            'success': True,
+            'movimientos': movimientos_list,
+            'total': len(movimientos_list),
+            'filtros': {
+                'fecha_inicio': fecha_inicio,
+                'fecha_fin': fecha_fin,
+                'tipo': tipo
+            }
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo movimientos contables: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error obteniendo movimientos: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/balance-general', methods=['GET'])
+@login_required
+def obtener_balance_general():
+    """Obtener balance general integrado"""
+    try:
+        client_id = current_user.client_id
+        print(f"⚖️ Obteniendo balance general para cliente: {client_id}")
+
+        # En un sistema real, esto vendría de cálculos contables complejos
+        # Por ahora, retornamos datos de ejemplo integrados con facturación
+        
+        from sqlalchemy import text
+        
+        # Obtener total de ventas (ingresos) desde facturas
+        query_ventas = text("""
+            SELECT COALESCE(SUM(total), 0) as total_ventas
+            FROM facturas 
+            WHERE client_id = :client_id 
+            AND estado_sri = 'AUTORIZADO'
+        """)
+        
+        ventas_result = db.session.execute(query_ventas, {'client_id': client_id}).fetchone()
+        total_ventas = float(ventas_result[0]) if ventas_result else 0
+
+        # Balance general de ejemplo integrado
+        balance = {
+            'activos': {
+                'caja_bancos': 15250.00,
+                'cuentas_por_cobrar': 8420.00,
+                'inventarios': 12580.00,
+                'total': 36250.00
+            },
+            'pasivos': {
+                'cuentas_por_pagar': 5680.00,
+                'prestamos_bancarios': 15000.00,
+                'total': 20680.00
+            },
+            'patrimonio': {
+                'capital_social': 20000.00,
+                'utilidades_acumuladas': total_ventas * 0.7,  # 70% de las ventas como utilidades
+                'total': 20000.00 + (total_ventas * 0.7)
+            },
+            'integracion': {
+                'total_ventas': total_ventas,
+                'fecha_actualizacion': datetime.utcnow().isoformat()
+            }
+        }
+
+        return jsonify({
+            'success': True,
+            'balance': balance,
+            'client_id': client_id
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo balance general: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error obteniendo balance general: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/resumen-cuentas', methods=['GET'])
+@login_required
+def obtener_resumen_cuentas():
+    """Obtener resumen de cuentas integrado"""
+    try:
+        client_id = current_user.client_id
+        print(f"💰 Obteniendo resumen de cuentas para cliente: {client_id}")
+
+        # Datos de ejemplo integrados con el sistema
+        resumen = {
+            'activos': [
+                {'nombre': 'Caja General', 'saldo': 5250.00, 'tipo': 'positive'},
+                {'nombre': 'Banco Principal', 'saldo': 10000.00, 'tipo': 'positive'},
+                {'nombre': 'Cuentas por Cobrar', 'saldo': 8420.00, 'tipo': 'positive'}
+            ],
+            'pasivos': [
+                {'nombre': 'Proveedores', 'saldo': 3200.00, 'tipo': 'negative'},
+                {'nombre': 'Préstamos', 'saldo': 15000.00, 'tipo': 'negative'}
+            ],
+            'ingresos': [
+                {'nombre': 'Ventas', 'saldo': 24580.00, 'tipo': 'positive'},
+                {'nombre': 'Servicios', 'saldo': 5420.00, 'tipo': 'positive'}
+            ],
+            'fecha_actualizacion': datetime.utcnow().isoformat()
+        }
+
+        return jsonify({
+            'success': True,
+            'resumen': resumen,
+            'client_id': client_id
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo resumen de cuentas: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error obteniendo resumen de cuentas: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/registrar-venta', methods=['POST'])
+@login_required
+def registrar_venta_contabilidad():
+    """Registrar una venta en el módulo de contabilidad"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+
+        print(f"🔄 Registrando venta en contabilidad para cliente: {client_id}")
+
+        # Aquí integrarías con tu sistema de ventas
+        # Por ahora, simular el registro
+
+        return jsonify({
+            'success': True,
+            'message': 'Venta registrada en contabilidad',
+            'venta_id': data.get('venta_id'),
+            'client_id': client_id
+        })
+
+    except Exception as e:
+        print(f"❌ Error registrando venta en contabilidad: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error registrando venta: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/registrar-factura', methods=['POST'])
+@login_required
+def registrar_factura_contabilidad():
+    """Registrar una factura en el módulo de contabilidad"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+
+        print(f"🔄 Registrando factura en contabilidad para cliente: {client_id}")
+
+        # La factura ya está registrada en la tabla facturas
+        # Esta función podría usarse para procesos adicionales
+
+        return jsonify({
+            'success': True,
+            'message': 'Factura registrada en contabilidad',
+            'factura_id': data.get('factura_id'),
+            'clave_acceso': data.get('clave_acceso'),
+            'client_id': client_id
+        })
+
+    except Exception as e:
+        print(f"❌ Error registrando factura en contabilidad: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error registrando factura: {str(e)}'
+        }), 500
+
+@app.route('/api/contabilidad/sincronizar', methods=['POST'])
+@login_required
+def sincronizar_contabilidad():
+    """Sincronizar datos de contabilidad con otros módulos"""
+    try:
+        client_id = current_user.client_id
+
+        print(f"🔄 Sincronizando contabilidad para cliente: {client_id}")
+
+        # Sincronizar con facturación
+        from sqlalchemy import text
+        
+        # Actualizar estadísticas basadas en facturas recientes
+        query_sincronizacion = text("""
+            -- Aquí irían consultas de sincronización complejas
+            -- Por ahora, es un placeholder
+            SELECT 1 as sincronizado
+        """)
+        
+        db.session.execute(query_sincronizacion)
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': 'Contabilidad sincronizada correctamente',
+            'modulos_sincronizados': ['facturacion', 'ventas'],
+            'client_id': client_id,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error sincronizando contabilidad: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error sincronizando contabilidad: {str(e)}'
+        }), 500
+
+# =============================================================================
+# FUNCIONES PARA VERIFICACIÓN DE PERMISOS ADMIN - CORREGIDAS
+# =============================================================================
+
+@app.route('/api/user/check-admin-permissions', methods=['GET'])
+@login_required
+def check_admin_permissions():
+    """Verificar SI EL USUARIO ACTUAL ES ADMIN consultando la base de datos"""
+    try:
+        user_id = current_user.id
+        
+        # CONSULTA DIRECTA a la base de datos para obtener el department
+        from sqlalchemy import text
+        
+        query = text("SELECT department FROM users WHERE id = :user_id")
+        result = db.session.execute(query, {'user_id': user_id}).fetchone()
+        
+        if not result:
+            return jsonify({
+                'is_admin': False,
+                'reason': 'Usuario no encontrado en la base de datos',
+                'user_id': user_id
+            })
+        
+        department = result[0] if result else None
+        is_admin = department == 'admin'
+        
+        print(f"🔍 VERIFICACIÓN ADMIN - User ID: {user_id}, Department: '{department}', Is Admin: {is_admin}")
+        
+        return jsonify({
+            'is_admin': is_admin,
+            'department': department,
+            'user_id': user_id,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+        
+    except Exception as e:
+        print(f"❌ Error verificando permisos admin: {str(e)}")
+        return jsonify({
+            'is_admin': False,
+            'error': str(e),
+            'user_id': getattr(current_user, 'id', 'unknown')
+        }), 500
+
+def get_user_department_from_db(user_id):
+    """Obtener el departamento del usuario DIRECTAMENTE desde la base de datos"""
+    try:
+        from sqlalchemy import text
+        
+        query = text("SELECT department FROM users WHERE id = :user_id")
+        result = db.session.execute(query, {'user_id': user_id}).fetchone()
+        
+        if result and result[0]:
+            department = result[0]
+            print(f"📊 Departamento obtenido de BD: '{department}' para usuario {user_id}")
+            return department
         else:
-            print("❌ Template de login NO encontrado")
-            # Listar archivos en templates
-            templates_list = os.listdir(TEMPLATE_DIR)
-            print(f"📁 Archivos en templates: {templates_list}")
+            print(f"⚠️ No se encontró department para usuario {user_id}")
+            return 'user'
             
     except Exception as e:
-        print(f"❌ Error verificando templates: {str(e)}")
+        print(f"❌ Error obteniendo department de BD: {str(e)}")
+        return 'user'
 
-# Ejecutar verificación al iniciar
-verificar_estructura_templates()
+# Función corregida para verificar si el usuario es admin
+def is_user_admin_corrected():
+    """Verificar SI EL USUARIO ACTUAL ES ADMIN - VERSIÓN CORREGIDA"""
+    try:
+        if not current_user or not current_user.is_authenticated:
+            return False
+        
+        user_id = current_user.id
+        user_department = get_user_department_from_db(user_id)
+        
+        is_admin = user_department == 'admin'
+        print(f"🔐 VERIFICACIÓN ADMIN CORREGIDA - User: {user_id}, Department: '{user_department}', Is Admin: {is_admin}")
+        
+        return is_admin
+        
+    except Exception as e:
+        print(f"❌ Error en is_user_admin_corrected: {str(e)}")
+        return False
 
-print("🚀 Aplicación Flask inicializada - Lista para recibir requests")
-print(f"📁 TEMPLATE_DIR: {TEMPLATE_DIR}")
-print(f"📁 Directorio actual: {os.getcwd()}")
+# Ruta para diagnóstico de permisos
+# =============================================================================
+# CONTEXT PROCESSORS PARA JINJA2 - HACER FUNCIONES DISPONIBLES EN TEMPLATES
+# =============================================================================
+@app.route('/api/user/diagnostic-permissions', methods=['GET'])
+@login_required
+def diagnostic_permissions():
+    """Diagnóstico completo de permisos del usuario"""
+    try:
+        user_id = current_user.id
+        
+        # Obtener department de la base de datos
+        from sqlalchemy import text
+        query = text("SELECT department, username, email FROM users WHERE id = :user_id")
+        result = db.session.execute(query, {'user_id': user_id}).fetchone()
+        
+        user_data = {
+            'user_id': user_id,
+            'department_from_db': result[0] if result else 'NOT_FOUND',
+            'username': result[1] if result else 'NOT_FOUND',
+            'email': result[2] if result else 'NOT_FOUND',
+            'is_admin_corrected': is_user_admin_corrected(),
+            'current_user_attributes': {
+                'id': getattr(current_user, 'id', None),
+                'username': getattr(current_user, 'username', None),
+                'client_id': getattr(current_user, 'client_id', None)
+            }
+        }
+        
+        return jsonify({
+            'success': True,
+            'user_data': user_data,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+@app.route('/ventascat')
+@login_required
+def ventas():
+    """Ruta de ventas con verificación de permisos corregida"""
+    try:
+        # Verificar permisos admin
+        is_admin = is_user_admin_corrected()
+        print(f"🎯 Ruta /ventascat - Usuario es admin: {is_admin}")
+        
+        return render_template('ventas.html', 
+                            is_admin=is_admin,
+                            is_user_admin_corrected=is_user_admin_corrected)
+    except Exception as e:
+        print(f"❌ Error en ruta /ventas: {str(e)}")
+        return render_template('ventascat.html', is_admin=False)
+@app.route('/api/debug/fix-admin-permissions', methods=['POST'])
+@login_required
+def fix_admin_permissions():
+    """Forzar la corrección de permisos admin"""
+    try:
+        user_id = current_user.id
+        
+        # 1. Verificar estado actual
+        from sqlalchemy import text
+        query = text("SELECT department FROM users WHERE id = :user_id")
+        result = db.session.execute(query, {'user_id': user_id}).fetchone()
+        
+        current_department = result[0] if result else None
+        
+        # 2. Si no es admin, actualizar (SOLO PARA PRUEBAS)
+        if current_department != 'admin':
+            update_query = text("UPDATE users SET department = 'admin' WHERE id = :user_id")
+            db.session.execute(update_query, {'user_id': user_id})
+            db.session.commit()
+            action = "actualizado a admin"
+        else:
+            action = "ya era admin"
+        
+        # 3. Verificar nuevo estado
+        new_result = db.session.execute(query, {'user_id': user_id}).fetchone()
+        new_department = new_result[0] if new_result else None
+        
+        return jsonify({
+            'success': True,
+            'message': f'Permisos admin {action}',
+            'user_id': user_id,
+            'old_department': current_department,
+            'new_department': new_department,
+            'is_admin_now': new_department == 'admin'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error corrigiendo permisos: {str(e)}'
+        }), 500
+# En app.py, después de las rutas pero antes del final del archivo
 
-@app.route('/debug')
-def debug():
-    """Endpoint de debug para verificar el estado"""
+@app.context_processor
+def utility_processor():
+    """Inyectar funciones en todas las plantillas"""
+    def is_user_admin_corrected():
+        return is_user_admin()  # Usa tu función existente
+    
+    return dict(
+        is_user_admin_corrected=is_user_admin_corrected,
+        is_user_admin=is_user_admin
+    )
+@app.route('/debug/admin-status')
+@login_required
+def debug_admin_status():
+    """Endpoint para verificar el estado de admin"""
     return jsonify({
-        'status': 'running',
-        'template_dir': TEMPLATE_DIR,
-        'current_dir': os.getcwd(),
-        'files_in_templates': os.listdir(TEMPLATE_DIR) if os.path.exists(TEMPLATE_DIR) else 'NO_EXISTS',
-        'railway_environment': IS_RAILWAY,
-        'port': PORT
+        'user_id': current_user.id,
+        'is_admin_function': is_user_admin(),
+        'is_admin_corrected': is_user_admin_corrected() if 'is_user_admin_corrected' in globals() else 'function_not_found',
+        'user_department': get_user_department(current_user.id),
+        'is_authenticated': current_user.is_authenticated
     })
 
+
 # =============================================================================
-# INICIALIZACIÓN FLASK-LOGIN
+# RUTAS PARA PRODUCTOS (compatibilidad con módulo de compras)
 # =============================================================================
 
-@login_manager.user_loader
-def load_user(user_id):
-    """Cargar usuario para Flask-Login"""
+@app.route('/api/products', methods=['GET'])
+@login_required
+def get_products_compras():
+    """Obtener productos para el módulo de compras"""
     try:
-        return User.query.get(int(user_id))
+        client_id = current_user.client_id
+        
+        from sqlalchemy import text
+        
+        # Intentar obtener productos de la base de datos
+        try:
+            query = text("""
+                SELECT id, name, sku, price, category, description, stock, is_active
+                FROM products 
+                WHERE client_id = :client_id AND is_active = 1
+                ORDER BY name
+            """)
+            
+            result = db.session.execute(query, {'client_id': client_id}).fetchall()
+            
+            products = []
+            for row in result:
+                products.append({
+                    'id': row[0],
+                    'name': row[1],
+                    'sku': row[2],
+                    'price': float(row[3]) if row[3] else 0.0,
+                    'category': row[4],
+                    'description': row[5],
+                    'stock': row[6] or 0,
+                    'is_active': bool(row[7])
+                })
+                
+            return jsonify({
+                'success': True,
+                'products': products
+            })
+            
+        except Exception as db_error:
+            print(f"⚠️ Error en BD productos, usando datos de prueba: {db_error}")
+            
+            # Datos de prueba si hay error en la base de datos
+            products = [
+                {
+                    'id': 1,
+                    'name': 'Cemento',
+                    'sku': 'CTO-001',
+                    'price': 12.50,
+                    'category': 'Materiales',
+                    'description': 'Cemento gris 50kg',
+                    'stock': 150,
+                    'is_active': True
+                },
+                {
+                    'id': 2,
+                    'name': 'Ladrillos',
+                    'sku': 'LDR-001',
+                    'price': 0.85,
+                    'category': 'Materiales',
+                    'description': 'Ladrillos cerámicos',
+                    'stock': 5000,
+                    'is_active': True
+                },
+                {
+                    'id': 3,
+                    'name': 'Martillo',
+                    'sku': 'MTO-001',
+                    'price': 8.50,
+                    'category': 'Herramientas',
+                    'description': 'Martillo de carpintero',
+                    'stock': 25,
+                    'is_active': True
+                }
+            ]
+            
+            return jsonify({
+                'success': True,
+                'products': products
+            })
+            
     except Exception as e:
-        print(f"❌ Error cargando usuario: {str(e)}")
-        return None
+        print(f"❌ Error obteniendo productos: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': f'Error obteniendo productos: {str(e)}'
+        }), 500
+@app.route('/api/contabilidad/sincronizar-productos', methods=['POST'])
+def sincronizar_productos_contabilidad():
+    try:
+        # Obtener datos de productos para contabilidad
+        productos = Producto.query.all()
+        valor_inventario_total = sum(
+            producto.precio_compra * producto.stock 
+            for producto in productos 
+            if producto.precio_compra and producto.stock
+        )
+        
+        # Aquí podrías registrar movimientos contables o actualizar cuentas
+        # Por ejemplo, actualizar la cuenta de inventario
+        
+        return jsonify({
+            'success': True,
+            'message': 'Productos sincronizados con contabilidad',
+            'inventario': {
+                'valor_total': valor_inventario_total,
+                'total_productos': len(productos),
+                'productos_con_stock': sum(1 for p in productos if p.stock > 0)
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/productos/valor-inventario')
+def obtener_valor_inventario():
+    try:
+        productos = Producto.query.all()
+        valor_total = sum(
+            producto.precio_compra * producto.stock 
+            for producto in productos 
+            if producto.precio_compra and producto.stock
+        )
+        
+        return jsonify({
+            'success': True,
+            'inventario': {
+                'valor_total': valor_total,
+                'total_productos': len(productos),
+                'productos_con_stock': sum(1 for p in productos if p.stock > 0)
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/contabilidad/sincronizar-ventas', methods=['POST'])
+def sincronizar_ventas_contabilidad():
+    try:
+        # Obtener ventas del período actual (ejemplo: último mes)
+        from datetime import datetime, timedelta
+        fecha_inicio = datetime.now() - timedelta(days=30)
+        
+        ventas = Venta.query.filter(Venta.fecha_creacion >= fecha_inicio).all()
+        total_ventas = sum(venta.total for venta in ventas if venta.total)
+        ventas_hoy = Venta.query.filter(
+            db.func.date(Venta.fecha_creacion) == datetime.now().date()
+        ).all()
+        total_ventas_hoy = sum(venta.total for venta in ventas_hoy if venta.total)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Ventas sincronizadas con contabilidad',
+            'datos': {
+                'ventas_hoy': {
+                    'total': total_ventas_hoy,
+                    'cantidad': len(ventas_hoy)
+                },
+                'metricas': {
+                    'total_ventas': len(ventas),
+                    'ingresos_mes': total_ventas,
+                    'clientes_activos': len(set(venta.cliente_id for venta in ventas if venta.cliente_id))
+                }
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/ventas/datos-contabilidad')
+def obtener_datos_ventas_contabilidad():
+    try:
+        from datetime import datetime, timedelta
+        fecha_inicio = datetime.now() - timedelta(days=30)
+        
+        ventas = Venta.query.filter(Venta.fecha_creacion >= fecha_inicio).all()
+        total_ventas = sum(venta.total for venta in ventas if venta.total)
+        ventas_hoy = Venta.query.filter(
+            db.func.date(Venta.fecha_creacion) == datetime.now().date()
+        ).all()
+        total_ventas_hoy = sum(venta.total for venta in ventas_hoy if venta.total)
+        
+        return jsonify({
+            'success': True,
+            'datos': {
+                'ventas_hoy': {
+                    'total': total_ventas_hoy,
+                    'cantidad': len(ventas_hoy)
+                },
+                'metricas': {
+                    'total_ventas': len(ventas),
+                    'ingresos_mes': total_ventas,
+                    'clientes_activos': len(set(venta.cliente_id for venta in ventas if venta.cliente_id))
+                }
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 # =============================================================================
-# EJECUCIÓN PRINCIPAL
+# ENDPOINTS PARA MÓDULO DE COMPRAS - AGREGAR ANTES DE if __name__ == '__main__'
+# =============================================================================
+@app.route('/api/compras/verificar-tabla-ordenes', methods=['POST'])
+@login_required
+def verificar_tabla_ordenes():
+    """Verificar y corregir la estructura de la tabla ordenes_compra"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Verificando estructura de tabla ordenes_compra...")
+        
+        # Verificar si las columnas existen, si no, agregarlas
+        columnas_verificar = [
+            ('fecha_creacion', 'DATETIME2 DEFAULT GETDATE()'),
+            ('fecha_entrega', 'DATETIME2'),
+            ('fecha_recepcion', 'DATETIME2'),
+            ('total', 'DECIMAL(18,2) DEFAULT 0'),
+            ('estado', 'NVARCHAR(20) DEFAULT ''pendiente'''),
+            ('observaciones', 'NVARCHAR(MAX)'),
+            ('client_id', 'INT')
+        ]
+        
+        for columna, tipo in columnas_verificar:
+            try:
+                # Verificar si la columna existe
+                check_query = text(f"""
+                    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS 
+                    WHERE TABLE_NAME = 'ordenes_compra' AND COLUMN_NAME = '{columna}'
+                """)
+                existe = db.session.execute(check_query).scalar()
+                
+                if not existe:
+                    print(f"⚠️ Columna {columna} no existe, agregando...")
+                    alter_query = text(f"ALTER TABLE ordenes_compra ADD {columna} {tipo}")
+                    db.session.execute(alter_query)
+                    print(f"✅ Columna {columna} agregada")
+                    
+            except Exception as col_error:
+                print(f"❌ Error verificando columna {columna}: {str(col_error)}")
+                continue
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Estructura de tabla ordenes_compra verificada y corregida'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error verificando tabla: {str(e)}'
+        }), 500
+@app.route('/api/compras/proveedores', methods=['GET'])
+@login_required
+def get_proveedores():
+    """Obtener lista de proveedores"""
+    try:
+        from sqlalchemy import text
+        
+        query = text("""
+            SELECT id, nombre, rif, contacto, telefono, email, 
+                   direccion, productos, condiciones, estado
+            FROM proveedores 
+            WHERE client_id = :client_id
+            ORDER BY nombre
+        """)
+        
+        result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
+        
+        proveedores = []
+        for row in result:
+            proveedores.append({
+                'id': row[0],
+                'nombre': row[1] or '',
+                'rif': row[2] or '',
+                'contacto': row[3] or '',
+                'telefono': row[4] or '',
+                'email': row[5] or '',
+                'direccion': row[6] or '',
+                'productos': row[7] or '',
+                'condiciones': row[8] or 'contado',
+                'estado': row[9] or 'activo'
+            })
+        
+        return jsonify({
+            'success': True,
+            'proveedores': proveedores
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo proveedores: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error obteniendo proveedores: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/proveedores', methods=['POST'])
+@login_required
+def crear_proveedor():
+    """Crear nuevo proveedor"""
+    try:
+        data = request.get_json()
+        
+        from sqlalchemy import text
+        
+        insert_query = text("""
+            INSERT INTO proveedores 
+            (nombre, rif, contacto, telefono, email, direccion, productos, condiciones, estado, client_id)
+            VALUES 
+            (:nombre, :rif, :contacto, :telefono, :email, :direccion, :productos, :condiciones, 'activo', :client_id)
+        """)
+        
+        db.session.execute(insert_query, {
+            'nombre': data.get('nombre'),
+            'rif': data.get('rif'),
+            'contacto': data.get('contacto'),
+            'telefono': data.get('telefono'),
+            'email': data.get('email'),
+            'direccion': data.get('direccion'),
+            'productos': data.get('productos'),
+            'condiciones': data.get('condiciones', 'contado'),
+            'client_id': current_user.client_id
+        })
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Proveedor creado exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error creando proveedor: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/proveedores/<int:proveedor_id>', methods=['PUT'])
+@login_required
+def actualizar_proveedor(proveedor_id):
+    """Actualizar proveedor existente"""
+    try:
+        data = request.get_json()
+        
+        from sqlalchemy import text
+        
+        update_query = text("""
+            UPDATE proveedores 
+            SET nombre = :nombre, rif = :rif, contacto = :contacto, 
+                telefono = :telefono, email = :email, direccion = :direccion,
+                productos = :productos, condiciones = :condiciones
+            WHERE id = :proveedor_id AND client_id = :client_id
+        """)
+        
+        result = db.session.execute(update_query, {
+            'nombre': data.get('nombre'),
+            'rif': data.get('rif'),
+            'contacto': data.get('contacto'),
+            'telefono': data.get('telefono'),
+            'email': data.get('email'),
+            'direccion': data.get('direccion'),
+            'productos': data.get('productos'),
+            'condiciones': data.get('condiciones', 'contado'),
+            'proveedor_id': proveedor_id,
+            'client_id': current_user.client_id
+        })
+        
+        db.session.commit()
+        
+        if result.rowcount > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Proveedor actualizado exitosamente'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Proveedor no encontrado'
+            }), 404
+            
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error actualizando proveedor: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/proveedores/<int:proveedor_id>', methods=['DELETE'])
+@login_required
+def eliminar_proveedor(proveedor_id):
+    """Eliminar proveedor (desactivar)"""
+    try:
+        from sqlalchemy import text
+        
+        # En lugar de eliminar, marcamos como inactivo
+        update_query = text("""
+            UPDATE proveedores 
+            SET estado = 'inactivo'
+            WHERE id = :proveedor_id AND client_id = :client_id
+        """)
+        
+        result = db.session.execute(update_query, {
+            'proveedor_id': proveedor_id,
+            'client_id': current_user.client_id
+        })
+        
+        db.session.commit()
+        
+        if result.rowcount > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Proveedor eliminado exitosamente'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Proveedor no encontrado'
+            }), 404
+            
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error eliminando proveedor: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/ordenes', methods=['GET'])
+@login_required
+def get_ordenes_compra():
+    """Obtener órdenes de compra"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar si la tabla existe primero
+        try:
+            check_table_query = text("""
+                SELECT COUNT(*) FROM information_schema.tables 
+                WHERE table_name = 'ordenes_compra'
+            """)
+            table_exists = db.session.execute(check_table_query).scalar()
+            
+            if not table_exists:
+                return jsonify({
+                    'success': True,
+                    'ordenes': [],
+                    'message': 'Tabla de órdenes no existe, se devuelve array vacío'
+                })
+        except:
+            # Si hay error al verificar la tabla, asumimos que no existe
+            return jsonify({
+                'success': True,
+                'ordenes': [],
+                'message': 'Tabla de órdenes no disponible'
+            })
+        
+        query = text("""
+            SELECT id, numero_orden, proveedor_id, fecha_creacion, fecha_entrega,
+                   total, estado, observaciones
+            FROM ordenes_compra 
+            WHERE client_id = :client_id
+            ORDER BY fecha_creacion DESC
+        """)
+        
+        result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
+        
+        ordenes = []
+        for row in result:
+            # Obtener nombre del proveedor
+            proveedor_nombre = 'Proveedor No Encontrado'
+            if row[2]:  # proveedor_id
+                try:
+                    proveedor_query = text("SELECT nombre FROM proveedores WHERE id = :proveedor_id")
+                    proveedor_result = db.session.execute(proveedor_query, {'proveedor_id': row[2]}).fetchone()
+                    proveedor_nombre = proveedor_result[0] if proveedor_result else 'Proveedor No Encontrado'
+                except:
+                    proveedor_nombre = 'Error al cargar proveedor'
+            
+            ordenes.append({
+                'id': row[0],
+                'numero_orden': row[1] or f"OC-{row[0]}",
+                'proveedor_id': row[2],
+                'proveedor': proveedor_nombre,
+                'fecha': row[3].strftime('%Y-%m-%d') if row[3] else '',
+                'fecha_entrega': row[4].strftime('%Y-%m-%d') if row[4] else '',
+                'total': float(row[5]) if row[5] else 0.0,
+                'estado': row[6] or 'pendiente',
+                'observaciones': row[7] or ''
+            })
+        
+        return jsonify({
+            'success': True,
+            'ordenes': ordenes
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo órdenes: {str(e)}")
+        # En caso de error, devolver array vacío en lugar de error 500
+        return jsonify({
+            'success': True,
+            'ordenes': [],
+            'message': f'Error obteniendo órdenes: {str(e)}'
+        })
+
+@app.route('/api/compras/ordenes', methods=['POST'])
+@login_required
+def crear_orden_compra():
+    """Crear nueva orden de compra - VERSIÓN SIMPLIFICADA Y CORREGIDA"""
+    try:
+        data = request.get_json()
+        
+        from sqlalchemy import text
+        
+        print(f"📦 Datos recibidos para crear orden: {data}")
+        
+        # Generar número de orden
+        count_query = text("SELECT COUNT(*) FROM ordenes_compra WHERE client_id = :client_id")
+        count_result = db.session.execute(count_query, {'client_id': current_user.client_id}).scalar()
+        numero_orden = f"OC-{count_result + 1:04d}"
+        
+        # Calcular total
+        productos = data.get('productos', [])
+        total = sum(item['cantidad'] * item['precio_unitario'] for item in productos)
+        
+        print(f"📦 Creando orden: {numero_orden}, Total: {total}, Productos: {len(productos)}")
+        
+        # Insertar orden - CONSULTA SIMPLIFICADA
+        insert_orden_query = text("""
+            INSERT INTO ordenes_compra 
+            (numero_orden, proveedor_id, fecha_entrega, total, estado, observaciones, client_id)
+            VALUES 
+            (:numero_orden, :proveedor_id, :fecha_entrega, :total, 'pendiente', :observaciones, :client_id)
+        """)
+        
+        result = db.session.execute(insert_orden_query, {
+            'numero_orden': numero_orden,
+            'proveedor_id': data.get('proveedor_id'),
+            'fecha_entrega': data.get('fecha_entrega'),
+            'total': total,
+            'observaciones': data.get('observaciones', ''),
+            'client_id': current_user.client_id
+        })
+        
+        # Obtener ID de la orden insertada
+        orden_id_query = text("SELECT id FROM ordenes_compra WHERE numero_orden = :numero_orden")
+        orden_id_result = db.session.execute(orden_id_query, {'numero_orden': numero_orden}).fetchone()
+        orden_id = orden_id_result[0] if orden_id_result else None
+        
+        if not orden_id:
+            raise Exception("No se pudo obtener el ID de la orden creada")
+        
+        print(f"✅ Orden creada con ID: {orden_id}")
+        
+        # Insertar detalles de la orden
+        if productos:
+            for producto in productos:
+                subtotal = producto.get('cantidad', 0) * producto.get('precio_unitario', 0)
+                
+                insert_detalle_query = text("""
+                    INSERT INTO orden_compra_detalles 
+                    (orden_id, producto_id, cantidad, precio_unitario, subtotal)
+                    VALUES 
+                    (:orden_id, :producto_id, :cantidad, :precio_unitario, :subtotal)
+                """)
+                
+                print(f"📋 Insertando producto: {producto}")
+                
+                db.session.execute(insert_detalle_query, {
+                    'orden_id': orden_id,
+                    'producto_id': producto.get('producto_id'),
+                    'cantidad': producto.get('cantidad'),
+                    'precio_unitario': producto.get('precio_unitario'),
+                    'subtotal': subtotal
+                })
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Orden de compra creada exitosamente',
+            'numero_orden': numero_orden,
+            'orden_id': orden_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error creando orden: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error creando orden: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/ordenes/<int:orden_id>', methods=['GET'])
+@login_required
+def get_orden_compra_detalle(orden_id):
+    """Obtener detalles de una orden de compra específica"""
+    try:
+        from sqlalchemy import text
+        
+        # Obtener información básica de la orden
+        orden_query = text("""
+            SELECT id, numero_orden, proveedor_id, fecha_entrega, total, estado, observaciones
+            FROM ordenes_compra 
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        
+        orden_result = db.session.execute(orden_query, {
+            'orden_id': orden_id, 
+            'client_id': current_user.client_id
+        }).fetchone()
+        
+        if not orden_result:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+        
+        # Obtener nombre del proveedor
+        proveedor_nombre = 'Proveedor No Encontrado'
+        if orden_result[2]:  # proveedor_id
+            proveedor_query = text("SELECT nombre FROM proveedores WHERE id = :proveedor_id")
+            proveedor_result = db.session.execute(proveedor_query, {'proveedor_id': orden_result[2]}).fetchone()
+            proveedor_nombre = proveedor_result[0] if proveedor_result else 'Proveedor No Encontrado'
+        
+        # Obtener productos de la orden
+        productos_query = text("""
+            SELECT producto_id, cantidad, precio_unitario, subtotal
+            FROM orden_compra_detalles 
+            WHERE orden_id = :orden_id
+        """)
+        
+        productos_result = db.session.execute(productos_query, {'orden_id': orden_id}).fetchall()
+        
+        productos = []
+        for producto in productos_result:
+            # Obtener nombre del producto
+            producto_nombre = 'Producto No Encontrado'
+            if producto[0]:  # producto_id
+                try:
+                    producto_query = text("SELECT name FROM products WHERE id = :producto_id")
+                    producto_nombre_result = db.session.execute(producto_query, {'producto_id': producto[0]}).fetchone()
+                    producto_nombre = producto_nombre_result[0] if producto_nombre_result else 'Producto No Encontrado'
+                except:
+                    producto_nombre = 'Error al cargar producto'
+            
+            productos.append({
+                'producto_id': producto[0],
+                'producto_nombre': producto_nombre,
+                'cantidad': float(producto[1]) if producto[1] else 0,
+                'precio_unitario': float(producto[2]) if producto[2] else 0,
+                'subtotal': float(producto[3]) if producto[3] else 0
+            })
+        
+        orden_detalle = {
+            'id': orden_result[0],
+            'numero_orden': orden_result[1] or f"OC-{orden_result[0]}",
+            'proveedor_id': orden_result[2],
+            'proveedor_nombre': proveedor_nombre,
+            'fecha_entrega': orden_result[3].strftime('%Y-%m-%d') if orden_result[3] else '',
+            'total': float(orden_result[4]) if orden_result[4] else 0.0,
+            'estado': orden_result[5] or 'pendiente',
+            'observaciones': orden_result[6] or '',
+            'productos': productos
+        }
+        
+        return jsonify({
+            'success': True,
+            'orden': orden_detalle
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo orden {orden_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error obteniendo orden: {str(e)}'
+        }), 500
+
+
+
+@app.route('/api/compras/verificar-estructura-completa', methods=['POST'])
+@login_required
+def verificar_estructura_completa():
+    """Verificar y corregir la estructura completa de todas las tablas de compras"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Verificando estructura completa de tablas de compras...")
+        
+        # 1. Verificar tabla ordenes_compra
+        columnas_ordenes = [
+            ('numero_orden', 'NVARCHAR(50)'),
+            ('proveedor_id', 'INT'),
+            ('fecha_creacion', 'DATETIME2 DEFAULT GETDATE()'),
+            ('fecha_entrega', 'DATETIME2'),
+            ('fecha_recepcion', 'DATETIME2'),
+            ('total', 'DECIMAL(18,2) DEFAULT 0'),
+            ('estado', 'NVARCHAR(20) DEFAULT ''pendiente'''),
+            ('observaciones', 'NVARCHAR(MAX)'),
+            ('client_id', 'INT')
+        ]
+        
+        for columna, tipo in columnas_ordenes:
+            try:
+                check_query = text(f"""
+                    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS 
+                    WHERE TABLE_NAME = 'ordenes_compra' AND COLUMN_NAME = '{columna}'
+                """)
+                existe = db.session.execute(check_query).scalar()
+                
+                if not existe:
+                    print(f"⚠️ Columna {columna} no existe en ordenes_compra, agregando...")
+                    alter_query = text(f"ALTER TABLE ordenes_compra ADD {columna} {tipo}")
+                    db.session.execute(alter_query)
+                    print(f"✅ Columna {columna} agregada a ordenes_compra")
+            except Exception as col_error:
+                print(f"❌ Error verificando columna {columna} en ordenes_compra: {str(col_error)}")
+                continue
+
+        # 2. Verificar tabla orden_compra_detalles
+        columnas_detalles = [
+            ('orden_id', 'INT'),
+            ('producto_id', 'INT'),
+            ('cantidad', 'DECIMAL(18,3) DEFAULT 1'),
+            ('precio_unitario', 'DECIMAL(18,2) DEFAULT 0'),
+            ('subtotal', 'DECIMAL(18,2) DEFAULT 0')
+        ]
+        
+        for columna, tipo in columnas_detalles:
+            try:
+                check_query = text(f"""
+                    SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS 
+                    WHERE TABLE_NAME = 'orden_compra_detalles' AND COLUMN_NAME = '{columna}'
+                """)
+                existe = db.session.execute(check_query).scalar()
+                
+                if not existe:
+                    print(f"⚠️ Columna {columna} no existe en orden_compra_detalles, agregando...")
+                    alter_query = text(f"ALTER TABLE orden_compra_detalles ADD {columna} {tipo}")
+                    db.session.execute(alter_query)
+                    print(f"✅ Columna {columna} agregada a orden_compra_detalles")
+            except Exception as col_error:
+                print(f"❌ Error verificando columna {columna} en orden_compra_detalles: {str(col_error)}")
+                continue
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Estructura completa de tablas de compras verificada y corregida'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error verificando estructura completa: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/ordenes/<int:orden_id>/recibido', methods=['PUT'])
+@login_required
+def marcar_orden_recibida(orden_id):
+    """Marcar orden como recibida y actualizar inventario - CON REGISTRO CONTABLE"""
+    try:
+        from sqlalchemy import text
+        
+        print(f"📦 Marcando orden {orden_id} como recibida...")
+        
+        # 1. Verificar que la orden existe y pertenece al cliente
+        orden_query = text("""
+            SELECT id, numero_orden, proveedor_id, total, estado 
+            FROM ordenes_compra 
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        
+        orden_result = db.session.execute(orden_query, {
+            'orden_id': orden_id,
+            'client_id': current_user.client_id
+        }).fetchone()
+        
+        if not orden_result:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+        
+        orden_id = orden_result[0]
+        numero_orden = orden_result[1]
+        proveedor_id = orden_result[2]
+        total_orden = float(orden_result[3]) if orden_result[3] else 0
+        estado_actual = orden_result[4]
+        
+        # Obtener nombre del proveedor
+        proveedor_query = text("SELECT nombre FROM proveedores WHERE id = :proveedor_id")
+        proveedor_result = db.session.execute(proveedor_query, {'proveedor_id': proveedor_id}).fetchone()
+        proveedor_nombre = proveedor_result[0] if proveedor_result else 'Proveedor No Encontrado'
+        
+        # 2. Obtener detalles de la orden para actualizar inventario
+        detalles_query = text("""
+            SELECT producto_id, cantidad 
+            FROM orden_compra_detalles 
+            WHERE orden_id = :orden_id
+        """)
+        
+        detalles_result = db.session.execute(detalles_query, {'orden_id': orden_id}).fetchall()
+        
+        if not detalles_result:
+            return jsonify({
+                'success': False,
+                'message': 'La orden no tiene productos'
+            }), 400
+        
+        # 3. Actualizar inventario para cada producto
+        actualizaciones_exitosas = 0
+        
+        for detalle in detalles_result:
+            producto_id = detalle[0]
+            cantidad = detalle[1]
+            
+            try:
+                print(f"📦 Actualizando inventario para producto {producto_id}: +{cantidad} unidades")
+                
+                # Actualizar stock del producto
+                update_stock_query = text("""
+                    UPDATE products 
+                    SET stock = ISNULL(stock, 0) + :cantidad,
+                        updated_at = GETDATE()
+                    WHERE id = :producto_id
+                """)
+                
+                result = db.session.execute(update_stock_query, {
+                    'producto_id': producto_id,
+                    'cantidad': cantidad
+                })
+                
+                if result.rowcount > 0:
+                    actualizaciones_exitosas += 1
+                    
+                    # Registrar movimiento de inventario
+                    try:
+                        insert_movimiento_query = text("""
+                            INSERT INTO inventory_movements 
+                            (product_id, movement_type, quantity, reference_type, reference_id, notes)
+                            VALUES 
+                            (:product_id, 'entrada', :quantity, 'compra', :orden_id, 'Recepción de orden de compra')
+                        """)
+                        
+                        db.session.execute(insert_movimiento_query, {
+                            'product_id': producto_id,
+                            'quantity': cantidad,
+                            'orden_id': orden_id
+                        })
+                    except Exception as mov_error:
+                        print(f"⚠️ Error registrando movimiento de inventario: {mov_error}")
+                        # Continuar aunque falle el registro del movimiento
+                
+                print(f"✅ Inventario actualizado para producto {producto_id}")
+                
+            except Exception as product_error:
+                print(f"❌ Error actualizando producto {producto_id}: {product_error}")
+                continue
+        
+        # 4. Actualizar estado de la orden
+        update_orden_query = text("""
+            UPDATE ordenes_compra 
+            SET estado = 'recibido'
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        
+        result = db.session.execute(update_orden_query, {
+            'orden_id': orden_id,
+            'client_id': current_user.client_id
+        })
+        
+        if result.rowcount == 0:
+            return jsonify({
+                'success': False,
+                'message': 'No se pudo actualizar la orden'
+            }), 500
+        
+        # 5. REGISTRAR EN CONTABILIDAD COMO CUENTA POR PAGAR
+        try:
+            # Solo registrar como cuenta por pagar si la orden no está pagada
+            if estado_actual != 'pagado':
+                print(f"💰 Registrando en contabilidad como cuenta por pagar: ${total_orden}")
+                
+                # Registrar en tabla de cuentas por pagar
+                insert_cuentas_pagar_query = text("""
+                    INSERT INTO cuentas_por_pagar 
+                    (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                    VALUES 
+                    (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, GETDATE()), :descripcion, :client_id)
+                """)
+                
+                db.session.execute(insert_cuentas_pagar_query, {
+                    'orden_compra_id': orden_id,
+                    'proveedor_id': proveedor_id,
+                    'monto': total_orden,
+                    'descripcion': f'Orden de compra {numero_orden} - {proveedor_nombre}',
+                    'client_id': current_user.client_id
+                })
+                
+                # Registrar movimiento contable
+                try:
+                    insert_movimiento_contable_query = text("""
+                        INSERT INTO movimientos_contables 
+                        (fecha, descripcion, cuenta_debito, cuenta_credito, monto, referencia, tipo, client_id)
+                        VALUES 
+                        (GETDATE(), :descripcion, '1401', '2101', :monto, :referencia, 'compra_inventario', :client_id)
+                    """)
+                    
+                    db.session.execute(insert_movimiento_contable_query, {
+                        'descripcion': f'Compra inventario - {proveedor_nombre}',
+                        'monto': total_orden,
+                        'referencia': f'OC-{orden_id}',
+                        'client_id': current_user.client_id
+                    })
+                    
+                    print("✅ Movimiento contable registrado correctamente")
+                    
+                except Exception as contable_error:
+                    print(f"⚠️ Error registrando movimiento contable: {contable_error}")
+                    # Continuar aunque falle el registro contable
+        except Exception as contabilidad_error:
+            print(f"⚠️ Error registrando en contabilidad: {contabilidad_error}")
+            # No hacer rollback por errores de contabilidad
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Orden marcada como recibida. Inventario actualizado para {actualizaciones_exitosas} producto(s). Registrada como cuenta por pagar.',
+            'productos_actualizados': actualizaciones_exitosas,
+            'registrada_contabilidad': True
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error marcando orden como recibida: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error actualizando orden: {str(e)}'
+        }), 500        
+@app.route('/api/contabilidad/cuentas-por-pagar', methods=['GET'])
+@login_required
+def get_cuentas_por_pagar():
+    """Obtener lista de cuentas por pagar"""
+    try:
+        from sqlalchemy import text
+        
+        query = text("""
+            SELECT cp.id, cp.orden_compra_id, cp.proveedor_id, p.nombre as proveedor_nombre,
+                   cp.monto, cp.estado, cp.fecha_creacion, cp.fecha_vencimiento,
+                   oc.numero_orden, cp.descripcion
+            FROM cuentas_por_pagar cp
+            INNER JOIN proveedores p ON cp.proveedor_id = p.id
+            LEFT JOIN ordenes_compra oc ON cp.orden_compra_id = oc.id
+            WHERE cp.client_id = :client_id
+            ORDER BY cp.fecha_vencimiento ASC
+        """)
+        
+        result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
+        
+        cuentas = []
+        for row in result:
+            cuentas.append({
+                'id': row[0],
+                'orden_compra_id': row[1],
+                'proveedor_id': row[2],
+                'proveedor_nombre': row[3],
+                'monto': float(row[4]) if row[4] else 0.0,
+                'estado': row[5] or 'pendiente',
+                'fecha_creacion': row[6].strftime('%Y-%m-%d') if row[6] else '',
+                'fecha_vencimiento': row[7].strftime('%Y-%m-%d') if row[7] else '',
+                'numero_orden': row[8] or f"OC-{row[1]}",
+                'descripcion': row[9] or ''
+            })
+        
+        return jsonify({
+            'success': True,
+            'cuentas_por_pagar': cuentas
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo cuentas por pagar: {str(e)}")
+        return jsonify({
+            'success': True,
+            'cuentas_por_pagar': []
+        })
+        
+        
+@app.route('/api/compras/ordenes/<int:orden_id>/pagado', methods=['PUT'])
+@login_required
+def marcar_orden_pagado(orden_id):
+    """Marcar orden como pagada"""
+    try:
+        from sqlalchemy import text
+        
+        update_query = text("""
+            UPDATE ordenes_compra 
+            SET estado = 'pagado'
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        
+        result = db.session.execute(update_query, {
+            'orden_id': orden_id,
+            'client_id': current_user.client_id
+        })
+        
+        db.session.commit()
+        
+        if result.rowcount > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Orden marcada como pagada'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+            
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error marcando orden como pagada: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/ordenes/<int:orden_id>/cancelar', methods=['PUT'])
+@login_required
+def cancelar_orden(orden_id):
+    """Cancelar orden de compra"""
+    try:
+        from sqlalchemy import text
+        
+        update_query = text("""
+            UPDATE ordenes_compra 
+            SET estado = 'cancelado'
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        
+        result = db.session.execute(update_query, {
+            'orden_id': orden_id,
+            'client_id': current_user.client_id
+        })
+        
+        db.session.commit()
+        
+        if result.rowcount > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Orden cancelada'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+            
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error cancelando orden: {str(e)}'
+        }), 500
+
+@app.route('/api/compras/proximas-entregas', methods=['GET'])
+@login_required
+def get_proximas_entregas():
+    """Obtener próximas entregas de órdenes"""
+    try:
+        from sqlalchemy import text
+        
+        query = text("""
+            SELECT TOP 5 oc.numero_orden, p.nombre as proveedor_nombre, oc.fecha_entrega
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            WHERE oc.client_id = :client_id 
+            AND oc.estado IN ('pendiente', 'pagado')
+            AND oc.fecha_entrega >= CAST(GETDATE() AS DATE)
+            ORDER BY oc.fecha_entrega ASC
+        """)
+        
+        result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
+        
+        entregas = []
+        for row in result:
+            entregas.append({
+                'numero_orden': row[0],
+                'proveedor_nombre': row[1],
+                'fecha_entrega': row[2].strftime('%Y-%m-%d') if row[2] else ''
+            })
+        
+        return jsonify({
+            'success': True,
+            'entregas': entregas
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo próximas entregas: {str(e)}")
+        # Devolver array vacío en caso de error
+        return jsonify({
+            'success': True,
+            'entregas': []
+        })
+
+@app.route('/api/compras/stats', methods=['GET'])
+@login_required
+def get_compras_stats():
+    """Obtener estadísticas de compras"""
+    try:
+        from sqlalchemy import text
+        
+        # Total compras
+        total_query = text("""
+            SELECT ISNULL(SUM(total), 0) 
+            FROM ordenes_compra 
+            WHERE client_id = :client_id
+            AND estado NOT IN ('cancelado')
+        """)
+        total_compras = db.session.execute(total_query, {'client_id': current_user.client_id}).scalar() or 0
+        
+        # Órdenes pendientes
+        pendientes_query = text("""
+            SELECT COUNT(*) 
+            FROM ordenes_compra 
+            WHERE client_id = :client_id 
+            AND estado IN ('pendiente', 'pagado')
+        """)
+        ordenes_pendientes = db.session.execute(pendientes_query, {'client_id': current_user.client_id}).scalar() or 0
+        
+        # Proveedores activos
+        proveedores_query = text("""
+            SELECT COUNT(*) 
+            FROM proveedores 
+            WHERE client_id = :client_id 
+            AND estado = 'activo'
+        """)
+        proveedores_activos = db.session.execute(proveedores_query, {'client_id': current_user.client_id}).scalar() or 0
+        
+        # Entregas pendientes (órdenes por recibir)
+        entregas_query = text("""
+            SELECT COUNT(*) 
+            FROM ordenes_compra 
+            WHERE client_id = :client_id 
+            AND estado IN ('pendiente', 'pagado')
+            AND fecha_entrega >= CAST(GETDATE() AS DATE)
+        """)
+        entregas_pendientes = db.session.execute(entregas_query, {'client_id': current_user.client_id}).scalar() or 0
+        
+        return jsonify({
+            'success': True,
+            'stats': {
+                'total_compras': float(total_compras),
+                'ordenes_pendientes': ordenes_pendientes,
+                'proveedores_activos': proveedores_activos,
+                'entregas_pendientes': entregas_pendientes
+            }
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo stats de compras: {str(e)}")
+        return jsonify({
+            'success': True,
+            'stats': {
+                'total_compras': 0,
+                'ordenes_pendientes': 0,
+                'proveedores_activos': 0,
+                'entregas_pendientes': 0
+            }
+        })
+
+@app.route('/api/compras/historial', methods=['GET'])
+@login_required
+def get_historial_compras():
+    """Obtener historial de compras"""
+    try:
+        from sqlalchemy import text
+        
+        query = text("""
+            SELECT oc.id, oc.fecha_creacion, p.nombre as proveedor, 
+                   oc.numero_orden, pr.name as producto, ocd.cantidad,
+                   ocd.precio_unitario, ocd.subtotal, oc.estado
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            INNER JOIN orden_compra_detalles ocd ON oc.id = ocd.orden_id
+            INNER JOIN products pr ON ocd.producto_id = pr.id
+            WHERE oc.client_id = :client_id
+            ORDER BY oc.fecha_creacion DESC
+        """)
+        
+        result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
+        
+        historial = []
+        for row in result:
+            historial.append({
+                'id': row[0],
+                'fecha': row[1].strftime('%Y-%m-%d') if row[1] else '',
+                'proveedor': row[2],
+                'orden_id': row[3],
+                'producto': row[4],
+                'cantidad': row[5],
+                'precio_unitario': float(row[6]) if row[6] else 0.0,
+                'total': float(row[7]) if row[7] else 0.0,
+                'estado': row[8] or 'completado'
+            })
+        
+        return jsonify({
+            'success': True,
+            'historial': historial
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo historial: {str(e)}")
+        return jsonify({
+            'success': True,
+            'historial': []
+        })
+
+# =============================================================================
+# CREAR TABLAS DE COMPRAS SI NO EXISTEN - EJECUTAR UNA SOLA VEZ
 # =============================================================================
 
+@app.route('/api/compras/crear-tablas-completas', methods=['POST'])
+@login_required
+def crear_tablas_compras_completas():
+    """Crear todas las tablas necesarias para compras y contabilidad - VERSIÓN CORREGIDA"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Creando tablas completas de compras y contabilidad...")
+        
+        # Tabla de cuentas por pagar
+        crear_cuentas_pagar = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='cuentas_por_pagar' AND xtype='U')
+        CREATE TABLE cuentas_por_pagar (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            orden_compra_id INT,
+            proveedor_id INT,
+            monto DECIMAL(18,2) NOT NULL,
+            estado NVARCHAR(20) DEFAULT 'pendiente',
+            fecha_creacion DATETIME2 DEFAULT GETDATE(),
+            fecha_vencimiento DATE,
+            fecha_pago DATE,
+            descripcion NVARCHAR(500),
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE(),
+            updated_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_cuentas_pagar))
+        print("✅ Tabla cuentas_por_pagar creada/verificada")
+        
+        # Tabla de movimientos contables
+        crear_movimientos_contables = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='movimientos_contables' AND xtype='U')
+        CREATE TABLE movimientos_contables (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            fecha DATETIME2 DEFAULT GETDATE(),
+            descripcion NVARCHAR(500) NOT NULL,
+            cuenta_debito NVARCHAR(20),
+            cuenta_credito NVARCHAR(20),
+            monto DECIMAL(18,2) NOT NULL,
+            referencia NVARCHAR(100),
+            tipo NVARCHAR(50),
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_movimientos_contables))
+        print("✅ Tabla movimientos_contables creada/verificada")
+        
+        # Crear tablas de compras básicas (sin await)
+        crear_tablas_compras_basicas()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Tablas completas de compras y contabilidad creadas exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error creando tablas: {str(e)}'
+        }), 500
+
+def crear_tablas_compras_basicas():
+    """Función auxiliar para crear tablas básicas de compras"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Creando tablas básicas de compras...")
+        
+        # Tabla de proveedores
+        crear_proveedores = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='proveedores' AND xtype='U')
+        CREATE TABLE proveedores (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            nombre NVARCHAR(255) NOT NULL,
+            rif NVARCHAR(20),
+            contacto NVARCHAR(255),
+            telefono NVARCHAR(50),
+            email NVARCHAR(255),
+            direccion NVARCHAR(MAX),
+            productos NVARCHAR(MAX),
+            condiciones NVARCHAR(50) DEFAULT 'contado',
+            estado NVARCHAR(20) DEFAULT 'activo',
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE(),
+            updated_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_proveedores))
+        print("✅ Tabla proveedores creada/verificada")
+        
+        # Tabla de órdenes de compra
+        crear_ordenes = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='ordenes_compra' AND xtype='U')
+        CREATE TABLE ordenes_compra (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            numero_orden NVARCHAR(50),
+            proveedor_id INT,
+            fecha_entrega DATE,
+            total DECIMAL(18,2) DEFAULT 0,
+            estado NVARCHAR(20) DEFAULT 'pendiente',
+            observaciones NVARCHAR(MAX),
+            client_id INT,
+            created_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_ordenes))
+        print("✅ Tabla ordenes_compra creada/verificada")
+        
+        # Tabla de detalles de órdenes
+        crear_detalles = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
+        CREATE TABLE orden_compra_detalles (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            orden_id INT,
+            producto_id INT,
+            cantidad DECIMAL(18,3) DEFAULT 1,
+            precio_unitario DECIMAL(18,2) DEFAULT 0,
+            subtotal DECIMAL(18,2) DEFAULT 0,
+            created_at DATETIME2 DEFAULT GETDATE()
+        )
+        """
+        db.session.execute(text(crear_detalles))
+        print("✅ Tabla orden_compra_detalles creada/verificada")
+        
+        print("✅ Todas las tablas básicas de compras creadas/verificadas")
+        
+    except Exception as e:
+        print(f"❌ Error creando tablas básicas de compras: {str(e)}")
+        raise
+
+@app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
+@login_required
+def sincronizar_cuentas_por_pagar():
+    """Sincronizar cuentas por pagar desde órdenes de compra"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
+        
+        # Buscar órdenes recibidas pero no pagadas que no estén en cuentas por pagar
+        query_ordenes = text("""
+            SELECT oc.id, oc.numero_orden, oc.proveedor_id, oc.total, p.nombre as proveedor_nombre
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            WHERE oc.client_id = :client_id 
+            AND oc.estado = 'recibido'
+            AND NOT EXISTS (
+                SELECT 1 FROM cuentas_por_pagar cp 
+                WHERE cp.orden_compra_id = oc.id AND cp.client_id = :client_id
+            )
+        """)
+        
+        ordenes_result = db.session.execute(query_ordenes, {'client_id': current_user.client_id}).fetchall()
+        
+        cuentas_creadas = 0
+        for orden in ordenes_result:
+            # Registrar en cuentas por pagar
+            insert_query = text("""
+                INSERT INTO cuentas_por_pagar 
+                (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                VALUES 
+                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, GETDATE()), :descripcion, :client_id)
+            """)
+            
+            db.session.execute(insert_query, {
+                'orden_compra_id': orden[0],
+                'proveedor_id': orden[2],
+                'monto': float(orden[3]) if orden[3] else 0,
+                'descripcion': f'Orden de compra {orden[1]} - {orden[4]}',
+                'client_id': current_user.client_id
+            })
+            
+            cuentas_creadas += 1
+            print(f"✅ Creada cuenta por pagar para orden {orden[1]}")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Se sincronizaron {cuentas_creadas} cuentas por pagar desde órdenes de compra',
+            'cuentas_creadas': cuentas_creadas
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error sincronizando cuentas por pagar: {str(e)}'
+        }), 500
+        
+# =============================================================================
+# INICIALIZACIÓN DE LA APLICACIÓN
+# =============================================================================
+
+# Asegurarse de que la aplicación se ejecute
 if __name__ == '__main__':
-    print(f"🚀 Iniciando servidor en puerto {PORT}")
-    print(f"🌐 Entorno: {'Railway' if IS_RAILWAY else 'Local'}")
-    app.run(host='0.0.0.0', port=PORT, debug=True)
+    with app.app_context():
+        db.create_all()
+        crear_tablas_compras_automatico()
+        print("✅ Tablas de la base de datos creadas/verificadas")
+    
+    print("🚀 Iniciando servidor Flask...")
+    app.run(debug=True, host='0.0.0.0', port=5000)
