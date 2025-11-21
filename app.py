@@ -17222,7 +17222,7 @@ def finanzas_registrar_prestamo():
         }), 500
  
 @app.route('/health', methods=['GET'])
-def health_check():
+def health_status():
     """Endpoint básico de salud"""
     try:
         # Verificar base de datos
@@ -20684,3 +20684,4 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     print(f"🚀 Iniciando servidor en puerto {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
+
