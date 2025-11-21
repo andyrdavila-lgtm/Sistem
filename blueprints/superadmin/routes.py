@@ -80,12 +80,20 @@ def api_clients():
                 if client.business_type:
                     business_type_name = client.business_type.name
                 
+                # CORREGIDO: Usar los campos correctos del modelo
                 client_data = {
                     'id': client.id,
-                    'name': client.name or '',
+                    'name': client.business_name or '',  # Cambiado de client.name
+                    'business_name': client.business_name or '',  # Nuevo campo
+                    'owner_names': client.owner_names or '',  # Nuevo campo
+                    'owner_email': client.owner_email or '',  # Nuevo campo
                     'business_type': business_type_name,
-                    'email': client.email or '',
-                    'phone': client.phone or '',
+                    'email': client.owner_email or '',  # Cambiado de client.email
+                    'phone': client.owner_phone or '',  # Cambiado de client.phone
+                    'monthly_amount': float(client.monthly_amount) if client.monthly_amount else 0.00,  # Nuevo campo
+                    'currency': client.currency or 'USD',  # Nuevo campo
+                    'subscription_plan': client.subscription_plan or 'basic',  # Nuevo campo
+                    'subscription_status': client.subscription_status or 'active',  # Nuevo campo
                     'is_active': bool(client.is_active),
                     'created_at': client.created_at.isoformat() if client.created_at else None
                 }
@@ -120,12 +128,15 @@ def api_clients():
             subscription_start = datetime.utcnow()
             subscription_end = subscription_start + timedelta(days=30)
             
-            # Crear nuevo cliente
+            # CORREGIDO: Crear nuevo cliente con todos los campos requeridos
             new_client = Client(
                 business_name=data['business_name'],
                 owner_names=data['owner_names'],
                 owner_email=data['owner_email'],
                 owner_phone=data.get('owner_phone', ''),
+                monthly_amount=data.get('monthly_amount', 0.00),  # Campo requerido
+                currency=data.get('currency', 'USD'),  # Campo requerido
+                payment_method=data.get('payment_method', ''),  # Campo requerido
                 business_type_id=business_type_id,
                 subscription_plan=data['subscription_plan'],
                 subscription_status=data['subscription_status'],
@@ -177,6 +188,7 @@ def api_users():
                 last_login = user.last_login.isoformat() if user.last_login else None
                 created_at = user.created_at.isoformat() if user.created_at else None
                 
+                # CORREGIDO: Usar is_active_user en lugar de is_active_property
                 user_data = {
                     'id': user.id,
                     'username': user.username or '',
@@ -184,9 +196,11 @@ def api_users():
                     'full_name': user.full_name or '',
                     'role': user.role or 'user',
                     'is_active': bool(user.is_active),
+                    'is_active_user': bool(user.is_active),  # Para compatibilidad
                     'last_login': last_login,
                     'created_at': created_at,
-                    'client_name': client_name
+                    'client_name': client_name,
+                    'client_id': user.client_id
                 }
                 users_data.append(user_data)
             
@@ -227,10 +241,13 @@ def api_users():
             password_hash = None
             if data.get('password'):
                 password_hash = generate_password_hash(data['password'])
+            else:
+                # CORREGIDO: Contraseña por defecto si no se proporciona
+                password_hash = generate_password_hash('temp123')
             
-            # Crear nuevo usuario
+            # CORREGIDO: Crear nuevo usuario con username
             new_user = User(
-                username=data['email'],
+                username=data['email'],  # Usar email como username
                 email=data['email'],
                 password_hash=password_hash,
                 full_name=data['full_name'],
@@ -267,6 +284,30 @@ def api_users():
 def api_modules():
     """API para obtener módulos del sistema"""
     try:
+        # CORREGIDO: Usar datos reales de la base de datos si es posible
+        from models.base import Module
+        modules = Module.query.filter_by(is_active=True).all()
+        
+        modules_data = []
+        for module in modules:
+            modules_data.append({
+                'id': module.id,
+                'name': module.name,
+                'display_name': module.display_name,
+                'description': module.description or '',
+                'icon': module.icon or '',
+                'category': module.category or '',
+                'is_core': module.is_core,
+                'price_tier': module.price_tier or 'basic'
+            })
+        
+        return jsonify({
+            'success': True,
+            'data': modules_data
+        })
+    except Exception as e:
+        print(f"❌ Error en api_modules: {e}")
+        # Fallback a datos estáticos si hay error
         modules = [
             {'id': 1, 'name': 'dashboard', 'display_name': 'Dashboard', 'description': 'Panel principal'},
             {'id': 2, 'name': 'users', 'display_name': 'Usuarios', 'description': 'Gestión de usuarios'},
@@ -279,13 +320,6 @@ def api_modules():
             'success': True,
             'data': modules
         })
-    except Exception as e:
-        print(f"❌ Error en api_modules: {e}")
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'error': 'Error interno del servidor'
-        }), 500
 
 # Rutas adicionales para operaciones específicas
 @superadmin_bp.route('/users/<int:user_id>', methods=['GET', 'PUT', 'DELETE'])
@@ -322,6 +356,7 @@ def api_user_detail(user_id):
                 user.full_name = data['full_name']
             if 'email' in data:
                 user.email = data['email']
+                user.username = data['email']  # Actualizar username también
             if 'role' in data:
                 user.role = data['role']
             if 'is_active' in data:
@@ -376,6 +411,9 @@ def api_client_detail(client_id):
                 'owner_names': client.owner_names,
                 'owner_email': client.owner_email,
                 'owner_phone': client.owner_phone or '',
+                'monthly_amount': float(client.monthly_amount) if client.monthly_amount else 0.00,
+                'currency': client.currency or 'USD',
+                'payment_method': client.payment_method or '',
                 'business_type_id': client.business_type_id,
                 'subscription_plan': client.subscription_plan,
                 'subscription_status': client.subscription_status,
@@ -401,6 +439,12 @@ def api_client_detail(client_id):
                 client.owner_email = data['owner_email']
             if 'owner_phone' in data:
                 client.owner_phone = data['owner_phone']
+            if 'monthly_amount' in data:
+                client.monthly_amount = data['monthly_amount']
+            if 'currency' in data:
+                client.currency = data['currency']
+            if 'payment_method' in data:
+                client.payment_method = data['payment_method']
             if 'business_type_id' in data:
                 client.business_type_id = data['business_type_id'] if data['business_type_id'] != '' else None
             if 'subscription_plan' in data:
@@ -432,6 +476,58 @@ def api_client_detail(client_id):
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error en api_client_detail: {e}")
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'Error interno del servidor: {str(e)}'
+        }), 500
+
+# Nueva ruta para activar/desactivar clientes
+@superadmin_bp.route('/clients/<int:client_id>/toggle-status', methods=['POST'])
+def api_toggle_client_status(client_id):
+    """API para activar/desactivar cliente"""
+    try:
+        client = Client.query.get_or_404(client_id)
+        client.is_active = not client.is_active
+        client.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Cliente {"activado" if client.is_active else "desactivado"} correctamente',
+            'is_active': client.is_active
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en api_toggle_client_status: {e}")
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'Error interno del servidor: {str(e)}'
+        }), 500
+
+# Nueva ruta para activar/desactivar usuarios
+@superadmin_bp.route('/users/<int:user_id>/toggle-status', methods=['POST'])
+def api_toggle_user_status(user_id):
+    """API para activar/desactivar usuario"""
+    try:
+        user = User.query.get_or_404(user_id)
+        user.is_active = not user.is_active
+        user.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Usuario {"activado" if user.is_active else "desactivado"} correctamente',
+            'is_active': user.is_active
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en api_toggle_user_status: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
