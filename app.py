@@ -87,40 +87,63 @@ app.config['STATIC_FOLDER'] = 'static'
 app.config['STATIC_URL_PATH'] = '/static'
 
 # =============================================================================
-# CONFIGURACIÓN DE BASE DE DATOS - POSTGRESQL EN RAILWAY
+# CONFIGURACIÓN ULTRA ROBUSTA - POSTGRESQL EN RAILWAY
 # =============================================================================
 
-if os.environ.get('DATABASE_URL'):
-    # Railway proporciona DATABASE_URL automáticamente - USAR POSTGRESQL
-    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL').replace('postgres://', 'postgresql://')
-    print("✅ Usando PostgreSQL en Railway")
-else:
-    # NO usar SQLite local - Forzar PostgreSQL o error claro
-    SQLALCHEMY_DATABASE_URI = None
-    print("❌ DATABASE_URL no encontrado - PostgreSQL requerido")
+def get_database_config():
+    """Obtener configuración de base de datos de manera robusta"""
+    
+    # Intentar múltiples fuentes para DATABASE_URL
+    potential_sources = [
+        os.environ.get('DATABASE_URL'),
+        os.environ.get('POSTGRES_URL'),
+        os.environ.get('POSTGRES_DATABASE_URL'),
+        os.environ.get('Postgres.DATABASE_URL'),
+    ]
+    
+    database_url = next((source for source in potential_sources if source), None)
+    
+    if not database_url:
+        print("❌ No se pudo encontrar DATABASE_URL en ninguna variable de entorno")
+        print("🔍 Variables disponibles:", [k for k in os.environ.keys() if 'DATABASE' in k or 'POSTGRES' in k])
+        raise RuntimeError("""
+🚨 CONFIGURACIÓN DE BASE DE DATOS FALTANTE
 
-# Verificar que tenemos una URI válida
-if not SQLALCHEMY_DATABASE_URI:
-    raise ValueError("❌ DATABASE_URL es requerido para PostgreSQL")
+En Railway, necesitas:
+1. Agregar PostgreSQL desde el panel de Railway
+2. O configurar manualmente DATABASE_URL
 
-# ✅ CREAR LA APLICACIÓN FLASK PRIMERO
+Variables buscadas:
+- DATABASE_URL
+- POSTGRES_URL  
+- POSTGRES_DATABASE_URL
+- Postgres.DATABASE_URL
+""")
+    
+    # Asegurar formato postgresql://
+    if database_url.startswith('postgres://'):
+        database_url = database_url.replace('postgres://', 'postgresql://')
+    
+    print(f"✅ Base de datos configurada: {database_url.split('@')[-1] if '@' in database_url else 'Oculto'}")
+    return database_url
+
+# Obtener configuración
+SQLALCHEMY_DATABASE_URI = get_database_config()
+
+# ✅ CREAR APLICACIÓN FLASK
 if IS_RAILWAY:
     app = Flask(__name__, template_folder=TEMPLATE_DIR)
 else:
     app = Flask(__name__)
 
-# ✅ AHORA SÍ CONFIGURAR (app YA EXISTE)
-app.config['STATIC_FOLDER'] = 'static'
-app.config['STATIC_URL_PATH'] = '/static'
-
-# Configuración de base de datos
+# ✅ CONFIGURAR (después de crear app)
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
-app.config['DEBUG'] = os.environ.get('FLASK_ENV') == 'development'
+app.config['DEBUG'] = False
 
-print(f"🔧 Configuración de BD: {SQLALCHEMY_DATABASE_URI[:50]}...")  # Solo mostrar parte por seguridad
+print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -20774,6 +20797,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
