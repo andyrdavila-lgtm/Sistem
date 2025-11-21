@@ -67,6 +67,10 @@ TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 # CONFIGURACIÓN DE RAILWAY - MOVER AL PRINCIPIO
 # =============================================================================
 
+# =============================================================================
+# CONFIGURACIÓN DE RAILWAY - MOVER AL PRINCIPIO
+# =============================================================================
+
 # Configuración específica para Railway
 PORT = int(os.environ.get('PORT', 5000))
 
@@ -82,10 +86,22 @@ if IS_RAILWAY:
     print(f"📁 Template dir: {TEMPLATE_DIR}")
     print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
 
-# Configuración explícita para static files
+# ✅ CREAR LA APLICACIÓN FLASK PRIMERO
+if IS_RAILWAY:
+    app = Flask(__name__, template_folder=TEMPLATE_DIR)
+else:
+    app = Flask(__name__)
+
+# ✅ AHORA SÍ CONFIGURAR (app YA EXISTE)
 app.config['STATIC_FOLDER'] = 'static'
 app.config['STATIC_URL_PATH'] = '/static'
 
+# El resto de tu configuración...
+app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
+app.config['SECRET_KEY'] = 'mi-clave-secreta-muy-segura-sistemacom-2025'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
+app.config['DEBUG'] = True
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -20658,4 +20674,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     print(f"🚀 Iniciando servidor en puerto {port}")
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
