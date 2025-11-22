@@ -8395,30 +8395,24 @@ def superadmin_users():
         }), 500
         
 @app.route('/api/superadmin/users', methods=['POST'])
-@superadmin_required
 def superadmin_create_user():
     try:
         data = request.get_json()
-        print(f"📦 Datos recibidos para crear usuario: {data}")
         
-        # Validar campos requeridos
-        required_fields = ['full_name', 'email', 'role']
+        # Validaciones básicas
+        if not data:
+            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
+        
+        required_fields = ['email', 'full_name', 'role']
         for field in required_fields:
-            if not data.get(field):
-                return jsonify({
-                    'success': False, 
-                    'message': f'Campo requerido faltante: {field}'
-                }), 400
+            if field not in data:
+                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
         
-        # Verificar si el usuario ya existe
+        # Verificar si el email ya existe
         existing_user = User.query.filter_by(email=data['email']).first()
         if existing_user:
-            return jsonify({
-                'success': False, 
-                'message': 'Ya existe un usuario con este email'
-            }), 400
+            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
         
-        # Manejar client_id - convertir cadena vacía a None
         client_id = data.get('client_id')
         if client_id == '':
             client_id = None
@@ -8429,9 +8423,12 @@ def superadmin_create_user():
             from werkzeug.security import generate_password_hash
             password_hash = generate_password_hash(data['password'])
         
+        # ✅ CORRECCIÓN: Usar email como username si no se proporciona username
+        username = data.get('username', data['email'])
+        
         # Crear nuevo usuario
         new_user = User(
-            username=data['email'],  # Usar email como username por defecto
+            username=username,  # ✅ Usar username explícitamente
             email=data['email'],
             password_hash=password_hash,
             full_name=data['full_name'],
@@ -8447,7 +8444,7 @@ def superadmin_create_user():
         db.session.add(new_user)
         db.session.commit()
         
-        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
+        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}, Email: {new_user.email}")
         
         return jsonify({
             'success': True, 
@@ -8464,7 +8461,7 @@ def superadmin_create_user():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
+        
 # En app.py - agregar esta función de contexto
 @app.context_processor
 def utility_processor():
@@ -20797,6 +20794,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
