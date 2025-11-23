@@ -354,22 +354,33 @@
                                     <label for="product-stock" class="form-label">Stock Inicial</label>
                                     <input type="number" id="product-stock" class="form-input" placeholder="Cantidad" required>
                                 </div>
-
-                                <!-- NUEVO CAMPO: STOCK MÍNIMO -->
-                                <div class="form-group">
-                                    <label for="product-min-stock" class="form-label">Stock Mínimo</label>
-                                    <input type="number" id="product-min-stock" class="form-input" placeholder="Cantidad mínima" value="0">
-                                </div>
                                 
                                 <div class="form-group">
                                     <label for="product-total" class="form-label">Valor Total</label>
                                     <input type="text" id="product-total" class="form-input" readonly>
                                 </div>
                                 
+                                <!-- Campos de imagen mejorados -->
                                 <div class="form-group">
-                                    <label for="product-image" class="form-label">URL de Imagen</label>
-                                    <input type="url" id="product-image" class="form-input" placeholder="https://ejemplo.com/imagen.jpg">
+                                    <label for="product-image-url" class="form-label">URL de Imagen</label>
+                                    <input type="url" id="product-image-url" class="form-input" 
+                                           placeholder="https://ejemplo.com/imagen.jpg">
+                                    <small class="form-text text-muted">
+                                        URL externa de la imagen (más rápida para la web)
+                                    </small>
                                 </div>
+
+                                <div class="form-group">
+                                    <label for="product-image-file" class="form-label">Subir Imagen (Para PDF)</label>
+                                    <input type="file" id="product-image-file" class="form-input" 
+                                           accept="image/*">
+                                    <small class="form-text text-muted">
+                                        Imagen local que se convertirá a Base64 para PDFs confiables
+                                    </small>
+                                </div>
+
+                                <!-- Campo hidden para Base64 -->
+                                <input type="hidden" id="product-image-base64" name="image_base64">
                                 
                                 <div class="form-group">
                                     <label for="product-category" class="form-label">Categoría</label>
@@ -389,8 +400,8 @@
                                         <i class="fas fa-plus"></i> Agregar Producto
                                     </button>
                                     <button type="button" id="cancel-edit-btn" class="btn btn-secondary" onclick="cancelEdit()" style="display: none;">
-                                        <i class="fas fa-times"></i> Cancelar Edición
-                                    </button>
+    <i class="fas fa-times"></i> Cancelar Edición
+</button>
                                 </div>
                             </form>
                         </div>
@@ -415,7 +426,6 @@
                                             <th>Nombre</th>
                                             <th>Precio</th>
                                             <th>Stock</th>
-                                            <th>Stock Mínimo</th>
                                             <th>Categoría</th>
                                             <th>Estado</th>
                                             <th>Acciones</th>
@@ -478,17 +488,18 @@
                     <div class="card">
                         <div class="card-header">
                             <h2><i class="fas fa-clipboard-list"></i> Control de Inventario</h2>
-                            <div class="card-actions">
-                                <button class="btn btn-primary" onclick="exportInventory()">
-                                    <i class="fas fa-download"></i> Exportar Reporte
-                                </button>
-                                <button class="btn btn-success" onclick="forceRenderInventoryHistory()">
-                                    <i class="fas fa-bolt"></i> Forzar Carga
-                                </button>
-                                <button class="btn btn-info" onclick="loadInventoryHistory()">
-                                    <i class="fas fa-sync"></i> Recargar Historial
-                                </button>
-                            </div>
+                            <!-- En productos.html, dentro del card de inventario -->
+<div class="card-actions">
+    <button class="btn btn-primary" onclick="exportInventory()">
+        <i class="fas fa-download"></i> Exportar Reporte
+    </button>
+    <button class="btn btn-success" onclick="forceRenderInventoryHistory()">
+        <i class="fas fa-bolt"></i> Forzar Carga
+    </button>
+    <button class="btn btn-info" onclick="loadInventoryHistory()">
+        <i class="fas fa-sync"></i> Recargar Historial
+    </button>
+</div>
                         </div>
                         <div class="card-body">
                             <!-- Estadísticas Responsivas -->
@@ -644,8 +655,6 @@
 {% endblock %}
 
 {% block extra_js %}
-    <!-- Incluir librería xlsx para exportación a Excel -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="{{ url_for('static', filename='js/productos.js') }}"></script>
     <script>
         // Función para actualizar la variable de altura de la ventana
@@ -738,6 +747,18 @@
                 document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
                 document.getElementById(`tab-${tabName}`).classList.add('active');
             }
+
+            // Manejo de imágenes - conversión a Base64
+            document.getElementById('product-image-file').addEventListener('change', function(event) {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        document.getElementById('product-image-base64').value = e.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
         });
 
         // Sincronizar datos entre sidebar de escritorio y móvil
@@ -753,11 +774,6 @@
             // Sincronizar alertas
             const desktopAlerts = document.getElementById('stock-alerts-container').innerHTML;
             document.getElementById('mobile-stock-alerts').innerHTML = desktopAlerts;
-        }
-
-        // Función para forzar actualización del sidebar
-        window.forceUpdateSidebar = function() {
-            updateMobileSidebar();
         }
     </script>
 {% endblock %}
