@@ -1404,79 +1404,76 @@ def redirigir_segun_rol():
 
 @app.route('/api/debug/full-table-diagnosis')
 def full_table_diagnosis():
-    """Diagnóstico completo de la tabla users"""
+    """Diagnóstico completo de la base de datos - VERSIÓN CORREGIDA"""
     try:
-        from sqlalchemy import text
+        from sqlalchemy import text, inspect
         
-        # 1. Estructura de la tabla
-        columns = db.session.execute(text("""
-            SELECT column_name, data_type, is_nullable, column_default
-            FROM information_schema.columns 
-            WHERE table_name = 'users'
-            ORDER BY ordinal_position
-        """)).fetchall()
+        # Verificar si la tabla existe
+        inspector = inspect(db.engine)
+        table_exists = inspector.has_table('users')
         
-        # 2. Verificar secuencia
-        sequence_info = db.session.execute(text("""
-            SELECT sequence_name, last_value, start_value, increment_by
-            FROM information_schema.sequences 
-            WHERE sequence_name LIKE '%users%'
-        """)).fetchall()
+        if not table_exists:
+            return jsonify({
+                'success': False,
+                'error': 'La tabla users no existe'
+            }), 500
         
-        # 3. Verificar constraints
-        constraints = db.session.execute(text("""
-            SELECT constraint_name, constraint_type
-            FROM information_schema.table_constraints
-            WHERE table_name = 'users'
-        """)).fetchall()
+        # ✅ CORREGIDO: Obtener estructura de columnas sin consultas problemáticas
+        columns = []
+        for column in inspector.get_columns('users'):
+            column_info = {
+                'name': column['name'],
+                'type': str(column['type']),
+                'nullable': column['nullable'],
+                'primary_key': column.get('primary_key', False)
+            }
+            
+            # Manejar el valor por defecto de manera segura
+            if column.get('default') is not None:
+                try:
+                    column_info['default'] = str(column['default'])
+                except:
+                    column_info['default'] = 'N/A'
+            else:
+                column_info['default'] = 'NULL'
+                
+            columns.append(column_info)
         
-        # 4. Información de índices
-        indexes = db.session.execute(text("""
-            SELECT indexname, indexdef 
-            FROM pg_indexes 
-            WHERE tablename = 'users'
-        """)).fetchall()
+        # ✅ CORREGIDO: Consulta segura para datos de ejemplo
+        sample_data = []
+        try:
+            sample_users = db.session.execute(text("SELECT id, username, email, is_active, is_blocked FROM users LIMIT 5")).fetchall()
+            for user in sample_users:
+                sample_data.append({
+                    'id': user[0],
+                    'username': user[1],
+                    'email': user[2],
+                    'is_active': user[3],
+                    'is_blocked': user[4]
+                })
+        except Exception as e:
+            sample_data = f"Error al obtener datos: {str(e)}"
         
-        # 5. Estadísticas
-        stats = db.session.execute(text("""
-            SELECT 
-                COUNT(*) as total_users,
-                COALESCE(MAX(id), 0) as max_id,
-                MIN(id) as min_id
-            FROM users
-        """)).fetchone()
+        # ✅ CORREGIDO: Contar usuarios de manera segura
+        try:
+            total_users = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        except:
+            total_users = "Error al contar"
         
         return jsonify({
             'success': True,
-            'columns': [
-                {
-                    'name': col[0],
-                    'type': col[1], 
-                    'nullable': col[2],
-                    'default': col[3]
-                } for col in columns
-            ],
-            'sequences': [
-                {
-                    'name': seq[0],
-                    'last_value': seq[1],
-                    'start_value': seq[2],
-                    'increment_by': seq[3]
-                } for seq in sequence_info
-            ],
-            'constraints': [{'name': c[0], 'type': c[1]} for c in constraints],
-            'indexes': [{'name': i[0], 'definition': i[1]} for i in indexes],
-            'stats': {
-                'total_users': stats[0],
-                'max_id': stats[1],
-                'min_id': stats[2]
-            }
+            'table_exists': table_exists,
+            'columns': columns,
+            'sample_data': sample_data,
+            'total_users': total_users
         })
         
     except Exception as e:
+        import traceback
         return jsonify({
             'success': False,
-            'error': str(e)
+            'error': str(e),
+            'traceback': traceback.format_exc()
         }), 500
 
 @app.route('/api/debug/complete-table-fix', methods=['POST'])
@@ -16728,7 +16725,7 @@ def client_admin_user_modules_corrected(user_id):
             FROM modules m
             INNER JOIN client_modules cm ON m.name = cm.module_name
             LEFT JOIN user_modules um ON m.name = um.module_name AND um.user_id = :user_id
-            WHERE cm.client_id = :client_id AND cm.is_active = true  # ← CORREGIDO
+            WHERE cm.client_id = :client_id AND cm.is_active = true 
             ORDER BY m.is_core DESC, m.display_name
         """)
         
@@ -17096,34 +17093,155 @@ def initialize_user_permissions():
         }), 500
 @app.route('/api/debug/users-table-structure')
 def debug_users_table_structure():
-    """Verificar la estructura de la tabla users en PostgreSQL"""
+    """Verificar la estructura de la tabla users - VERSIÓN CORREGIDA"""
     try:
         from sqlalchemy import text, inspect
         
         inspector = inspect(db.engine)
         
-        # Verificar columnas
+        # ✅ CORREGIDO: Solo obtener columnas básicas
         columns = []
         for column in inspector.get_columns('users'):
-            columns.append({
+            column_info = {
                 'name': column['name'],
                 'type': str(column['type']),
                 'nullable': column['nullable'],
-                'default': column.get('default', 'N/A'),
                 'primary_key': column.get('primary_key', False)
-            })
+            }
+            
+            # Manejar default de manera segura
+            if column.get('default') is not None:
+                try:
+                    column_info['default'] = str(column['default'])
+                except:
+                    column_info['default'] = 'N/A'
+            else:
+                column_info['default'] = 'NULL'
+                
+            columns.append(column_info)
+        
+        # ✅ CORREGIDO: Consultas más simples para constraints e índices
+        try:
+            constraints = db.session.execute(text("""
+                SELECT 
+                    conname as constraint_name,
+                    contype as constraint_type
+                FROM pg_constraint 
+                WHERE conrelid = 'users'::regclass
+            """)).fetchall()
+            constraints_list = [dict(c._mapping) for c in constraints]
+        except:
+            constraints_list = "Error al obtener constraints"
+        
+        try:
+            indexes = db.session.execute(text("""
+                SELECT 
+                    indexname,
+                    indexdef
+                FROM pg_indexes 
+                WHERE tablename = 'users'
+            """)).fetchall()
+            indexes_list = [dict(i._mapping) for i in indexes]
+        except:
+            indexes_list = "Error al obtener índices"
         
         return jsonify({
             'success': True,
+            'columns': columns,
+            'constraints': constraints_list,
+            'indexes': indexes_list
+        })
+        
+    except Exception as e:
+        import traceback
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }), 500
+@app.route('/api/debug/simple-diagnosis')
+def simple_diagnosis():
+    """Diagnóstico simple y seguro"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Verificar existencia de tabla
+        result = db.session.execute(text("""
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_schema = 'public' 
+                AND table_name = 'users'
+            );
+        """))
+        table_exists = result.scalar()
+        
+        if not table_exists:
+            return jsonify({
+                'success': False,
+                'error': 'Tabla users no existe'
+            })
+        
+        # 2. Obtener columnas básicas
+        columns_result = db.session.execute(text("""
+            SELECT 
+                column_name,
+                data_type,
+                is_nullable,
+                column_default
+            FROM information_schema.columns
+            WHERE table_schema = 'public' 
+            AND table_name = 'users'
+            ORDER BY ordinal_position;
+        """))
+        
+        columns = []
+        for col in columns_result:
+            columns.append({
+                'name': col[0],
+                'type': col[1],
+                'nullable': col[2] == 'YES',
+                'default': col[3] if col[3] else 'NULL'
+            })
+        
+        # 3. Verificar algunos datos
+        count_result = db.session.execute(text("SELECT COUNT(*) FROM users"))
+        user_count = count_result.scalar()
+        
+        return jsonify({
+            'success': True,
+            'table_exists': table_exists,
+            'user_count': user_count,
             'columns': columns
         })
         
     except Exception as e:
         return jsonify({
             'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
+            'error': str(e)
         }), 500
+ @app.route('/api/debug/test-connection')
+def test_connection():
+    """Probar conexión básica a la base de datos"""
+    try:
+        # Probar conexión básica
+        result = db.session.execute(text("SELECT version()"))
+        db_version = result.scalar()
+        
+        # Probar consulta simple a users
+        user_count = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        
+        return jsonify({
+            'success': True,
+            'database_version': db_version,
+            'user_count': user_count,
+            'message': 'Conexión a la base de datos exitosa'
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500   
         
 
 @app.route('/api/client-admin/user-permissions-diagnostic', methods=['GET'])
@@ -21964,6 +22082,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
