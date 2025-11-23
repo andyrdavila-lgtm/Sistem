@@ -291,13 +291,14 @@ class User(db.Model):
     phone = db.Column(db.String(20))
     department = db.Column(db.String(100))
     role = db.Column(db.String(20), default='user')
-    is_active = db.Column(db.Boolean, default=True)
-    is_blocked = db.Column(db.Boolean, default=False)
+    is_active = db.Column(db.Boolean, default=True)  # ✅ PostgreSQL usa TRUE/FALSE
+    is_blocked = db.Column(db.Boolean, default=False)  # ✅ PostgreSQL usa TRUE/FALSE
     last_login = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False, default=1)
+    # ✅ CORREGIDO: Hacer client_id nullable y sin valor por defecto problemático
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=True)
     
     # Relaciones
     client = db.relationship('Client', back_populates='users')
@@ -319,9 +320,11 @@ class User(db.Model):
         return str(self.id)
     
     def set_password(self, password):
+        from werkzeug.security import generate_password_hash
         self.password_hash = generate_password_hash(password)
     
     def check_password(self, password):
+        from werkzeug.security import check_password_hash
         return check_password_hash(self.password_hash, password)
     
     def __repr__(self):
@@ -738,3 +741,4 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
