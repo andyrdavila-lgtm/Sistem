@@ -122,14 +122,14 @@ class Client(db.Model):
 class User(db.Model, UserMixin):
     __tablename__ = 'users'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)  # ✅ Agregar autoincrement
     username = db.Column(db.Text, nullable=True)
     email = db.Column(db.Text, nullable=False)
     password_hash = db.Column(db.Text, nullable=True)
     full_name = db.Column(db.Text)
     phone = db.Column(db.Text)
     role = db.Column(db.Text, default='user')
-    is_active = db.Column(db.Boolean, default=True)  # ✅ SOLO COLUMNA, SIN PROPERTY
+    is_active = db.Column(db.Boolean, default=True)
     is_blocked = db.Column(db.Boolean, default=False)
     last_login = db.Column(db.Date)
     created_at = db.Column(db.Date, default=date.today)
@@ -149,10 +149,9 @@ class User(db.Model, UserMixin):
         if 'name' not in kwargs or not kwargs['name']:
             kwargs['name'] = kwargs.get('full_name', '')
         
-        # ✅ LLAMADA DIRECTA AL CONSTRUCTOR PADRE
         super().__init__(**kwargs)
     
-    # ✅ MÉTODOS PARA FLASK-LOGIN (SIMPLIFICADOS)
+    # Métodos para Flask-Login
     @property
     def is_authenticated(self):
         return True
@@ -163,8 +162,6 @@ class User(db.Model, UserMixin):
     
     def get_id(self):
         return str(self.id)
-    
-    # ✅ ELIMINADA LA PROPERTY is_active PROBLEMÁTICA
     
     def set_password(self, password):
         """Hash y guarda la contraseña"""
@@ -590,6 +587,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
