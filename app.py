@@ -1301,6 +1301,45 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
+        
+@app.route('/api/debug/fix-user-sequence')
+def debug_fix_user_sequence():
+    """Endpoint para verificar y reparar la secuencia de ID de usuarios"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar la secuencia actual
+        result = db.session.execute(text("SELECT nextval('users_id_seq')"))
+        current_seq = result.scalar()
+        
+        # Obtener el máximo ID actual en la tabla
+        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
+        max_id = max_id_result.scalar()
+        
+        # Si la secuencia está detrás del máximo ID, resetearla
+        if current_seq <= max_id:
+            db.session.execute(text(f"SELECT setval('users_id_seq', {max_id + 1})"))
+            db.session.commit()
+            return jsonify({
+                'success': True,
+                'message': f'Secuencia reparada. Máximo ID: {max_id}, Nueva secuencia: {max_id + 1}',
+                'previous_sequence': current_seq,
+                'new_sequence': max_id + 1
+            })
+        else:
+            return jsonify({
+                'success': True,
+                'message': f'Secuencia correcta. Máximo ID: {max_id}, Secuencia actual: {current_seq}',
+                'max_id': max_id,
+                'current_sequence': current_seq
+            })
+            
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Error verificando secuencia. Puede que la tabla no tenga secuencia autoincremental.'
+        }), 500
 
 @app.route('/api/debug/database-info')
 def debug_database_info():
@@ -20835,6 +20874,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
