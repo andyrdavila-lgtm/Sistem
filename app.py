@@ -8393,7 +8393,8 @@ def superadmin_users():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-        @app.route('/api/superadmin/users', methods=['POST'])
+        
+@app.route('/api/superadmin/users', methods=['POST'])
 def superadmin_create_user():
     try:
         data = request.get_json()
@@ -20832,6 +20833,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
