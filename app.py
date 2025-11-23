@@ -8974,6 +8974,160 @@ def superadmin_create_user():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+@app.route('/api/debug/simple-check')
+def simple_check():
+    """Diagnóstico simple de la base de datos"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Verificar si la tabla users existe
+        table_exists = db.session.execute(text("""
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_name = 'users'
+            )
+        """)).scalar()
+        
+        if not table_exists:
+            return jsonify({
+                'success': False,
+                'error': 'La tabla users no existe'
+            }), 404
+        
+        # 2. Verificar estructura básica
+        result = db.session.execute(text("SELECT COUNT(*) as count FROM users")).scalar()
+        
+        return jsonify({
+            'success': True,
+            'table_exists': table_exists,
+            'user_count': result,
+            'message': 'Conexión a la base de datos exitosa'
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Error en la conexión a la base de datos'
+        }), 500
+@app.route('/api/superadmin/create_user_fixed', methods=['POST'])
+def create_user_fixed():
+    """Crear usuario con manejo robusto de errores"""
+    try:
+        data = request.get_json()
+        print(f"📝 Datos recibidos: {data}")  # Para debug
+        
+        # Validaciones básicas
+        required_fields = ['username', 'email', 'password']
+        for field in required_fields:
+            if field not in data or not data[field]:
+                return jsonify({
+                    'success': False,
+                    'error': f'El campo {field} es requerido'
+                }), 400
+        
+        # Verificar si el usuario ya existe
+        existing_user = User.query.filter(
+            (User.username == data['username']) | 
+            (User.email == data['email'])
+        ).first()
+        
+        if existing_user:
+            return jsonify({
+                'success': False,
+                'error': 'El usuario o email ya existen'
+            }), 400
+        
+        # Crear usuario - con ID manual si se proporciona
+        user_data = {
+            'username': data['username'],
+            'email': data['email'],
+            'password_hash': generate_password_hash(data['password']),
+            'full_name': data.get('full_name', ''),
+            'phone': data.get('phone', ''),
+            'role': data.get('role', 'user'),
+            'is_active': data.get('is_active', True),
+            'is_blocked': data.get('is_blocked', False),
+            'client_id': data.get('client_id'),
+            'department': data.get('department', ''),
+            'name': data.get('name', ''),
+            'address': data.get('address', '')
+        }
+        
+        # Si se proporciona ID manual
+        if 'id' in data and data['id'] is not None:
+            user_id = data['id']
+            # Verificar si el ID manual ya existe
+            if User.query.get(user_id):
+                return jsonify({
+                    'success': False,
+                    'error': f'El ID {user_id} ya está en uso'
+                }), 400
+            user_data['id'] = user_id
+        
+        new_user = User(**user_data)
+        db.session.add(new_user)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Usuario creado exitosamente',
+            'user_id': new_user.id,
+            'user': {
+                'id': new_user.id,
+                'username': new_user.username,
+                'email': new_user.email,
+                'role': new_user.role
+            }
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en create_user_fixed: {str(e)}")  # Log para debug
+        return jsonify({
+            'success': False,
+            'error': f'Error del servidor: {str(e)}'
+        }), 500
+@app.route('/api/debug/sequence-status')
+def sequence_status():
+    """Verificar el estado de las secuencias"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar todas las secuencias relacionadas con users
+        sequences = db.session.execute(text("""
+            SELECT 
+                sequence_name,
+                last_value,
+                start_value,
+                increment_by
+            FROM information_schema.sequences 
+            WHERE sequence_name LIKE '%user%'
+        """)).fetchall()
+        
+        # Verificar la estructura de la tabla users
+        table_info = db.session.execute(text("""
+            SELECT 
+                column_name,
+                data_type,
+                is_nullable,
+                column_default
+            FROM information_schema.columns 
+            WHERE table_name = 'users'
+            ORDER BY ordinal_position
+        """)).fetchall()
+        
+        return jsonify({
+            'success': True,
+            'sequences': [dict(seq) for seq in sequences],
+            'table_structure': [dict(col) for col in table_info]
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
         
 @app.route('/api/debug/check-user-model')
 def debug_check_user_model():
@@ -21335,6 +21489,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
