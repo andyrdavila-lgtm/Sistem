@@ -17219,7 +17219,8 @@ def simple_diagnosis():
             'success': False,
             'error': str(e)
         }), 500
- @app.route('/api/debug/test-connection')
+        
+@app.route('/api/debug/test-connection')
 def test_connection():
     """Probar conexión básica a la base de datos"""
     try:
@@ -22082,6 +22083,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
