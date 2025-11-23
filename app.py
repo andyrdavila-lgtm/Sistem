@@ -17793,7 +17793,7 @@ def assign_initial_modules(user_id):
            
 @app.route('/api/client-admin/debug-user-modules-structure', methods=['GET'])
 @client_admin_required
-def debug_user_modules_structure():
+def debug_user_modules_structure_client_admin():
     """Diagnóstico detallado de la estructura de user_modules"""
     try:
         from sqlalchemy import inspect, text
@@ -22430,6 +22430,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
