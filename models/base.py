@@ -1,6 +1,7 @@
 # models/base.py - VERSIÓN CORREGIDA PARA POSTGRESQL
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
+from flask_login import UserMixin 
 from datetime import datetime, timedelta
 from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -667,4 +668,5 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
