@@ -129,11 +129,11 @@ class User(db.Model, UserMixin):
     full_name = db.Column(db.Text)
     phone = db.Column(db.Text)
     role = db.Column(db.Text, default='user')
-    is_active = db.Column(db.Boolean, default=True)
+    _is_active = db.Column('is_active', db.Boolean, default=True)  # ✅ Columna privada
     is_blocked = db.Column(db.Boolean, default=False)
-    last_login = db.Column(db.Date)  # ✅ Cambiado a Date
-    created_at = db.Column(db.Date, default=date.today)  # ✅ Cambiado a Date
-    updated_at = db.Column(db.Date, default=date.today)  # ✅ Cambiado a Date
+    last_login = db.Column(db.Date)
+    created_at = db.Column(db.Date, default=date.today)
+    updated_at = db.Column(db.Date, default=date.today)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
     department = db.Column(db.Text)
     name = db.Column(db.Text)
@@ -143,19 +143,35 @@ class User(db.Model, UserMixin):
     client = db.relationship('Client', back_populates='users')
     
     def __init__(self, **kwargs):
-        # Asegurar que username tenga un valor por defecto si no se proporciona
+        # Manejar is_active antes de pasar kwargs al padre
+        is_active_value = kwargs.pop('is_active', True)
+        
+        # Asegurar campos requeridos
         if 'username' not in kwargs or not kwargs['username']:
             kwargs['username'] = kwargs.get('email', '')
+        if 'name' not in kwargs or not kwargs['name']:
+            kwargs['name'] = kwargs.get('full_name', '')
+        
         super().__init__(**kwargs)
+        
+        # Establecer is_active después de la inicialización
+        self._is_active = is_active_value
+    
+    # ✅ CORREGIDO: Propiedad con getter y setter
+    @property
+    def is_active(self):
+        """Propiedad que combina is_blocked y _is_active"""
+        return not self.is_blocked and self._is_active
+    
+    @is_active.setter
+    def is_active(self, value):
+        """Setter para la propiedad is_active"""
+        self._is_active = bool(value)
     
     # Métodos para Flask-Login
     @property
     def is_authenticated(self):
         return True
-        
-    @property
-    def is_active(self):
-        return not self.is_blocked
     
     @property
     def is_anonymous(self):
@@ -168,19 +184,12 @@ class User(db.Model, UserMixin):
         """Hash y guarda la contraseña"""
         if password:
             self.password_hash = generate_password_hash(password)
-        else:
-            self.password_hash = None
     
     def check_password(self, password):
         """Verifica la contraseña"""
         if not self.password_hash or not password:
             return False
         return check_password_hash(self.password_hash, password)
-    
-    def update_login_info(self):
-        """Actualiza la información de último login"""
-        self.last_login = date.today()
-        db.session.commit()
     
     def to_dict(self):
         """Convierte el usuario a diccionario para JSON"""
@@ -191,7 +200,7 @@ class User(db.Model, UserMixin):
             'full_name': self.full_name,
             'phone': self.phone,
             'role': self.role,
-            'is_active': self.is_active,
+            'is_active': self.is_active,  # Usar la propiedad
             'is_blocked': self.is_blocked,
             'last_login': self.last_login.isoformat() if self.last_login else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -204,7 +213,6 @@ class User(db.Model, UserMixin):
     
     def __repr__(self):
         return f'<User {self.username} ({self.email})>'
-
 class Module(db.Model):
     __tablename__ = 'modules'
     
@@ -615,6 +623,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
