@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETAMENTE CORREGIDA
+// static/js/productos.js - VERSIÓN COMPLETA CON MANEJO HÍBRIDO DE IMÁGENES
 
 // Variables globales
 let currentProducts = [];
@@ -14,6 +14,7 @@ function initializeProductsModule() {
     console.log('Inicializando módulo de productos...');
     loadUserData();
     setupEventListeners();
+    setupImageUpload(); // ← NUEVA FUNCIÓN PARA IMÁGENES HÍBRIDAS
     loadCategories();
     loadProducts();
     updateSidebarStats();
@@ -21,6 +22,180 @@ function initializeProductsModule() {
     
     // Mostrar la pestaña productos por defecto
     showTab('productos');
+}
+
+// =============================================
+// FUNCIONES PARA MANEJO HÍBRIDO DE IMÁGENES
+// =============================================
+
+// Función para manejar la subida de archivo y conversión a Base64
+function setupImageUpload() {
+    const fileInput = document.getElementById('product-image-file');
+    const base64Input = document.getElementById('product-image-base64');
+    const urlInput = document.getElementById('product-image-url');
+    
+    if (!fileInput) return;
+    
+    fileInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        // Validar que sea una imagen
+        if (!file.type.startsWith('image/')) {
+            showNotification('Por favor selecciona un archivo de imagen válido', 'error');
+            return;
+        }
+        
+        // Validar tamaño (máximo 2MB)
+        if (file.size > 2 * 1024 * 1024) {
+            showNotification('La imagen no debe superar los 2MB', 'error');
+            return;
+        }
+        
+        convertImageToBase64(file)
+            .then(base64 => {
+                base64Input.value = base64;
+                showNotification('Imagen convertida a Base64 exitosamente', 'success');
+                
+                // Mostrar preview
+                showImagePreview(base64);
+            })
+            .catch(error => {
+                console.error('Error convirtiendo imagen:', error);
+                showNotification('Error al procesar la imagen', 'error');
+            });
+    });
+    
+    // Opcional: Si el usuario pega una URL, intentar convertirla a Base64
+    if (urlInput) {
+        urlInput.addEventListener('blur', function() {
+            const url = urlInput.value.trim();
+            if (url && isValidUrl(url)) {
+                // Ofrecer convertir a Base64
+                if (confirm('¿Deseas convertir esta imagen a Base64 para mejor compatibilidad con PDF?')) {
+                    convertUrlToBase64(url)
+                        .then(base64 => {
+                            base64Input.value = base64;
+                            showNotification('URL convertida a Base64 exitosamente', 'success');
+                            showImagePreview(base64);
+                        })
+                        .catch(error => {
+                            console.warn('No se pudo convertir URL a Base64:', error);
+                            // No es crítico, seguimos con la URL normal
+                        });
+                }
+            }
+        });
+    }
+}
+
+// Función para convertir archivo a Base64
+function convertImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        
+        reader.onload = function(e) {
+            resolve(e.target.result);
+        };
+        
+        reader.onerror = function(error) {
+            reject(new Error('Error leyendo el archivo'));
+        };
+        
+        reader.readAsDataURL(file);
+    });
+}
+
+// Función para convertir URL a Base64 (similar a la del catálogo)
+function convertUrlToBase64(url) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'Anonymous';
+        
+        img.onload = function() {
+            try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+                ctx.drawImage(img, 0, 0);
+                
+                // Convertir a JPEG con calidad del 80% para reducir tamaño
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                resolve(dataUrl);
+            } catch (error) {
+                reject(error);
+            }
+        };
+        
+        img.onerror = function() {
+            reject(new Error('No se pudo cargar la imagen desde la URL'));
+        };
+        
+        img.src = url;
+        
+        // Timeout de seguridad
+        setTimeout(() => {
+            if (!img.complete) {
+                reject(new Error('Timeout cargando imagen'));
+            }
+        }, 10000);
+    });
+}
+
+// Función para mostrar preview de imagen
+function showImagePreview(base64Data) {
+    // Buscar contenedor de preview existente o crear uno
+    let previewContainer = document.getElementById('image-preview-container');
+    
+    if (!previewContainer) {
+        previewContainer = document.createElement('div');
+        previewContainer.id = 'image-preview-container';
+        previewContainer.style.cssText = `
+            margin-top: 10px;
+            text-align: center;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+        `;
+        
+        const fileInput = document.getElementById('product-image-file');
+        fileInput.parentNode.appendChild(previewContainer);
+    }
+    
+    previewContainer.innerHTML = `
+        <p><strong>Vista previa (Base64):</strong></p>
+        <img src="${base64Data}" alt="Preview" style="max-width: 200px; max-height: 150px;">
+        <div style="margin-top: 5px;">
+            <small style="color: #666;">
+                ✅ Imagen lista para PDF | 
+                <button type="button" onclick="clearImagePreview()" style="color: #dc3545; border: none; background: none; cursor: pointer;">
+                    Quitar
+                </button>
+            </small>
+        </div>
+    `;
+}
+
+// Función para limpiar preview
+function clearImagePreview() {
+    const previewContainer = document.getElementById('image-preview-container');
+    const base64Input = document.getElementById('product-image-base64');
+    const fileInput = document.getElementById('product-image-file');
+    
+    if (previewContainer) previewContainer.remove();
+    if (base64Input) base64Input.value = '';
+    if (fileInput) fileInput.value = '';
+}
+
+// Validar URL
+function isValidUrl(string) {
+    try {
+        new URL(string);
+        return true;
+    } catch (_) {
+        return false;
+    }
 }
 
 // 2. Configurar event listeners - CORREGIDA
@@ -1309,6 +1484,7 @@ function generateCSVTemplate() {
     downloadCSV(csvContent, 'plantilla_productos.csv');
     showNotification('Plantilla CSV generada exitosamente', 'success');
 }
+
 // 26. Función generateReport - VERSIÓN COMPLETA
 async function generateReport() {
     try {
@@ -1761,6 +1937,7 @@ function getRotationAnalysis(abcAnalysis) {
     
     return analysis;
 }
+
 function getCriticalProducts() {
     const critical = currentProducts
         .filter(product => {
@@ -1828,7 +2005,7 @@ function getMovementTypeText(type) {
     };
     return types[type] || type;
 }
-// 26. Generar reporte
+
 // Reporte financiero avanzado
 async function generateFinancialReport() {
     try {
@@ -1884,6 +2061,7 @@ async function generateFinancialReport() {
         showNotification('Error al generar reporte financiero: ' + error.message, 'error');
     }
 }
+
 // Función para exportar inventario con CSV optimizado para Excel
 async function exportInventoryExcel() {
     try {
@@ -2484,7 +2662,7 @@ function calculateTotalValue() {
     document.getElementById('product-total').value = total.toFixed(2);
 }
 
-// 31. Manejar envío del formulario de producto - CORREGIDA PARA EDITAR
+// 31. Manejar envío del formulario de producto - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
 async function handleProductSubmit(e) {
     e.preventDefault();
     
@@ -2501,16 +2679,26 @@ async function handleProductSubmit(e) {
         }
     }
     
+    // OBTENER AMBOS FORMATOS DE IMAGEN
+    const imageUrl = document.getElementById('product-image-url').value.trim();
+    const imageBase64 = document.getElementById('product-image-base64').value;
+    
     const productData = {
         name: document.getElementById('product-name').value.trim(),
         price: parseFloat(document.getElementById('product-price').value),
         stock: parseInt(document.getElementById('product-stock').value),
-        image_url: document.getElementById('product-image').value.trim(),
+        min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
+        image_url: imageUrl, // URL normal para la web
+        image_base64: imageBase64, // Base64 para PDF
         category: categoryName,
         description: document.getElementById('product-description').value.trim()
     };
     
-    console.log('📦 Datos del producto a enviar:', productData);
+    console.log('📦 Datos del producto a enviar (híbrido):', {
+        name: productData.name,
+        hasImageUrl: !!productData.image_url,
+        hasImageBase64: !!productData.image_base64
+    });
     
     if (!productData.name || !productData.price || productData.stock === undefined) {
         showNotification('Complete los campos requeridos', 'error');
@@ -2584,12 +2772,19 @@ async function handleProductSubmit(e) {
     }
 }
 
-// 32. Resetear formulario - CORREGIDA
+// 32. Resetear formulario - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
 function resetForm() {
     const form = document.getElementById('product-form');
     if (form) {
         form.reset();
         document.getElementById('product-total').value = '';
+        document.getElementById('product-min-stock').value = '0';
+        
+        // Limpiar campos de imagen
+        const base64Input = document.getElementById('product-image-base64');
+        if (base64Input) base64Input.value = '';
+        
+        clearImagePreview();
         
         // Restaurar botón a estado normal
         const submitButton = document.querySelector('#product-form button[type="submit"]');
@@ -2610,7 +2805,7 @@ function resetForm() {
     }
 }
 
-// 33. Funciones de edición y eliminación - CORREGIDAS
+// 33. Funciones de edición y eliminación - ACTUALIZADAS CON MANEJO HÍBRIDO DE IMÁGENES
 
 // Función de edición mejorada
 function editProduct(productId) {
@@ -2630,8 +2825,15 @@ function editProduct(productId) {
     document.getElementById('product-name').value = product.name || '';
     document.getElementById('product-price').value = product.price || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-image').value = product.image_url || '';
+    document.getElementById('product-min-stock').value = product.min_stock || '0';
+    document.getElementById('product-image-url').value = product.image_url || '';
     document.getElementById('product-description').value = product.description || '';
+    
+    // Si el producto ya tiene Base64, cargarlo
+    if (product.image_base64) {
+        document.getElementById('product-image-base64').value = product.image_base64;
+        showImagePreview(product.image_base64);
+    }
     
     // Seleccionar la categoría correcta
     const categorySelect = document.getElementById('product-category');
@@ -2946,6 +3148,7 @@ function checkInventoryVisibility() {
         });
     });
 }
+
 async function initializeInventoryTable() {
     try {
         console.log('🔧 Inicializando tabla de ajustes de inventario...');
@@ -3030,6 +3233,7 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
+
 // Hacer funciones disponibles globalmente para los onclick
 window.showTab = showTab;
 window.importCSV = importCSV;
@@ -3063,3 +3267,11 @@ window.fixInventoryTableStyles = fixInventoryTableStyles;
 window.forceRenderInventoryHistory = forceRenderInventoryHistory;
 window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
+
+// Funciones de manejo híbrido de imágenes (nuevas)
+window.setupImageUpload = setupImageUpload;
+window.convertImageToBase64 = convertImageToBase64;
+window.convertUrlToBase64 = convertUrlToBase64;
+window.showImagePreview = showImagePreview;
+window.clearImagePreview = clearImagePreview;
+window.isValidUrl = isValidUrl;
