@@ -11,10 +11,25 @@ let editingProductId = null; // Variable para controlar edición
 
 // 1. Inicialización
 function initializeProductsModule() {
-    console.log('Inicializando módulo de productos...');
+    console.log('🚀 Inicializando módulo de productos...');
+    
+    // ✅ CORRECCIÓN: Verificar que los elementos críticos existen
+    const criticalElements = [
+        'product-form', 'product-name', 'product-price', 'product-stock', 
+        'product-category', 'products-body'
+    ];
+    
+    const missingElements = criticalElements.filter(id => !document.getElementById(id));
+    
+    if (missingElements.length > 0) {
+        console.error('❌ Elementos críticos no encontrados:', missingElements);
+        showNotification('Error: Algunos elementos de la página no se cargaron correctamente. Recarga la página.', 'error');
+        return;
+    }
+    
     loadUserData();
     setupEventListeners();
-    setupImageUpload(); // ← NUEVA FUNCIÓN PARA IMÁGENES HÍBRIDAS
+    setupImageUpload();
     loadCategories();
     loadProducts();
     updateSidebarStats();
@@ -22,8 +37,9 @@ function initializeProductsModule() {
     
     // Mostrar la pestaña productos por defecto
     showTab('productos');
+    
+    console.log('✅ Módulo de productos inicializado correctamente');
 }
-
 // =============================================
 // FUNCIONES PARA MANEJO HÍBRIDO DE IMÁGENES
 // =============================================
@@ -2659,162 +2675,251 @@ function showNotification(message, type) {
 
 // 30. Cálculo de valor total
 function calculateTotalValue() {
-    const price = parseFloat(document.getElementById('product-price').value) || 0;
-    const stock = parseInt(document.getElementById('product-stock').value) || 0;
+    const priceInput = document.getElementById('product-price');
+    const stockInput = document.getElementById('product-stock');
+    const totalInput = document.getElementById('product-total');
+    
+    if (!priceInput || !stockInput || !totalInput) {
+        console.warn('❌ Elementos para cálculo de valor total no encontrados');
+        return;
+    }
+    
+    const price = parseFloat(priceInput.value) || 0;
+    const stock = parseInt(stockInput.value) || 0;
     const total = price * stock;
-    document.getElementById('product-total').value = total.toFixed(2);
+    
+    totalInput.value = total.toFixed(2);
 }
-
 // 31. Manejar envío del formulario de producto - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
 async function handleProductSubmit(e) {
     e.preventDefault();
     
-    // ✅ CORRECCIÓN: Verificar que los elementos existen antes de usarlos
-    const categorySelect = document.getElementById('product-category');
-    const nameInput = document.getElementById('product-name');
-    const priceInput = document.getElementById('product-price');
-    const stockInput = document.getElementById('product-stock');
-    const minStockInput = document.getElementById('product-min-stock');
+    console.log('🔄 Iniciando envío del formulario...');
     
+    // ✅ CORRECCIÓN COMPLETA: Función helper para obtener elementos de forma segura
+    const getElement = (id) => {
+        const element = document.getElementById(id);
+        if (!element) {
+            console.error(`❌ Elemento no encontrado: ${id}`);
+            return null;
+        }
+        return element;
+    };
+
+    // Obtener elementos de forma segura
+    const categorySelect = getElement('product-category');
+    const nameInput = getElement('product-name');
+    const priceInput = getElement('product-price');
+    const stockInput = getElement('product-stock');
+    const minStockInput = getElement('product-min-stock');
+    const imageUrlInput = getElement('product-image-url');
+    const imageBase64Input = getElement('product-image-base64');
+    const descriptionInput = getElement('product-description');
+    
+    // Verificar que los elementos críticos existen
     if (!categorySelect || !nameInput || !priceInput || !stockInput) {
-        console.error('❌ Elementos del formulario no encontrados:', {
+        console.error('❌ Elementos críticos del formulario no encontrados:', {
             categorySelect: !!categorySelect,
             nameInput: !!nameInput,
             priceInput: !!priceInput,
             stockInput: !!stockInput
         });
-        showNotification('Error: Campos del formulario no encontrados', 'error');
+        showNotification('Error: Campos del formulario no encontrados. Recarga la página.', 'error');
         return;
     }
     
-    // OBTENER EL NOMBRE DE LA CATEGORÍA SELECCIONADA
-    let categoryName = '';
+    // ✅ CORRECCIÓN: Obtener valores de forma segura
+    const name = nameInput.value ? nameInput.value.trim() : '';
+    const price = priceInput.value ? parseFloat(priceInput.value) : 0;
+    const stock = stockInput.value ? parseInt(stockInput.value) : 0;
+    const minStock = minStockInput && minStockInput.value ? parseInt(minStockInput.value) : 0;
     const categoryId = categorySelect.value;
+    const imageUrl = imageUrlInput && imageUrlInput.value ? imageUrlInput.value.trim() : '';
+    const imageBase64 = imageBase64Input && imageBase64Input.value ? imageBase64Input.value : '';
+    const description = descriptionInput && descriptionInput.value ? descriptionInput.value.trim() : '';
+
+    console.log('📦 Datos del producto:', {
+        name, price, stock, minStock, categoryId, 
+        imageUrl: imageUrl ? 'URL proporcionada' : 'Sin URL',
+        imageBase64: imageBase64 ? 'Base64 proporcionado' : 'Sin Base64',
+        description
+    });
     
-    if (categoryId) {
+    // ✅ CORRECCIÓN: Obtener el nombre de la categoría de forma segura
+    let categoryName = '';
+    if (categoryId && currentCategories) {
         const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
         if (selectedCategory) {
             categoryName = selectedCategory.name;
             console.log('✅ Categoría seleccionada:', categoryName);
+        } else {
+            console.warn('⚠️ Categoría no encontrada con ID:', categoryId);
+            // Si no se encuentra la categoría, usar el texto del select
+            const selectedOption = categorySelect.options[categorySelect.selectedIndex];
+            if (selectedOption) {
+                categoryName = selectedOption.text;
+            }
         }
     }
     
     const productData = {
-        name: nameInput.value.trim(),
-        price: parseFloat(priceInput.value),
-        stock: parseInt(stockInput.value),
-        min_stock: parseInt(minStockInput?.value || '0') || 0, // ✅ Campo seguro
-        image_url: document.getElementById('product-image')?.value.trim() || '',
-        image_base64: document.getElementById('product-image-base64')?.value || '', // ✅ Base64
+        name: name,
+        price: price,
+        stock: stock,
+        min_stock: minStock,
+        image_url: imageUrl,
+        image_base64: imageBase64,
         category: categoryName,
-        description: document.getElementById('product-description')?.value.trim() || ''
+        description: description
     };
     
-    console.log('📦 Datos del producto a enviar:', productData);
+    console.log('📤 Datos finales del producto a enviar:', productData);
     
-    // Validaciones
-    if (!productData.name || !productData.price || productData.stock === undefined) {
-        showNotification('Complete los campos requeridos (Nombre, Precio, Stock)', 'error');
+    // ✅ CORRECCIÓN: Validaciones mejoradas
+    if (!productData.name) {
+        showNotification('El nombre del producto es requerido', 'error');
+        nameInput.focus();
         return;
     }
     
-    if (productData.price <= 0) {
+    if (isNaN(productData.price) || productData.price <= 0) {
         showNotification('El precio debe ser mayor a 0', 'error');
+        priceInput.focus();
         return;
     }
     
-    if (productData.stock < 0) {
+    if (isNaN(productData.stock) || productData.stock < 0) {
         showNotification('El stock no puede ser negativo', 'error');
+        stockInput.focus();
         return;
     }
     
-    if (productData.min_stock < 0) {
+    if (isNaN(productData.min_stock) || productData.min_stock < 0) {
         showNotification('El stock mínimo no puede ser negativo', 'error');
+        if (minStockInput) minStockInput.focus();
         return;
     }
     
     try {
         let response;
         let url;
+        let method;
         
         if (editingProductId) {
             // MODO EDICIÓN: Actualizar producto existente
             console.log('✏️ Actualizando producto existente ID:', editingProductId);
             url = `/api/products/${editingProductId}`;
-            response = await fetch(url, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
+            method = 'PUT';
         } else {
             // MODO CREACIÓN: Crear nuevo producto
-            console.log('🆕 Creando nuevo producto:', productData);
+            console.log('🆕 Creando nuevo producto');
             url = '/api/products';
-            response = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
+            method = 'POST';
+        }
+        
+        console.log('🌐 Enviando solicitud:', { url, method, productData });
+        
+        response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(productData)
+        });
+        
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
         }
         
         const result = await response.json();
         console.log('📨 Respuesta del servidor:', result);
         
         if (result.success) {
+            // Recargar productos y actualizar interfaz
             await loadProducts();
+            
+            // Resetear formulario
             resetForm();
+            
+            // Mostrar mensaje de éxito
             showNotification(
-                editingProductId ? 'Producto actualizado exitosamente' : 'Producto agregado exitosamente', 
+                editingProductId ? '✅ Producto actualizado exitosamente' : '✅ Producto agregado exitosamente', 
                 'success'
             );
+            
+            // Limpiar ID de edición
             editingProductId = null;
+            
         } else {
-            throw new Error(result.message || 'Error desconocido');
+            throw new Error(result.message || 'Error desconocido del servidor');
         }
         
     } catch (error) {
-        console.error('Error al procesar producto:', error);
+        console.error('❌ Error al procesar producto:', error);
         showNotification('Error al procesar producto: ' + error.message, 'error');
     }
 }
 
 // 32. Resetear formulario - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
 function resetForm() {
-    const form = document.getElementById('product-form');
-    if (form) {
-        form.reset();
-        document.getElementById('product-total').value = '';
-        document.getElementById('product-min-stock').value = '0';
-        
-        // Limpiar campos de imagen
-        const base64Input = document.getElementById('product-image-base64');
-        if (base64Input) base64Input.value = '';
-        
-        clearImagePreview();
-        
-        // Restaurar botón a estado normal
-        const submitButton = document.querySelector('#product-form button[type="submit"]');
-        if (submitButton) {
-            submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-            submitButton.classList.remove('btn-primary');
-            submitButton.classList.add('btn-success');
+    console.log('🔄 Reseteando formulario...');
+    
+    const getElement = (id) => {
+        const element = document.getElementById(id);
+        if (!element) {
+            console.warn(`⚠️ Elemento no encontrado: ${id}`);
+            return null;
         }
-        
-        // Ocultar botón de cancelar
-        const cancelButton = document.getElementById('cancel-edit-btn');
-        if (cancelButton) {
-            cancelButton.style.display = 'none';
+        return element;
+    };
+    
+    // Limpiar todos los campos del formulario de forma segura
+    const fields = [
+        'product-name', 'product-price', 'product-stock', 'product-min-stock',
+        'product-image-url', 'product-image-base64', 'product-description'
+    ];
+    
+    fields.forEach(fieldId => {
+        const element = getElement(fieldId);
+        if (element) {
+            element.value = '';
         }
-        
-        // Resetear ID de edición
-        editingProductId = null;
+    });
+    
+    // Limpiar select de categoría
+    const categorySelect = getElement('product-category');
+    if (categorySelect) {
+        categorySelect.value = '';
     }
+    
+    // Limpiar campo de valor total
+    const totalInput = getElement('product-total');
+    if (totalInput) {
+        totalInput.value = '';
+    }
+    
+    // Limpiar preview de imagen
+    clearImagePreview();
+    
+    // Restaurar botón a estado normal
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
+    }
+    
+    // Ocultar botón de cancelar
+    const cancelButton = getElement('cancel-edit-btn');
+    if (cancelButton) {
+        cancelButton.style.display = 'none';
+    }
+    
+    // Resetear ID de edición
+    editingProductId = null;
+    
+    console.log('✅ Formulario reseteado correctamente');
 }
-
 // 33. Funciones de edición y eliminación - ACTUALIZADAS CON MANEJO HÍBRIDO DE IMÁGENES
 
 // Función de edición mejorada
@@ -2829,34 +2934,61 @@ function editProduct(productId) {
     
     console.log('📋 Datos del producto a editar:', product);
     
-    // Llenar el formulario con los datos del producto
-    document.getElementById('product-name').value = product.name || '';
-    document.getElementById('product-price').value = product.price || '';
-    document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-min-stock').value = product.min_stock || '0'; // ✅ Stock mínimo
-    document.getElementById('product-image-url').value = product.image_url || '';
-    document.getElementById('product-description').value = product.description || '';
+    // ✅ CORRECCIÓN: Función segura para establecer valores
+    const setValue = (elementId, value) => {
+        const element = document.getElementById(elementId);
+        if (element) {
+            // Convertir valores null/undefined a string vacío
+            const safeValue = value !== null && value !== undefined ? value : '';
+            element.value = safeValue;
+        } else {
+            console.warn(`⚠️ Elemento no encontrado al editar: ${elementId}`);
+        }
+    };
     
-    // Si el producto ya tiene Base64, cargarlo
+    // Llenar el formulario con los datos del producto
+    setValue('product-name', product.name);
+    setValue('product-price', product.price);
+    setValue('product-stock', product.stock);
+    setValue('product-min-stock', product.min_stock || 0);
+    setValue('product-description', product.description);
+    
+    // ✅ CORRECCIÓN: Manejar imagen de forma segura
     if (product.image_base64) {
-        document.getElementById('product-image-base64').value = product.image_base64;
+        // Es una imagen Base64
+        setValue('product-image-base64', product.image_base64);
+        setValue('product-image-url', ''); // Limpiar URL
         showImagePreview(product.image_base64);
+    } else if (product.image_url) {
+        // Es una URL
+        setValue('product-image-url', product.image_url);
+        setValue('product-image-base64', ''); // Limpiar Base64
+        // No mostrar preview para URLs por ahora
+        clearImagePreview();
+    } else {
+        // Sin imagen
+        setValue('product-image-url', '');
+        setValue('product-image-base64', '');
+        clearImagePreview();
     }
     
-    // Seleccionar la categoría correcta
+    // ✅ CORRECCIÓN: Seleccionar la categoría correcta de forma segura
     const categorySelect = document.getElementById('product-category');
-    if (product.category) {
-        const categoryOption = Array.from(categorySelect.options).find(
-            option => option.text === product.category
+    if (categorySelect && product.category) {
+        // Buscar la opción que coincida con el nombre de la categoría
+        const options = Array.from(categorySelect.options);
+        const categoryOption = options.find(option => 
+            option.text === product.category || option.value === product.category
         );
+        
         if (categoryOption) {
             categorySelect.value = categoryOption.value;
             console.log('✅ Categoría seleccionada para edición:', product.category);
         } else {
-            console.log('⚠️ Categoría no encontrada en el select:', product.category);
+            console.warn('⚠️ Categoría no encontrada en el select:', product.category);
             categorySelect.value = '';
         }
-    } else {
+    } else if (categorySelect) {
         categorySelect.value = '';
     }
     
@@ -2880,10 +3012,15 @@ function editProduct(productId) {
     // Guardar ID del producto en edición
     editingProductId = productId;
     
-    showNotification(`Editando producto: ${product.name} - Desplázate al formulario`, 'info');
+    showNotification(`Editando producto: ${product.name}`, 'info');
     
     // Desplazarse al formulario
-    document.getElementById('product-form').scrollIntoView({ behavior: 'smooth' });
+    const form = document.getElementById('product-form');
+    if (form) {
+        form.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    console.log('✅ Formulario de edición configurado');
 }
 
 async function deleteProduct(productId) {
@@ -3203,15 +3340,20 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Pequeño delay para asegurar que todo esté listo
     setTimeout(() => {
-        initializeProductsModule();
-        initializeInventoryModule();
-        
-        // Verificación de que todo funcionó
-        setTimeout(() => {
-            console.log('✅ Módulo de productos inicializado completamente');
-            console.log('📊 Productos cargados:', currentProducts ? currentProducts.length : 0);
-            console.log('📂 Categorías cargadas:', currentCategories ? currentCategories.length : 0);
-        }, 1000);
+        try {
+            initializeProductsModule();
+            initializeInventoryModule();
+            
+            // Verificación de que todo funcionó
+            setTimeout(() => {
+                console.log('✅ Módulo de productos inicializado completamente');
+                console.log('📊 Productos cargados:', currentProducts ? currentProducts.length : 0);
+                console.log('📂 Categorías cargadas:', currentCategories ? currentCategories.length : 0);
+            }, 1000);
+        } catch (error) {
+            console.error('❌ Error crítico en inicialización:', error);
+            showNotification('Error al inicializar el módulo de productos: ' + error.message, 'error');
+        }
     }, 100);
 });
 
@@ -3219,6 +3361,7 @@ document.addEventListener('DOMContentLoaded', function() {
 window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
+    showNotification('Error inesperado en la aplicación. Consulta la consola para más detalles.', 'error');
 });
 
 // Hacer funciones disponibles globalmente para los onclick
@@ -3262,4 +3405,5 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
