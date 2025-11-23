@@ -2,7 +2,7 @@
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import UserMixin 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from sqlalchemy import func, text
 from sqlalchemy.dialects.postgresql import JSONB
 import json
@@ -123,21 +123,21 @@ class User(db.Model, UserMixin):
     __tablename__ = 'users'
     
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.Text, nullable=True)  # ✅ Coincide con BD: text, nullable
-    email = db.Column(db.Text, nullable=False)    # ✅ Coincide con BD: text
-    password_hash = db.Column(db.Text, nullable=True)  # ✅ Coincide con BD: text, nullable
-    full_name = db.Column(db.Text)                # ✅ Coincide con BD: text
-    phone = db.Column(db.Text)                    # ✅ Coincide con BD: text
-    role = db.Column(db.Text, default='user')     # ✅ Coincide con BD: text
+    username = db.Column(db.Text, nullable=True)
+    email = db.Column(db.Text, nullable=False)
+    password_hash = db.Column(db.Text, nullable=True)
+    full_name = db.Column(db.Text)
+    phone = db.Column(db.Text)
+    role = db.Column(db.Text, default='user')
     is_active = db.Column(db.Boolean, default=True)
     is_blocked = db.Column(db.Boolean, default=False)
-    last_login = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    last_login = db.Column(db.Date)  # ✅ Cambiado a Date
+    created_at = db.Column(db.Date, default=date.today)  # ✅ Cambiado a Date
+    updated_at = db.Column(db.Date, default=date.today)  # ✅ Cambiado a Date
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
-    department = db.Column(db.Text)               # ✅ Coincide con BD: text
-    name = db.Column(db.Text)                     # ✅ Coincide con BD: text
-    address = db.Column(db.Text)                  # ✅ Coincide con BD: text
+    department = db.Column(db.Text)
+    name = db.Column(db.Text)
+    address = db.Column(db.Text)
     
     # Relaciones
     client = db.relationship('Client', back_populates='users')
@@ -155,7 +155,7 @@ class User(db.Model, UserMixin):
         
     @property
     def is_active(self):
-        return not self.is_blocked and self._is_active
+        return not self.is_blocked
     
     @property
     def is_anonymous(self):
@@ -179,7 +179,7 @@ class User(db.Model, UserMixin):
     
     def update_login_info(self):
         """Actualiza la información de último login"""
-        self.last_login = datetime.utcnow()
+        self.last_login = date.today()
         db.session.commit()
     
     def to_dict(self):
@@ -202,62 +202,9 @@ class User(db.Model, UserMixin):
             'address': self.address
         }
     
-    @classmethod
-    def create_user(cls, email, full_name, role, password=None, **kwargs):
-        """Método de clase para crear usuarios de forma segura"""
-        # Verificar si el usuario ya existe
-        if cls.query.filter_by(email=email).first():
-            raise ValueError("El email ya está registrado")
-        
-        # Generar username si no se proporciona
-        username = kwargs.get('username')
-        if not username:
-            username = email
-        
-        # Crear instancia
-        user = cls(
-            username=username,
-            email=email,
-            full_name=full_name,
-            role=role,
-            **kwargs
-        )
-        
-        # Establecer contraseña
-        if password:
-            user.set_password(password)
-        else:
-            # Generar contraseña temporal
-            import secrets
-            import string
-            alphabet = string.ascii_letters + string.digits
-            temp_password = ''.join(secrets.choice(alphabet) for i in range(12))
-            user.set_password(temp_password)
-        
-        return user
-    
-    def update_user(self, **kwargs):
-        """Actualizar usuario de forma segura"""
-        for key, value in kwargs.items():
-            if hasattr(self, key) and key not in ['id', 'password_hash']:
-                setattr(self, key, value)
-        
-        self.updated_at = datetime.utcnow()
-    
-    def block_user(self):
-        """Bloquear usuario"""
-        self.is_blocked = True
-        self.is_active = False
-        self.updated_at = datetime.utcnow()
-    
-    def unblock_user(self):
-        """Desbloquear usuario"""
-        self.is_blocked = False
-        self.is_active = True
-        self.updated_at = datetime.utcnow()
-    
     def __repr__(self):
         return f'<User {self.username} ({self.email})>'
+
 class Module(db.Model):
     __tablename__ = 'modules'
     
@@ -668,5 +615,6 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
