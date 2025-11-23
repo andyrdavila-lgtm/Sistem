@@ -8398,6 +8398,7 @@ def superadmin_users():
 def superadmin_create_user():
     try:
         data = request.get_json()
+        print(f"✅ Datos recibidos para crear usuario: {data}")
         
         # Validaciones básicas
         if not data:
@@ -8422,18 +8423,43 @@ def superadmin_create_user():
         if data.get('password'):
             from werkzeug.security import generate_password_hash
             password_hash = generate_password_hash(data['password'])
+        else:
+            # ✅ Si no hay contraseña, generar una automáticamente
+            import secrets
+            import string
+            alphabet = string.ascii_letters + string.digits
+            auto_password = ''.join(secrets.choice(alphabet) for i in range(12))
+            password_hash = generate_password_hash(auto_password)
+            print(f"🔐 Contraseña automática generada: {auto_password}")
         
-        # ✅ CORRECCIÓN: Usar email como username si no se proporciona username
-        username = data.get('username', data['email'])
+        # ✅ CORRECCIÓN: Manejar username según la estructura real de la BD
+        username = data.get('username')
+        if not username:
+            # Si no viene username, usar el email
+            username = data['email']
+        
+        # ✅ CORRECCIÓN: Verificar unicidad del username
+        existing_username = User.query.filter_by(username=username).first()
+        if existing_username:
+            # Si el username ya existe, generar uno único
+            base_username = username.split('@')[0]  # parte antes del @
+            counter = 1
+            while True:
+                new_username = f"{base_username}{counter}"
+                if not User.query.filter_by(username=new_username).first():
+                    username = new_username
+                    break
+                counter += 1
         
         # Crear nuevo usuario
         new_user = User(
-            username=username,  # ✅ Usar username explícitamente
+            username=username,  # ✅ Ahora manejado correctamente
             email=data['email'],
-            password_hash=password_hash,
+            password_hash=password_hash,  # ✅ Ahora puede ser None según la BD
             full_name=data['full_name'],
             role=data['role'],
             is_active=data.get('is_active', True),
+            is_blocked=data.get('is_blocked', False),
             client_id=client_id,
             phone=data.get('phone', ''),
             department=data.get('department', ''),
@@ -8444,12 +8470,13 @@ def superadmin_create_user():
         db.session.add(new_user)
         db.session.commit()
         
-        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}, Email: {new_user.email}")
+        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}, Username: {new_user.username}")
         
         return jsonify({
             'success': True, 
             'message': 'Usuario creado correctamente',
-            'user_id': new_user.id
+            'user_id': new_user.id,
+            'username': new_user.username
         }), 201
         
     except Exception as e:
@@ -20794,6 +20821,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
