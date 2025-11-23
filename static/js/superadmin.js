@@ -941,80 +941,33 @@ async function loadClientsForUserModal() {
 }
 
 async function saveUser() {
-    console.log('🔧 saveUser() iniciado...');
-    
-    // Obtener valores de los campos
-    const name = document.getElementById('user-name');
-    const email = document.getElementById('user-email');
-    const password = document.getElementById('user-password');
-    const confirmPassword = document.getElementById('user-password-confirm');
-    
-    // Verificar que los elementos existen
-    if (!name || !email || !password || !confirmPassword) {
-        console.error('❌ No se encontraron algunos elementos del formulario');
-        showAlert('Error: No se pudieron encontrar los campos del formulario', 'error');
-        return;
-    }
-    
-    const formData = {
-        full_name: name.value,
-        email: email.value,
-        role: document.getElementById('user-role').value,
-        client_id: document.getElementById('user-client').value || null,
-        is_active: document.getElementById('user-status').value === 'active',
-        phone: document.getElementById('user-phone').value || '',
-        department: document.getElementById('user-department').value || ''
-    };
-
-    console.log('📦 Datos del usuario a guardar:', formData);
-
-    // Validación de contraseña
-    const passwordValue = password.value;
-    const confirmPasswordValue = confirmPassword.value;
-    
-    // Para nuevos usuarios, la contraseña es requerida
-    if (!currentEditingId) {
-        if (!passwordValue) {
-            showAlert('La contraseña es requerida para nuevos usuarios', 'error');
-            return;
-        }
-    }
-    
-    // Si se proporciona contraseña, validarla
-    if (passwordValue || confirmPasswordValue) {
-        const passwordError = validatePassword(passwordValue, confirmPasswordValue);
-        if (passwordError) {
-            showAlert(passwordError, 'error');
-            return;
-        }
-        formData.password = passwordValue;
-    }
-    
-    // Validaciones básicas
-    if (!formData.full_name || !formData.email) {
-        showAlert('Nombre y email son requeridos', 'error');
-        return;
-    }
-
-    if (!isValidEmail(formData.email)) {
-        showAlert('Email no es válido', 'error');
-        return;
-    }
-
-    console.log('🚀 Enviando datos al servidor...');
+    console.log('🔧 saveUser() - USANDO MÉTODO NATIVO...');
     setLoadingState('user-submit', true);
-
+    
     try {
-        const url = currentEditingId ? 
-            `${API_ENDPOINTS.USERS}/${currentEditingId}` : 
-            API_ENDPOINTS.USERS;
-        
-        const method = currentEditingId ? 'PUT' : 'POST';
-        
-        console.log(`📡 Enviando ${method} a: ${url}`);
-        
-        const response = await fetch(url, {
-            method: method,
+        const formData = {
+            email: document.getElementById('user-email').value.trim(),
+            full_name: document.getElementById('user-name').value.trim(),
+            role: document.getElementById('user-role').value,
+            client_id: document.getElementById('user-client').value || null,
+            is_active: document.getElementById('user-status').value === 'active',
+            phone: document.getElementById('user-phone').value.trim() || '',
+            department: document.getElementById('user-department').value.trim() || '',
+            password: document.getElementById('user-password').value || 'Temp123456'
+        };
+
+        console.log('📦 Datos a enviar:', formData);
+
+        // PRIMERO: Reparar la secuencia si es necesario
+        console.log('🔧 Verificando secuencia de IDs...');
+        const fixResponse = await fetch('/api/debug/fix-user-id-sequence');
+        const fixResult = await fixResponse.json();
+        console.log('🛠️ Resultado reparación secuencia:', fixResult);
+
+        // LUEGO: Crear usuario con endpoint nativo
+        console.log('🚀 Creando usuario con método nativo...');
+        const response = await fetch('/api/superadmin/users-native', {
+            method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -1022,26 +975,26 @@ async function saveUser() {
         });
         
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            const errorText = await response.text();
+            console.error('❌ Error HTTP:', response.status, errorText);
+            throw new Error(`Error del servidor: ${response.status}`);
         }
         
         const result = await response.json();
-        console.log('📨 Respuesta del servidor:', result);
+        console.log('✅ Respuesta completa:', result);
         
         if (result.success) {
-            showAlert(
-                currentEditingId ? 'Usuario actualizado correctamente' : 'Usuario creado correctamente',
-                'success'
-            );
+            showAlert(`✅ Usuario creado correctamente! ID: ${result.user_id}`, 'success');
             closeUserModal();
             loadUsers();
             loadDashboardStats();
         } else {
-            throw new Error(result.message || 'Error al guardar el usuario');
+            throw new Error(result.message || 'Error al crear usuario');
         }
+        
     } catch (error) {
-        console.error('❌ Error en saveUser:', error);
-        showAlert('Error al guardar usuario: ' + error.message, 'error');
+        console.error('❌ Error completo en saveUser:', error);
+        showAlert('❌ Error: ' + error.message, 'error');
     } finally {
         setLoadingState('user-submit', false);
     }
@@ -4170,4 +4123,5 @@ input:disabled + .slider {
 
 const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
+
 document.head.appendChild(styleSheet);
