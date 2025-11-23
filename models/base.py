@@ -118,35 +118,43 @@ class Client(db.Model):
     def __repr__(self):
         return f'<Client {self.business_name}>'
 
-class User(db.Model):
+class User(db.Model, UserMixin):
     __tablename__ = 'users'
     
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128), nullable=False)
-    full_name = db.Column(db.String(100))
-    phone = db.Column(db.String(20))
-    department = db.Column(db.String(100))
-    role = db.Column(db.String(20), default='user')
+    username = db.Column(db.Text, nullable=True)  # ✅ Coincide con BD: text, nullable
+    email = db.Column(db.Text, nullable=False)    # ✅ Coincide con BD: text
+    password_hash = db.Column(db.Text, nullable=True)  # ✅ Coincide con BD: text, nullable
+    full_name = db.Column(db.Text)                # ✅ Coincide con BD: text
+    phone = db.Column(db.Text)                    # ✅ Coincide con BD: text
+    role = db.Column(db.Text, default='user')     # ✅ Coincide con BD: text
     is_active = db.Column(db.Boolean, default=True)
     is_blocked = db.Column(db.Boolean, default=False)
     last_login = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
+    department = db.Column(db.Text)               # ✅ Coincide con BD: text
+    name = db.Column(db.Text)                     # ✅ Coincide con BD: text
+    address = db.Column(db.Text)                  # ✅ Coincide con BD: text
     
+    # Relaciones
     client = db.relationship('Client', back_populates='users')
     
-    # Métodos corregidos para Flask-Login
+    def __init__(self, **kwargs):
+        # Asegurar que username tenga un valor por defecto si no se proporciona
+        if 'username' not in kwargs or not kwargs['username']:
+            kwargs['username'] = kwargs.get('email', '')
+        super().__init__(**kwargs)
+    
+    # Métodos para Flask-Login
     @property
     def is_authenticated(self):
         return True
         
     @property
-    def is_active_user(self):
-        return self.is_active
+    def is_active(self):
+        return not self.is_blocked and self._is_active
     
     @property
     def is_anonymous(self):
@@ -156,14 +164,99 @@ class User(db.Model):
         return str(self.id)
     
     def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
+        """Hash y guarda la contraseña"""
+        if password:
+            self.password_hash = generate_password_hash(password)
+        else:
+            self.password_hash = None
     
     def check_password(self, password):
+        """Verifica la contraseña"""
+        if not self.password_hash or not password:
+            return False
         return check_password_hash(self.password_hash, password)
     
+    def update_login_info(self):
+        """Actualiza la información de último login"""
+        self.last_login = datetime.utcnow()
+        db.session.commit()
+    
+    def to_dict(self):
+        """Convierte el usuario a diccionario para JSON"""
+        return {
+            'id': self.id,
+            'username': self.username,
+            'email': self.email,
+            'full_name': self.full_name,
+            'phone': self.phone,
+            'role': self.role,
+            'is_active': self.is_active,
+            'is_blocked': self.is_blocked,
+            'last_login': self.last_login.isoformat() if self.last_login else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'client_id': self.client_id,
+            'department': self.department,
+            'name': self.name,
+            'address': self.address
+        }
+    
+    @classmethod
+    def create_user(cls, email, full_name, role, password=None, **kwargs):
+        """Método de clase para crear usuarios de forma segura"""
+        # Verificar si el usuario ya existe
+        if cls.query.filter_by(email=email).first():
+            raise ValueError("El email ya está registrado")
+        
+        # Generar username si no se proporciona
+        username = kwargs.get('username')
+        if not username:
+            username = email
+        
+        # Crear instancia
+        user = cls(
+            username=username,
+            email=email,
+            full_name=full_name,
+            role=role,
+            **kwargs
+        )
+        
+        # Establecer contraseña
+        if password:
+            user.set_password(password)
+        else:
+            # Generar contraseña temporal
+            import secrets
+            import string
+            alphabet = string.ascii_letters + string.digits
+            temp_password = ''.join(secrets.choice(alphabet) for i in range(12))
+            user.set_password(temp_password)
+        
+        return user
+    
+    def update_user(self, **kwargs):
+        """Actualizar usuario de forma segura"""
+        for key, value in kwargs.items():
+            if hasattr(self, key) and key not in ['id', 'password_hash']:
+                setattr(self, key, value)
+        
+        self.updated_at = datetime.utcnow()
+    
+    def block_user(self):
+        """Bloquear usuario"""
+        self.is_blocked = True
+        self.is_active = False
+        self.updated_at = datetime.utcnow()
+    
+    def unblock_user(self):
+        """Desbloquear usuario"""
+        self.is_blocked = False
+        self.is_active = True
+        self.updated_at = datetime.utcnow()
+    
     def __repr__(self):
-        return f'<User {self.username}>'
-
+        return f'<User {self.username} ({self.email})>'
 class Module(db.Model):
     __tablename__ = 'modules'
     
@@ -574,3 +667,4 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
