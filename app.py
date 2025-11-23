@@ -15088,15 +15088,15 @@ def exportar_facturas_post():
 @app.route('/api/products', methods=['GET', 'POST'])
 @login_required
 def products_api():
-    """API para gestionar productos - ESTRUCTURA REAL"""
+    """API para gestionar productos - CON SOPORTE BASE64"""
     try:
         if request.method == 'GET':
             client_id = current_user.client_id
             
-            # Consulta usando la estructura real
+            # Consulta actualizada para incluir image_base64
             from sqlalchemy import text
             query = text("""
-                SELECT id, name, description, price, stock, image_url, category, 
+                SELECT id, name, description, price, stock, image_url, image_base64, category, 
                        low_stock_threshold, is_active, created_at, created_by
                 FROM products 
                 WHERE client_id = :client_id
@@ -15115,11 +15115,12 @@ def products_api():
                     'description': product_dict.get('description', ''),
                     'price': float(product_dict.get('price', 0)),
                     'stock': int(product_dict.get('stock', 0)),
-                    'min_stock': int(product_dict.get('low_stock_threshold', 0)),  # Mapear low_stock_threshold a min_stock
+                    'min_stock': int(product_dict.get('low_stock_threshold', 0)),
                     'category': product_dict.get('category', ''),
-                    'category_name': product_dict.get('category', 'General'),  # Usar el campo category directamente
-                    'sku': '',  # No existe en la estructura
+                    'category_name': product_dict.get('category', 'General'),
+                    'sku': '',
                     'image_url': product_dict.get('image_url', ''),
+                    'image_base64': product_dict.get('image_base64', ''),  # NUEVO CAMPO
                     'is_active': bool(product_dict.get('is_active', True)),
                     'created_at': product_dict.get('created_at').isoformat() if product_dict.get('created_at') else None
                 })
@@ -15140,13 +15141,17 @@ def products_api():
                     'message': 'Nombre y precio son requeridos'
                 }), 400
             
-            # Insertar usando estructura real
+            # Insertar con soporte para Base64
             from sqlalchemy import text
             insert_query = text("""
-                INSERT INTO products (name, description, price, stock, image_url, category, 
-                                    low_stock_threshold, is_active, created_by, client_id, created_at, updated_at)
-                VALUES (:name, :description, :price, :stock, :image_url, :category, 
-                       :low_stock_threshold, :is_active, :created_by, :client_id, NOW(), NOW())
+                INSERT INTO products (
+                    name, description, price, stock, image_url, image_base64, category, 
+                    low_stock_threshold, is_active, created_by, client_id, created_at, updated_at
+                )
+                VALUES (
+                    :name, :description, :price, :stock, :image_url, :image_base64, :category, 
+                    :low_stock_threshold, :is_active, :created_by, :client_id, NOW(), NOW()
+                )
             """)
             
             db.session.execute(insert_query, {
@@ -15155,8 +15160,9 @@ def products_api():
                 'price': float(data['price']),
                 'stock': int(data.get('stock', 0)),
                 'image_url': data.get('image_url', ''),
+                'image_base64': data.get('image_base64', ''),  # NUEVO CAMPO
                 'category': data.get('category', ''),
-                'low_stock_threshold': data.get('min_stock', 0),  # Mapear min_stock a low_stock_threshold
+                'low_stock_threshold': data.get('min_stock', 0),
                 'is_active': data.get('is_active', True),
                 'created_by': current_user.id,
                 'client_id': client_id
@@ -15180,7 +15186,7 @@ def products_api():
 @app.route('/api/products/<int:product_id>', methods=['PUT', 'DELETE'])
 @login_required
 def product_detail_api(product_id):
-    """API para actualizar o eliminar un producto específico - ESTRUCTURA REAL"""
+    """API para actualizar o eliminar un producto específico - CON BASE64"""
     try:
         client_id = current_user.client_id
         
@@ -15198,7 +15204,7 @@ def product_detail_api(product_id):
         if request.method == 'PUT':
             data = request.get_json()
             
-            # Construir consulta de actualización
+            # Construir consulta de actualización con Base64
             update_fields = []
             update_params = {'id': product_id, 'client_id': client_id}
             
@@ -15223,12 +15229,15 @@ def product_detail_api(product_id):
             if 'image_url' in data:
                 update_fields.append("image_url = :image_url")
                 update_params['image_url'] = data.get('image_url', '')
+            if 'image_base64' in data:  # NUEVO CAMPO
+                update_fields.append("image_base64 = :image_base64")
+                update_params['image_base64'] = data.get('image_base64', '')
             if 'is_active' in data:
                 update_fields.append("is_active = :is_active")
                 update_params['is_active'] = data.get('is_active', True)
             
             if update_fields:
-                update_fields.append("updated_at = NOW()")
+                update_fields.append("updated_at = NOW()")  # PostgreSQL usa NOW()
                 update_query = text(f"""
                     UPDATE products 
                     SET {', '.join(update_fields)}
@@ -22363,6 +22372,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
