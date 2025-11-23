@@ -106,6 +106,9 @@ function showMainContent() {
                     <button class="catalog-action-btn secondary" id="gestionar-productos">
                         <i class="fas fa-cog"></i> Gestionar
                     </button>
+                    <button class="catalog-action-btn secondary" onclick="checkImageStatus()">
+                        <i class="fas fa-chart-bar"></i> Verificar Imágenes
+                    </button>
                 </div>
             </div>
         </div>
@@ -268,6 +271,9 @@ function createCatalogProductCard(product) {
     const card = document.createElement('div');
     card.className = 'product-magazine-card';
     
+    // Para la web, usar URL normal (más rápido) - NO Base64
+    const imageUrl = getProductImageUrl(product, false); // ← false para web
+    
     // Determinar badges basados en estado del producto
     const badges = [];
     if (product.stock === 0) {
@@ -283,8 +289,6 @@ function createCatalogProductCard(product) {
         badges.push('<div class="magazine-badge badge-new">Nuevo</div>');
     }
     
-    // Usar imagen base64 para mejor compatibilidad con PDF
-    const imageUrl = getProductImageUrl(product);
     const displayPrice = product.price || 0;
     const categoryName = product.category_name || product.category || 'Sin categoría';
     const productId = product.id;
@@ -597,128 +601,21 @@ function toggleViewMode(mode) {
 }
 
 // =============================================
-// FUNCIONES DE GENERACIÓN DE PDF (SOLUCIÓN COMPLETA)
+// FUNCIONES DE GENERACIÓN DE PDF (SOLUCIÓN MEJORADA)
 // =============================================
 
 async function generateCatalogPDF() {
     try {
         showNotification('Generando PDF, por favor espere...', 'info');
         
-        // Verificar que las librerías estén disponibles
-        if (typeof html2canvas === 'undefined' || typeof jspdf === 'undefined') {
-            showNotification('Error: Librerías PDF no cargadas', 'error');
+        // Verificar que hay productos
+        if (!window.currentProducts || window.currentProducts.length === 0) {
+            showNotification('No hay productos para generar el PDF', 'error');
             return;
         }
         
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF('p', 'mm', 'a4');
-        
-        // Obtener el contenedor de productos
-        const productsContainer = document.getElementById('products-container');
-        
-        if (!productsContainer) {
-            showNotification('No se encontró el contenedor de productos', 'error');
-            return;
-        }
-        
-        // Crear un contenedor temporal para el PDF
-        const pdfContainer = document.createElement('div');
-        pdfContainer.style.cssText = `
-            position: fixed;
-            left: -10000px;
-            top: 0;
-            width: 210mm;
-            padding: 20px;
-            background: white;
-            z-index: -1000;
-            font-family: Arial, sans-serif;
-        `;
-        
-        // Clonar el contenido con estilos
-        const contentClone = productsContainer.cloneNode(true);
-        
-        // Aplicar estilos específicos para PDF
-        contentClone.style.width = '100%';
-        contentClone.style.padding = '0';
-        contentClone.style.margin = '0';
-        
-        // Asegurar que las imágenes tengan tamaño fijo para PDF
-        const images = contentClone.querySelectorAll('img');
-        images.forEach(img => {
-            img.style.maxWidth = '100%';
-            img.style.height = 'auto';
-            img.style.display = 'block';
-        });
-        
-        pdfContainer.appendChild(contentClone);
-        document.body.appendChild(pdfContainer);
-        
-        // Esperar a que las imágenes se carguen
-        await preloadImagesInElement(pdfContainer);
-        
-        // Usar html2canvas para capturar el contenido
-        const canvas = await html2canvas(pdfContainer, {
-            scale: 2,
-            useCORS: true,
-            allowTaint: false,
-            logging: false,
-            backgroundColor: '#ffffff'
-        });
-        
-        const imgData = canvas.toDataURL('image/jpeg', 0.9);
-        
-        // Calcular dimensiones para el PDF
-        const imgWidth = 190; // Ancho en mm (con márgenes)
-        const pageHeight = 280; // Altura en mm (con márgenes)
-        const imgHeight = (canvas.height * imgWidth) / canvas.width;
-        let heightLeft = imgHeight;
-        let position = 10; // Margen superior
-        
-        // Agregar título
-        pdf.setFontSize(20);
-        pdf.setTextColor(40, 40, 40);
-        pdf.text('Catálogo Digital', 105, 15, { align: 'center' });
-        
-        pdf.setFontSize(12);
-        pdf.setTextColor(100, 100, 100);
-        pdf.text(`Generado el ${new Date().toLocaleDateString()}`, 105, 22, { align: 'center' });
-        
-        position = 30; // Empezar después del título
-        
-        // Agregar primera página de contenido
-        pdf.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
-        heightLeft -= (pageHeight - position);
-        
-        // Agregar páginas adicionales si es necesario
-        let pageCount = 1;
-        while (heightLeft >= 0 && pageCount < 10) { // Límite de 10 páginas por seguridad
-            position = heightLeft - imgHeight;
-            if (position < 0) {
-                position = 10; // Reset para nueva página
-            }
-            
-            pdf.addPage();
-            pageCount++;
-            pdf.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
-            heightLeft -= pageHeight;
-        }
-        
-        // Agregar pie de página
-        const totalPages = pdf.internal.getNumberOfPages();
-        for (let i = 1; i <= totalPages; i++) {
-            pdf.setPage(i);
-            pdf.setFontSize(10);
-            pdf.setTextColor(150, 150, 150);
-            pdf.text(`Página ${i} de ${totalPages}`, 105, 287, { align: 'center' });
-        }
-        
-        // Descargar PDF
-        pdf.save(`catalogo-digital-${new Date().toISOString().split('T')[0]}.pdf`);
-        
-        // Limpiar
-        document.body.removeChild(pdfContainer);
-        
-        showNotification('PDF generado exitosamente', 'success');
+        // Usar la nueva función mejorada que convierte imágenes a base64
+        await generatePDFWithImages();
         
     } catch (error) {
         console.error('❌ Error generando PDF:', error);
@@ -726,48 +623,496 @@ async function generateCatalogPDF() {
     }
 }
 
-async function preloadImagesInElement(element) {
-    const images = element.querySelectorAll('img');
-    const promises = Array.from(images).map(img => {
-        return new Promise((resolve) => {
-            // Si la imagen ya está en base64, se carga inmediatamente
-            if (img.src.startsWith('data:')) {
-                resolve();
-                return;
+async function generatePDFWithImages() {
+    try {
+        showNotification('Descargando imágenes y generando PDF...', 'info');
+        
+        // Verificar que las librerías estén disponibles
+        if (typeof jspdf === 'undefined') {
+            showNotification('Error: Librería PDF no cargada', 'error');
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        
+        let yPosition = 20;
+        const pageWidth = pdf.internal.pageSize.width;
+        const margin = 20;
+        const contentWidth = pageWidth - (2 * margin);
+
+        // Agregar título
+        pdf.setFontSize(28);
+        pdf.setTextColor(231, 76, 60);
+        pdf.text('CATÁLOGO DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
+        
+        pdf.setFontSize(12);
+        pdf.setTextColor(102, 102, 102);
+        yPosition += 10;
+        pdf.text('Descubre nuestra selección exclusiva de productos', pageWidth / 2, yPosition, { align: 'center' });
+        
+        yPosition += 20;
+
+        // Agrupar productos por categoría
+        const productsByCategory = {};
+        window.currentProducts.forEach(product => {
+            const category = product.category_name || product.category || 'Sin categoría';
+            if (!productsByCategory[category]) {
+                productsByCategory[category] = [];
             }
-            
-            // Si es una URL externa, intentar cargarla
-            const tempImg = new Image();
-            tempImg.crossOrigin = 'Anonymous';
-            tempImg.onload = () => {
-                // Convertir a base64
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                canvas.width = tempImg.naturalWidth;
-                canvas.height = tempImg.naturalHeight;
-                ctx.drawImage(tempImg, 0, 0);
+            productsByCategory[category].push(product);
+        });
+
+        // Procesar cada categoría
+        const categories = Object.keys(productsByCategory);
+        
+        for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex++) {
+            const category = categories[categoryIndex];
+            const products = productsByCategory[category];
+
+            // Verificar si necesitamos nueva página
+            if (yPosition > 250) {
+                pdf.addPage();
+                yPosition = 20;
+            }
+
+            // Encabezado de categoría
+            pdf.setFontSize(18);
+            pdf.setTextColor(44, 62, 80);
+            pdf.setDrawColor(52, 152, 219);
+            pdf.setLineWidth(1);
+            pdf.line(margin, yPosition, pageWidth - margin, yPosition);
+            yPosition += 5;
+            pdf.text(category.toUpperCase(), margin, yPosition);
+            yPosition += 15;
+
+            // Procesar cada producto en la categoría
+            for (let productIndex = 0; productIndex < products.length; productIndex++) {
+                const product = products[productIndex];
+                
+                // Verificar si necesitamos nueva página
+                if (yPosition > 200) {
+                    pdf.addPage();
+                    yPosition = 20;
+                }
+
+                const price = (product.price || 0).toFixed(2);
+                const isAvailable = product.stock > 0;
                 
                 try {
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-                    img.src = dataUrl;
-                } catch (e) {
-                    // Si falla la conversión, usar placeholder
-                    img.src = getPlaceholderImage();
+                    // ✅ CAMBIO CLAVE: Usar Base64 si está disponible, sin conversión
+                    let imageData;
+                    
+                    if (product.image_base64) {
+                        // Ya tenemos Base64, usarlo directamente
+                        console.log(`✅ Usando Base64 directo para: ${product.name}`);
+                        imageData = product.image_base64;
+                    } else {
+                        // Fallback: descargar y convertir URL
+                        console.log(`⚠️ Convirtiendo URL a Base64 para: ${product.name}`);
+                        imageData = await downloadImageToBase64(product.image_url);
+                    }
+                    
+                    // Agregar imagen al PDF
+                    const imageWidth = 40;
+                    const imageHeight = 40;
+                    pdf.addImage(imageData, 'JPEG', margin, yPosition, imageWidth, imageHeight);
+                    
+                    // Información del producto al lado de la imagen
+                    const textX = margin + imageWidth + 10;
+                    const textWidth = contentWidth - imageWidth - 10;
+
+                    // Nombre del producto
+                    pdf.setFontSize(12);
+                    pdf.setTextColor(44, 62, 80);
+                    let productName = product.name;
+                    if (!isAvailable) {
+                        productName += ' (Agotado)';
+                    }
+                    const productNameLines = pdf.splitTextToSize(productName, textWidth);
+                    pdf.text(productNameLines, textX, yPosition + 5);
+
+                    // Descripción (si existe)
+                    if (product.description) {
+                        pdf.setFontSize(8);
+                        pdf.setTextColor(127, 140, 141);
+                        const descriptionLines = pdf.splitTextToSize(product.description, textWidth);
+                        pdf.text(descriptionLines, textX, yPosition + 15);
+                    }
+
+                    // Precio
+                    pdf.setFontSize(10);
+                    pdf.setTextColor(39, 174, 96);
+                    const priceText = `$${price}`;
+                    pdf.text(priceText, textX, yPosition + 35);
+
+                    yPosition += 50;
+                } catch (error) {
+                    console.error(`Error procesando producto ${product.name}:`, error);
+                    // Continuar con el siguiente producto
+                    yPosition += 45;
                 }
-                resolve();
-            };
-            tempImg.onerror = () => {
-                // Si hay error, usar placeholder base64
-                img.src = getPlaceholderImage();
-                resolve();
-            };
-            tempImg.src = img.src;
+
+                // Línea separadora entre productos
+                pdf.setDrawColor(200, 200, 200);
+                pdf.setLineWidth(0.2);
+                pdf.line(margin, yPosition - 5, pageWidth - margin, yPosition - 5);
+            }
+            
+            yPosition += 10;
+        }
+
+        // Pie de página
+        pdf.setFontSize(10);
+        pdf.setTextColor(127, 140, 141);
+        pdf.text('Catálogo Digital Generado Automáticamente', pageWidth / 2, 280, { align: 'center' });
+        pdf.text(`© ${new Date().getFullYear()} - Todos los derechos reservados`, pageWidth / 2, 285, { align: 'center' });
+
+        // Descargar PDF
+        pdf.save(`catalogo-digital-${new Date().toISOString().split('T')[0]}.pdf`);
+        
+        showNotification('PDF generado exitosamente con todas las imágenes', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error generando PDF:', error);
+        showNotification('Error al generar PDF: ' + error.message, 'error');
+    }
+}
+
+// Función mejorada para descargar imagen y convertir a base64
+async function downloadImageToBase64(url) {
+    // Si ya es base64, devolver directamente
+    if (url && url.startsWith('data:')) {
+        return url;
+    }
+    
+    // Si no hay URL, usar placeholder
+    if (!url) {
+        return getPlaceholderImage();
+    }
+    
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'Anonymous';
+        
+        // Timeout de seguridad
+        const timeout = setTimeout(() => {
+            resolve(getPlaceholderImage());
+        }, 10000);
+        
+        img.onload = function() {
+            clearTimeout(timeout);
+            try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+                ctx.drawImage(img, 0, 0);
+                
+                // Convertir a base64 con calidad optimizada
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                resolve(dataUrl);
+            } catch (error) {
+                console.error('Error en conversión de imagen:', error);
+                resolve(getPlaceholderImage());
+            }
+        };
+        
+        img.onerror = function() {
+            clearTimeout(timeout);
+            console.warn('Error cargando imagen:', url);
+            resolve(getPlaceholderImage());
+        };
+        
+        // Intentar cargar la imagen
+        img.src = url;
+        
+        // Si la imagen está en caché, puede cargarse inmediatamente
+        if (img.complete) {
+            img.onload();
+        }
+    });
+}
+
+// =============================================
+// FUNCIÓN PARA VISTA DE IMPRESIÓN MEJORADA
+// =============================================
+
+async function openPrintPreviewModal() {
+    try {
+        showNotification('Preparando vista de impresión...', 'info');
+        
+        // Crear modal para vista previa
+        const modal = document.createElement('div');
+        modal.id = 'print-preview-modal';
+        modal.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            box-sizing: border-box;
+        `;
+        
+        const content = document.createElement('div');
+        content.style.cssText = `
+            background: white;
+            border-radius: 8px;
+            width: 100%;
+            max-width: 210mm;
+            height: 100%;
+            max-height: 297mm;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        `;
+        
+        const header = document.createElement('div');
+        header.style.cssText = `
+            padding: 20px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        `;
+        header.innerHTML = `
+            <h3 style="margin: 0; color: #333;">Vista Previa de Impresión</h3>
+            <div>
+                <button id="print-btn" style="margin-right: 10px; padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">
+                    <i class="fas fa-print"></i> Imprimir
+                </button>
+                <button id="close-print-preview" style="padding: 10px 20px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">
+                    <i class="fas fa-times"></i> Cerrar
+                </button>
+            </div>
+        `;
+        
+        const previewContent = document.createElement('div');
+        previewContent.style.cssText = `
+            flex: 1;
+            overflow: auto;
+            padding: 20px;
+            background: white;
+        `;
+        
+        // Mostrar mensaje de carga
+        previewContent.innerHTML = `
+            <div style="text-align: center; padding: 50px;">
+                <i class="fas fa-spinner fa-spin fa-2x" style="color: #007bff;"></i>
+                <p style="margin-top: 20px; color: #666;">Cargando imágenes y preparando vista previa...</p>
+            </div>
+        `;
+        
+        content.appendChild(header);
+        content.appendChild(previewContent);
+        modal.appendChild(content);
+        document.body.appendChild(modal);
+        
+        // Generar contenido con imágenes
+        setTimeout(async () => {
+            try {
+                const catalogHTML = await generatePrintableCatalogHTML();
+                previewContent.innerHTML = catalogHTML;
+                
+                // Configurar estilos de impresión
+                const style = document.createElement('style');
+                style.textContent = `
+                    @media print {
+                        body { margin: 0; padding: 0; }
+                        .print-page { 
+                            page-break-after: always; 
+                            width: 210mm; 
+                            min-height: 297mm; 
+                            padding: 20mm; 
+                            box-sizing: border-box;
+                        }
+                        @page {
+                            size: A4;
+                            margin: 20mm;
+                        }
+                    }
+                `;
+                previewContent.appendChild(style);
+                
+            } catch (error) {
+                console.error('Error generando vista previa:', error);
+                previewContent.innerHTML = `
+                    <div style="text-align: center; padding: 50px; color: #dc3545;">
+                        <i class="fas fa-exclamation-triangle fa-2x"></i>
+                        <p style="margin-top: 20px;">Error al generar la vista previa: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }, 100);
+        
+        // Event listeners
+        document.getElementById('print-btn').addEventListener('click', () => {
+            const printContent = previewContent.innerHTML;
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Catálogo Digital - Impresión</title>
+                    <style>
+                        body { 
+                            margin: 0; 
+                            padding: 20mm; 
+                            font-family: Arial, sans-serif;
+                            color: #333;
+                        }
+                        @page {
+                            size: A4;
+                            margin: 20mm;
+                        }
+                        .print-product-card {
+                            page-break-inside: avoid;
+                        }
+                    </style>
+                </head>
+                <body>
+                    ${printContent}
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.focus();
+            printWindow.print();
+            printWindow.close();
         });
+        
+        document.getElementById('close-print-preview').addEventListener('click', () => {
+            document.body.removeChild(modal);
+        });
+        
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                document.body.removeChild(modal);
+            }
+        });
+        
+    } catch (error) {
+        console.error('❌ Error en vista de impresión:', error);
+        showNotification('Error al preparar la vista de impresión: ' + error.message, 'error');
+    }
+}
+
+// Función para generar HTML imprimible con imágenes en base64
+async function generatePrintableCatalogHTML() {
+    if (!window.currentProducts || window.currentProducts.length === 0) {
+        return '<div style="text-align: center; padding: 50px; color: #666;">No hay productos para mostrar</div>';
+    }
+    
+    // Agrupar productos por categoría
+    const productsByCategory = {};
+    window.currentProducts.forEach(product => {
+        const category = product.category_name || product.category || 'Sin categoría';
+        if (!productsByCategory[category]) {
+            productsByCategory[category] = [];
+        }
+        productsByCategory[category].push(product);
     });
     
-    await Promise.all(promises);
-    // Esperar un poco más para asegurar la renderización
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    let html = `
+        <div style="font-family: 'Georgia', 'Times New Roman', serif; color: #333;">
+            <div style="text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 3px solid #e74c3c;">
+                <h1 style="color: #e74c3c; margin: 0; font-size: 32px; font-weight: bold;">CATÁLOGO DIGITAL</h1>
+                <p style="color: #666; margin: 10px 0; font-size: 16px; font-style: italic;">
+                    Descubre nuestra selección exclusiva de productos
+                </p>
+                <p style="color: #999; margin: 5px 0; font-size: 14px;">
+                    Generado el ${new Date().toLocaleDateString('es-ES', { 
+                        year: 'numeric', 
+                        month: 'long', 
+                        day: 'numeric' 
+                    })}
+                </p>
+            </div>
+    `;
+    
+    // Procesar cada categoría
+    const categories = Object.keys(productsByCategory);
+    
+    for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex++) {
+        const category = categories[categoryIndex];
+        const products = productsByCategory[category];
+        
+        html += `
+            <div style="margin-bottom: 30px;">
+                <h2 style="color: #2c3e50; font-size: 20px; border-bottom: 2px solid #3498db; padding-bottom: 8px; margin-bottom: 15px; text-transform: uppercase;">
+                    ${category}
+                </h2>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px;">
+        `;
+        
+        // Procesar cada producto en la categoría
+        for (let productIndex = 0; productIndex < products.length; productIndex++) {
+            const product = products[productIndex];
+            const price = (product.price || 0).toFixed(2);
+            const isAvailable = product.stock > 0;
+            
+            try {
+                // ✅ CAMBIO CLAVE: Priorizar Base64 para impresión
+                let imageData;
+                
+                if (product.image_base64) {
+                    imageData = product.image_base64;
+                    console.log(`✅ Usando Base64 para impresión: ${product.name}`);
+                } else {
+                    imageData = await downloadImageToBase64(product.image_url);
+                    console.log(`⚠️ Convirtiendo URL para impresión: ${product.name}`);
+                }
+                
+                html += `
+                    <div class="print-product-card" style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); page-break-inside: avoid;">
+                        <div style="height: 120px; overflow: hidden; background: #f8f9fa; display: flex; align-items: center; justify-content: center;">
+                            <img src="${imageData}" alt="${product.name}" 
+                                 style="max-width: 100%; max-height: 100%; object-fit: contain;"
+                                 onerror="this.src='${getPlaceholderImage()}'">
+                        </div>
+                        <div style="padding: 10px;">
+                            <h3 style="font-size: 12px; font-weight: bold; margin: 0 0 5px 0; color: #2c3e50; line-height: 1.3;">
+                                ${product.name}
+                            </h3>
+                            <div style="font-weight: bold; color: #27ae60; font-size: 14px; margin: 5px 0;">
+                                $${price}
+                            </div>
+                            <p style="font-size: 10px; color: #7f8c8d; margin: 0;">
+                                ${isAvailable ? 'Disponible' : 'Agotado'}
+                            </p>
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                console.error(`Error procesando producto ${product.name}:`, error);
+                // Continuar con el siguiente producto
+            }
+        }
+        
+        html += `
+                </div>
+            </div>
+        `;
+    }
+    
+    html += `
+            <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #bdc3c7; color: #7f8c8d; font-size: 12px;">
+                <p>Catálogo Digital Generado Automáticamente</p>
+                <p>© ${new Date().getFullYear()} - Todos los derechos reservados</p>
+            </div>
+        </div>
+    `;
+    
+    return html;
 }
 
 // =============================================
@@ -779,19 +1124,71 @@ function getPlaceholderImage() {
     return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 }
 
-function getProductImageUrl(product) {
-    // Priorizar imágenes base64 para mejor compatibilidad con PDF
+function getProductImageUrl(product, useBase64 = false) {
+    // PRIORIDAD 1: Si se solicita Base64 explícitamente y está disponible
+    if (useBase64 && product.image_base64) {
+        console.log('📸 Usando imagen Base64 para:', product.name);
+        return product.image_base64;
+    }
+    
+    // PRIORIDAD 2: Base64 disponible (para PDF o cuando se prefiera)
+    if (product.image_base64) {
+        return product.image_base64;
+    }
+    
+    // PRIORIDAD 3: URL que ya es Base64
     if (product.image_url && product.image_url.startsWith('data:')) {
         return product.image_url;
     }
     
-    // Si hay URL de imagen, usarla (se convertirá a base64 después)
+    // PRIORIDAD 4: URL normal
     if (product.image_url) {
         return product.image_url;
     }
     
-    // Fallback a placeholder
+    // PRIORIDAD 5: Fallback a placeholder
+    console.log('⚠️ Usando placeholder para:', product.name);
     return getPlaceholderImage();
+}
+
+// =============================================
+// FUNCIONES DE DIAGNÓSTICO DE IMÁGENES
+// =============================================
+
+// Función para verificar estado de imágenes
+function checkImageStatus() {
+    console.log('🔍 Diagnóstico de imágenes híbridas:');
+    
+    if (!window.currentProducts || window.currentProducts.length === 0) {
+        showNotification('No hay productos cargados', 'warning');
+        return;
+    }
+    
+    const totalProducts = window.currentProducts.length;
+    const withBase64 = window.currentProducts.filter(p => p.image_base64).length;
+    const withUrl = window.currentProducts.filter(p => p.image_url && !p.image_url.startsWith('data:')).length;
+    const withDataUrl = window.currentProducts.filter(p => p.image_url && p.image_url.startsWith('data:')).length;
+    const withoutImages = window.currentProducts.filter(p => !p.image_url && !p.image_base64).length;
+    
+    console.log(`📊 Total productos: ${totalProducts}`);
+    console.log(`✅ Con Base64: ${withBase64} (${((withBase64/totalProducts)*100).toFixed(1)}%)`);
+    console.log(`🔗 Con URL: ${withUrl} (${((withUrl/totalProducts)*100).toFixed(1)}%)`);
+    console.log(`🖼️ Con Data URL: ${withDataUrl}`);
+    console.log(`❌ Sin imágenes: ${withoutImages} (${((withoutImages/totalProducts)*100).toFixed(1)}%)`);
+    
+    // Mostrar en interfaz
+    showNotification(
+        `Estado imágenes: ${withBase64}/${totalProducts} con Base64 (${((withBase64/totalProducts)*100).toFixed(1)}%)`,
+        'info'
+    );
+    
+    // Mostrar detalles en consola para productos problemáticos
+    if (withoutImages > 0) {
+        console.log('❌ Productos sin imágenes:');
+        window.currentProducts
+            .filter(p => !p.image_url && !p.image_base64)
+            .forEach(p => console.log(`   - ${p.name} (ID: ${p.id})`));
+    }
 }
 
 // =============================================
@@ -907,6 +1304,10 @@ window.currentProducts = currentProducts;
 window.adjustStock = adjustStock;
 window.handleMenuTab = handleMenuTab;
 window.generateCatalogPDF = generateCatalogPDF;
+window.generatePDFWithImages = generatePDFWithImages;
+window.openPrintPreviewModal = openPrintPreviewModal;
+window.downloadImageToBase64 = downloadImageToBase64;
+window.checkImageStatus = checkImageStatus;
 
 // Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
