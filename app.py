@@ -28,7 +28,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives.serialization import pkcs12
 from functools import wraps
 from flask import jsonify, request
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
 import time
 import random
 import re
@@ -89,6 +89,10 @@ else:
 # ✅ AHORA SÍ CONFIGURAR (app YA EXISTE)
 app.config['STATIC_FOLDER'] = 'static'
 app.config['STATIC_URL_PATH'] = '/static'
+app.config['JWT_SECRET_KEY'] = 'tu-clave-secreta-muy-segura-aqui'  # Cambia esto!
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = 3600  # 1 hora en segundos
+
+jwt = JWTManager(app)
 
 # =============================================================================
 # CONFIGURACIÓN ULTRA ROBUSTA - POSTGRESQL EN RAILWAY
@@ -22426,6 +22430,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
