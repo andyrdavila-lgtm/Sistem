@@ -727,8 +727,8 @@ def crear_tablas_compras_automatico():
             condiciones NVARCHAR(50) DEFAULT 'contado',
             estado NVARCHAR(20) DEFAULT 'activo',
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_proveedores))
@@ -741,15 +741,15 @@ def crear_tablas_compras_automatico():
             id INT PRIMARY KEY IDENTITY(1,1),
             numero_orden NVARCHAR(50) UNIQUE NOT NULL,
             proveedor_id INT,
-            fecha_creacion DATETIME2 DEFAULT GETDATE(),
+            fecha_creacion DATETIME2 DEFAULT NOW(),
             fecha_entrega DATETIME2,
             fecha_recepcion DATETIME2,
             total DECIMAL(18,2) DEFAULT 0,
             estado NVARCHAR(20) DEFAULT 'pendiente',
             observaciones NVARCHAR(MAX),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_ordenes))
@@ -765,7 +765,7 @@ def crear_tablas_compras_automatico():
             cantidad DECIMAL(18,3) DEFAULT 1,
             precio_unitario DECIMAL(18,2) DEFAULT 0,
             subtotal DECIMAL(18,2) DEFAULT 0,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_detalles))
@@ -2426,8 +2426,8 @@ def reparar_tabla_clients():
                 tipo_emision NVARCHAR(1) DEFAULT '1',
                 telefono NVARCHAR(20),
                 email NVARCHAR(255),
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -2520,8 +2520,8 @@ def guardar_configuracion_emisor():
                     tipo_emision NVARCHAR(1) DEFAULT '1',
                     telefono NVARCHAR(20),
                     email NVARCHAR(255),
-                    created_at DATETIME2 DEFAULT GETDATE(),
-                    updated_at DATETIME2 DEFAULT GETDATE()
+                    created_at DATETIME2 DEFAULT NOW(),
+                    updated_at DATETIME2 DEFAULT NOW()
                 )
                 """
                 db.session.execute(text(crear_tabla))
@@ -2592,7 +2592,7 @@ def guardar_configuracion_emisor():
                     tipo_emision = :tipo_emision,
                     telefono = :telefono,
                     email = :email,
-                    updated_at = GETDATE()
+                    updated_at = NOW()
                 WHERE id = :client_id
             """)
             
@@ -2739,8 +2739,8 @@ def reparar_bd_completa():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_facturas))
@@ -2882,11 +2882,11 @@ def guardar_factura_completa():
                 estado_sri, xml_firmado, client_id, pedido_id,
                 created_at, updated_at
             ) VALUES (
-                :clave_acceso, :numero_factura, GETDATE(),
+                :clave_acceso, :numero_factura, NOW(),
                 :cliente_identificacion, :cliente_razon_social, :cliente_direccion,
                 :cliente_telefono, :cliente_email, :subtotal, :iva, :total,
                 'PENDIENTE', :xml_firmado, :client_id, :pedido_id,
-                GETDATE(), GETDATE()
+                NOW(), NOW()
             )
         """)
         
@@ -2939,7 +2939,7 @@ def guardar_factura_completa():
                         subtotal DECIMAL(18,2),
                         iva DECIMAL(18,2),
                         total DECIMAL(18,2),
-                        created_at DATETIME2 DEFAULT GETDATE()
+                        created_at DATETIME2 DEFAULT NOW()
                     )
                     """
                     db.session.execute(text(crear_detalles))
@@ -3154,7 +3154,7 @@ def guardar_factura_temporal():
                 INSERT INTO facturas (
                     clave_acceso, estado_sri, client_id, created_at
                 ) VALUES (
-                    :clave_acceso, 'PENDIENTE', :client_id, GETDATE()
+                    :clave_acceso, 'PENDIENTE', :client_id, NOW()
                 )
             """)
             
@@ -3209,8 +3209,8 @@ def crear_tabla_facturas():
             clave_acceso NVARCHAR(255) UNIQUE NOT NULL,
             estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW()
         )
         """
         
@@ -3298,7 +3298,7 @@ def verificar_estado_bd_real():
                     test_clave = f"TEST_REAL_{int(time.time())}"
                     test_query = text("""
                         INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at) 
-                        VALUES (:clave_acceso, 'TEST', :client_id, GETDATE())
+                        VALUES (:clave_acceso, 'TEST', :client_id, NOW())
                     """)
                     db.session.execute(test_query, {
                         'clave_acceso': test_clave,
@@ -3366,7 +3366,7 @@ def guardar_factura_ultra_robusta():
                 print("🔄 Intento 1: Inserción mínima sin XML...")
                 insert_minima = text("""
                     INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at)
-                    VALUES (:clave_acceso, 'PENDIENTE', :client_id, GETDATE())
+                    VALUES (:clave_acceso, 'PENDIENTE', :client_id, NOW())
                 """)
                 
                 result = db.session.execute(insert_minima, {
@@ -3390,7 +3390,7 @@ def guardar_factura_ultra_robusta():
                     try:
                         update_xml = text("""
                             UPDATE facturas 
-                            SET xml_firmado = :xml_firmado, updated_at = GETDATE()
+                            SET xml_firmado = :xml_firmado, updated_at = NOW()
                             WHERE id = :factura_id
                         """)
                         
@@ -3556,8 +3556,8 @@ def reparar_tabla_facturas_completa():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -3572,8 +3572,8 @@ def reparar_tabla_facturas_completa():
                 'xml_firmado': "ALTER TABLE facturas ADD xml_firmado NVARCHAR(MAX)",
                 'client_id': "ALTER TABLE facturas ADD client_id INT",
                 'pedido_id': "ALTER TABLE facturas ADD pedido_id INT",
-                'created_at': "ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT GETDATE()",
-                'updated_at': "ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT GETDATE()"
+                'created_at': "ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT NOW()",
+                'updated_at': "ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT NOW()"
             }
             
             for columna, query in columnas_faltantes.items():
@@ -3726,7 +3726,7 @@ def verificar_estado_bd_corregido():
                     
                     test_query = text("""
                         INSERT INTO facturas (clave_acceso, numero_factura, estado_sri, client_id, created_at) 
-                        VALUES (:clave_acceso, :numero_factura, 'TEST', :client_id, GETDATE())
+                        VALUES (:clave_acceso, :numero_factura, 'TEST', :client_id, NOW())
                     """)
                     
                     db.session.execute(test_query, {
@@ -3795,7 +3795,7 @@ def guardar_factura_super_simple():
             # Inserción mínima
             insert_query = text("""
                 INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at)
-                VALUES (:clave_acceso, 'PENDIENTE', :client_id, GETDATE())
+                VALUES (:clave_acceso, 'PENDIENTE', :client_id, NOW())
             """)
             
             result = db.session.execute(insert_query, {
@@ -3919,7 +3919,7 @@ def reparacion_rapida_tabla():
             clave_acceso NVARCHAR(255) UNIQUE NOT NULL,
             estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_tabla))
@@ -4030,7 +4030,7 @@ def diagnostico_inmediato():
                 test_clave = f"TEST_DIAG_{int(time.time())}"
                 test_query = text("""
                     INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at) 
-                    VALUES (:clave_acceso, 'DIAGNOSTICO', :client_id, GETDATE())
+                    VALUES (:clave_acceso, 'DIAGNOSTICO', :client_id, NOW())
                 """)
                 db.session.execute(test_query, {
                     'clave_acceso': test_clave,
@@ -4096,8 +4096,8 @@ def reparacion_inmediata():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -4110,8 +4110,8 @@ def reparacion_inmediata():
             columnas_a_verificar = [
                 ('xml_firmado', 'ALTER TABLE facturas ADD xml_firmado NVARCHAR(MAX)'),
                 ('client_id', 'ALTER TABLE facturas ADD client_id INT'),
-                ('created_at', 'ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT GETDATE()'),
-                ('updated_at', 'ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT GETDATE()'),
+                ('created_at', 'ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT NOW()'),
+                ('updated_at', 'ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT NOW()'),
                 ('clave_acceso', 'ALTER TABLE facturas ADD clave_acceso NVARCHAR(255)'),
                 ('estado_sri', 'ALTER TABLE facturas ADD estado_sri NVARCHAR(50) DEFAULT ''PENDIENTE''')
             ]
@@ -4218,7 +4218,7 @@ def diagnosticar_guardado():
             test_clave = f"TEST_{int(time.time())}"
             test_query = text("""
                 INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at) 
-                VALUES (:clave_acceso, 'TEST', :client_id, GETDATE())
+                VALUES (:clave_acceso, 'TEST', :client_id, NOW())
             """)
             db.session.execute(test_query, {
                 'clave_acceso': test_clave,
@@ -4545,8 +4545,8 @@ def reparar_tabla_facturas():
                 estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -4564,7 +4564,7 @@ def reparar_tabla_facturas():
                 reparaciones.append("✅ Columna client_id agregada")
             
             if 'created_at' not in columns:
-                db.session.execute(text("ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT GETDATE()"))
+                db.session.execute(text("ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT NOW()"))
                 reparaciones.append("✅ Columna created_at agregada")
         
         db.session.commit()
@@ -4668,7 +4668,7 @@ def crear_factura_segura():
                 :clave_acceso, :numero_factura, :fecha_emision, :cliente_identificacion,
                 :cliente_razon_social, :cliente_direccion, :cliente_telefono, :cliente_email,
                 :subtotal, :iva, :total, :estado_sri, :xml_generado, :client_id, :pedido_id,
-                GETDATE(), GETDATE()
+                NOW(), NOW()
             )
         """)
         
@@ -4920,7 +4920,7 @@ def estrategia_insercion_completa(datos):
                 :clave_acceso, :numero_factura, :fecha_emision, :cliente_identificacion,
                 :cliente_razon_social, :cliente_direccion, :cliente_telefono, :cliente_email,
                 :subtotal, :iva, :total, :estado_sri, :xml_generado, :client_id, :pedido_id,
-                GETDATE(), GETDATE()
+                NOW(), NOW()
             )
         """)
         
@@ -4991,7 +4991,7 @@ def estrategia_insercion_minima(datos):
     try:
         insert_query = text("""
             INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at, updated_at)
-            VALUES (:clave_acceso, 'PENDIENTE', :client_id, GETDATE(), GETDATE())
+            VALUES (:clave_acceso, 'PENDIENTE', :client_id, NOW(), NOW())
         """)
         
         result = db.session.execute(insert_query, {
@@ -5023,7 +5023,7 @@ def estrategia_tabla_temporal(datos):
             clave_acceso NVARCHAR(255) UNIQUE NOT NULL,
             xml_generado NVARCHAR(MAX),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
+            created_at DATETIME2 DEFAULT NOW(),
             estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE'
         )
         """
@@ -5115,7 +5115,7 @@ def crear_factura_robusta():
                         numero_factura, fecha_emision, created_at, updated_at
                     ) VALUES (
                         :clave_acceso, 'PENDIENTE', :client_id, :xml_content,
-                        :numero_factura, GETDATE(), GETDATE(), GETDATE()
+                        :numero_factura, NOW(), NOW(), NOW()
                     )
                 """)
                 
@@ -5157,7 +5157,7 @@ def crear_factura_robusta():
                 try:
                     insert_minima = text("""
                         INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at)
-                        VALUES (:clave_acceso, 'PENDIENTE', :client_id, GETDATE())
+                        VALUES (:clave_acceso, 'PENDIENTE', :client_id, NOW())
                     """)
                     
                     result = db.session.execute(insert_minima, {
@@ -5236,8 +5236,8 @@ def reparar_estructura_facturas_inmediata():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -5257,9 +5257,9 @@ def reparar_estructura_facturas_inmediata():
             if 'client_id' not in columns:
                 alter_queries.append("ALTER TABLE facturas ADD client_id INT")
             if 'created_at' not in columns:
-                alter_queries.append("ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT GETDATE()")
+                alter_queries.append("ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT NOW()")
             if 'updated_at' not in columns:
-                alter_queries.append("ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT GETDATE()")
+                alter_queries.append("ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT NOW()")
             
             for query in alter_queries:
                 try:
@@ -5292,7 +5292,7 @@ def crear_factura_temporal_corregida(data):
             clave_acceso NVARCHAR(255) UNIQUE NOT NULL,
             xml_content NVARCHAR(MAX),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
+            created_at DATETIME2 DEFAULT NOW(),
             status NVARCHAR(50) DEFAULT 'PENDIENTE'
         )
         """
@@ -5398,7 +5398,7 @@ def diagnosticar_bd_facturas():
             test_clave = f"TEST_{int(time.time())}"
             test_query = text("""
                 INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at) 
-                VALUES (:clave_acceso, 'TEST', :client_id, GETDATE())
+                VALUES (:clave_acceso, 'TEST', :client_id, NOW())
             """)
             db.session.execute(test_query, {
                 'clave_acceso': test_clave,
@@ -5675,8 +5675,8 @@ def reparar_estructura_completa_definitiva():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -5746,7 +5746,7 @@ def guardar_factura_sin_fk():
                 INSERT INTO facturas (
                     clave_acceso, estado_sri, client_id, created_at, updated_at
                 ) VALUES (
-                    :clave_acceso, 'PENDIENTE', :client_id, GETDATE(), GETDATE()
+                    :clave_acceso, 'PENDIENTE', :client_id, NOW(), NOW()
                 )
             """)
             
@@ -5773,7 +5773,7 @@ def guardar_factura_sin_fk():
                 try:
                     update_query = text("""
                         UPDATE facturas 
-                        SET xml_firmado = :xml_firmado, updated_at = GETDATE()
+                        SET xml_firmado = :xml_firmado, updated_at = NOW()
                         WHERE id = :factura_id
                     """)
                     
@@ -5984,8 +5984,8 @@ def auto_reparar_estructura():
                 fecha_autorizacion DATETIME2,
                 xml_generado NVARCHAR(MAX),
                 client_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla_facturas))
@@ -6004,8 +6004,8 @@ def auto_reparar_estructura():
                 'fecha_autorizacion': 'ALTER TABLE facturas ADD fecha_autorizacion DATETIME2',
                 'xml_generado': 'ALTER TABLE facturas ADD xml_generado NVARCHAR(MAX)',
                 'client_id': 'ALTER TABLE facturas ADD client_id INT',
-                'created_at': 'ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT GETDATE()',
-                'updated_at': 'ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT GETDATE()'
+                'created_at': 'ALTER TABLE facturas ADD created_at DATETIME2 DEFAULT NOW()',
+                'updated_at': 'ALTER TABLE facturas ADD updated_at DATETIME2 DEFAULT NOW()'
             }
             
             for columna, query in columnas_requeridas.items():
@@ -6198,7 +6198,7 @@ def corregir_fecha_factura(clave_acceso):
             text("""
                 UPDATE facturas 
                 SET fecha_emision = :fecha_emision, 
-                    updated_at = GETDATE()
+                    updated_at = NOW()
                 WHERE clave_acceso = :clave_acceso
             """),
             {
@@ -6927,7 +6927,7 @@ def consultar_estado_factura_sri(clave_acceso):
             from sqlalchemy import text
             update_query = text("""
                 UPDATE facturas 
-                SET estado_sri = :estado, updated_at = GETDATE()
+                SET estado_sri = :estado, updated_at = NOW()
                 WHERE clave_acceso = :clave_acceso AND client_id = :client_id
             """)
             
@@ -7029,7 +7029,7 @@ def proceso_completo_produccion():
                         SET estado_sri = :estado, 
                             numero_autorizacion = :numero_autorizacion,
                             fecha_autorizacion = :fecha_autorizacion,
-                            updated_at = GETDATE()
+                            updated_at = NOW()
                         WHERE clave_acceso = :clave_acceso AND client_id = :client_id
                     """)
                     
@@ -7094,7 +7094,7 @@ def consultar_autorizacion_sri(clave_acceso):
                     SET estado_sri = :estado, 
                         numero_autorizacion = :numero_autorizacion,
                         fecha_autorizacion = :fecha_autorizacion,
-                        updated_at = GETDATE()
+                        updated_at = NOW()
                     WHERE clave_acceso = :clave_acceso AND client_id = :client_id
                 """)
                 
@@ -7746,7 +7746,7 @@ def update_order_status(order_id):
         # Actualizar estado
         update_query = text("""
             UPDATE orders 
-            SET status = :status, updated_at = GETDATE()
+            SET status = :status, updated_at = NOW()
             WHERE id = :order_id
         """)
         
@@ -8718,7 +8718,7 @@ def assign_modules_to_user(user_id):
                 db.session.execute(
                     text("""
                         INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
-                        VALUES (:user_id, :module_name, 1, GETDATE(), GETDATE())
+                        VALUES (:user_id, :module_name, 1, NOW(), NOW())
                     """),
                     {'user_id': user_id, 'module_name': module_name}
                 )
@@ -10745,7 +10745,7 @@ def ensure_client_modules_table():
             client_id INT NOT NULL,
             module_name NVARCHAR(255) NOT NULL,
             is_active BIT DEFAULT 1,
-            granted_at DATETIME2 DEFAULT GETDATE(),
+            granted_at DATETIME2 DEFAULT NOW(),
             FOREIGN KEY (client_id) REFERENCES clients(id)
         )
         """
@@ -10940,8 +10940,8 @@ def create_client_modules_table():
             client_id INT NOT NULL,
             module_id INT NOT NULL,
             is_active BIT DEFAULT 1,
-            assigned_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE(),
+            assigned_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW(),
             FOREIGN KEY (client_id) REFERENCES clients(id),
             FOREIGN KEY (module_id) REFERENCES modules(id),
             UNIQUE (client_id, module_id)
@@ -12361,7 +12361,7 @@ def orders_api():
                 OUTPUT INSERTED.id
                 VALUES (
                     :customer_name, :customer_phone, :delivery_address, :table_number,
-                    :payment_method, :total, :status, :created_by, :client_id, GETDATE()
+                    :payment_method, :total, :status, :created_by, :client_id, NOW()
                 )
             """)
             
@@ -12388,7 +12388,7 @@ def orders_api():
                 for item in data['items']:
                     item_insert_query = text("""
                         INSERT INTO order_items (order_id, product_id, quantity, price, created_at)
-                        VALUES (:order_id, :product_id, :quantity, :price, GETDATE())
+                        VALUES (:order_id, :product_id, :quantity, :price, NOW())
                     """)
                     
                     db.session.execute(
@@ -12482,7 +12482,7 @@ def actualizar_estado_autorizado():
             SET estado_sri = :estado,
                 numero_autorizacion = :numero_autorizacion,
                 fecha_autorizacion = :fecha_autorizacion,
-                updated_at = GETDATE()
+                updated_at = NOW()
             WHERE clave_acceso = :clave_acceso
         """)
         
@@ -12520,7 +12520,7 @@ def marcar_pedido_facturado(order_id):
             UPDATE orders 
             SET status = 'facturado', 
                 facturado = 1,
-                updated_at = GETDATE()
+                updated_at = NOW()
             WHERE id = :order_id
         """)
         
@@ -12551,8 +12551,8 @@ def facturar_pedido(pedido_id):
             UPDATE orders 
             SET status = 'facturado', 
                 facturado = 1,
-                fecha_facturacion = GETDATE(),
-                updated_at = GETDATE()
+                fecha_facturacion = NOW(),
+                updated_at = NOW()
             WHERE id = :pedido_id
         """)
         
@@ -12627,7 +12627,7 @@ def actualizar_datos_emisor():
                 regimen_rimpe = :regimen_rimpe,
                 ambiente_sri = :ambiente,
                 tipo_emision = :tipo_emision,
-                updated_at = GETDATE()
+                updated_at = NOW()
             WHERE id = :client_id
         """)
         
@@ -12949,7 +12949,7 @@ def crear_factura_real():
                     estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
                     xml_generado NVARCHAR(MAX),
                     created_by INT NOT NULL,
-                    created_at DATETIME2 DEFAULT GETDATE(),
+                    created_at DATETIME2 DEFAULT NOW(),
                     pedido_id INT,
                     FOREIGN KEY (client_id) REFERENCES clients(id),
                     FOREIGN KEY (created_by) REFERENCES users(id)
@@ -13119,7 +13119,7 @@ def crear_tabla_emergencia():
             clave_acceso NVARCHAR(255) UNIQUE NOT NULL,
             estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         
@@ -13232,7 +13232,7 @@ def crear_tablas_facturacion():
                     estado_sri NVARCHAR(50) DEFAULT 'PENDIENTE',
                     xml_generado XML,
                     created_by INT NOT NULL,
-                    created_at DATETIME2 DEFAULT GETDATE(),
+                    created_at DATETIME2 DEFAULT NOW(),
                     FOREIGN KEY (client_id) REFERENCES clients(id),
                     FOREIGN KEY (created_by) REFERENCES users(id)
                 )
@@ -14113,7 +14113,7 @@ def corregir_estados_facturas():
                 WHERE client_id = :client_id
                 AND estado_sri = 'AUTORIZADO' 
                 AND fecha_autorizacion IS NULL
-                AND created_at > DATEADD(day, -7, GETDATE())
+                AND created_at > DATEADD(day, -7, NOW())
             """)
         else:
             # Si no existe fecha_autorizacion, corregir todas las AUTORIZADAS recientes
@@ -14123,7 +14123,7 @@ def corregir_estados_facturas():
                     updated_at = SYSDATETIME()
                 WHERE client_id = :client_id
                 AND estado_sri = 'AUTORIZADO' 
-                AND created_at > DATEADD(day, -7, GETDATE())
+                AND created_at > DATEADD(day, -7, NOW())
             """)
         
         result = db.session.execute(correccion_query, {'client_id': client_id})
@@ -14252,8 +14252,8 @@ def create_sales_tables():
                     status NVARCHAR(50) DEFAULT 'pending',
                     created_by INT NOT NULL,
                     client_id INT NOT NULL,
-                    created_at DATETIME2 DEFAULT GETDATE(),
-                    updated_at DATETIME2 DEFAULT GETDATE(),
+                    created_at DATETIME2 DEFAULT NOW(),
+                    updated_at DATETIME2 DEFAULT NOW(),
                     FOREIGN KEY (created_by) REFERENCES users(id),
                     FOREIGN KEY (client_id) REFERENCES clients(id)
                 )
@@ -14271,7 +14271,7 @@ def create_sales_tables():
                     product_id INT NOT NULL,
                     quantity INT NOT NULL,
                     price DECIMAL(10,2) NOT NULL,
-                    created_at DATETIME2 DEFAULT GETDATE(),
+                    created_at DATETIME2 DEFAULT NOW(),
                     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
                     FOREIGN KEY (product_id) REFERENCES products(id)
                 )
@@ -14333,7 +14333,7 @@ def sales_stats_api():
                 COALESCE(SUM(total), 0) as today_revenue
             FROM orders 
             WHERE client_id = :client_id 
-            AND CAST(created_at AS DATE) = CAST(GETDATE() AS DATE)
+            AND CAST(created_at AS DATE) = CAST(NOW() AS DATE)
         """)
         
         today_stats_result = db.session.execute(today_stats_query, {'client_id': client_id}).fetchone()
@@ -14452,7 +14452,7 @@ def order_detail_api(order_id):
             if 'status' in data:
                 update_query = text("""
                     UPDATE orders 
-                    SET status = :status, updated_at = GETDATE()
+                    SET status = :status, updated_at = NOW()
                     WHERE id = :order_id
                 """)
                 
@@ -14569,7 +14569,7 @@ def get_popular_products():
             JOIN products p ON oi.product_id = p.id
             JOIN orders o ON oi.order_id = o.id
             WHERE o.client_id = :client_id
-            AND o.created_at >= DATEADD(day, -30, GETDATE())
+            AND o.created_at >= DATEADD(day, -30, NOW())
             GROUP BY p.name
             ORDER BY sales_count DESC
             LIMIT 5
@@ -14914,7 +14914,7 @@ def products_api():
                 INSERT INTO products (name, description, price, stock, image_url, category, 
                                     low_stock_threshold, is_active, created_by, client_id, created_at, updated_at)
                 VALUES (:name, :description, :price, :stock, :image_url, :category, 
-                       :low_stock_threshold, :is_active, :created_by, :client_id, GETDATE(), GETDATE())
+                       :low_stock_threshold, :is_active, :created_by, :client_id, NOW(), NOW())
             """)
             
             db.session.execute(insert_query, {
@@ -14996,7 +14996,7 @@ def product_detail_api(product_id):
                 update_params['is_active'] = data.get('is_active', True)
             
             if update_fields:
-                update_fields.append("updated_at = GETDATE()")
+                update_fields.append("updated_at = NOW()")
                 update_query = text(f"""
                     UPDATE products 
                     SET {', '.join(update_fields)}
@@ -15117,7 +15117,7 @@ def product_categories_api():
             # Insertar nueva categoría
             insert_query = text("""
                 INSERT INTO product_categories (name, description, client_id, created_at, updated_at)
-                VALUES (:name, :description, :client_id, GETDATE(), GETDATE())
+                VALUES (:name, :description, :client_id, NOW(), NOW())
             """)
             
             db.session.execute(insert_query, {
@@ -15412,7 +15412,7 @@ def adjust_inventory_api():
             new_stock = quantity
         
         # Actualizar stock del producto
-        update_query = text("UPDATE products SET stock = :stock, updated_at = GETDATE() WHERE id = :id AND client_id = :client_id")
+        update_query = text("UPDATE products SET stock = :stock, updated_at = NOW() WHERE id = :id AND client_id = :client_id")
         db.session.execute(update_query, {
             'stock': new_stock,
             'id': product_id,
@@ -15429,7 +15429,7 @@ def adjust_inventory_api():
                 INSERT INTO inventory_adjustments 
                 (product_id, adjust_type, quantity, previous_stock, new_stock, reason, adjusted_by, client_id, created_at)
                 VALUES (:product_id, :adjust_type, :quantity, :previous_stock, :new_stock, :reason, 
-                       :adjusted_by, :client_id, GETDATE())
+                       :adjusted_by, :client_id, NOW())
             """)
             
             db.session.execute(insert_query, {
@@ -15551,7 +15551,7 @@ def create_crm_contact():
                 preferred_channel, tag, notes, created_by, created_at, updated_at
             ) VALUES (
                 :client_id, :first_name, :last_name, :email, :phone,
-                :preferred_channel, :tag, :notes, :created_by, GETDATE(), GETDATE()
+                :preferred_channel, :tag, :notes, :created_by, NOW(), NOW()
             )
         """)
         
@@ -15719,8 +15719,8 @@ def upgrade_user_modules_table():
         # Agregar columnas faltantes
         columns_to_add = [
             ('is_active', 'BIT DEFAULT 1'),
-            ('assigned_at', 'DATETIME2 DEFAULT GETDATE()'),
-            ('updated_at', 'DATETIME2 DEFAULT GETDATE()')
+            ('assigned_at', 'DATETIME2 DEFAULT NOW()'),
+            ('updated_at', 'DATETIME2 DEFAULT NOW()')
         ]
         
         added_columns = []
@@ -16033,7 +16033,7 @@ def initialize_user_permissions_for_new_user(user_id, client_id):
                 db.session.execute(
                     text("""
                         INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
-                        VALUES (:user_id, :module_name, 1, GETDATE(), GETDATE())
+                        VALUES (:user_id, :module_name, 1, NOW(), NOW())
                     """),
                     {'user_id': user_id, 'module_name': module_name}
                 )
@@ -16060,8 +16060,8 @@ def create_user_modules_table_internal():
             user_id INT NOT NULL,
             module_id INT NOT NULL,
             is_active BIT DEFAULT 1,
-            assigned_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE(),
+            assigned_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW(),
             FOREIGN KEY (user_id) REFERENCES users(id),
             FOREIGN KEY (module_id) REFERENCES modules(id),
             UNIQUE (user_id, module_id)
@@ -16544,6 +16544,121 @@ def block_user(user_id):
             'success': False,
             'message': f'Error al bloquear usuario: {str(e)}'
         }), 500
+        
+@app.route('/api/superadmin/users/<int:user_id>/modules', methods=['POST'])
+@superadmin_required
+def assign_module_to_user(user_id):
+    try:
+        data = request.get_json()
+        module_name = data.get('module_name')
+        
+        if not module_name:
+            return jsonify({
+                'success': False,
+                'message': 'El nombre del módulo es requerido'
+            }), 400
+        
+        # ✅ CORREGIDO: No especificar el ID, dejar que PostgreSQL lo genere automáticamente
+        from sqlalchemy import text
+        
+        result = db.session.execute(text("""
+            INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
+            VALUES (:user_id, :module_name, true, NOW(), NOW())
+            RETURNING id
+        """), {
+            'user_id': user_id,
+            'module_name': module_name
+        })
+        
+        module_id = result.scalar()
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Módulo asignado correctamente',
+            'module_id': module_id
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error al asignar módulo: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al asignar módulo: {str(e)}'
+        }), 500
+
+@app.route('/api/debug/fix-user-modules-sequence')
+def fix_user_modules_sequence():
+    """Corregir la secuencia de la tabla user_modules"""
+    try:
+        from sqlalchemy import text
+        
+        # Obtener el máximo ID actual
+        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM user_modules"))
+        max_id = max_id_result.scalar()
+        
+        # Resetear la secuencia al máximo ID + 1
+        db.session.execute(text(f"SELECT setval('user_modules_id_seq', {max_id + 1})"))
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Secuencia resetada a {max_id + 1}'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+@app.route('/api/debug/user-modules-structure')
+def debug_user_modules_structure():
+    """Verificar la estructura de la tabla user_modules"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar columnas
+        columns_result = db.session.execute(text("""
+            SELECT 
+                column_name,
+                data_type,
+                is_nullable,
+                column_default
+            FROM information_schema.columns
+            WHERE table_schema = 'public' 
+            AND table_name = 'user_modules'
+            ORDER BY ordinal_position;
+        """))
+        
+        columns = []
+        for col in columns_result:
+            columns.append({
+                'name': col[0],
+                'type': col[1],
+                'nullable': col[2] == 'YES',
+                'default': col[3] if col[3] else 'NULL'
+            })
+        
+        # Verificar datos existentes
+        modules_result = db.session.execute(text("SELECT * FROM user_modules ORDER BY id"))
+        modules_data = []
+        for module in modules_result:
+            modules_data.append(dict(module._mapping))
+        
+        return jsonify({
+            'success': True,
+            'columns': columns,
+            'existing_modules': modules_data
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
 
 @app.route('/api/superadmin/users/<int:user_id>/unblock', methods=['POST'])
 @login_required
@@ -16830,7 +16945,7 @@ def initialize_basic_permissions():
                     if 'is_active' in current_columns:
                         insert_sql = """
                             INSERT INTO user_modules (user_id, module_id, is_active, assigned_at, updated_at)
-                            VALUES (:user_id, :module_id, 1, GETDATE(), GETDATE())
+                            VALUES (:user_id, :module_id, 1, NOW(), NOW())
                         """
                     elif 'can_view' in current_columns:
                         insert_sql = """
@@ -16972,7 +17087,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                 # Para módulos core, solo desactivamos
                 if module.is_core:
                     db.session.execute(
-                        text("UPDATE user_modules SET is_active = 0, updated_at = GETDATE() WHERE id = :id"),
+                        text("UPDATE user_modules SET is_active = 0, updated_at = NOW() WHERE id = :id"),
                         {'id': assignment_id}
                     )
                     db.session.commit()
@@ -17372,7 +17487,7 @@ def client_admin_user_module_status(user_id, module_id):
         
         # Actualizar el estado
         db.session.execute(
-            text("UPDATE user_modules SET is_active = :is_active, updated_at = GETDATE() WHERE id = :id"),
+            text("UPDATE user_modules SET is_active = :is_active, updated_at = NOW() WHERE id = :id"),
             {'is_active': is_active, 'id': assignment_id}
         )
         db.session.commit()
@@ -17636,7 +17751,7 @@ def assign_module_to_user():
             db.session.execute(
                 text("""
                     INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
-                    VALUES (:user_id, :module_name, :is_active, GETDATE(), GETDATE())
+                    VALUES (:user_id, :module_name, :is_active, NOW(), NOW())
                 """),
                 {'user_id': user_id, 'module_name': module_name, 'is_active': is_active}
             )
@@ -17679,8 +17794,8 @@ def create_user_modules_table():
             user_id INT NOT NULL,
             module_id INT NOT NULL,
             is_active BIT DEFAULT 1,
-            assigned_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE(),
+            assigned_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW(),
             FOREIGN KEY (user_id) REFERENCES users(id),
             FOREIGN KEY (module_id) REFERENCES modules(id),
             UNIQUE (user_id, module_id)
@@ -18245,7 +18360,7 @@ def init_finanzas_test_data():
                     term_months INT DEFAULT 12,
                     cuotas_pagadas INT DEFAULT 0,
                     interest_rate DECIMAL(5,2) DEFAULT 0,
-                    created_at DATETIME2 DEFAULT GETDATE()
+                    created_at DATETIME2 DEFAULT NOW()
                 )
             """)
             db.session.execute(create_loans_table)
@@ -19326,8 +19441,8 @@ def reparar_historico():
                 xml_firmado NVARCHAR(MAX),
                 client_id INT,
                 pedido_id INT,
-                created_at DATETIME2 DEFAULT GETDATE(),
-                updated_at DATETIME2 DEFAULT GETDATE()
+                created_at DATETIME2 DEFAULT NOW(),
+                updated_at DATETIME2 DEFAULT NOW()
             )
             """
             db.session.execute(text(crear_tabla))
@@ -20851,7 +20966,7 @@ def verificar_tabla_ordenes():
         
         # Verificar si las columnas existen, si no, agregarlas
         columnas_verificar = [
-            ('fecha_creacion', 'DATETIME2 DEFAULT GETDATE()'),
+            ('fecha_creacion', 'DATETIME2 DEFAULT NOW()'),
             ('fecha_entrega', 'DATETIME2'),
             ('fecha_recepcion', 'DATETIME2'),
             ('total', 'DECIMAL(18,2) DEFAULT 0'),
@@ -21332,7 +21447,7 @@ def verificar_estructura_completa():
         columnas_ordenes = [
             ('numero_orden', 'NVARCHAR(50)'),
             ('proveedor_id', 'INT'),
-            ('fecha_creacion', 'DATETIME2 DEFAULT GETDATE()'),
+            ('fecha_creacion', 'DATETIME2 DEFAULT NOW()'),
             ('fecha_entrega', 'DATETIME2'),
             ('fecha_recepcion', 'DATETIME2'),
             ('total', 'DECIMAL(18,2) DEFAULT 0'),
@@ -21465,7 +21580,7 @@ def marcar_orden_recibida(orden_id):
                 update_stock_query = text("""
                     UPDATE products 
                     SET stock = ISNULL(stock, 0) + :cantidad,
-                        updated_at = GETDATE()
+                        updated_at = NOW()
                     WHERE id = :producto_id
                 """)
                 
@@ -21530,7 +21645,7 @@ def marcar_orden_recibida(orden_id):
                     INSERT INTO cuentas_por_pagar 
                     (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
                     VALUES 
-                    (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, GETDATE()), :descripcion, :client_id)
+                    (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
                 """)
                 
                 db.session.execute(insert_cuentas_pagar_query, {
@@ -21547,7 +21662,7 @@ def marcar_orden_recibida(orden_id):
                         INSERT INTO movimientos_contables 
                         (fecha, descripcion, cuenta_debito, cuenta_credito, monto, referencia, tipo, client_id)
                         VALUES 
-                        (GETDATE(), :descripcion, '1401', '2101', :monto, :referencia, 'compra_inventario', :client_id)
+                        (NOW(), :descripcion, '1401', '2101', :monto, :referencia, 'compra_inventario', :client_id)
                     """)
                     
                     db.session.execute(insert_movimiento_contable_query, {
@@ -21719,7 +21834,7 @@ def get_proximas_entregas():
             INNER JOIN proveedores p ON oc.proveedor_id = p.id
             WHERE oc.client_id = :client_id 
             AND oc.estado IN ('pendiente', 'pagado')
-            AND oc.fecha_entrega >= CAST(GETDATE() AS DATE)
+            AND oc.fecha_entrega >= CAST(NOW() AS DATE)
             ORDER BY oc.fecha_entrega ASC
         """)
         
@@ -21786,7 +21901,7 @@ def get_compras_stats():
             FROM ordenes_compra 
             WHERE client_id = :client_id 
             AND estado IN ('pendiente', 'pagado')
-            AND fecha_entrega >= CAST(GETDATE() AS DATE)
+            AND fecha_entrega >= CAST(NOW() AS DATE)
         """)
         entregas_pendientes = db.session.execute(entregas_query, {'client_id': current_user.client_id}).scalar() or 0
         
@@ -21881,13 +21996,13 @@ def crear_tablas_compras_completas():
             proveedor_id INT,
             monto DECIMAL(18,2) NOT NULL,
             estado NVARCHAR(20) DEFAULT 'pendiente',
-            fecha_creacion DATETIME2 DEFAULT GETDATE(),
+            fecha_creacion DATETIME2 DEFAULT NOW(),
             fecha_vencimiento DATE,
             fecha_pago DATE,
             descripcion NVARCHAR(500),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_cuentas_pagar))
@@ -21898,7 +22013,7 @@ def crear_tablas_compras_completas():
         IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='movimientos_contables' AND xtype='U')
         CREATE TABLE movimientos_contables (
             id INT PRIMARY KEY IDENTITY(1,1),
-            fecha DATETIME2 DEFAULT GETDATE(),
+            fecha DATETIME2 DEFAULT NOW(),
             descripcion NVARCHAR(500) NOT NULL,
             cuenta_debito NVARCHAR(20),
             cuenta_credito NVARCHAR(20),
@@ -21906,7 +22021,7 @@ def crear_tablas_compras_completas():
             referencia NVARCHAR(100),
             tipo NVARCHAR(50),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_movimientos_contables))
@@ -21951,8 +22066,8 @@ def crear_tablas_compras_basicas():
             condiciones NVARCHAR(50) DEFAULT 'contado',
             estado NVARCHAR(20) DEFAULT 'activo',
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE(),
-            updated_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW(),
+            updated_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_proveedores))
@@ -21970,7 +22085,7 @@ def crear_tablas_compras_basicas():
             estado NVARCHAR(20) DEFAULT 'pendiente',
             observaciones NVARCHAR(MAX),
             client_id INT,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_ordenes))
@@ -21986,7 +22101,7 @@ def crear_tablas_compras_basicas():
             cantidad DECIMAL(18,3) DEFAULT 1,
             precio_unitario DECIMAL(18,2) DEFAULT 0,
             subtotal DECIMAL(18,2) DEFAULT 0,
-            created_at DATETIME2 DEFAULT GETDATE()
+            created_at DATETIME2 DEFAULT NOW()
         )
         """
         db.session.execute(text(crear_detalles))
@@ -22029,7 +22144,7 @@ def sincronizar_cuentas_por_pagar():
                 INSERT INTO cuentas_por_pagar 
                 (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
                 VALUES 
-                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, GETDATE()), :descripcion, :client_id)
+                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
             """)
             
             db.session.execute(insert_query, {
@@ -22083,6 +22198,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
