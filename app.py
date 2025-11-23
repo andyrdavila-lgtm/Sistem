@@ -9124,14 +9124,30 @@ def superadmin_create_user():
         data = request.get_json()
         print(f"📦 Datos recibidos para crear usuario: {data}")
         
+        # Validar que hay datos JSON
+        if not data:
+            return jsonify({
+                'success': False, 
+                'message': 'No se recibieron datos JSON'
+            }), 400
+        
         # Validar campos requeridos
         required_fields = ['full_name', 'email', 'role']
         for field in required_fields:
-            if not data.get(field):
+            if field not in data or not data.get(field):
                 return jsonify({
                     'success': False, 
                     'message': f'Campo requerido faltante: {field}'
                 }), 400
+        
+        # Validar formato de email
+        import re
+        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        if not re.match(email_pattern, data['email']):
+            return jsonify({
+                'success': False,
+                'message': 'Formato de email inválido'
+            }), 400
         
         # Verificar si el usuario ya existe
         existing_user = User.query.filter_by(email=data['email']).first()
@@ -9141,68 +9157,60 @@ def superadmin_create_user():
                 'message': 'Ya existe un usuario con este email'
             }), 400
         
-        # Manejar client_id - convertir cadena vacía a None
+        # Manejar client_id - manera más robusta
         client_id = data.get('client_id')
-        if client_id in ['', None, 'null']:
+        if client_id in ['', None, 'null', 0, '0']:
             client_id = None
-        else:
+        elif client_id:
             try:
                 client_id = int(client_id)
+                # Verificar que el client existe si se proporciona
+                from app.models import Client
+                client_exists = Client.query.get(client_id)
+                if not client_exists:
+                    return jsonify({
+                        'success': False,
+                        'message': 'El cliente especificado no existe'
+                    }), 400
             except (ValueError, TypeError):
                 client_id = None
         
-        # ✅ CORREGIDO: Convertir valores booleanos explícitamente para PostgreSQL
-        is_active = bool(data.get('is_active', True))
-        is_blocked = bool(data.get('is_blocked', False))
-        
-        # Hashear contraseña si se proporciona, de lo contrario generar una automática
+        # Generar contraseña segura
         from werkzeug.security import generate_password_hash
+        import secrets
+        import string
+        
         password = data.get('password')
         if password:
             password_hash = generate_password_hash(password)
         else:
-            # Generar contraseña automática segura
-            import secrets
-            import string
-            alphabet = string.ascii_letters + string.digits
-            auto_password = ''.join(secrets.choice(alphabet) for i in range(12))
+            alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
+            auto_password = ''.join(secrets.choice(alphabet) for i in range(16))
             password_hash = generate_password_hash(auto_password)
             print(f"🔐 Contraseña automática generada para {data['email']}")
         
-        # ✅ CORREGIDO: Usar SQL nativo para evitar problemas con el ORM
-        from sqlalchemy import text
+        # ✅ USAR EL ORM EN LUGAR DE SQL NATIVO - ES MÁS SEGURO
         from datetime import datetime
         
-        query = text("""
-            INSERT INTO users (
-                username, email, password_hash, full_name, phone, role, 
-                is_active, is_blocked, created_at, updated_at, client_id, 
-                department
-            ) VALUES (
-                :username, :email, :password_hash, :full_name, :phone, :role,
-                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
-                :department
-            ) RETURNING id
-        """)
+        new_user = User(
+            username=data.get('username', data['email'].split('@')[0]),
+            email=data['email'],
+            password_hash=password_hash,
+            full_name=data['full_name'],
+            phone=data.get('phone', ''),
+            role=data['role'],
+            is_active=bool(data.get('is_active', True)),
+            is_blocked=bool(data.get('is_blocked', False)),
+            client_id=client_id,
+            department=data.get('department', ''),
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow()
+        )
         
-        result = db.session.execute(query, {
-            'username': data.get('username', data['email']),
-            'email': data['email'],
-            'password_hash': password_hash,
-            'full_name': data['full_name'],
-            'phone': data.get('phone', ''),
-            'role': data['role'],
-            'is_active': is_active,  # ✅ CORREGIDO: Booleano explícito
-            'is_blocked': is_blocked,  # ✅ CORREGIDO: Booleano explícito
-            'created_at': datetime.utcnow(),
-            'updated_at': datetime.utcnow(),
-            'client_id': client_id,
-            'department': data.get('department', '')
-        })
-        
-        user_id = result.scalar()
+        db.session.add(new_user)
         db.session.commit()
         
+        user_id = new_user.id
         print(f"✅ Usuario creado exitosamente - ID: {user_id}")
         
         return jsonify({
@@ -16720,7 +16728,7 @@ def client_admin_user_modules_corrected(user_id):
             FROM modules m
             INNER JOIN client_modules cm ON m.name = cm.module_name
             LEFT JOIN user_modules um ON m.name = um.module_name AND um.user_id = :user_id
-            WHERE cm.client_id = :client_id AND cm.is_active = 1
+            WHERE cm.client_id = :client_id AND cm.is_active = true  # ← CORREGIDO
             ORDER BY m.is_core DESC, m.display_name
         """)
         
@@ -16904,7 +16912,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                     if not is_active:
                         # Reactivar si está inactivo
                         db.session.execute(
-                            text("UPDATE user_modules SET is_active = 1, updated_at = GETDATE() WHERE id = :id"),
+                            text("UPDATE user_modules SET is_active = true, updated_at = NOW() WHERE id = :id"),
                             {'id': assignment_id}
                         )
                         db.session.commit()
@@ -16923,7 +16931,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                     db.session.execute(
                         text("""
                             INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
-                            VALUES (:user_id, :module_name, 1, GETDATE(), GETDATE())
+                            VALUES (:user_id, :module_name, true, NOW(), NOW())
                         """),
                         {'user_id': user_id, 'module_name': module.name}
                     )
@@ -17061,7 +17069,7 @@ def initialize_user_permissions():
                     db.session.execute(
                         text("""
                             INSERT INTO user_modules (user_id, module_id, is_active, assigned_at, updated_at)
-                            VALUES (:user_id, :module_id, 1, GETDATE(), GETDATE())
+                            VALUES (:user_id, :module_id, true, NOW(), NOW())
                         """),
                         {'user_id': user.id, 'module_id': module_id}
                     )
@@ -17086,6 +17094,37 @@ def initialize_user_permissions():
             'success': False,
             'message': f'Error: {str(e)}'
         }), 500
+@app.route('/api/debug/users-table-structure')
+def debug_users_table_structure():
+    """Verificar la estructura de la tabla users en PostgreSQL"""
+    try:
+        from sqlalchemy import text, inspect
+        
+        inspector = inspect(db.engine)
+        
+        # Verificar columnas
+        columns = []
+        for column in inspector.get_columns('users'):
+            columns.append({
+                'name': column['name'],
+                'type': str(column['type']),
+                'nullable': column['nullable'],
+                'default': column.get('default', 'N/A'),
+                'primary_key': column.get('primary_key', False)
+            })
+        
+        return jsonify({
+            'success': True,
+            'columns': columns
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }), 500
+        
 
 @app.route('/api/client-admin/user-permissions-diagnostic', methods=['GET'])
 @client_admin_required
@@ -21925,6 +21964,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
