@@ -9118,74 +9118,97 @@ def superadmin_users():
         }), 500
         
 @app.route('/api/superadmin/users', methods=['POST'])
+@superadmin_required
 def superadmin_create_user():
     try:
         data = request.get_json()
-        print(f"✅ Datos recibidos para crear usuario: {data}")
+        print(f"📦 Datos recibidos para crear usuario: {data}")
         
-        # Validaciones básicas
-        if not data:
-            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
-        
-        required_fields = ['email', 'full_name', 'role']
+        # Validar campos requeridos
+        required_fields = ['full_name', 'email', 'role']
         for field in required_fields:
-            if field not in data:
-                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+            if not data.get(field):
+                return jsonify({
+                    'success': False, 
+                    'message': f'Campo requerido faltante: {field}'
+                }), 400
         
-        # Verificar si el email ya existe
+        # Verificar si el usuario ya existe
         existing_user = User.query.filter_by(email=data['email']).first()
         if existing_user:
-            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
+            return jsonify({
+                'success': False, 
+                'message': 'Ya existe un usuario con este email'
+            }), 400
         
+        # Manejar client_id - convertir cadena vacía a None
         client_id = data.get('client_id')
         if client_id in ['', None, 'null']:
             client_id = None
-        
-        # Hashear contraseña
-        from werkzeug.security import generate_password_hash
-        password_hash = None
-        if data.get('password'):
-            password_hash = generate_password_hash(data['password'])
         else:
-            # Generar contraseña automática
+            try:
+                client_id = int(client_id)
+            except (ValueError, TypeError):
+                client_id = None
+        
+        # ✅ CORREGIDO: Convertir valores booleanos explícitamente para PostgreSQL
+        is_active = bool(data.get('is_active', True))
+        is_blocked = bool(data.get('is_blocked', False))
+        
+        # Hashear contraseña si se proporciona, de lo contrario generar una automática
+        from werkzeug.security import generate_password_hash
+        password = data.get('password')
+        if password:
+            password_hash = generate_password_hash(password)
+        else:
+            # Generar contraseña automática segura
             import secrets
             import string
             alphabet = string.ascii_letters + string.digits
             auto_password = ''.join(secrets.choice(alphabet) for i in range(12))
             password_hash = generate_password_hash(auto_password)
-            print(f"🔐 Contraseña automática generada: {auto_password}")
+            print(f"🔐 Contraseña automática generada para {data['email']}")
         
-        # ✅ DATOS SIMPLIFICADOS para el usuario
-        user_data = {
+        # ✅ CORREGIDO: Usar SQL nativo para evitar problemas con el ORM
+        from sqlalchemy import text
+        from datetime import datetime
+        
+        query = text("""
+            INSERT INTO users (
+                username, email, password_hash, full_name, phone, role, 
+                is_active, is_blocked, created_at, updated_at, client_id, 
+                department
+            ) VALUES (
+                :username, :email, :password_hash, :full_name, :phone, :role,
+                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
+                :department
+            ) RETURNING id
+        """)
+        
+        result = db.session.execute(query, {
             'username': data.get('username', data['email']),
             'email': data['email'],
             'password_hash': password_hash,
             'full_name': data['full_name'],
-            'role': data['role'],
-            'is_active': data.get('is_active', True),  # ✅ AHORA FUNCIONARÁ
-            'is_blocked': data.get('is_blocked', False),
-            'client_id': client_id,
             'phone': data.get('phone', ''),
-            'department': data.get('department', ''),
-            'name': data.get('name', data['full_name']),
-            'address': data.get('address', '')
-        }
+            'role': data['role'],
+            'is_active': is_active,  # ✅ CORREGIDO: Booleano explícito
+            'is_blocked': is_blocked,  # ✅ CORREGIDO: Booleano explícito
+            'created_at': datetime.utcnow(),
+            'updated_at': datetime.utcnow(),
+            'client_id': client_id,
+            'department': data.get('department', '')
+        })
         
-        print(f"📝 Creando usuario con datos: {user_data}")
-        
-        # Crear usuario
-        new_user = User(**user_data)
-        
-        db.session.add(new_user)
+        user_id = result.scalar()
         db.session.commit()
         
-        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
+        print(f"✅ Usuario creado exitosamente - ID: {user_id}")
         
         return jsonify({
             'success': True, 
             'message': 'Usuario creado correctamente',
-            'user_id': new_user.id,
-            'username': new_user.username
+            'user_id': user_id
         }), 201
         
     except Exception as e:
@@ -9197,6 +9220,62 @@ def superadmin_create_user():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+
+@app.route('/api/debug/fix-users-table-postgres', methods=['POST'])
+def fix_users_table_postgres():
+    """Reparar la tabla users para PostgreSQL"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔧 Reparando tabla users para PostgreSQL...")
+        
+        # Verificar y corregir tipos booleanos
+        repairs = []
+        
+        # 1. Verificar si las columnas booleanas están correctas
+        boolean_columns = ['is_active', 'is_blocked']
+        
+        for column in boolean_columns:
+            # Verificar el tipo actual
+            type_check = db.session.execute(text(f"""
+                SELECT data_type 
+                FROM information_schema.columns 
+                WHERE table_name = 'users' AND column_name = '{column}'
+            """)).scalar()
+            
+            if type_check != 'boolean':
+                # Convertir a booleano
+                db.session.execute(text(f"""
+                    ALTER TABLE users 
+                    ALTER COLUMN {column} TYPE BOOLEAN 
+                    USING CASE WHEN {column} = 1 THEN TRUE ELSE FALSE END
+                """))
+                repairs.append(f"✅ Columna {column} convertida a BOOLEAN")
+            else:
+                repairs.append(f"✅ Columna {column} ya es BOOLEAN")
+        
+        # 2. Asegurar que client_id pueda ser NULL
+        db.session.execute(text("""
+            ALTER TABLE users 
+            ALTER COLUMN client_id DROP NOT NULL
+        """))
+        repairs.append("✅ Columna client_id ahora permite NULL")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Tabla users reparada para PostgreSQL',
+            'repairs': repairs
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
 @app.route('/api/debug/simple-check')
 def simple_check():
     """Diagnóstico simple de la base de datos"""
@@ -21846,6 +21925,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
