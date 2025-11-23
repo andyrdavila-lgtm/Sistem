@@ -858,13 +858,13 @@ def corregir_problema_actual():
 # FUNCIONES CORREGIDAS PARA LA ESTRUCTURA REAL DE client_modules (usando module_name)
 
 def get_client_modules_fixed(client_id):
-    """Obtener módulos del cliente - VERSIÓN 100% CORREGIDA"""
+    """Obtener módulos del cliente - VERSIÓN CORREGIDA PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
-        print(f"🔍 [ULTRA-FIXED] Buscando módulos para cliente {client_id}")
+        print(f"🔍 [POSTGRES-FIXED] Buscando módulos para cliente {client_id}")
         
-        # CONSULTA DEFINITIVA - CON COMENTARIOS CORRECTOS PARA SQL SERVER
+        # CONSULTA CORREGIDA PARA POSTGRESQL - usar TRUE/FALSE en lugar de 1/0
         query = text("""
             SELECT 
                 m.id,
@@ -875,16 +875,16 @@ def get_client_modules_fixed(client_id):
                 m.category,
                 m.is_core,
                 m.price_tier,
-                1 as is_active,  -- Siempre activo si está en alguna tabla
+                TRUE as is_active,  -- ✅ CORREGIDO: TRUE en lugar de 1
                 :client_id as client_id,
                 CASE 
-                    WHEN cm.id IS NOT NULL OR cma.id IS NOT NULL THEN 1
-                    ELSE 0
+                    WHEN cm.id IS NOT NULL OR cma.id IS NOT NULL THEN TRUE
+                    ELSE FALSE
                 END as is_assigned
             FROM modules m
-            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = 1
-            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = 1
-            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = 1)
+            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = TRUE  -- ✅ CORREGIDO
+            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = TRUE  -- ✅ CORREGIDO
+            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = TRUE)  -- ✅ CORREGIDO
             ORDER BY m.is_core DESC, m.category, m.display_name
         """)
         
@@ -904,7 +904,7 @@ def get_client_modules_fixed(client_id):
                     'price_tier': row[7],
                     'is_active': bool(row[8]),
                     'client_id': row[9],
-                    'is_assigned': bool(row[10])  # Este campo es crítico
+                    'is_assigned': bool(row[10])
                 }
                 modules.append(module_data)
                 print(f"  ✅ Módulo {module_data['name']} - asignado: {module_data['is_assigned']}")
@@ -913,21 +913,33 @@ def get_client_modules_fixed(client_id):
                 print(f"❌ Error procesando fila: {row_error}")
                 continue
         
-        print(f"✅ [ULTRA-FIXED] {len(modules)} módulos procesados, {sum(1 for m in modules if m['is_assigned'])} asignados")
+        print(f"✅ [POSTGRES-FIXED] {len(modules)} módulos procesados, {sum(1 for m in modules if m['is_assigned'])} asignados")
         return modules
         
     except Exception as e:
-        print(f"❌ [ULTRA-FIXED] Error en get_client_modules: {e}")
+        print(f"❌ [POSTGRES-FIXED] Error en get_client_modules: {e}")
         return []
 
 def create_client_module_assignment_fixed(client_id, module_id):
-    """Crear asignación usando module_name (estructura real)"""
+    """Crear asignación usando module_name - CORREGIDA PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
-        # Primero obtener el nombre del módulo
+        print(f"🔧 Asignando módulo {module_id} al cliente {client_id}")
+        
+        # Verificar que el cliente existe
+        client_check = db.session.execute(
+            text("SELECT id FROM clients WHERE id = :client_id"),
+            {'client_id': client_id}
+        ).fetchone()
+        
+        if not client_check:
+            print(f"❌ Cliente {client_id} no encontrado")
+            return False
+        
+        # Obtener nombre del módulo
         module_result = db.session.execute(
-            text("SELECT name FROM modules WHERE id = :module_id"),
+            text("SELECT name, is_core FROM modules WHERE id = :module_id"),
             {'module_id': module_id}
         ).fetchone()
         
@@ -936,26 +948,31 @@ def create_client_module_assignment_fixed(client_id, module_id):
             return False
         
         module_name = module_result[0]
+        is_core = module_result[1]
+        
+        print(f"🔍 Módulo: {module_name}, Core: {is_core}")
         
         # Verificar si ya existe la asignación
         existing = db.session.execute(
-            text("SELECT id FROM client_modules WHERE client_id = :client_id AND module_name = :module_name"),
+            text("SELECT id, is_active FROM client_modules WHERE client_id = :client_id AND module_name = :module_name"),
             {'client_id': client_id, 'module_name': module_name}
         ).fetchone()
         
         if existing:
             print(f"⚠️ El módulo {module_name} ya está asignado al cliente {client_id}")
-            # Actualizar a activo si está inactivo
-            db.session.execute(
-                text("UPDATE client_modules SET is_active = 1 WHERE id = :id"),
-                {'id': existing[0]}
-            )
-            db.session.commit()
+            # Si existe pero está inactivo, activarlo
+            if not existing[1]:
+                db.session.execute(
+                    text("UPDATE client_modules SET is_active = TRUE WHERE id = :id"),  # ✅ CORREGIDO
+                    {'id': existing[0]}
+                )
+                db.session.commit()
+                print(f"✅ Módulo {module_name} reactivado para cliente {client_id}")
             return True
         
         # Crear nueva asignación
         db.session.execute(
-            text("INSERT INTO client_modules (client_id, module_name, is_active) VALUES (:client_id, :module_name, 1)"),
+            text("INSERT INTO client_modules (client_id, module_name, is_active, granted_at) VALUES (:client_id, :module_name, TRUE, NOW())"),  # ✅ CORREGIDO
             {'client_id': client_id, 'module_name': module_name}
         )
         db.session.commit()
@@ -965,14 +982,16 @@ def create_client_module_assignment_fixed(client_id, module_id):
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error asignando módulo {module_id} al cliente {client_id}: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return False
 
 def delete_client_module_assignment_fixed(client_id, module_id):
-    """Eliminar asignación usando module_name (estructura real)"""
+    """Eliminar asignación usando module_name - CORREGIDA PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
-        # Primero obtener el nombre del módulo
+        # Obtener nombre del módulo
         module_result = db.session.execute(
             text("SELECT name FROM modules WHERE id = :module_id"),
             {'module_id': module_id}
@@ -995,7 +1014,7 @@ def delete_client_module_assignment_fixed(client_id, module_id):
         if is_core:
             # Para módulos core, solo desactivamos
             result = db.session.execute(
-                text("UPDATE client_modules SET is_active = 0 WHERE client_id = :client_id AND module_name = :module_name"),
+                text("UPDATE client_modules SET is_active = FALSE WHERE client_id = :client_id AND module_name = :module_name"),  # ✅ CORREGIDO
                 {'client_id': client_id, 'module_name': module_name}
             )
             action = "desactivado"
@@ -1020,7 +1039,7 @@ def delete_client_module_assignment_fixed(client_id, module_id):
         db.session.rollback()
         print(f"❌ Error desasignando módulo {module_id} del cliente {client_id}: {str(e)}")
         return False
-
+        
 def get_client_module_assignment_fixed(client_id, module_id):
     """Verificar si existe una asignación usando module_name"""
     try:
@@ -1089,6 +1108,44 @@ def update_client_module_status_fixed(client_id, module_id, is_active):
 
 # Agregar el directorio actual al path de Python
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+@app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
+def ensure_client_modules_table_postgres():
+    """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
+    try:
+        from sqlalchemy import text
+        
+        create_table_query = """
+        DO $$ 
+        BEGIN 
+            IF NOT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'client_modules') THEN
+                CREATE TABLE client_modules (
+                    id SERIAL PRIMARY KEY,
+                    client_id INTEGER NOT NULL REFERENCES clients(id),
+                    module_name VARCHAR(255) NOT NULL,
+                    is_active BOOLEAN DEFAULT TRUE,
+                    granted_at TIMESTAMP DEFAULT NOW()
+                );
+                
+                CREATE UNIQUE INDEX idx_client_modules_unique ON client_modules (client_id, module_name);
+            END IF;
+        END $$;
+        """
+        
+        db.session.execute(text(create_table_query))
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Tabla client_modules verificada/creada para PostgreSQL'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 # =============================================================================
 # FUNCIÓN USER LOADER PARA FLASK-LOGIN
@@ -10459,7 +10516,7 @@ def ensure_client_modules_table():
 
 # Función para inicializar módulos core (completa)
 def initialize_core_modules_for_client(client_id):
-    """Inicializar módulos core para un cliente"""
+    """Inicializar módulos core para un cliente - CORREGIDA PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
@@ -10467,7 +10524,7 @@ def initialize_core_modules_for_client(client_id):
         
         # Obtener módulos core
         core_modules_result = db.session.execute(
-            text("SELECT id, name FROM modules WHERE is_core = 1")
+            text("SELECT id, name FROM modules WHERE is_core = TRUE")  # ✅ CORREGIDO
         ).fetchall()
         
         for row in core_modules_result:
@@ -10482,7 +10539,7 @@ def initialize_core_modules_for_client(client_id):
             if not existing:
                 # Asignar módulo core
                 db.session.execute(
-                    text("INSERT INTO client_modules (client_id, module_name, is_active) VALUES (:client_id, :module_name, 1)"),
+                    text("INSERT INTO client_modules (client_id, module_name, is_active) VALUES (:client_id, :module_name, TRUE)"),  # ✅ CORREGIDO
                     {'client_id': client_id, 'module_name': module_name}
                 )
                 print(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
@@ -10494,7 +10551,6 @@ def initialize_core_modules_for_client(client_id):
         db.session.rollback()
         print(f"❌ Error inicializando módulos core: {str(e)}")
         return False
-
         
 @app.route('/api/superadmin/test-module-assignment', methods=['POST'])
 @superadmin_required
@@ -21623,6 +21679,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
