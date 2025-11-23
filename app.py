@@ -8393,8 +8393,7 @@ def superadmin_users():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-        
-@app.route('/api/superadmin/users', methods=['POST'])
+        @app.route('/api/superadmin/users', methods=['POST'])
 def superadmin_create_user():
     try:
         data = request.get_json()
@@ -8419,12 +8418,12 @@ def superadmin_create_user():
             client_id = None
         
         # Hashear contraseña si se proporciona
+        from werkzeug.security import generate_password_hash
         password_hash = None
         if data.get('password'):
-            from werkzeug.security import generate_password_hash
             password_hash = generate_password_hash(data['password'])
         else:
-            # ✅ Si no hay contraseña, generar una automáticamente
+            # Generar contraseña automática
             import secrets
             import string
             alphabet = string.ascii_letters + string.digits
@@ -8432,30 +8431,12 @@ def superadmin_create_user():
             password_hash = generate_password_hash(auto_password)
             print(f"🔐 Contraseña automática generada: {auto_password}")
         
-        # ✅ CORRECCIÓN: Manejar username según la estructura real de la BD
-        username = data.get('username')
-        if not username:
-            # Si no viene username, usar el email
-            username = data['email']
-        
-        # ✅ CORRECCIÓN: Verificar unicidad del username
-        existing_username = User.query.filter_by(username=username).first()
-        if existing_username:
-            # Si el username ya existe, generar uno único
-            base_username = username.split('@')[0]  # parte antes del @
-            counter = 1
-            while True:
-                new_username = f"{base_username}{counter}"
-                if not User.query.filter_by(username=new_username).first():
-                    username = new_username
-                    break
-                counter += 1
-        
-        # Crear nuevo usuario
+        # Crear nuevo usuario CON FECHAS CORRECTAS
+        from datetime import date
         new_user = User(
-            username=username,  # ✅ Ahora manejado correctamente
+            username=data.get('username', data['email']),
             email=data['email'],
-            password_hash=password_hash,  # ✅ Ahora puede ser None según la BD
+            password_hash=password_hash,
             full_name=data['full_name'],
             role=data['role'],
             is_active=data.get('is_active', True),
@@ -8463,14 +8444,16 @@ def superadmin_create_user():
             client_id=client_id,
             phone=data.get('phone', ''),
             department=data.get('department', ''),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            name=data.get('name', data['full_name']),  # Usar full_name como name si no se proporciona
+            address=data.get('address', ''),
+            created_at=date.today(),  # ✅ Usar date.today() en lugar de datetime.utcnow()
+            updated_at=date.today()   # ✅ Usar date.today() en lugar de datetime.utcnow()
         )
         
         db.session.add(new_user)
         db.session.commit()
         
-        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}, Username: {new_user.username}")
+        print(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
         
         return jsonify({
             'success': True, 
@@ -8488,6 +8471,34 @@ def superadmin_create_user():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+
+@app.route('/api/debug/check-user-model')
+def debug_check_user_model():
+    """Verificar que el modelo coincide con la BD"""
+    from sqlalchemy import inspect
+    
+    inspector = inspect(db.engine)
+    columns = inspector.get_columns('users')
+    
+    db_columns = {}
+    for col in columns:
+        db_columns[col['name']] = {
+            'type': str(col['type']),
+            'nullable': col['nullable']
+        }
+    
+    model_columns = {}
+    for column in User.__table__.columns:
+        model_columns[column.name] = {
+            'type': str(column.type),
+            'nullable': column.nullable
+        }
+    
+    return jsonify({
+        'database_columns': db_columns,
+        'model_columns': model_columns,
+        'match': db_columns == model_columns
+    })
         
 # En app.py - agregar esta función de contexto
 @app.context_processor
@@ -20821,6 +20832,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
