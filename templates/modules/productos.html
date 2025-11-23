@@ -235,6 +235,58 @@
         }
 
         /* ============================== */
+        /* ESTILOS PARA CARGAR IMAGEN BASE64 */
+        /* ============================== */
+        .image-upload-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .image-upload-preview {
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .image-upload-preview img {
+            max-width: 200px;
+            max-height: 150px;
+            border-radius: 8px;
+            border: 2px dashed #ddd;
+            padding: 5px;
+        }
+
+        .image-upload-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .image-upload-btn {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .image-upload-btn.primary {
+            background-color: var(--color-primary-medium);
+            color: white;
+        }
+
+        .image-upload-btn.danger {
+            background-color: var(--color-danger);
+            color: white;
+        }
+
+        .image-upload-btn:hover {
+            opacity: 0.9;
+        }
+
+        /* ============================== */
         /* RESPONSIVE DESIGN */
         /* ============================== */
 
@@ -366,9 +418,29 @@
                                     <input type="text" id="product-total" class="form-input" readonly>
                                 </div>
                                 
+                                <!-- CAMPO PARA CARGAR IMAGEN COMO BASE64 -->
+                                <div class="form-group full-width">
+                                    <label for="product-image-file" class="form-label">Imagen del Producto</label>
+                                    <div class="image-upload-container">
+                                        <input type="file" id="product-image-file" class="form-input" accept="image/*">
+                                        <input type="hidden" id="product-image-base64">
+                                        <div class="image-upload-preview" id="image-preview-container">
+                                            <!-- Vista previa de la imagen aparecerá aquí -->
+                                        </div>
+                                        <div class="image-upload-actions">
+                                            <button type="button" class="image-upload-btn primary" onclick="convertImageToBase64()">
+                                                <i class="fas fa-sync-alt"></i> Convertir a Base64
+                                            </button>
+                                            <button type="button" class="image-upload-btn danger" onclick="clearImagePreview()">
+                                                <i class="fas fa-times"></i> Limpiar Imagen
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                
                                 <div class="form-group">
-                                    <label for="product-image" class="form-label">URL de Imagen</label>
-                                    <input type="url" id="product-image" class="form-input" placeholder="https://ejemplo.com/imagen.jpg">
+                                    <label for="product-image-url" class="form-label">URL de Imagen (alternativa)</label>
+                                    <input type="url" id="product-image-url" class="form-input" placeholder="https://ejemplo.com/imagen.jpg">
                                 </div>
                                 
                                 <div class="form-group">
@@ -726,6 +798,71 @@
             loadCategoriesToSelect();
         });
 
+        // Función para convertir imagen a Base64
+        function convertImageToBase64() {
+            const fileInput = document.getElementById('product-image-file');
+            const base64Input = document.getElementById('product-image-base64');
+            const previewContainer = document.getElementById('image-preview-container');
+            
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Por favor, selecciona una imagen primero');
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            
+            // Validar que sea una imagen
+            if (!file.type.startsWith('image/')) {
+                alert('Por favor, selecciona un archivo de imagen válido');
+                return;
+            }
+            
+            // Validar tamaño (máximo 2MB)
+            if (file.size > 2 * 1024 * 1024) {
+                alert('La imagen no debe superar los 2MB');
+                return;
+            }
+            
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                const base64 = e.target.result;
+                base64Input.value = base64;
+                
+                // Mostrar preview de la imagen
+                previewContainer.innerHTML = `
+                    <p><strong>Vista previa (Base64):</strong></p>
+                    <img src="${base64}" alt="Preview" style="max-width: 200px; max-height: 150px; border-radius: 4px;">
+                    <div style="margin-top: 5px;">
+                        <small style="color: #28a745;">
+                            <i class="fas fa-check-circle"></i> Imagen convertida a Base64 exitosamente
+                        </small>
+                    </div>
+                `;
+                
+                showNotification('Imagen convertida a Base64 exitosamente', 'success');
+            };
+            
+            reader.onerror = function() {
+                alert('Error al leer el archivo');
+            };
+            
+            reader.readAsDataURL(file);
+        }
+
+        // Función para limpiar la vista previa de la imagen
+        function clearImagePreview() {
+            const fileInput = document.getElementById('product-image-file');
+            const base64Input = document.getElementById('product-image-base64');
+            const previewContainer = document.getElementById('image-preview-container');
+            
+            fileInput.value = '';
+            base64Input.value = '';
+            previewContainer.innerHTML = '';
+            
+            showNotification('Imagen eliminada', 'info');
+        }
+
         // Calcular valor total del producto
         function calculateTotalValue() {
             const price = parseFloat(document.getElementById('product-price').value) || 0;
@@ -740,9 +877,10 @@
             const name = document.getElementById('product-name').value;
             const price = parseFloat(document.getElementById('product-price').value) || 0;
             const stock = parseInt(document.getElementById('product-stock').value) || 0;
-            const minStock = parseInt(document.getElementById('product-min-stock').value) || 0; // Nuevo campo
+            const minStock = parseInt(document.getElementById('product-min-stock').value) || 0;
             const category = document.getElementById('product-category').value;
-            const image = document.getElementById('product-image').value;
+            const imageUrl = document.getElementById('product-image-url').value;
+            const imageBase64 = document.getElementById('product-image-base64').value;
             const description = document.getElementById('product-description').value;
 
             if (!name) {
@@ -750,16 +888,21 @@
                 return;
             }
 
+            // Usar Base64 si está disponible, de lo contrario usar URL
+            const image = imageBase64 || imageUrl;
+
             const product = {
                 id: editingProductId || Date.now().toString(),
                 name,
                 price,
                 stock,
-                minStock, // Guardar el stock mínimo
+                minStock,
                 category,
                 image,
                 description,
-                lastUpdated: new Date().toISOString()
+                lastUpdated: new Date().toISOString(),
+                // Guardar información sobre el tipo de imagen
+                imageType: imageBase64 ? 'base64' : 'url'
             };
 
             if (editingProductId) {
@@ -787,6 +930,9 @@
             // Limpiar formulario
             document.getElementById('product-form').reset();
             document.getElementById('product-total').value = '';
+            clearImagePreview();
+            
+            showNotification(editingProductId ? 'Producto actualizado' : 'Producto agregado', 'success');
         }
 
         // Renderizar productos en la tabla
@@ -795,7 +941,7 @@
             tbody.innerHTML = '';
 
             products.forEach(product => {
-                const status = getStockStatus(product.stock, product.minStock); // Actualizado para usar minStock
+                const status = getStockStatus(product.stock, product.minStock);
                 const statusClass = getStatusClass(status);
                 
                 const row = document.createElement('tr');
@@ -803,13 +949,14 @@
                     <td>
                         ${product.image ? 
                             `<img src="${product.image}" alt="${product.name}" 
-                                  style="max-width: 50px; max-height: 50px; border-radius: 4px;">` : 
-                            '<i class="fas fa-box text-muted"></i>'}
+                                  style="max-width: 50px; max-height: 50px; border-radius: 4px;"
+                                  onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo='">` : 
+                            '<i class="fas fa-box text-muted" style="font-size: 24px;"></i>'}
                     </td>
                     <td>${product.name}</td>
                     <td>$${product.price.toFixed(2)}</td>
                     <td>${product.stock}</td>
-                    <td>${product.minStock}</td> <!-- Mostrar stock mínimo -->
+                    <td>${product.minStock}</td>
                     <td>${product.category || 'Sin categoría'}</td>
                     <td><span class="badge badge-${statusClass}">${status}</span></td>
                     <td>
@@ -853,10 +1000,25 @@
                 document.getElementById('product-name').value = product.name;
                 document.getElementById('product-price').value = product.price;
                 document.getElementById('product-stock').value = product.stock;
-                document.getElementById('product-min-stock').value = product.minStock; // Rellenar stock mínimo
+                document.getElementById('product-min-stock').value = product.minStock;
                 document.getElementById('product-category').value = product.category || '';
-                document.getElementById('product-image').value = product.image || '';
+                document.getElementById('product-image-url').value = product.imageType === 'url' ? product.image : '';
                 document.getElementById('product-description').value = product.description || '';
+                
+                // Si el producto tiene imagen Base64, mostrarla en el preview
+                if (product.imageType === 'base64') {
+                    document.getElementById('product-image-base64').value = product.image;
+                    const previewContainer = document.getElementById('image-preview-container');
+                    previewContainer.innerHTML = `
+                        <p><strong>Vista previa (Base64):</strong></p>
+                        <img src="${product.image}" alt="Preview" style="max-width: 200px; max-height: 150px; border-radius: 4px;">
+                        <div style="margin-top: 5px;">
+                            <small style="color: #28a745;">
+                                <i class="fas fa-check-circle"></i> Imagen en Base64 cargada
+                            </small>
+                        </div>
+                    `;
+                }
                 
                 // Calcular valor total
                 calculateTotalValue();
@@ -866,6 +1028,8 @@
                 
                 // Scroll al formulario
                 document.getElementById('product-form').scrollIntoView({ behavior: 'smooth' });
+                
+                showNotification(`Editando producto: ${product.name}`, 'info');
             }
         }
 
@@ -875,6 +1039,9 @@
             document.getElementById('cancel-edit-btn').style.display = 'none';
             document.getElementById('product-form').reset();
             document.getElementById('product-total').value = '';
+            clearImagePreview();
+            
+            showNotification('Edición cancelada', 'info');
         }
 
         // Eliminar producto
@@ -886,6 +1053,8 @@
                 updateStatistics();
                 updateStockAlerts();
                 updateMobileSidebar();
+                
+                showNotification('Producto eliminado', 'success');
             }
         }
 
@@ -953,6 +1122,8 @@
             // Limpiar formulario
             document.getElementById('category-name').value = '';
             document.getElementById('category-description').value = '';
+            
+            showNotification('Categoría agregada', 'success');
         }
 
         // Editar categoría
@@ -974,6 +1145,8 @@
                 
                 localStorage.setItem('products', JSON.stringify(products));
                 renderProducts();
+                
+                showNotification(`Editando categoría: ${category.name}`, 'info');
             }
         }
 
@@ -984,13 +1157,15 @@
                 localStorage.setItem('categories', JSON.stringify(categories));
                 renderCategories();
                 loadCategoriesToSelect();
+                
+                showNotification('Categoría eliminada', 'success');
             }
         }
 
         // Actualizar estadísticas
         function updateStatistics() {
             const totalProducts = products.length;
-            const lowStock = products.filter(p => p.stock > 0 && p.stock <= p.minStock).length; // Actualizado para usar minStock
+            const lowStock = products.filter(p => p.stock > 0 && p.stock <= p.minStock).length;
             const outOfStock = products.filter(p => p.stock === 0).length;
 
             document.getElementById('sidebar-total-products').textContent = totalProducts;
@@ -1002,18 +1177,27 @@
             document.getElementById('total-inventory-value').textContent = `$${totalValue.toFixed(2)}`;
             document.getElementById('low-stock-count').textContent = lowStock;
             document.getElementById('out-of-stock-count').textContent = outOfStock;
+            
+            // Actualizar sidebar móvil
+            document.getElementById('mobile-total-products').textContent = totalProducts;
+            document.getElementById('mobile-low-stock').textContent = lowStock;
+            document.getElementById('mobile-out-of-stock').textContent = outOfStock;
         }
 
         // Actualizar alertas de stock
         function updateStockAlerts() {
             const container = document.getElementById('stock-alerts-container');
+            const mobileContainer = document.getElementById('mobile-stock-alerts');
+            
             container.innerHTML = '';
+            mobileContainer.innerHTML = '';
 
-            const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= p.minStock); // Actualizado para usar minStock
+            const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= p.minStock);
             const outOfStockProducts = products.filter(p => p.stock === 0);
 
             if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
                 container.innerHTML = '<div class="alert alert-success">Todo el stock está en niveles óptimos</div>';
+                mobileContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está en niveles óptimos</div>';
                 return;
             }
 
@@ -1022,6 +1206,11 @@
                 alert.className = 'alert alert-warning';
                 alert.innerHTML = `<strong>${product.name}</strong> tiene stock bajo (${product.stock} unidades). Stock mínimo: ${product.minStock}`;
                 container.appendChild(alert);
+                
+                const mobileAlert = document.createElement('div');
+                mobileAlert.className = 'mobile-alert-item low';
+                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Stock bajo: ${product.stock} unidades`;
+                mobileContainer.appendChild(mobileAlert);
             });
 
             outOfStockProducts.forEach(product => {
@@ -1029,114 +1218,92 @@
                 alert.className = 'alert alert-danger';
                 alert.innerHTML = `<strong>${product.name}</strong> está sin stock. Stock mínimo: ${product.minStock}`;
                 container.appendChild(alert);
+                
+                const mobileAlert = document.createElement('div');
+                mobileAlert.className = 'mobile-alert-item out';
+                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Sin stock`;
+                mobileContainer.appendChild(mobileAlert);
             });
         }
 
-        // Exportar productos
-        function exportProducts() {
-            alert('Función de exportación de productos (se implementaría con una biblioteca como jsPDF o ExcelJS)');
+        // Función para mostrar notificaciones
+        function showNotification(message, type) {
+            // Crear elemento de notificación
+            const notification = document.createElement('div');
+            notification.className = `alert alert-${type} notification-toast`;
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                z-index: 9999;
+                min-width: 300px;
+                animation: slideIn 0.3s ease;
+            `;
+            notification.innerHTML = `
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span>${message}</span>
+                    <button type="button" class="btn-close" onclick="this.parentElement.parentElement.remove()" style="border: none; background: none; font-size: 1.2rem; cursor: pointer;">×</button>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Auto-remover después de 5 segundos
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    notification.parentNode.removeChild(notification);
+                }
+            }, 5000);
         }
 
-        // Importar CSV
-        function importCSV() {
-            alert('Función de importación CSV (se implementaría con FileReader API)');
+        // Actualizar sidebar móvil
+        function updateMobileSidebar() {
+            // Las estadísticas ya se actualizan en updateStatistics()
+            // Las alertas ya se actualizan en updateStockAlerts()
         }
 
-        // Generar plantilla CSV
-        function generateCSVTemplate() {
-            alert('Función de generación de plantilla CSV');
+        // Funciones del sidebar móvil
+        function openMobileSidebar() {
+            document.getElementById('mobileSidebar').classList.add('mobile-open');
+            document.getElementById('sidebarOverlay').classList.add('active');
+            document.getElementById('sidebarToggleIcon').className = 'fas fa-times';
         }
 
-        // Exportar inventario
-        function exportInventory() {
-            alert('Función de exportación de inventario');
+        function closeMobileSidebar() {
+            document.getElementById('mobileSidebar').classList.remove('mobile-open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+            document.getElementById('sidebarToggleIcon').className = 'fas fa-bars';
         }
 
-        // Ajustar inventario
-        function adjustInventory() {
-            alert('Función de ajuste de inventario');
-        }
-
-        // Forzar renderizado de historial
-        function forceRenderInventoryHistory() {
-            alert('Función de forzar carga de historial');
-        }
-
-        // Cargar historial de inventario
-        function loadInventoryHistory() {
-            alert('Función de carga de historial de inventario');
-        }
-
-        // Generar reporte
-        function generateReport() {
-            alert('Función de generación de reporte');
-        }
-
-        // Función para actualizar la variable de altura de la ventana
-        function updateViewportHeightVar() {
-            const vh = window.innerHeight * 0.01;
-            document.documentElement.style.setProperty('--vh', `${vh}px`);
-        }
-        
-        // Inicializar y agregar event listeners
-        updateViewportHeightVar();
-        window.addEventListener('resize', updateViewportHeightVar);
-        window.addEventListener('orientationchange', updateViewportHeightVar);
-
-        // Funcionalidad del sidebar móvil
+        // Inicializar sidebar móvil
         document.addEventListener('DOMContentLoaded', function() {
-            const sidebar = document.getElementById('mobileSidebar');
             const sidebarToggle = document.getElementById('sidebarToggle');
             const sidebarOverlay = document.getElementById('sidebarOverlay');
-            const sidebarToggleIcon = document.getElementById('sidebarToggleIcon');
-
-            // Función para abrir/cerrar el sidebar
-            function toggleSidebar() {
-                const isOpen = sidebar.classList.contains('mobile-open');
-                
-                if (isOpen) {
-                    closeMobileSidebar();
-                } else {
-                    openMobileSidebar();
-                }
+            
+            if (sidebarToggle) {
+                sidebarToggle.addEventListener('click', function() {
+                    if (document.getElementById('mobileSidebar').classList.contains('mobile-open')) {
+                        closeMobileSidebar();
+                    } else {
+                        openMobileSidebar();
+                    }
+                });
             }
-
-            // Función para abrir el sidebar
-            function openMobileSidebar() {
-                sidebar.classList.add('mobile-open');
-                sidebarOverlay.classList.add('active');
-                document.body.style.overflow = 'hidden';
-                sidebarToggleIcon.className = 'fas fa-times';
-                updateMobileSidebar(); // Sincronizar datos
+            
+            if (sidebarOverlay) {
+                sidebarOverlay.addEventListener('click', closeMobileSidebar);
             }
-
-            // Función para cerrar el sidebar (globalmente accesible)
-            window.closeMobileSidebar = function() {
-                sidebar.classList.remove('mobile-open');
-                sidebarOverlay.classList.remove('active');
-                document.body.style.overflow = '';
-                sidebarToggleIcon.className = 'fas fa-bars';
-            }
-
-            // Event listeners
-            sidebarToggle.addEventListener('click', toggleSidebar);
-            sidebarOverlay.addEventListener('click', closeMobileSidebar);
-
-            // Cerrar con tecla Escape
+            
+            // Cerrar sidebar con tecla Escape
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                if (e.key === 'Escape') {
                     closeMobileSidebar();
                 }
             });
+        });
 
-            // Cerrar automáticamente al cambiar a escritorio
-            window.addEventListener('resize', function() {
-                if (window.innerWidth > 1024 && sidebar.classList.contains('mobile-open')) {
-                    closeMobileSidebar();
-                }
-            });
-
-            // Funcionalidad de las pestañas
+        // Funcionalidad de pestañas
+        document.addEventListener('DOMContentLoaded', function() {
             const tabs = document.querySelectorAll('.tab');
             const tabContents = document.querySelectorAll('.tab-content');
             
@@ -1153,30 +1320,57 @@
                     document.getElementById(`tab-${tabId}`).classList.add('active');
                 });
             });
-
-            // Función global para cambiar pestañas
-            window.showTab = function(tabName) {
-                tabs.forEach(t => t.classList.remove('active'));
-                tabContents.forEach(c => c.classList.remove('active'));
-                
-                document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
-                document.getElementById(`tab-${tabName}`).classList.add('active');
-            }
         });
 
-        // Sincronizar datos entre sidebar de escritorio y móvil
-        function updateMobileSidebar() {
-            // Sincronizar estadísticas
-            document.getElementById('mobile-total-products').textContent = 
-                document.getElementById('sidebar-total-products').textContent;
-            document.getElementById('mobile-low-stock').textContent = 
-                document.getElementById('sidebar-low-stock').textContent;
-            document.getElementById('mobile-out-of-stock').textContent = 
-                document.getElementById('sidebar-out-of-stock').textContent;
+        // Función global para cambiar pestañas
+        window.showTab = function(tabName) {
+            const tabs = document.querySelectorAll('.tab');
+            const tabContents = document.querySelectorAll('.tab-content');
             
-            // Sincronizar alertas
-            const desktopAlerts = document.getElementById('stock-alerts-container').innerHTML;
-            document.getElementById('mobile-stock-alerts').innerHTML = desktopAlerts;
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            
+            document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
         }
+
+        // Funciones de exportación (placeholder)
+        function exportProducts() {
+            showNotification('Función de exportación de productos en desarrollo', 'info');
+        }
+
+        function importCSV() {
+            showNotification('Función de importación CSV en desarrollo', 'info');
+        }
+
+        function generateCSVTemplate() {
+            showNotification('Función de generación de plantilla CSV en desarrollo', 'info');
+        }
+
+        function exportInventory() {
+            showNotification('Función de exportación de inventario en desarrollo', 'info');
+        }
+
+        function adjustInventory() {
+            showNotification('Función de ajuste de inventario en desarrollo', 'info');
+        }
+
+        function forceRenderInventoryHistory() {
+            showNotification('Función de forzar carga de historial en desarrollo', 'info');
+        }
+
+        function loadInventoryHistory() {
+            showNotification('Función de carga de historial de inventario en desarrollo', 'info');
+        }
+
+        function generateReport() {
+            showNotification('Función de generación de reporte en desarrollo', 'info');
+        }
+
+        // Hacer funciones disponibles globalmente
+        window.convertImageToBase64 = convertImageToBase64;
+        window.clearImagePreview = clearImagePreview;
+        window.openMobileSidebar = openMobileSidebar;
+        window.closeMobileSidebar = closeMobileSidebar;
     </script>
 {% endblock %}
