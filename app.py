@@ -26,6 +26,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import pkcs12
+from functools import wraps
+from flask import jsonify, request
+from flask_jwt_extended import jwt_required, get_jwt_identity
 import time
 import random
 import re
@@ -1210,111 +1213,6 @@ def fix_sequence_definitive():
             'traceback': traceback.format_exc()
         }), 500
 
-@app.route('/api/superadmin/users/<int:user_id>/modules/robust', methods=['POST'])
-@superadmin_required
-def assign_module_robust(user_id):
-    """Asignar módulo con manejo robusto de secuencias"""
-    try:
-        data = request.get_json()
-        module_name = data.get('module_name')
-        
-        if not module_name:
-            return jsonify({
-                'success': False,
-                'message': 'El nombre del módulo es requerido'
-            }), 400
-        
-        # Verificar si el usuario existe
-        user_exists = db.session.execute(
-            text("SELECT id FROM users WHERE id = :user_id"),
-            {'user_id': user_id}
-        ).fetchone()
-        
-        if not user_exists:
-            return jsonify({
-                'success': False,
-                'message': 'El usuario no existe'
-            }), 404
-        
-        # Verificar si ya tiene el módulo asignado
-        existing = db.session.execute(
-            text("SELECT id FROM user_modules WHERE user_id = :user_id AND module_name = :module_name"),
-            {'user_id': user_id, 'module_name': module_name}
-        ).fetchone()
-        
-        if existing:
-            return jsonify({
-                'success': False,
-                'message': 'El usuario ya tiene este módulo asignado'
-            }), 400
-        
-        # ✅ ENFOQUE ROBUSTO: Usar nextval() explícitamente
-        from sqlalchemy import text
-        
-        try:
-            result = db.session.execute(text("""
-                INSERT INTO user_modules (id, user_id, module_name, is_active, assigned_at, updated_at)
-                VALUES (nextval('user_modules_id_seq'), :user_id, :module_name, true, NOW(), NOW())
-                RETURNING id
-            """), {
-                'user_id': user_id,
-                'module_name': module_name
-            })
-            
-            module_id = result.scalar()
-            db.session.commit()
-            
-            print(f"✅ Módulo '{module_name}' asignado al usuario {user_id} con ID: {module_id}")
-            
-            return jsonify({
-                'success': True,
-                'message': 'Módulo asignado correctamente',
-                'module_id': module_id
-            }), 201
-            
-        except Exception as insert_error:
-            # Si hay error de duplicado, reparar secuencia y reintentar
-            if "duplicate key" in str(insert_error).lower():
-                print("🔄 Error de duplicado detectado, reparando secuencia...")
-                db.session.rollback()
-                
-                # Llamar al endpoint de reparación
-                repair_response = fix_sequence_definitive()
-                
-                if not repair_response[0].get('success', False):
-                    return jsonify({
-                        'success': False,
-                        'message': 'No se pudo reparar la secuencia automáticamente'
-                    }), 500
-                
-                # Reintentar la inserción
-                result = db.session.execute(text("""
-                    INSERT INTO user_modules (id, user_id, module_name, is_active, assigned_at, updated_at)
-                    VALUES (nextval('user_modules_id_seq'), :user_id, :module_name, true, NOW(), NOW())
-                    RETURNING id
-                """), {
-                    'user_id': user_id,
-                    'module_name': module_name
-                })
-                
-                module_id = result.scalar()
-                db.session.commit()
-                
-                return jsonify({
-                    'success': True,
-                    'message': 'Módulo asignado correctamente (después de reparar secuencia)',
-                    'module_id': module_id
-                }), 201
-            else:
-                raise insert_error
-                
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error crítico al asignar módulo: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error al asignar módulo: {str(e)}'
-        }), 500
 @app.route('/api/debug/current-state')
 def current_state():
     """Ver el estado actual de user_modules y la secuencia"""
@@ -8964,6 +8862,113 @@ def assign_modules_to_user(user_id):
             'success': False,
             'message': f'Error: {str(e)}'
         }), 500
+        
+@app.route('/api/superadmin/users/<int:user_id>/modules/robust', methods=['POST'])
+@superadmin_required
+def assign_module_robust(user_id):
+    """Asignar módulo con manejo robusto de secuencias"""
+    try:
+        data = request.get_json()
+        module_name = data.get('module_name')
+        
+        if not module_name:
+            return jsonify({
+                'success': False,
+                'message': 'El nombre del módulo es requerido'
+            }), 400
+        
+        # Verificar si el usuario existe
+        user_exists = db.session.execute(
+            text("SELECT id FROM users WHERE id = :user_id"),
+            {'user_id': user_id}
+        ).fetchone()
+        
+        if not user_exists:
+            return jsonify({
+                'success': False,
+                'message': 'El usuario no existe'
+            }), 404
+        
+        # Verificar si ya tiene el módulo asignado
+        existing = db.session.execute(
+            text("SELECT id FROM user_modules WHERE user_id = :user_id AND module_name = :module_name"),
+            {'user_id': user_id, 'module_name': module_name}
+        ).fetchone()
+        
+        if existing:
+            return jsonify({
+                'success': False,
+                'message': 'El usuario ya tiene este módulo asignado'
+            }), 400
+        
+        # ✅ ENFOQUE ROBUSTO: Usar nextval() explícitamente
+        from sqlalchemy import text
+        
+        try:
+            result = db.session.execute(text("""
+                INSERT INTO user_modules (id, user_id, module_name, is_active, assigned_at, updated_at)
+                VALUES (nextval('user_modules_id_seq'), :user_id, :module_name, true, NOW(), NOW())
+                RETURNING id
+            """), {
+                'user_id': user_id,
+                'module_name': module_name
+            })
+            
+            module_id = result.scalar()
+            db.session.commit()
+            
+            print(f"✅ Módulo '{module_name}' asignado al usuario {user_id} con ID: {module_id}")
+            
+            return jsonify({
+                'success': True,
+                'message': 'Módulo asignado correctamente',
+                'module_id': module_id
+            }), 201
+            
+        except Exception as insert_error:
+            # Si hay error de duplicado, reparar secuencia y reintentar
+            if "duplicate key" in str(insert_error).lower():
+                print("🔄 Error de duplicado detectado, reparando secuencia...")
+                db.session.rollback()
+                
+                # Llamar al endpoint de reparación
+                repair_response = fix_sequence_definitive()
+                
+                if not repair_response[0].get('success', False):
+                    return jsonify({
+                        'success': False,
+                        'message': 'No se pudo reparar la secuencia automáticamente'
+                    }), 500
+                
+                # Reintentar la inserción
+                result = db.session.execute(text("""
+                    INSERT INTO user_modules (id, user_id, module_name, is_active, assigned_at, updated_at)
+                    VALUES (nextval('user_modules_id_seq'), :user_id, :module_name, true, NOW(), NOW())
+                    RETURNING id
+                """), {
+                    'user_id': user_id,
+                    'module_name': module_name
+                })
+                
+                module_id = result.scalar()
+                db.session.commit()
+                
+                return jsonify({
+                    'success': True,
+                    'message': 'Módulo asignado correctamente (después de reparar secuencia)',
+                    'module_id': module_id
+                }), 201
+            else:
+                raise insert_error
+                
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error crítico al asignar módulo: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al asignar módulo: {str(e)}'
+        }), 500
+
 
 @app.route('/api/superadmin/debug-client-modules-query/<int:client_id>', methods=['GET'])
 @superadmin_required
@@ -22421,6 +22426,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
