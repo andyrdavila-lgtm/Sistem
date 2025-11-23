@@ -10316,68 +10316,185 @@ def debug_client_modules_structure():
         return jsonify({'success': False, 'error': str(e)}), 500
     
 @app.route('/api/superadmin/clients/<int:client_id>/modules/<int:module_id>', methods=['POST', 'DELETE'])
-@superadmin_required
-def superadmin_client_module_assignment(client_id, module_id):
-    """Asignar o desasignar un módulo a un cliente - VERSIÓN CORREGIDA CON module_name"""
+@login_required
+def handle_client_module_assignment(client_id, module_id):
+    """Manejar asignación/desasignación de módulos para clientes - ENDPOINT COMPLETO"""
     try:
-        print(f"🔧 Operación módulo - Cliente: {client_id}, Módulo: {module_id}, Método: {request.method}")
+        # Verificar permisos de superadmin
+        if current_user.role != 'superadmin':
+            return jsonify({'success': False, 'message': 'No autorizado'}), 403
         
-        # Verificar que el cliente existe
-        client = db.session.get(Client, client_id)
-        if not client:
-            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
-        
-        # Verificar que el módulo existe
-        from models.base import Module
-        module = db.session.get(Module, module_id)
-        if not module:
-            return jsonify({'success': False, 'message': 'Módulo no encontrado'}), 404
-        
-        # Verificar si es un módulo core (no se puede eliminar completamente)
-        if request.method == 'DELETE' and module.is_core:
-            return jsonify({
-                'success': False, 
-                'message': 'No se puede desasignar un módulo core del sistema'
-            }), 400
+        print(f"🔧 Procesando solicitud para cliente {client_id}, módulo {module_id}, método: {request.method}")
         
         if request.method == 'POST':
             # Asignar módulo al cliente
             success = create_client_module_assignment_fixed(client_id, module_id)
-            
             if success:
                 return jsonify({
-                    'success': True,
+                    'success': True, 
                     'message': 'Módulo asignado correctamente'
                 })
             else:
                 return jsonify({
-                    'success': False,
+                    'success': False, 
                     'message': 'Error al asignar el módulo'
                 }), 500
-                
+        
         elif request.method == 'DELETE':
             # Desasignar módulo del cliente
             success = delete_client_module_assignment_fixed(client_id, module_id)
-            
             if success:
                 return jsonify({
-                    'success': True,
+                    'success': True, 
                     'message': 'Módulo desasignado correctamente'
                 })
             else:
                 return jsonify({
-                    'success': False,
-                    'message': 'No se encontró la asignación para desasignar'
-                }), 404
-            
+                    'success': False, 
+                    'message': 'Error al desasignar el módulo'
+                }), 500
+    
     except Exception as e:
-        print(f"❌ Error en superadmin_client_module_assignment: {str(e)}")
+        print(f"❌ Error en handle_client_module_assignment: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
-            'success': False, 
+            'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+        
+@app.route('/api/debug/client-module-assignment/<int:client_id>/<int:module_id>')
+@login_required
+def debug_client_module_assignment(client_id, module_id):
+    """Diagnóstico de asignación de módulos"""
+    try:
+        from sqlalchemy import text
+        
+        print(f"🔍 Diagnóstico para cliente {client_id}, módulo {module_id}")
+        
+        # Verificar si el cliente existe
+        client_check = db.session.execute(
+            text("SELECT id, business_name FROM clients WHERE id = :client_id"),
+            {'client_id': client_id}
+        ).fetchone()
+        
+        # Verificar si el módulo existe
+        module_check = db.session.execute(
+            text("SELECT id, name, is_core FROM modules WHERE id = :module_id"),
+            {'module_id': module_id}
+        ).fetchone()
+        
+        # Verificar asignación actual
+        assignment_check = db.session.execute(
+            text("""
+                SELECT id, is_active 
+                FROM client_modules 
+                WHERE client_id = :client_id AND module_name = (
+                    SELECT name FROM modules WHERE id = :module_id
+                )
+            """),
+            {'client_id': client_id, 'module_id': module_id}
+        ).fetchone()
+        
+        return jsonify({
+            'success': True,
+            'diagnostic': {
+                'client_exists': bool(client_check),
+                'client_info': {
+                    'id': client_check[0] if client_check else None,
+                    'name': client_check[1] if client_check else None
+                },
+                'module_exists': bool(module_check),
+                'module_info': {
+                    'id': module_check[0] if module_check else None,
+                    'name': module_check[1] if module_check else None,
+                    'is_core': module_check[2] if module_check else None
+                },
+                'current_assignment': {
+                    'exists': bool(assignment_check),
+                    'id': assignment_check[0] if assignment_check else None,
+                    'is_active': assignment_check[1] if assignment_check else None
+                }
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/debug/ensure-client-modules-table', methods=['POST'])
+def ensure_client_modules_table():
+    """Asegurar que la tabla client_modules existe"""
+    try:
+        from sqlalchemy import text
+        
+        create_table_query = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='client_modules' AND xtype='U')
+        CREATE TABLE client_modules (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            client_id INT NOT NULL,
+            module_name NVARCHAR(255) NOT NULL,
+            is_active BIT DEFAULT 1,
+            granted_at DATETIME2 DEFAULT GETDATE(),
+            FOREIGN KEY (client_id) REFERENCES clients(id)
+        )
+        """
+        
+        db.session.execute(text(create_table_query))
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Tabla client_modules verificada/creada'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+# Función para inicializar módulos core (completa)
+def initialize_core_modules_for_client(client_id):
+    """Inicializar módulos core para un cliente"""
+    try:
+        from sqlalchemy import text
+        
+        print(f"🔧 Inicializando módulos core para cliente {client_id}")
+        
+        # Obtener módulos core
+        core_modules_result = db.session.execute(
+            text("SELECT id, name FROM modules WHERE is_core = 1")
+        ).fetchall()
+        
+        for row in core_modules_result:
+            module_id, module_name = row[0], row[1]
+            
+            # Verificar si ya está asignado
+            existing = db.session.execute(
+                text("SELECT id FROM client_modules WHERE client_id = :client_id AND module_name = :module_name"),
+                {'client_id': client_id, 'module_name': module_name}
+            ).fetchone()
+            
+            if not existing:
+                # Asignar módulo core
+                db.session.execute(
+                    text("INSERT INTO client_modules (client_id, module_name, is_active) VALUES (:client_id, :module_name, 1)"),
+                    {'client_id': client_id, 'module_name': module_name}
+                )
+                print(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
+        
+        db.session.commit()
+        return True
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error inicializando módulos core: {str(e)}")
+        return False
+
         
 @app.route('/api/superadmin/test-module-assignment', methods=['POST'])
 @superadmin_required
@@ -10576,10 +10693,14 @@ def initialize_core_modules_for_client(client_id):
         return False
 
 @app.route('/api/superadmin/clients/<int:client_id>/initialize-modules', methods=['POST'])
-@superadmin_required
+@login_required
 def initialize_client_modules(client_id):
     """Inicializar módulos para un cliente existente"""
     try:
+        # Verificar permisos de superadmin
+        if current_user.role != 'superadmin':
+            return jsonify({'success': False, 'message': 'No autorizado'}), 403
+            
         success = initialize_core_modules_for_client(client_id)
         
         if success:
@@ -10598,6 +10719,20 @@ def initialize_client_modules(client_id):
             'success': False,
             'message': f'Error: {str(e)}'
         }), 500
+
+# Decorador para superadmin (si no está definido)
+from functools import wraps
+
+def superadmin_required(f):
+    """Decorator para requerir rol de superadmin"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated:
+            return jsonify({'success': False, 'message': 'Por favor, inicia sesión'}), 401
+        if current_user.role != 'superadmin':
+            return jsonify({'success': False, 'message': 'Se requiere rol de superadmin'}), 403
+        return f(*args, **kwargs)
+    return decorated_function
 
 @app.route('/api/superadmin/clients', methods=['POST'])
 @superadmin_required
@@ -21488,6 +21623,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
