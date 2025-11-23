@@ -941,7 +941,7 @@ async function loadClientsForUserModal() {
 }
 
 async function saveUser() {
-    console.log('🔧 saveUser() - USANDO MÉTODO NATIVO...');
+    console.log('🔧 saveUser() - SOLUCIÓN DEFINITIVA...');
     setLoadingState('user-submit', true);
     
     try {
@@ -958,15 +958,23 @@ async function saveUser() {
 
         console.log('📦 Datos a enviar:', formData);
 
-        // PRIMERO: Reparar la secuencia si es necesario
-        console.log('🔧 Verificando secuencia de IDs...');
-        const fixResponse = await fetch('/api/debug/fix-user-id-sequence');
-        const fixResult = await fixResponse.json();
-        console.log('🛠️ Resultado reparación secuencia:', fixResult);
+        // PRIMERO: Ejecutar diagnóstico completo
+        console.log('🔍 Ejecutando diagnóstico completo...');
+        const diagnosisResponse = await fetch('/api/debug/full-table-diagnosis');
+        const diagnosisResult = await diagnosisResponse.json();
+        console.log('📊 Diagnóstico completo:', diagnosisResult);
 
-        // LUEGO: Crear usuario con endpoint nativo
-        console.log('🚀 Creando usuario con método nativo...');
-        const response = await fetch('/api/superadmin/users-native', {
+        // SEGUNDO: Reparación completa si es necesario
+        console.log('🛠️ Ejecutando reparación completa...');
+        const fixResponse = await fetch('/api/debug/complete-table-fix', { 
+            method: 'POST' 
+        });
+        const fixResult = await fixResponse.json();
+        console.log('🔧 Resultado reparación:', fixResult);
+
+        // TERCERO: Crear usuario con auto-reparación
+        console.log('🚀 Creando usuario con solución definitiva...');
+        const response = await fetch('/api/superadmin/users-auto-fix', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -984,7 +992,11 @@ async function saveUser() {
         console.log('✅ Respuesta completa:', result);
         
         if (result.success) {
-            showAlert(`✅ Usuario creado correctamente! ID: ${result.user_id}`, 'success');
+            const message = result.sequence_repaired ? 
+                `✅ Usuario creado (secuencia reparada)! ID: ${result.user_id}` :
+                `✅ Usuario creado correctamente! ID: ${result.user_id}`;
+            
+            showAlert(message, 'success');
             closeUserModal();
             loadUsers();
             loadDashboardStats();
@@ -999,7 +1011,6 @@ async function saveUser() {
         setLoadingState('user-submit', false);
     }
 }
-
 function closeUserModal() {
     const modal = document.getElementById('userModal');
     if (modal) {
@@ -4125,3 +4136,4 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
