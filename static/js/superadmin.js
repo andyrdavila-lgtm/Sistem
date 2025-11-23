@@ -940,75 +940,34 @@ async function loadClientsForUserModal() {
     }
 }
 
-async function saveUser() {
-    console.log('🔧 saveUser() - SOLUCIÓN DEFINITIVA...');
-    setLoadingState('user-submit', true);
+async function saveUser(userData) {
+    console.log('💾 Guardando usuario:', userData);
     
     try {
-        const formData = {
-            email: document.getElementById('user-email').value.trim(),
-            full_name: document.getElementById('user-name').value.trim(),
-            role: document.getElementById('user-role').value,
-            client_id: document.getElementById('user-client').value || null,
-            is_active: document.getElementById('user-status').value === 'active',
-            phone: document.getElementById('user-phone').value.trim() || '',
-            department: document.getElementById('user-department').value.trim() || '',
-            password: document.getElementById('user-password').value || 'Temp123456'
-        };
-
-        console.log('📦 Datos a enviar:', formData);
-
-        // PRIMERO: Ejecutar diagnóstico completo
-        console.log('🔍 Ejecutando diagnóstico completo...');
-        const diagnosisResponse = await fetch('/api/debug/full-table-diagnosis');
-        const diagnosisResult = await diagnosisResponse.json();
-        console.log('📊 Diagnóstico completo:', diagnosisResult);
-
-        // SEGUNDO: Reparación completa si es necesario
-        console.log('🛠️ Ejecutando reparación completa...');
-        const fixResponse = await fetch('/api/debug/complete-table-fix', { 
-            method: 'POST' 
-        });
-        const fixResult = await fixResponse.json();
-        console.log('🔧 Resultado reparación:', fixResult);
-
-        // TERCERO: Crear usuario con auto-reparación
-        console.log('🚀 Creando usuario con solución definitiva...');
-        const response = await fetch('/api/superadmin/users-auto-fix', {
+        // TEMPORAL: Usar el nuevo endpoint fixed
+        const response = await fetch('/api/superadmin/create_user_fixed', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(formData)
+            body: JSON.stringify(userData)
         });
-        
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('❌ Error HTTP:', response.status, errorText);
-            throw new Error(`Error del servidor: ${response.status}`);
-        }
-        
+
         const result = await response.json();
-        console.log('✅ Respuesta completa:', result);
         
         if (result.success) {
-            const message = result.sequence_repaired ? 
-                `✅ Usuario creado (secuencia reparada)! ID: ${result.user_id}` :
-                `✅ Usuario creado correctamente! ID: ${result.user_id}`;
-            
-            showAlert(message, 'success');
-            closeUserModal();
-            loadUsers();
-            loadDashboardStats();
+            console.log('✅ Usuario creado:', result.user);
+            showNotification('Usuario creado exitosamente', 'success');
+            return result.user;
         } else {
-            throw new Error(result.message || 'Error al crear usuario');
+            console.error('❌ Error al crear usuario:', result.error);
+            showNotification(`Error: ${result.error}`, 'error');
+            throw new Error(result.error);
         }
-        
     } catch (error) {
         console.error('❌ Error completo en saveUser:', error);
-        showAlert('❌ Error: ' + error.message, 'error');
-    } finally {
-        setLoadingState('user-submit', false);
+        showNotification('Error al crear el usuario', 'error');
+        throw error;
     }
 }
 function closeUserModal() {
@@ -4136,4 +4095,5 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
