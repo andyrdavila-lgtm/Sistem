@@ -8432,14 +8432,14 @@ def superadmin_create_user():
             password_hash = generate_password_hash(auto_password)
             print(f"🔐 Contraseña automática generada: {auto_password}")
         
-        # ✅ CORREGIDO: Preparar datos para el usuario (sin is_active duplicado)
+        # ✅ DATOS SIMPLIFICADOS para el usuario
         user_data = {
             'username': data.get('username', data['email']),
             'email': data['email'],
             'password_hash': password_hash,
             'full_name': data['full_name'],
             'role': data['role'],
-            'is_active': data.get('is_active', True),  # ✅ Esto ahora funcionará con el setter
+            'is_active': data.get('is_active', True),  # ✅ AHORA FUNCIONARÁ
             'is_blocked': data.get('is_blocked', False),
             'client_id': client_id,
             'phone': data.get('phone', ''),
@@ -20835,6 +20835,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
