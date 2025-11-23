@@ -17936,73 +17936,6 @@ def get_client_modules_for_admin():
         print(f"❌ Error obteniendo módulos del cliente: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
     
-@app.route('/api/client-admin/assign-module-to-user', methods=['POST'])
-@login_required
-def assign_module_to_user():
-    """Asignar módulo a usuario - VERSIÓN CORREGIDA"""
-    try:
-        data = request.get_json()
-        user_id = data.get('user_id')
-        module_name = data.get('module_name')
-        is_active = data.get('is_active', True)
-        
-        print(f"🔧 Asignando módulo: usuario={user_id}, módulo={module_name}")
-        
-        # Verificar que el usuario pertenece al mismo cliente que el admin
-        client_id = current_user.client_id
-        user = User.query.filter_by(id=user_id, client_id=client_id).first()
-        if not user:
-            return jsonify({
-                'success': False,
-                'message': 'Usuario no encontrado o no pertenece a su cliente'
-            }), 404
-
-        # Verificar que el módulo existe
-        module = Module.query.filter_by(name=module_name).first()
-        if not module:
-            return jsonify({
-                'success': False,
-                'message': 'Módulo no encontrado'
-            }), 404
-
-        # Verificar si ya existe la asignación
-        existing = db.session.execute(
-            text("SELECT id FROM user_modules WHERE user_id = :user_id AND module_name = :module_name"),
-            {'user_id': user_id, 'module_name': module_name}
-        ).fetchone()
-
-        if existing:
-            # Actualizar si ya existe
-            db.session.execute(
-                text("UPDATE user_modules SET is_active = :is_active WHERE id = :id"),
-                {'is_active': is_active, 'id': existing[0]}
-            )
-            action = "reactivado" if is_active else "desactivado"
-        else:
-            # Crear nueva asignación
-            db.session.execute(
-                text("""
-                    INSERT INTO user_modules (user_id, module_name, is_active, assigned_at, updated_at)
-                    VALUES (:user_id, :module_name, :is_active, NOW(), NOW())
-                """),
-                {'user_id': user_id, 'module_name': module_name, 'is_active': is_active}
-            )
-            action = "asignado"
-
-        db.session.commit()
-
-        return jsonify({
-            'success': True,
-            'message': f'Módulo {module_name} {action} al usuario {user.email}'
-        })
-
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error asignando módulo: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
 
 @app.route('/api/client-admin/create-user-modules-table', methods=['POST'])
 @client_admin_required
@@ -22430,6 +22363,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
