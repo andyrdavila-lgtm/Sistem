@@ -10,6 +10,7 @@ from lxml import etree
 import xml.etree.ElementTree as ET
 from flask import make_response
 from datetime import datetime, timedelta
+from models.base import validate_and_repair_database
 from datetime import datetime
 import hashlib
 import base64
@@ -144,6 +145,13 @@ app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
 app.config['DEBUG'] = False
 
 print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
+
+with app.app_context():
+    success = validate_and_repair_database()
+    if success:
+        print("✅ Base de datos validada y reparada exitosamente")
+    else:
+        print("⚠️  Hubo problemas al validar la base de datos")
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -21489,6 +21497,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
