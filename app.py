@@ -131,12 +131,6 @@ Variables buscadas:
 # Obtener configuración
 SQLALCHEMY_DATABASE_URI = get_database_config()
 
-# ✅ CREAR APLICACIÓN FLASK
-if IS_RAILWAY:
-    app = Flask(__name__, template_folder=TEMPLATE_DIR)
-else:
-    app = Flask(__name__)
-
 # ✅ CONFIGURAR (después de crear app)
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
@@ -146,12 +140,40 @@ app.config['DEBUG'] = False
 
 print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
 
+# =============================================================================
+# INICIALIZAR EXTENSIONES PRIMERO
+# =============================================================================
+
+# Importar modelos UNA sola vez
+from models import (
+    db, User, Client, BusinessType, Module, UserModule, ClientModuleAssignment,
+    Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
+    FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
+    DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
+    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats
+)
+
+# Inicializar extensiones
+db.init_app(app)
+migrate = Migrate(app, db)
+
+# Configurar Flask-Login
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'auth.login'
+login_manager.session_protection = "strong"
+
+# =============================================================================
+# AHORA SÍ VALIDAR LA BASE DE DATOS (después de inicializar db)
+# =============================================================================
+
 with app.app_context():
     success = validate_and_repair_database()
     if success:
         print("✅ Base de datos validada y reparada exitosamente")
     else:
         print("⚠️  Hubo problemas al validar la base de datos")
+
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
 # =============================================================================
@@ -1068,30 +1090,22 @@ def update_client_module_status_fixed(client_id, module_id, is_active):
 # Agregar el directorio actual al path de Python
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from flask import Flask, render_template, session, g, redirect, url_for, request, jsonify
-from flask_migrate import Migrate
-from flask_login import LoginManager, login_required, current_user
+# =============================================================================
+# FUNCIÓN USER LOADER PARA FLASK-LOGIN
+# =============================================================================
 
-# Importar modelos UNA sola vez
-from models import (
-    db, User, Client, BusinessType, Module, UserModule, ClientModuleAssignment,
-    Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
-    FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
-    DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
-    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats
-)
-# Al inicio de app.py, después de los imports existentes
-try:
-    from models.base import (
-        db, User, Client as ModelClient, BusinessType, Module, UserModule, ClientModuleAssignment,
-        Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
-        FinanceCustomer, SavingsAccount, Loan, Transaction, Payment
-    )
-except ImportError as e:
-    print(f"Error importando modelos: {e}")
-    # Definir placeholders o manejar el error apropiadamente
-    
-# Agrega esto en app.py antes de las rutas principales
+@login_manager.user_loader
+def load_user(user_id):
+    """Cargar usuario para Flask-Login"""
+    try:
+        return User.query.get(int(user_id))
+    except:
+        return None
+
+# =============================================================================
+# FUNCIONES DE MÓDULOS MEJORADAS
+# =============================================================================
+
 def get_user_modules_fixed(user_id, client_id):
     """Versión mejorada de get_user_modules - Con mejor manejo de rutas"""
     try:
@@ -1193,33 +1207,10 @@ def get_core_modules_fallback():
         print(f"❌ Error en fallback: {e}")
         return []
 
-# Inicializar Flask con configuración de templates
-if IS_RAILWAY:
-    app = Flask(__name__, template_folder=TEMPLATE_DIR)
-else:
-    app = Flask(__name__)
-
-# Configuración
-app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
-app.config['SECRET_KEY'] = 'mi-clave-secreta-muy-segura-sistemacom-2025'
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
-app.config['DEBUG'] = True
-
-# Inicializar extensiones
-db.init_app(app)
-migrate = Migrate(app, db)
-
-# Configurar Flask-Login
-login_manager = LoginManager()
-login_manager.init_app(app)
-login_manager.login_view = 'auth.login'
-login_manager.session_protection = "strong"
-
-
-# =============================================
+# =============================================================================
 # RUTA PRINCIPAL - REDIRECCIÓN SEGÚN ROL Y MÓDULOS
-# =============================================
+# =============================================================================
+
 @app.route('/')
 @app.route('/index')
 def index():
@@ -1386,6 +1377,7 @@ def full_table_diagnosis():
             'success': False,
             'error': str(e)
         }), 500
+
 @app.route('/api/debug/complete-table-fix', methods=['POST'])
 def complete_table_fix():
     """Reparación completa de la tabla users"""
@@ -1528,8 +1520,8 @@ def superadmin_create_user_auto_fix():
             'role': data['role'],
             'is_active': data.get('is_active', True),
             'is_blocked': data.get('is_blocked', False),
-            'created_at': date.today(),
-            'updated_at': date.today(),
+            'created_at': datetime.now(),
+            'updated_at': datetime.now(),
             'client_id': client_id,
             'department': data.get('department', ''),
             'name': data.get('name', data['full_name']),
@@ -1694,7 +1686,7 @@ def superadmin_create_user_native():
         
         # Usar SQL nativo para la inserción
         from sqlalchemy import text
-        from datetime import date
+        from datetime import datetime
         
         # ✅ QUERY CORREGIDA: No incluir el campo id, dejar que la secuencia lo genere
         query = text("""
@@ -1718,8 +1710,8 @@ def superadmin_create_user_native():
             'role': data['role'],
             'is_active': data.get('is_active', True),
             'is_blocked': data.get('is_blocked', False),
-            'created_at': date.today(),
-            'updated_at': date.today(),
+            'created_at': datetime.now(),
+            'updated_at': datetime.now(),
             'client_id': client_id,
             'department': data.get('department', ''),
             'name': data.get('name', data['full_name']),
@@ -1800,6 +1792,7 @@ def reset_database():
             'success': False,
             'error': str(e)
         }), 500
+
 @app.route('/api/debug/table-structure')
 def debug_table_structure():
     """Verificación completa de la estructura de la tabla users"""
@@ -1863,6 +1856,7 @@ def debug_table_structure():
             'success': False,
             'error': str(e)
         }), 500
+
 @app.route('/health')
 def health_check():
     """Health check endpoint"""
@@ -2123,7 +2117,6 @@ def obtener_configuracion_emisor():
         inspector = inspect(db.engine)
         if 'clients' not in inspector.get_table_names():
             print("❌ Tabla 'clients' no existe en la base de datos")
-            # CORRECCIÓN: Quitar el await
             return obtener_configuracion_emisor_emergencia()
         
         # SEGUNDO: Verificar columnas mínimas requeridas
@@ -2132,7 +2125,6 @@ def obtener_configuracion_emisor():
         
         if not all(col in columns for col in columnas_minimas):
             print(f"❌ Faltan columnas mínimas en 'clients': {columnas_minimas}")
-            # CORRECCIÓN: Quitar el await
             return obtener_configuracion_emisor_emergencia()
         
         query = text("""
@@ -2149,7 +2141,6 @@ def obtener_configuracion_emisor():
         
         if not result:
             print(f"❌ No se encontró cliente con ID: {client_id}")
-            # CORRECCIÓN: Quitar el await
             return obtener_configuracion_emisor_emergencia()
         
         # Mapear nombres de columnas a los esperados por el frontend
@@ -2181,7 +2172,6 @@ def obtener_configuracion_emisor():
         
     except Exception as e:
         print(f"❌ Error crítico obteniendo configuración del emisor: {str(e)}")
-        # CORRECCIÓN: Quitar el await
         return obtener_configuracion_emisor_emergencia()
     
 @app.route('/api/facturacion/reparar-tabla-clients', methods=['POST'])
@@ -2257,6 +2247,7 @@ def reparar_tabla_clients():
             'success': False,
             'error': f'Error reparando tabla: {str(e)}'
         }), 500
+
 @app.route('/api/facturacion/configuracion/emisor', methods=['POST'])
 @login_required
 def guardar_configuracion_emisor():
@@ -21497,6 +21488,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
