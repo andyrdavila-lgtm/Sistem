@@ -1301,6 +1301,254 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
+
+@app.route('/api/debug/full-table-diagnosis')
+def full_table_diagnosis():
+    """Diagnóstico completo de la tabla users"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Estructura de la tabla
+        columns = db.session.execute(text("""
+            SELECT column_name, data_type, is_nullable, column_default
+            FROM information_schema.columns 
+            WHERE table_name = 'users'
+            ORDER BY ordinal_position
+        """)).fetchall()
+        
+        # 2. Verificar secuencia
+        sequence_info = db.session.execute(text("""
+            SELECT sequence_name, last_value, start_value, increment_by
+            FROM information_schema.sequences 
+            WHERE sequence_name LIKE '%users%'
+        """)).fetchall()
+        
+        # 3. Verificar constraints
+        constraints = db.session.execute(text("""
+            SELECT constraint_name, constraint_type
+            FROM information_schema.table_constraints
+            WHERE table_name = 'users'
+        """)).fetchall()
+        
+        # 4. Información de índices
+        indexes = db.session.execute(text("""
+            SELECT indexname, indexdef 
+            FROM pg_indexes 
+            WHERE tablename = 'users'
+        """)).fetchall()
+        
+        # 5. Estadísticas
+        stats = db.session.execute(text("""
+            SELECT 
+                COUNT(*) as total_users,
+                COALESCE(MAX(id), 0) as max_id,
+                MIN(id) as min_id
+            FROM users
+        """)).fetchone()
+        
+        return jsonify({
+            'success': True,
+            'columns': [
+                {
+                    'name': col[0],
+                    'type': col[1], 
+                    'nullable': col[2],
+                    'default': col[3]
+                } for col in columns
+            ],
+            'sequences': [
+                {
+                    'name': seq[0],
+                    'last_value': seq[1],
+                    'start_value': seq[2],
+                    'increment_by': seq[3]
+                } for seq in sequence_info
+            ],
+            'constraints': [{'name': c[0], 'type': c[1]} for c in constraints],
+            'indexes': [{'name': i[0], 'definition': i[1]} for i in indexes],
+            'stats': {
+                'total_users': stats[0],
+                'max_id': stats[1],
+                'min_id': stats[2]
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+@app.route('/api/debug/complete-table-fix', methods=['POST'])
+def complete_table_fix():
+    """Reparación completa de la tabla users"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Obtener el máximo ID actual
+        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
+        max_id = max_id_result.scalar()
+        next_id = max_id + 1
+        
+        print(f"🔧 Iniciando reparación. Máximo ID: {max_id}, Siguiente ID: {next_id}")
+        
+        # 2. Eliminar secuencia existente si hay problemas
+        db.session.execute(text("DROP SEQUENCE IF EXISTS users_id_seq CASCADE"))
+        
+        # 3. Crear nueva secuencia
+        db.session.execute(text(f"""
+            CREATE SEQUENCE users_id_seq 
+            START WITH {next_id}
+            INCREMENT BY 1
+            NO MINVALUE
+            NO MAXVALUE
+            CACHE 1
+        """))
+        
+        # 4. Asignar secuencia como DEFAULT para la columna id
+        db.session.execute(text("""
+            ALTER TABLE users 
+            ALTER COLUMN id SET DEFAULT nextval('users_id_seq'::regclass)
+        """))
+        
+        # 5. Propiedad de la secuencia a la tabla
+        db.session.execute(text("ALTER SEQUENCE users_id_seq OWNED BY users.id"))
+        
+        db.session.commit()
+        
+        # 6. Verificar la reparación
+        check_result = db.session.execute(text("""
+            SELECT column_default 
+            FROM information_schema.columns 
+            WHERE table_name = 'users' AND column_name = 'id'
+        """))
+        column_default = check_result.scalar()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Tabla reparada completamente. Siguiente ID: {next_id}',
+            'max_id': max_id,
+            'next_id': next_id,
+            'column_default': column_default,
+            'sequence_created': True
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en reparación completa: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/superadmin/users-auto-fix', methods=['POST'])
+def superadmin_create_user_auto_fix():
+    """Crear usuario con reparación automática de secuencia si es necesario"""
+    try:
+        data = request.get_json()
+        print(f"🎯 Creando usuario con reparación automática: {data}")
+        
+        # Validaciones básicas
+        if not data:
+            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
+        
+        required_fields = ['email', 'full_name', 'role']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+        
+        # Verificar si el email ya existe
+        existing_user = User.query.filter_by(email=data['email']).first()
+        if existing_user:
+            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
+        
+        # Hashear contraseña
+        from werkzeug.security import generate_password_hash
+        password = data.get('password', 'Temp123456')
+        password_hash = generate_password_hash(password)
+        
+        # Procesar client_id
+        client_id = data.get('client_id')
+        if client_id in ['', None, 'null']:
+            client_id = None
+        else:
+            try:
+                client_id = int(client_id)
+            except (ValueError, TypeError):
+                client_id = None
+        
+        # PRIMERO: Verificar si necesitamos reparar la secuencia
+        from sqlalchemy import text
+        try:
+            # Intentar obtener el próximo ID de la secuencia
+            next_id_result = db.session.execute(text("SELECT nextval('users_id_seq')"))
+            next_id = next_id_result.scalar()
+            db.session.execute(text(f"SELECT setval('users_id_seq', {next_id - 1})"))  # Revertir
+            sequence_ok = True
+        except:
+            sequence_ok = False
+        
+        if not sequence_ok:
+            print("🔄 Reparando secuencia automáticamente...")
+            # Reparar la secuencia
+            max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
+            max_id = max_id_result.scalar()
+            next_id = max_id + 1
+            
+            db.session.execute(text("DROP SEQUENCE IF EXISTS users_id_seq CASCADE"))
+            db.session.execute(text(f"CREATE SEQUENCE users_id_seq START WITH {next_id}"))
+            db.session.execute(text("ALTER TABLE users ALTER COLUMN id SET DEFAULT nextval('users_id_seq')"))
+        
+        # AHORA: Insertar el usuario
+        query = text("""
+            INSERT INTO users (
+                username, email, password_hash, full_name, phone, role, 
+                is_active, is_blocked, created_at, updated_at, client_id, 
+                department, name, address
+            ) VALUES (
+                :username, :email, :password_hash, :full_name, :phone, :role,
+                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
+                :department, :name, :address
+            ) RETURNING id
+        """)
+        
+        result = db.session.execute(query, {
+            'username': data.get('username', data['email']),
+            'email': data['email'],
+            'password_hash': password_hash,
+            'full_name': data['full_name'],
+            'phone': data.get('phone', ''),
+            'role': data['role'],
+            'is_active': data.get('is_active', True),
+            'is_blocked': data.get('is_blocked', False),
+            'created_at': date.today(),
+            'updated_at': date.today(),
+            'client_id': client_id,
+            'department': data.get('department', ''),
+            'name': data.get('name', data['full_name']),
+            'address': data.get('address', '')
+        })
+        
+        user_id = result.scalar()
+        db.session.commit()
+        
+        print(f"✅ Usuario creado exitosamente - ID: {user_id}")
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Usuario creado correctamente',
+            'user_id': user_id,
+            'sequence_repaired': not sequence_ok
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en creación con auto-reparación: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False, 
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
         
 @app.route('/api/debug/fix-user-sequence')
 def debug_fix_user_sequence():
@@ -21087,6 +21335,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
