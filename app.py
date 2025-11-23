@@ -1341,6 +1341,156 @@ def debug_fix_user_sequence():
             'message': 'Error verificando secuencia. Puede que la tabla no tenga secuencia autoincremental.'
         }), 500
 
+@app.route('/api/debug/fix-user-id-sequence')
+def debug_fix_user_id_sequence():
+    """Diagnóstico y reparación completa de la secuencia de IDs"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Verificar si existe la secuencia
+        result = db.session.execute(text("""
+            SELECT sequence_name 
+            FROM information_schema.sequences 
+            WHERE sequence_name = 'users_id_seq'
+        """))
+        sequence_exists = result.fetchone() is not None
+        
+        if not sequence_exists:
+            # 2. Crear la secuencia si no existe
+            db.session.execute(text("CREATE SEQUENCE users_id_seq START 1"))
+            print("✅ Secuencia users_id_seq creada")
+        
+        # 3. Obtener el máximo ID actual
+        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
+        max_id = max_id_result.scalar()
+        
+        # 4. Configurar la secuencia para que empiece desde max_id + 1
+        db.session.execute(text(f"SELECT setval('users_id_seq', {max_id + 1}, false)"))
+        
+        # 5. Asignar la secuencia como valor por defecto para la columna id
+        db.session.execute(text("""
+            ALTER TABLE users 
+            ALTER COLUMN id SET DEFAULT nextval('users_id_seq')
+        """))
+        
+        db.session.commit()
+        
+        # 6. Verificar la configuración
+        check_result = db.session.execute(text("""
+            SELECT column_default 
+            FROM information_schema.columns 
+            WHERE table_name = 'users' AND column_name = 'id'
+        """))
+        column_default = check_result.scalar()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Secuencia configurada correctamente. Máximo ID actual: {max_id}',
+            'sequence_created': not sequence_exists,
+            'max_id': max_id,
+            'next_id': max_id + 1,
+            'column_default': column_default
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Error configurando la secuencia'
+        }), 500
+
+@app.route('/api/superadmin/users-native', methods=['POST'])
+def superadmin_create_user_native():
+    """Endpoint usando SQL nativo que EVITA completamente el ORM"""
+    try:
+        data = request.get_json()
+        print(f"🎯 Creando usuario con SQL nativo: {data}")
+        
+        # Validaciones básicas
+        if not data:
+            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
+        
+        required_fields = ['email', 'full_name', 'role']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+        
+        # Verificar si el email ya existe
+        existing_user = User.query.filter_by(email=data['email']).first()
+        if existing_user:
+            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
+        
+        # Hashear contraseña
+        from werkzeug.security import generate_password_hash
+        password = data.get('password', 'Temp123456')
+        password_hash = generate_password_hash(password)
+        
+        # Procesar client_id
+        client_id = data.get('client_id')
+        if client_id in ['', None, 'null']:
+            client_id = None
+        else:
+            try:
+                client_id = int(client_id)
+            except (ValueError, TypeError):
+                client_id = None
+        
+        # Usar SQL nativo para la inserción
+        from sqlalchemy import text
+        from datetime import date
+        
+        # ✅ QUERY CORREGIDA: No incluir el campo id, dejar que la secuencia lo genere
+        query = text("""
+            INSERT INTO users (
+                username, email, password_hash, full_name, phone, role, 
+                is_active, is_blocked, created_at, updated_at, client_id, 
+                department, name, address
+            ) VALUES (
+                :username, :email, :password_hash, :full_name, :phone, :role,
+                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
+                :department, :name, :address
+            ) RETURNING id
+        """)
+        
+        result = db.session.execute(query, {
+            'username': data.get('username', data['email']),
+            'email': data['email'],
+            'password_hash': password_hash,
+            'full_name': data['full_name'],
+            'phone': data.get('phone', ''),
+            'role': data['role'],
+            'is_active': data.get('is_active', True),
+            'is_blocked': data.get('is_blocked', False),
+            'created_at': date.today(),
+            'updated_at': date.today(),
+            'client_id': client_id,
+            'department': data.get('department', ''),
+            'name': data.get('name', data['full_name']),
+            'address': data.get('address', '')
+        })
+        
+        user_id = result.scalar()
+        db.session.commit()
+        
+        print(f"✅ Usuario creado exitosamente con SQL nativo - ID: {user_id}")
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Usuario creado correctamente',
+            'user_id': user_id
+        }), 201
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en creación nativa: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False, 
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+
 @app.route('/api/debug/database-info')
 def debug_database_info():
     """Información completa de la base de datos"""
@@ -1389,6 +1539,69 @@ def reset_database():
                 'success': True,
                 'message': 'Base de datos reseteada exitosamente'
             })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+@app.route('/api/debug/table-structure')
+def debug_table_structure():
+    """Verificación completa de la estructura de la tabla users"""
+    try:
+        from sqlalchemy import text
+        
+        # 1. Información de la tabla
+        table_info = db.session.execute(text("""
+            SELECT 
+                column_name, 
+                data_type, 
+                is_nullable,
+                column_default,
+                character_maximum_length
+            FROM information_schema.columns 
+            WHERE table_name = 'users'
+            ORDER BY ordinal_position
+        """)).fetchall()
+        
+        # 2. Verificar restricciones de la tabla
+        constraints = db.session.execute(text("""
+            SELECT 
+                constraint_name,
+                constraint_type
+            FROM information_schema.table_constraints
+            WHERE table_name = 'users'
+        """)).fetchall()
+        
+        # 3. Verificar secuencias
+        sequences = db.session.execute(text("""
+            SELECT sequence_name, last_value
+            FROM information_schema.sequences 
+            WHERE sequence_name LIKE '%users%'
+        """)).fetchall()
+        
+        # 4. Contar usuarios existentes
+        user_count = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
+        max_id = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users")).scalar()
+        
+        return jsonify({
+            'success': True,
+            'table_columns': [
+                {
+                    'name': col[0],
+                    'type': col[1],
+                    'nullable': col[2],
+                    'default': col[3],
+                    'max_length': col[4]
+                } for col in table_info
+            ],
+            'constraints': [{'name': c[0], 'type': c[1]} for c in constraints],
+            'sequences': [{'name': s[0], 'last_value': s[1]} for s in sequences],
+            'stats': {
+                'user_count': user_count,
+                'max_id': max_id
+            }
+        })
+        
     except Exception as e:
         return jsonify({
             'success': False,
@@ -20874,6 +21087,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
