@@ -8415,10 +8415,10 @@ def superadmin_create_user():
             return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
         
         client_id = data.get('client_id')
-        if client_id == '':
+        if client_id in ['', None, 'null']:
             client_id = None
         
-        # Hashear contraseña si se proporciona
+        # Hashear contraseña
         from werkzeug.security import generate_password_hash
         password_hash = None
         if data.get('password'):
@@ -8432,24 +8432,26 @@ def superadmin_create_user():
             password_hash = generate_password_hash(auto_password)
             print(f"🔐 Contraseña automática generada: {auto_password}")
         
-        # Crear nuevo usuario CON FECHAS CORRECTAS
-        from datetime import date
-        new_user = User(
-            username=data.get('username', data['email']),
-            email=data['email'],
-            password_hash=password_hash,
-            full_name=data['full_name'],
-            role=data['role'],
-            is_active=data.get('is_active', True),
-            is_blocked=data.get('is_blocked', False),
-            client_id=client_id,
-            phone=data.get('phone', ''),
-            department=data.get('department', ''),
-            name=data.get('name', data['full_name']),  # Usar full_name como name si no se proporciona
-            address=data.get('address', ''),
-            created_at=date.today(),  # ✅ Usar date.today() en lugar de datetime.utcnow()
-            updated_at=date.today()   # ✅ Usar date.today() en lugar de datetime.utcnow()
-        )
+        # ✅ CORREGIDO: Preparar datos para el usuario (sin is_active duplicado)
+        user_data = {
+            'username': data.get('username', data['email']),
+            'email': data['email'],
+            'password_hash': password_hash,
+            'full_name': data['full_name'],
+            'role': data['role'],
+            'is_active': data.get('is_active', True),  # ✅ Esto ahora funcionará con el setter
+            'is_blocked': data.get('is_blocked', False),
+            'client_id': client_id,
+            'phone': data.get('phone', ''),
+            'department': data.get('department', ''),
+            'name': data.get('name', data['full_name']),
+            'address': data.get('address', '')
+        }
+        
+        print(f"📝 Creando usuario con datos: {user_data}")
+        
+        # Crear usuario
+        new_user = User(**user_data)
         
         db.session.add(new_user)
         db.session.commit()
@@ -8472,7 +8474,7 @@ def superadmin_create_user():
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
+        
 @app.route('/api/debug/check-user-model')
 def debug_check_user_model():
     """Verificar que el modelo coincide con la BD"""
@@ -20833,6 +20835,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
