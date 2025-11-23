@@ -396,7 +396,7 @@ function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
-    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
+    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4zMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
     row.innerHTML = `
         <td>
@@ -417,6 +417,9 @@ function createProductRow(product) {
         </td>
         <td>
             <span class="product-stock">${product.stock || 0}</span>
+        </td>
+        <td>
+            <span class="product-min-stock">${product.min_stock || 0}</span>
         </td>
         <td>
             <span class="product-category">${product.category_name || product.category || 'Sin categoría'}</span>
@@ -2666,11 +2669,28 @@ function calculateTotalValue() {
 async function handleProductSubmit(e) {
     e.preventDefault();
     
+    // ✅ CORRECCIÓN: Verificar que los elementos existen antes de usarlos
     const categorySelect = document.getElementById('product-category');
-    const categoryId = categorySelect.value;
+    const nameInput = document.getElementById('product-name');
+    const priceInput = document.getElementById('product-price');
+    const stockInput = document.getElementById('product-stock');
+    const minStockInput = document.getElementById('product-min-stock');
+    
+    if (!categorySelect || !nameInput || !priceInput || !stockInput) {
+        console.error('❌ Elementos del formulario no encontrados:', {
+            categorySelect: !!categorySelect,
+            nameInput: !!nameInput,
+            priceInput: !!priceInput,
+            stockInput: !!stockInput
+        });
+        showNotification('Error: Campos del formulario no encontrados', 'error');
+        return;
+    }
     
     // OBTENER EL NOMBRE DE LA CATEGORÍA SELECCIONADA
     let categoryName = '';
+    const categoryId = categorySelect.value;
+    
     if (categoryId) {
         const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
         if (selectedCategory) {
@@ -2679,29 +2699,22 @@ async function handleProductSubmit(e) {
         }
     }
     
-    // OBTENER AMBOS FORMATOS DE IMAGEN
-    const imageUrl = document.getElementById('product-image-url').value.trim();
-    const imageBase64 = document.getElementById('product-image-base64').value;
-    
     const productData = {
-        name: document.getElementById('product-name').value.trim(),
-        price: parseFloat(document.getElementById('product-price').value),
-        stock: parseInt(document.getElementById('product-stock').value),
-        min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
-        image_url: imageUrl, // URL normal para la web
-        image_base64: imageBase64, // Base64 para PDF
+        name: nameInput.value.trim(),
+        price: parseFloat(priceInput.value),
+        stock: parseInt(stockInput.value),
+        min_stock: parseInt(minStockInput?.value || '0') || 0, // ✅ Campo seguro
+        image_url: document.getElementById('product-image')?.value.trim() || '',
+        image_base64: document.getElementById('product-image-base64')?.value || '', // ✅ Base64
         category: categoryName,
-        description: document.getElementById('product-description').value.trim()
+        description: document.getElementById('product-description')?.value.trim() || ''
     };
     
-    console.log('📦 Datos del producto a enviar (híbrido):', {
-        name: productData.name,
-        hasImageUrl: !!productData.image_url,
-        hasImageBase64: !!productData.image_base64
-    });
+    console.log('📦 Datos del producto a enviar:', productData);
     
+    // Validaciones
     if (!productData.name || !productData.price || productData.stock === undefined) {
-        showNotification('Complete los campos requeridos', 'error');
+        showNotification('Complete los campos requeridos (Nombre, Precio, Stock)', 'error');
         return;
     }
     
@@ -2715,55 +2728,52 @@ async function handleProductSubmit(e) {
         return;
     }
     
+    if (productData.min_stock < 0) {
+        showNotification('El stock mínimo no puede ser negativo', 'error');
+        return;
+    }
+    
     try {
         let response;
+        let url;
         
         if (editingProductId) {
             // MODO EDICIÓN: Actualizar producto existente
             console.log('✏️ Actualizando producto existente ID:', editingProductId);
-            
-            response = await fetch(`/api/products/${editingProductId}`, {
+            url = `/api/products/${editingProductId}`;
+            response = await fetch(url, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(productData)
             });
-            
-            const result = await response.json();
-            console.log('📨 Respuesta de actualización:', result);
-            
-            if (result.success) {
-                await loadProducts();
-                resetForm();
-                showNotification('Producto actualizado exitosamente', 'success');
-                editingProductId = null; // Resetear ID de edición
-            } else {
-                throw new Error(result.message || 'Error desconocido');
-            }
-            
         } else {
             // MODO CREACIÓN: Crear nuevo producto
             console.log('🆕 Creando nuevo producto:', productData);
-            
-            response = await fetch('/api/products', {
+            url = '/api/products';
+            response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(productData)
             });
-            
-            const result = await response.json();
-            console.log('📨 Respuesta del servidor:', result);
-            
-            if (result.success) {
-                await loadProducts();
-                resetForm();
-                showNotification('Producto agregado exitosamente', 'success');
-            } else {
-                throw new Error(result.message || 'Error desconocido');
-            }
+        }
+        
+        const result = await response.json();
+        console.log('📨 Respuesta del servidor:', result);
+        
+        if (result.success) {
+            await loadProducts();
+            resetForm();
+            showNotification(
+                editingProductId ? 'Producto actualizado exitosamente' : 'Producto agregado exitosamente', 
+                'success'
+            );
+            editingProductId = null;
+        } else {
+            throw new Error(result.message || 'Error desconocido');
         }
         
     } catch (error) {
@@ -2811,9 +2821,7 @@ function resetForm() {
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
     
-    // Buscar el producto en los datos actuales
     const product = currentProducts.find(p => p.id === productId);
-    
     if (!product) {
         showNotification('Producto no encontrado', 'error');
         return;
@@ -2825,7 +2833,7 @@ function editProduct(productId) {
     document.getElementById('product-name').value = product.name || '';
     document.getElementById('product-price').value = product.price || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-min-stock').value = product.min_stock || '0';
+    document.getElementById('product-min-stock').value = product.min_stock || '0'; // ✅ Stock mínimo
     document.getElementById('product-image-url').value = product.image_url || '';
     document.getElementById('product-description').value = product.description || '';
     
@@ -2838,7 +2846,6 @@ function editProduct(productId) {
     // Seleccionar la categoría correcta
     const categorySelect = document.getElementById('product-category');
     if (product.category) {
-        // Buscar la categoría por nombre
         const categoryOption = Array.from(categorySelect.options).find(
             option => option.text === product.category
         );
@@ -2877,26 +2884,6 @@ function editProduct(productId) {
     
     // Desplazarse al formulario
     document.getElementById('product-form').scrollIntoView({ behavior: 'smooth' });
-}
-
-// Función para cancelar edición
-function cancelEdit() {
-    resetForm();
-    
-    // Restaurar botón a estado normal
-    const submitButton = document.querySelector('#product-form button[type="submit"]');
-    submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-    submitButton.classList.remove('btn-primary');
-    submitButton.classList.add('btn-success');
-    
-    // Ocultar botón de cancelar
-    const cancelButton = document.getElementById('cancel-edit-btn');
-    if (cancelButton) {
-        cancelButton.style.display = 'none';
-    }
-    
-    editingProductId = null;
-    showNotification('Edición cancelada', 'info');
 }
 
 async function deleteProduct(productId) {
@@ -3275,3 +3262,4 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
