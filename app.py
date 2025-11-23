@@ -1164,11 +1164,11 @@ def load_user(user_id):
 # =============================================================================
 
 def get_user_modules_fixed(user_id, client_id):
-    """Versión mejorada de get_user_modules - Con mejor manejo de rutas"""
+    """Versión mejorada de get_user_modules - CORREGIDA PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
-        print(f"🔍 [IMPROVED-MODULE-NAME] Buscando módulos para usuario {user_id}, cliente {client_id}")
+        print(f"🔍 [POSTGRES-USER-MODULES] Buscando módulos para usuario {user_id}, cliente {client_id}")
 
         # Obtener información del usuario
         user = db.session.get(User, user_id)
@@ -1183,23 +1183,23 @@ def get_user_modules_fixed(user_id, client_id):
                 SELECT m.*
                 FROM modules m
                 WHERE m.name IN ('dashboard', 'usuarios', 'modules')
-                AND m.is_active = 1
+                AND m.is_active = TRUE  -- ✅ CORREGIDO
                 ORDER BY m.id
             """)
             modules = db.session.execute(query).fetchall()
         else:
-            # Para usuarios normales, usar la lógica normal con user_modules
+            # Para usuarios normales, usar la lógica normal con user_modules - CORREGIDA PARA POSTGRESQL
             query = text("""
                 SELECT DISTINCT m.*
                 FROM modules m
                 INNER JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id
                 LEFT JOIN user_modules um ON m.name = um.module_name AND um.user_id = :user_id
-                WHERE cm.is_active = 1
-                AND (um.is_active = 1 OR um.id IS NULL)
+                WHERE cm.is_active = TRUE  -- ✅ CORREGIDO: TRUE en lugar de 1
+                AND (um.is_active = TRUE OR um.id IS NULL)  -- ✅ CORREGIDO: TRUE en lugar de 1
                 ORDER BY m.is_core DESC, m.id
             """)
             
-            print(f"🔍 [IMPROVED-MODULE-NAME] Ejecutando consulta para usuario normal")
+            print(f"🔍 [POSTGRES-USER-MODULES] Ejecutando consulta para usuario normal")
             modules = db.session.execute(query, {
                 'user_id': user_id,
                 'client_id': client_id
@@ -1229,41 +1229,85 @@ def get_user_modules_fixed(user_id, client_id):
             modules_list.append(module_dict)
             print(f"  📍 Módulo: {module_dict['name']} - Ruta: {module_dict['route']} - Activo: {module_dict['is_active']}")
         
-        print(f"✅ [IMPROVED-MODULE-NAME] {len(modules_list)} módulos procesados")
+        print(f"✅ [POSTGRES-USER-MODULES] {len(modules_list)} módulos procesados")
         return modules_list
         
     except Exception as e:
-        print(f"❌ [IMPROVED-MODULE-NAME] Error: {e}")
+        print(f"❌ [POSTGRES-USER-MODULES] Error: {e}")
         import traceback
         traceback.print_exc()
-        # Fallback a módulos core
-        return get_core_modules_fallback()
+        # Fallback a módulos core con manejo de transacción
+        try:
+            return get_core_modules_fallback()
+        except Exception as fallback_error:
+            print(f"❌ Error en fallback también: {fallback_error}")
+            # Último recurso - datos mínimos de emergencia
+            return [
+                {
+                    'id': 1,
+                    'name': 'dashboard',
+                    'display_name': 'Dashboard',
+                    'description': 'Panel principal del sistema',
+                    'icon': 'fas fa-tachometer-alt',
+                    'route': '/dashboard',
+                    'is_active': True,
+                    'is_core': True,
+                    'price_tier': 'basic',
+                    'category': 'core'
+                }
+            ]
     
 def get_core_modules_fallback():
-    """Fallback para devolver módulos core"""
+    """Fallback para devolver módulos core - CORREGIDA PARA POSTGRESQL"""
     try:
-        from models.base import Module
-        core_modules = Module.query.filter_by(is_core=True).all()
-        modules_list = []
-        for module in core_modules:
-            modules_list.append({
-                'id': module.id,
-                'name': module.name,
-                'display_name': module.display_name,
-                'description': module.description,
-                'icon': module.icon,
-                'route': module.route,
-                'is_active': module.is_active,
-                'is_core': module.is_core,
-                'price_tier': module.price_tier,
-                'category': module.category
-            })
-        print(f"✅ Fallback: {len(modules_list)} módulos core")
-        return modules_list
+        # Usar una nueva sesión para evitar problemas de transacción
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        
+        # Crear una sesión temporal independiente
+        engine = db.engine
+        TempSession = sessionmaker(bind=engine)
+        temp_session = TempSession()
+        
+        try:
+            from models.base import Module
+            core_modules = temp_session.query(Module).filter(Module.is_core == True).all()  # ✅ CORREGIDO
+            modules_list = []
+            for module in core_modules:
+                modules_list.append({
+                    'id': module.id,
+                    'name': module.name,
+                    'display_name': module.display_name,
+                    'description': module.description,
+                    'icon': module.icon,
+                    'route': module.route,
+                    'is_active': module.is_active,
+                    'is_core': module.is_core,
+                    'price_tier': module.price_tier,
+                    'category': module.category
+                })
+            print(f"✅ Fallback: {len(modules_list)} módulos core")
+            return modules_list
+        finally:
+            temp_session.close()
+            
     except Exception as e:
         print(f"❌ Error en fallback: {e}")
-        return []
-
+        # Datos de emergencia mínimos
+        return [
+            {
+                'id': 1,
+                'name': 'dashboard',
+                'display_name': 'Dashboard',
+                'description': 'Panel principal del sistema',
+                'icon': 'fas fa-tachometer-alt',
+                'route': '/dashboard',
+                'is_active': True,
+                'is_core': True,
+                'price_tier': 'basic',
+                'category': 'core'
+            }
+        ]
 # =============================================================================
 # RUTA PRINCIPAL - REDIRECCIÓN SEGÚN ROL Y MÓDULOS
 # =============================================================================
@@ -1644,6 +1688,129 @@ def debug_fix_user_sequence():
             'success': False,
             'error': str(e),
             'message': 'Error verificando secuencia. Puede que la tabla no tenga secuencia autoincremental.'
+        }), 500
+@app.route('/api/debug/fix-user-modules-table', methods=['POST'])
+def fix_user_modules_table():
+    """Reparar la tabla user_modules para PostgreSQL"""
+    try:
+        from sqlalchemy import text, inspect
+        
+        print("🔧 Reparando tabla user_modules para PostgreSQL...")
+        
+        inspector = inspect(db.engine)
+        
+        # Verificar si la tabla existe
+        if 'user_modules' not in inspector.get_table_names():
+            create_table_query = """
+            CREATE TABLE user_modules (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id),
+                module_name VARCHAR(255) NOT NULL,
+                is_active BOOLEAN DEFAULT TRUE,
+                granted_at TIMESTAMP DEFAULT NOW(),
+                UNIQUE(user_id, module_name)
+            )
+            """
+            db.session.execute(text(create_table_query))
+            print("✅ Tabla user_modules creada")
+        else:
+            # Verificar y corregir tipos de datos
+            columns = [col['name'] for col in inspector.get_columns('user_modules')]
+            
+            # Si existe la columna is_active pero no es booleano, corregirla
+            if 'is_active' in columns:
+                # Verificar el tipo de dato actual
+                column_type_check = db.session.execute(text("""
+                    SELECT data_type 
+                    FROM information_schema.columns 
+                    WHERE table_name = 'user_modules' AND column_name = 'is_active'
+                """)).scalar()
+                
+                if column_type_check != 'boolean':
+                    # Convertir a booleano
+                    db.session.execute(text("""
+                        ALTER TABLE user_modules 
+                        ALTER COLUMN is_active TYPE BOOLEAN 
+                        USING CASE WHEN is_active = 1 THEN TRUE ELSE FALSE END
+                    """))
+                    print("✅ Columna is_active convertida a BOOLEAN")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Tabla user_modules verificada/reparada para PostgreSQL'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/debug/check-user-modules-structure')
+def check_user_modules_structure():
+    """Verificar la estructura de la tabla user_modules"""
+    try:
+        from sqlalchemy import text, inspect
+        
+        inspector = inspect(db.engine)
+        
+        # Verificar si la tabla existe
+        table_exists = 'user_modules' in inspector.get_table_names()
+        
+        if not table_exists:
+            return jsonify({
+                'success': False,
+                'message': 'La tabla user_modules no existe'
+            })
+        
+        # Obtener información de columnas
+        columns = []
+        for column in inspector.get_columns('user_modules'):
+            columns.append({
+                'name': column['name'],
+                'type': str(column['type']),
+                'nullable': column['nullable'],
+                'default': column.get('default', 'N/A')
+            })
+        
+        # Verificar algunos datos de ejemplo
+        sample_data = db.session.execute(text("SELECT * FROM user_modules LIMIT 5")).fetchall()
+        
+        return jsonify({
+            'success': True,
+            'table_exists': table_exists,
+            'columns': columns,
+            'sample_data_count': len(sample_data),
+            'sample_data': [dict(row._mapping) for row in sample_data] if sample_data else []
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/debug/reset-transaction', methods=['POST'])
+def reset_transaction():
+    """Resetear la transacción si está en estado abortado"""
+    try:
+        db.session.rollback()
+        # Probar una consulta simple
+        db.session.execute(text("SELECT 1"))
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transacción reseteada correctamente'
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
         }), 500
 
 @app.route('/api/debug/fix-user-id-sequence')
@@ -21679,6 +21846,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
