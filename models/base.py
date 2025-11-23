@@ -119,63 +119,25 @@ class Client(db.Model):
     def __repr__(self):
         return f'<Client {self.business_name}>'
 
-class User(db.Model, UserMixin):
+class User(db.Model):
     __tablename__ = 'users'
     
-    id = db.Column(db.Integer, primary_key=True, autoincrement=True)  # ✅ Agregar autoincrement
-    username = db.Column(db.Text, nullable=True)
-    email = db.Column(db.Text, nullable=False)
-    password_hash = db.Column(db.Text, nullable=True)
-    full_name = db.Column(db.Text)
-    phone = db.Column(db.Text)
-    role = db.Column(db.Text, default='user')
+    id = db.Column(db.Integer, primary_key=True, autoincrement=False)  # Cambio importante
+    username = db.Column(db.String(80), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    full_name = db.Column(db.String(100))
+    phone = db.Column(db.String(20))
+    role = db.Column(db.String(20), default='user')
     is_active = db.Column(db.Boolean, default=True)
     is_blocked = db.Column(db.Boolean, default=False)
-    last_login = db.Column(db.Date)
-    created_at = db.Column(db.Date, default=date.today)
-    updated_at = db.Column(db.Date, default=date.today)
-    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
-    department = db.Column(db.Text)
-    name = db.Column(db.Text)
+    last_login = db.Column(db.DateTime)
+    created_at = db.Column(db.Date, default=datetime.now().date())
+    updated_at = db.Column(db.Date, default=datetime.now().date())
+    client_id = db.Column(db.String(50))
+    department = db.Column(db.String(50))
+    name = db.Column(db.String(100))
     address = db.Column(db.Text)
-    
-    # Relaciones
-    client = db.relationship('Client', back_populates='users')
-    
-    def __init__(self, **kwargs):
-        # Asegurar campos requeridos
-        if 'username' not in kwargs or not kwargs['username']:
-            kwargs['username'] = kwargs.get('email', '')
-        if 'name' not in kwargs or not kwargs['name']:
-            kwargs['name'] = kwargs.get('full_name', '')
-        
-        super().__init__(**kwargs)
-    
-    # Métodos para Flask-Login
-    @property
-    def is_authenticated(self):
-        return True
-    
-    @property
-    def is_anonymous(self):
-        return False
-    
-    def get_id(self):
-        return str(self.id)
-    
-    def set_password(self, password):
-        """Hash y guarda la contraseña"""
-        if password:
-            self.password_hash = generate_password_hash(password)
-    
-    def check_password(self, password):
-        """Verifica la contraseña"""
-        if not self.password_hash or not password:
-            return False
-        return check_password_hash(self.password_hash, password)
-    
-    def __repr__(self):
-        return f'<User {self.username} ({self.email})>'
 
 class Module(db.Model):
     __tablename__ = 'modules'
@@ -587,6 +549,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
