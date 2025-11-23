@@ -129,7 +129,7 @@ class User(db.Model, UserMixin):
     full_name = db.Column(db.Text)
     phone = db.Column(db.Text)
     role = db.Column(db.Text, default='user')
-    _is_active = db.Column('is_active', db.Boolean, default=True)  # ✅ Columna privada
+    is_active = db.Column(db.Boolean, default=True)  # ✅ SOLO COLUMNA, SIN PROPERTY
     is_blocked = db.Column(db.Boolean, default=False)
     last_login = db.Column(db.Date)
     created_at = db.Column(db.Date, default=date.today)
@@ -143,32 +143,16 @@ class User(db.Model, UserMixin):
     client = db.relationship('Client', back_populates='users')
     
     def __init__(self, **kwargs):
-        # Manejar is_active antes de pasar kwargs al padre
-        is_active_value = kwargs.pop('is_active', True)
-        
         # Asegurar campos requeridos
         if 'username' not in kwargs or not kwargs['username']:
             kwargs['username'] = kwargs.get('email', '')
         if 'name' not in kwargs or not kwargs['name']:
             kwargs['name'] = kwargs.get('full_name', '')
         
+        # ✅ LLAMADA DIRECTA AL CONSTRUCTOR PADRE
         super().__init__(**kwargs)
-        
-        # Establecer is_active después de la inicialización
-        self._is_active = is_active_value
     
-    # ✅ CORREGIDO: Propiedad con getter y setter
-    @property
-    def is_active(self):
-        """Propiedad que combina is_blocked y _is_active"""
-        return not self.is_blocked and self._is_active
-    
-    @is_active.setter
-    def is_active(self, value):
-        """Setter para la propiedad is_active"""
-        self._is_active = bool(value)
-    
-    # Métodos para Flask-Login
+    # ✅ MÉTODOS PARA FLASK-LOGIN (SIMPLIFICADOS)
     @property
     def is_authenticated(self):
         return True
@@ -179,6 +163,8 @@ class User(db.Model, UserMixin):
     
     def get_id(self):
         return str(self.id)
+    
+    # ✅ ELIMINADA LA PROPERTY is_active PROBLEMÁTICA
     
     def set_password(self, password):
         """Hash y guarda la contraseña"""
@@ -191,28 +177,9 @@ class User(db.Model, UserMixin):
             return False
         return check_password_hash(self.password_hash, password)
     
-    def to_dict(self):
-        """Convierte el usuario a diccionario para JSON"""
-        return {
-            'id': self.id,
-            'username': self.username,
-            'email': self.email,
-            'full_name': self.full_name,
-            'phone': self.phone,
-            'role': self.role,
-            'is_active': self.is_active,  # Usar la propiedad
-            'is_blocked': self.is_blocked,
-            'last_login': self.last_login.isoformat() if self.last_login else None,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
-            'client_id': self.client_id,
-            'department': self.department,
-            'name': self.name,
-            'address': self.address
-        }
-    
     def __repr__(self):
         return f'<User {self.username} ({self.email})>'
+
 class Module(db.Model):
     __tablename__ = 'modules'
     
@@ -623,6 +590,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
