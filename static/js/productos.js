@@ -3503,18 +3503,17 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 1000);
         } catch (error) {
             console.error('❌ Error crítico en inicialización:', error);
-            showNotification('Error al inicializar el módulo de productos: ' + error.message, 'error');
+            // SOLO CONSOLA: showNotification('Error al inicializar el módulo de productos: ' + error.message, 'error');
         }
     }, 100);
 });
 
-// Manejar errores no capturados
+// Manejar errores no capturados - SOLO EN CONSOLA
 window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
-    showNotification('Error inesperado en la aplicación. Consulta la consola para más detalles.', 'error');
+    // SOLO CONSOLA: showNotification('Error inesperado en la aplicación. Consulta la consola para más detalles.', 'error');
 });
-
 // Hacer funciones disponibles globalmente para los onclick
 window.showTab = showTab;
 window.importCSV = importCSV;
@@ -3558,6 +3557,7 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
 
 
