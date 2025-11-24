@@ -22472,10 +22472,10 @@ def marcar_orden_recibida(orden_id):
                 
                 # Actualizar costo si está disponible
                 try:
-                    update_costo_query = text("""
+                    # ✅ CÓDIGO CORREGIDO
+                    update_query = text("""
                         UPDATE products 
-                        SET last_cost = :precio_unitario,
-                            cost_price = :precio_unitario,
+                        SET cost_price = :precio_unitario,
                             updated_at = NOW()
                         WHERE id = :producto_id
                     """)
@@ -23148,6 +23148,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
