@@ -1119,6 +1119,76 @@ def update_client_module_status_fixed(client_id, module_id, is_active):
 # Agregar el directorio actual al path de Python
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+# === FUNCIONES DE MANEJO DE INVENTARIO ===
+def deduct_inventory_for_order(order_id):
+    """Descontar productos del inventario para una orden"""
+    try:
+        from sqlalchemy import text
+        
+        # Obtener items de la orden
+        items_query = text("""
+            SELECT product_id, quantity 
+            FROM order_items 
+            WHERE order_id = :order_id
+        """)
+        
+        items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
+        
+        for item in items:
+            # Descontar del inventario
+            update_inv_query = text("""
+                UPDATE products 
+                SET stock = stock - :quantity 
+                WHERE id = :product_id AND stock >= :quantity
+            """)
+            
+            result = db.session.execute(update_inv_query, {
+                'product_id': item.product_id,
+                'quantity': item.quantity
+            })
+            
+            if result.rowcount == 0:
+                raise Exception(f'Stock insuficiente para el producto {item.product_id}')
+        
+        return True
+        
+    except Exception as e:
+        db.session.rollback()
+        raise e
+
+def return_inventory_for_order(order_id):
+    """Devolver productos al inventario (para cancelaciones)"""
+    try:
+        from sqlalchemy import text
+        
+        # Obtener items de la orden
+        items_query = text("""
+            SELECT product_id, quantity 
+            FROM order_items 
+            WHERE order_id = :order_id
+        """)
+        
+        items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
+        
+        for item in items:
+            # Devolver al inventario
+            update_inv_query = text("""
+                UPDATE products 
+                SET stock = stock + :quantity 
+                WHERE id = :product_id
+            """)
+            
+            db.session.execute(update_inv_query, {
+                'product_id': item.product_id,
+                'quantity': item.quantity
+            })
+        
+        return True
+        
+    except Exception as e:
+        db.session.rollback()
+        raise e
+
 @app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
 def ensure_client_modules_table_postgres():
     """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
@@ -7848,6 +7918,127 @@ def debug_sri_setup():
             'error': str(e)
         }), 500
 # MANTENER SOLO ESTE ENDPOINT - ELIMINAR LOS DEMÁS
+@app.route('/api/orders/<int:order_id>/payment-status', methods=['PUT'])
+@login_required
+def update_order_payment_status(order_id):
+    """Actualizar solo el estado de pago"""
+    try:
+        data = request.get_json()
+        payment_status = data.get('payment_status')
+        
+        if not payment_status:
+            return jsonify({'success': False, 'message': 'Estado de pago no proporcionado'}), 400
+
+        valid_statuses = ['pending', 'paid', 'cancelled', 'refunded']
+        if payment_status not in valid_statuses:
+            return jsonify({'success': False, 'message': 'Estado de pago inválido'}), 400
+
+        from sqlalchemy import text
+        
+        # Obtener el estado actual
+        current_order = db.session.execute(
+            text("SELECT payment_status, delivery_status FROM orders WHERE id = :order_id"),
+            {'order_id': order_id}
+        ).fetchone()
+        
+        if not current_order:
+            return jsonify({'success': False, 'message': 'Orden no encontrada'}), 404
+
+        old_payment_status = current_order.payment_status
+        delivery_status = current_order.delivery_status
+
+        # Si se cancela el pago y la orden estaba entregada, devolver inventario
+        if payment_status == 'cancelled' and old_payment_status != 'cancelled' and delivery_status == 'delivered':
+            return_inventory_for_order(order_id)
+
+        # Actualizar solo el estado de pago
+        update_query = text("""
+            UPDATE orders 
+            SET payment_status = :payment_status, updated_at = NOW()
+            WHERE id = :order_id
+        """)
+        
+        db.session.execute(update_query, {
+            'payment_status': payment_status,
+            'order_id': order_id
+        })
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'Estado de pago actualizado a: {payment_status}'
+        })
+            
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error actualizando estado de pago: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
+
+@app.route('/api/orders/<int:order_id>/delivery-status', methods=['PUT'])
+@login_required
+def update_order_delivery_status(order_id):
+    """Actualizar solo el estado de entrega"""
+    try:
+        data = request.get_json()
+        delivery_status = data.get('delivery_status')
+        
+        if not delivery_status:
+            return jsonify({'success': False, 'message': 'Estado de entrega no proporcionado'}), 400
+
+        valid_statuses = ['pending', 'preparing', 'ready', 'delivered', 'cancelled']
+        if delivery_status not in valid_statuses:
+            return jsonify({'success': False, 'message': 'Estado de entrega inválido'}), 400
+
+        from sqlalchemy import text
+        
+        # Obtener el estado actual
+        current_order = db.session.execute(
+            text("SELECT payment_status, delivery_status FROM orders WHERE id = :order_id"),
+            {'order_id': order_id}
+        ).fetchone()
+        
+        if not current_order:
+            return jsonify({'success': False, 'message': 'Orden no encontrada'}), 404
+
+        old_delivery_status = current_order.delivery_status
+        payment_status = current_order.payment_status
+
+        # Lógica de manejo de inventario
+        if delivery_status == 'delivered' and old_delivery_status != 'delivered':
+            # La orden se marca como entregada - el inventario ya fue descontado al crear la orden
+            pass
+        elif delivery_status == 'cancelled' and old_delivery_status != 'cancelled':
+            # Si se cancela la entrega, devolver productos al inventario
+            return_inventory_for_order(order_id)
+        elif old_delivery_status == 'cancelled' and delivery_status != 'cancelled':
+            # Si se reactiva una orden cancelada, descontar del inventario nuevamente
+            deduct_inventory_for_order(order_id)
+
+        # Actualizar solo el estado de entrega
+        update_query = text("""
+            UPDATE orders 
+            SET delivery_status = :delivery_status, updated_at = NOW()
+            WHERE id = :order_id
+        """)
+        
+        db.session.execute(update_query, {
+            'delivery_status': delivery_status,
+            'order_id': order_id
+        })
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': f'Estado de entrega actualizado a: {delivery_status}'
+        })
+            
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error actualizando estado de entrega: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
+        
 @app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT'])
 def order_detail_api(order_id):
     try:
@@ -8136,6 +8327,145 @@ def debug_order_structure():
             'success': False,
             'error': str(e)
         }), 500
+
+@app.route('/api/orders', methods=['POST'])
+def create_order():
+    try:
+        data = request.get_json()
+        
+        # ... (validaciones existentes)
+        
+        # Insertar la orden
+        order_insert_query = text("""
+            INSERT INTO orders (...) VALUES (...)
+            RETURNING id
+        """)
+        
+        result = db.session.execute(order_insert_query, {...})
+        order_id = result.scalar()
+        
+        # Insertar items
+        for item in data.get('items', []):
+            # ... (insertar items)
+        
+        # Descontar del inventario inmediatamente
+        deduct_inventory_for_order(order_id)
+        
+        db.session.commit()
+        
+        return jsonify({'success': True, 'order_id': order_id})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/orders/<int:order_id>/cancel', methods=['PUT'])
+@login_required
+def cancel_order(order_id):
+    """Cancelar una orden y devolver inventario"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar que la orden existe y no está ya cancelada
+        order_check = db.session.execute(
+            text("SELECT status FROM orders WHERE id = :order_id"),
+            {'order_id': order_id}
+        ).fetchone()
+        
+        if not order_check:
+            return jsonify({'success': False, 'message': 'Orden no encontrada'}), 404
+        
+        if order_check.status == 'cancelada':
+            return jsonify({'success': False, 'message': 'La orden ya está cancelada'}), 400
+        
+        # Devolver productos al inventario
+        return_inventory_for_order(order_id)
+        
+        # Marcar orden como cancelada
+        update_query = text("""
+            UPDATE orders 
+            SET status = 'cancelada', updated_at = NOW()
+            WHERE id = :order_id
+        """)
+        
+        db.session.execute(update_query, {'order_id': order_id})
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Orden {order_id} cancelada e inventario actualizado'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error cancelando orden: {str(e)}'
+        }), 500
+
+@app.route('/api/purchases/<int:purchase_id>/receive', methods=['PUT'])
+@login_required
+def receive_purchase(purchase_id):
+    """Marcar compra como recibida y sumar al inventario"""
+    try:
+        from sqlalchemy import text
+        
+        # Verificar que la compra existe y no está recibida
+        purchase_check = db.session.execute(
+            text("""
+                SELECT status FROM purchases 
+                WHERE id = :purchase_id AND status != 'received'
+            """),
+            {'purchase_id': purchase_id}
+        ).fetchone()
+        
+        if not purchase_check:
+            return jsonify({'success': False, 'message': 'Compra no encontrada o ya recibida'}), 404
+
+        # Obtener items de la compra
+        items_query = text("""
+            SELECT product_id, quantity 
+            FROM purchase_items 
+            WHERE purchase_id = :purchase_id
+        """)
+        
+        items = db.session.execute(items_query, {'purchase_id': purchase_id}).fetchall()
+        
+        # Sumar al inventario
+        for item in items:
+            update_inv_query = text("""
+                UPDATE products 
+                SET stock = stock + :quantity 
+                WHERE id = :product_id
+            """)
+            
+            db.session.execute(update_inv_query, {
+                'product_id': item.product_id,
+                'quantity': item.quantity
+            })
+        
+        # Marcar compra como recibida
+        update_purchase_query = text("""
+            UPDATE purchases 
+            SET status = 'received', received_at = NOW(), updated_at = NOW()
+            WHERE id = :purchase_id
+        """)
+        
+        db.session.execute(update_purchase_query, {'purchase_id': purchase_id})
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Compra {purchase_id} marcada como recibida e inventario actualizado'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'Error recibiendo compra: {str(e)}'
+        }), 500
+
         
 @app.route('/api/orders/<int:order_id>/status', methods=['PUT'])
 @login_required
@@ -22743,6 +23073,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
