@@ -12502,7 +12502,7 @@ def orders_api():
             end_date = request.args.get('end_date')
             status_filter = request.args.get('status')
             
-            # Construir consulta base
+            # Construir consulta base CORREGIDA
             query = """
                 SELECT o.*, u.name as created_by_name 
                 FROM orders o 
@@ -12524,55 +12524,68 @@ def orders_api():
             
             query += " ORDER BY o.created_at DESC"
             
+            print(f"📊 Ejecutando consulta orders: {query}")
+            print(f"📊 Con parámetros: {params}")
+            
             orders = db.session.execute(text(query), params).fetchall()
+            print(f"📊 Órdenes encontradas: {len(orders)}")
             
             # Formatear respuesta
             orders_list = []
             for order in orders:
-                # Obtener items de la orden
-                items_query = """
-                    SELECT oi.*, p.name as product_name 
-                    FROM order_items oi 
-                    LEFT JOIN products p ON oi.product_id = p.id 
-                    WHERE oi.order_id = :order_id
-                """
-                items = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
+                # Obtener items de la orden con manejo de errores
+                items = []
+                try:
+                    items_query = """
+                        SELECT oi.*, p.name as product_name 
+                        FROM order_items oi 
+                        LEFT JOIN products p ON oi.product_id = p.id 
+                        WHERE oi.order_id = :order_id
+                    """
+                    items_result = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
+                    items = [dict(item._mapping) for item in items_result]
+                    print(f"  📦 Items para orden {order.id}: {len(items)}")
+                except Exception as e:
+                    print(f"  ⚠️ Error cargando items para orden {order.id}: {str(e)}")
+                    # Intentar consulta alternativa sin JOIN
+                    try:
+                        items_query = "SELECT * FROM order_items WHERE order_id = :order_id"
+                        items_result = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
+                        items = [dict(item._mapping) for item in items_result]
+                        # Agregar product_name por defecto
+                        for item in items:
+                            item['product_name'] = f"Producto {item.get('product_id', 'N/A')}"
+                    except Exception as e2:
+                        print(f"  ❌ Error en consulta alternativa: {str(e2)}")
                 
+                # Construir objeto de orden
                 order_data = {
                     'id': order.id,
                     'customer_name': order.customer_name,
                     'customer_phone': order.customer_phone,
                     'delivery_address': order.delivery_address or '',
-                    'table_number': order.table_number,
+                    'table_number': order.table_number or '',
                     'total': float(order.total) if order.total else 0.0,
                     'payment_method': order.payment_method,
-                    'status': order.status,
-                    'created_by_name': order.created_by_name,
+                    'status': order.status or 'pending',
+                    'created_by_name': getattr(order, 'created_by_name', 'Sistema'),
                     'created_at': order.created_at.isoformat() if order.created_at else None,
                     'updated_at': order.updated_at.isoformat() if order.updated_at else None,
-                    'items': [
-                        {
-                            'id': item.id,
-                            'product_id': item.product_id,
-                            'product_name': item.product_name,
-                            'quantity': item.quantity,
-                            'price': float(item.price) if item.price else 0.0
-                        }
-                        for item in items
-                    ]
+                    'items': items
                 }
                 orders_list.append(order_data)
             
             return jsonify({
                 'success': True,
-                'orders': orders_list
+                'orders': orders_list,
+                'count': len(orders_list)
             })
             
         elif request.method == 'POST':
             data = request.get_json()
             print(f"📥 Datos recibidos para nueva orden: {data}")
             
-            # Validar datos requeridos - CORREGIDO: delivery_address no es NOT NULL
+            # Validar datos requeridos
             required_fields = ['customer_name', 'customer_phone', 'payment_method']
             for field in required_fields:
                 if not data.get(field):
@@ -12580,6 +12593,11 @@ def orders_api():
                         'success': False,
                         'message': f'Campo requerido faltante: {field}'
                     }), 400
+            
+            # Calcular total si no se proporciona
+            total = data.get('total', 0)
+            if total == 0 and data.get('items'):
+                total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
             
             # 1. Insertar la orden principal
             order_insert_query = text("""
@@ -12594,19 +12612,19 @@ def orders_api():
                 ) RETURNING id
             """)
             
-            # Obtener ID del usuario actual (usar 1 como fallback)
+            # Obtener ID del usuario actual
             user_id = getattr(g, 'user', None)
             created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
             
-            # Ejecutar inserción de orden - CORREGIDO: delivery_address puede ser None
+            # Ejecutar inserción de orden
             result = db.session.execute(
                 order_insert_query,
                 {
                     'customer_name': data['customer_name'],
                     'customer_phone': data['customer_phone'],
-                    'delivery_address': data.get('delivery_address'),  # Ahora puede ser None
-                    'table_number': data.get('table_number'),
-                    'total': float(data.get('total', 0)),
+                    'delivery_address': data.get('delivery_address', ''),
+                    'table_number': data.get('table_number', ''),
+                    'total': float(total),
                     'payment_method': data['payment_method'],
                     'created_by': created_by
                 }
@@ -12617,25 +12635,33 @@ def orders_api():
             
             # 2. Insertar items de la orden
             if data.get('items') and isinstance(data['items'], list):
+                items_created = 0
                 for item in data['items']:
-                    item_insert_query = text("""
-                        INSERT INTO order_items (
-                            order_id, product_id, quantity, price, created_at
-                        ) VALUES (
-                            :order_id, :product_id, :quantity, :price, NOW()
+                    try:
+                        item_insert_query = text("""
+                            INSERT INTO order_items (
+                                order_id, product_id, quantity, price, created_at
+                            ) VALUES (
+                                :order_id, :product_id, :quantity, :price, NOW()
+                            )
+                        """)
+                        
+                        db.session.execute(
+                            item_insert_query,
+                            {
+                                'order_id': order_id,
+                                'product_id': item.get('product_id'),
+                                'quantity': item.get('quantity', 1),
+                                'price': float(item.get('price', 0))
+                            }
                         )
-                    """)
-                    
-                    db.session.execute(
-                        item_insert_query,
-                        {
-                            'order_id': order_id,
-                            'product_id': item.get('product_id'),
-                            'quantity': item.get('quantity', 1),
-                            'price': float(item.get('price', 0))
-                        }
-                    )
-                    print(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
+                        items_created += 1
+                        print(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
+                    except Exception as e:
+                        print(f"  ❌ Error agregando item: {str(e)}")
+                        continue
+                
+                print(f"📦 Total de items creados: {items_created}")
             
             db.session.commit()
             
@@ -12647,13 +12673,13 @@ def orders_api():
                     'id': order_id,
                     'customer_name': data['customer_name'],
                     'status': 'pending',
-                    'total': float(data.get('total', 0))
+                    'total': float(total)
                 }
             })
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en orders_api: {str(e)}")
+        print(f"❌ Error crítico en orders_api: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -12666,16 +12692,27 @@ def debug_tables():
     """Endpoint para diagnosticar la estructura de tablas"""
     try:
         # Verificar existencia de tablas
-        tables = ['orders', 'order_items', 'products']
+        tables = ['orders', 'order_items', 'products', 'users']
         table_info = {}
         
         for table in tables:
             try:
                 result = db.session.execute(text(f"SELECT COUNT(*) as count FROM {table}"))
                 count = result.scalar()
+                
+                # Obtener estructura de columnas
+                columns_result = db.session.execute(text(f"""
+                    SELECT column_name, data_type, is_nullable, column_default
+                    FROM information_schema.columns 
+                    WHERE table_name = '{table}'
+                    ORDER BY ordinal_position
+                """))
+                columns = [dict(row._mapping) for row in columns_result]
+                
                 table_info[table] = {
                     'exists': True,
-                    'row_count': count
+                    'row_count': count,
+                    'columns': columns
                 }
             except Exception as e:
                 table_info[table] = {
@@ -12683,22 +12720,10 @@ def debug_tables():
                     'error': str(e)
                 }
         
-        # Verificar estructura de orders
-        orders_columns = []
-        try:
-            result = db.session.execute(text("""
-                SELECT column_name, data_type, is_nullable 
-                FROM information_schema.columns 
-                WHERE table_name = 'orders'
-            """))
-            orders_columns = [dict(row._mapping) for row in result]
-        except Exception as e:
-            orders_columns = {'error': str(e)}
-        
         return jsonify({
             'success': True,
             'tables': table_info,
-            'orders_columns': orders_columns
+            'timestamp': datetime.now().isoformat()
         })
         
     except Exception as e:
@@ -22427,6 +22452,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
