@@ -161,7 +161,7 @@ function loadUserData() {
 // 5. Cargar productos desde la API - VERSIÓN MÁS ROBUSTA
 async function loadProducts() {
     try {
-        console.log('Cargando productos desde API...');
+        console.log('🔄 Cargando productos desde API...');
         const response = await fetch('/api/products');
         
         if (!response.ok) {
@@ -174,38 +174,26 @@ async function loadProducts() {
             // Asegurarnos de que currentProducts sea un array
             currentProducts = Array.isArray(result.products) ? result.products : [];
             
+            console.log('✅ Productos recibidos:', currentProducts.length);
+            
+            // Actualizar interfaz
             renderProductsTable(currentProducts);
             updateInventoryStats();
-            updateSidebarStats(); // Asegurar que se actualice el sidebar
-            updateStockAlerts(); // Actualizar alertas
+            updateSidebarStats();
             loadAdjustmentProducts();
             
-            console.log('✅ Productos cargados:', currentProducts.length);
-            console.log('📊 Estadísticas actualizadas en sidebar');
+            console.log('✅ Todos los componentes actualizados');
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
     } catch (error) {
-        console.error('Error al cargar productos:', error);
+        console.error('❌ Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
         
         // En caso de error, asegurar que currentProducts sea un array vacío
         currentProducts = [];
-        updateSidebarStats(); // Actualizar con datos vacíos
+        updateSidebarStats();
     }
-}
-
-// Función para forzar actualización del sidebar - VERSIÓN SEGURA
-function forceUpdateSidebar() {
-    console.log('🔄 Forzando actualización del sidebar...');
-    
-    // Asegurar que currentProducts esté definido
-    if (!currentProducts) {
-        currentProducts = [];
-    }
-    
-    updateSidebarStats();
-    updateStockAlerts();
 }
 // 6. Renderizar tabla de productos
 function renderProductsTable(products) {
@@ -1503,7 +1491,7 @@ function selectReportType(reportType) {
     }
 }
 
-// 27. Actualizar estadísticas del sidebar - VERSIÓN MEJORADA Y SEGURA
+// 27. Actualizar estadísticas del sidebar - VERSIÓN MEJORADA
 async function updateSidebarStats() {
     try {
         console.log('📊 Actualizando estadísticas del sidebar...');
@@ -1515,70 +1503,76 @@ async function updateSidebarStats() {
         }
         
         const totalProducts = currentProducts.length;
-        const lowStockCount = currentProducts.filter(p => 
-            (p.stock || 0) > 0 && (p.stock || 0) <= (p.min_stock || 0)
-        ).length;
-        const outOfStockCount = currentProducts.filter(p => 
-            (p.stock || 0) === 0
-        ).length;
+        const lowStockCount = currentProducts.filter(p => {
+            const stock = p.stock || 0;
+            const minStock = p.min_stock || 0;
+            return stock > 0 && stock <= minStock;
+        }).length;
+        
+        const outOfStockCount = currentProducts.filter(p => (p.stock || 0) === 0).length;
         
         console.log(`📈 Estadísticas calculadas: ${totalProducts} productos, ${lowStockCount} stock bajo, ${outOfStockCount} sin stock`);
         
-        // Actualizar sidebar de escritorio
-        const totalElement = document.getElementById('sidebar-total-products');
-        const lowStockElement = document.getElementById('sidebar-low-stock');
-        const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+        // Actualizar elementos del sidebar
+        updateSidebarElements(totalProducts, lowStockCount, outOfStockCount);
         
-        if (totalElement) {
-            totalElement.textContent = totalProducts;
-            console.log('✅ Total productos actualizado:', totalProducts);
-        }
-        if (lowStockElement) {
-            lowStockElement.textContent = lowStockCount;
-            console.log('✅ Stock bajo actualizado:', lowStockCount);
-        }
-        if (outOfStockElement) {
-            outOfStockElement.textContent = outOfStockCount;
-            console.log('✅ Sin stock actualizado:', outOfStockCount);
-        }
-        
-        // Actualizar sidebar móvil
-        const mobileTotalElement = document.getElementById('mobile-total-products');
-        const mobileLowStockElement = document.getElementById('mobile-low-stock');
-        const mobileOutOfStockElement = document.getElementById('mobile-out-of-stock');
-        
-        if (mobileTotalElement) mobileTotalElement.textContent = totalProducts;
-        if (mobileLowStockElement) mobileLowStockElement.textContent = lowStockCount;
-        if (mobileOutOfStockElement) mobileOutOfStockElement.textContent = outOfStockCount;
-        
+        // Actualizar alertas de stock
         updateStockAlerts();
         
     } catch (error) {
         console.error('❌ Error al actualizar estadísticas del sidebar:', error);
         // En caso de error, establecer valores por defecto
-        const elements = [
-            'sidebar-total-products', 'sidebar-low-stock', 'sidebar-out-of-stock',
-            'mobile-total-products', 'mobile-low-stock', 'mobile-out-of-stock'
-        ];
-        elements.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) element.textContent = '0';
-        });
+        updateSidebarElements(0, 0, 0);
     }
 }
 
-// 28. Actualizar alertas de stock - VERSIÓN CORREGIDA
+// Función auxiliar para actualizar elementos del sidebar
+function updateSidebarElements(total, lowStock, outOfStock) {
+    // Actualizar sidebar de escritorio
+    const totalElement = document.getElementById('sidebar-total-products');
+    const lowStockElement = document.getElementById('sidebar-low-stock');
+    const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+    
+    if (totalElement) totalElement.textContent = total;
+    if (lowStockElement) lowStockElement.textContent = lowStock;
+    if (outOfStockElement) outOfStockElement.textContent = outOfStock;
+    
+    // Actualizar sidebar móvil
+    const mobileTotalElement = document.getElementById('mobile-total-products');
+    const mobileLowStockElement = document.getElementById('mobile-low-stock');
+    const mobileOutOfStockElement = document.getElementById('mobile-out-of-stock');
+    
+    if (mobileTotalElement) mobileTotalElement.textContent = total;
+    if (mobileLowStockElement) mobileLowStockElement.textContent = lowStock;
+    if (mobileOutOfStockElement) mobileOutOfStockElement.textContent = outOfStock;
+}
+
+// 28. Actualizar alertas de stock - VERSIÓN CORREGIDA Y UNIFICADA
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
-    if (!container) return;
+    if (!container) {
+        console.log('❌ Contenedor de alertas de stock no encontrado');
+        return;
+    }
     
-    // CORREGIR: usar currentProducts en lugar de products
-    const lowStockProducts = currentProducts.filter(p => 
-        (p.stock || 0) > 0 && (p.stock || 0) <= (p.min_stock || 0)
-    );
-    const outOfStockProducts = currentProducts.filter(p => 
-        (p.stock || 0) === 0
-    );
+    // VERIFICAR que currentProducts esté definido
+    if (!currentProducts || !Array.isArray(currentProducts)) {
+        console.warn('⚠️ currentProducts no está disponible para alertas de stock');
+        currentProducts = [];
+    }
+    
+    console.log('📊 Calculando alertas de stock con:', currentProducts.length, 'productos');
+    
+    // CORREGIR: usar currentProducts, no products
+    const lowStockProducts = currentProducts.filter(p => {
+        const stock = p.stock || 0;
+        const minStock = p.min_stock || 0;
+        return stock > 0 && stock <= minStock;
+    });
+    
+    const outOfStockProducts = currentProducts.filter(p => (p.stock || 0) === 0);
+    
+    console.log(`🚨 Alertas encontradas: ${lowStockProducts.length} stock bajo, ${outOfStockProducts.length} sin stock`);
     
     container.innerHTML = '';
     
@@ -1587,6 +1581,7 @@ function updateStockAlerts() {
         return;
     }
     
+    // Productos sin stock (URGENTE)
     outOfStockProducts.forEach(product => {
         const item = document.createElement('div');
         item.className = 'reminder-item';
@@ -1597,15 +1592,18 @@ function updateStockAlerts() {
         container.appendChild(item);
     });
     
+    // Productos con stock bajo (ADVERTENCIA)
     lowStockProducts.forEach(product => {
         const item = document.createElement('div');
         item.className = 'reminder-item';
         item.innerHTML = `
-            <div class="reminder-date warning">Próximo</div>
+            <div class="reminder-date warning">Advertencia</div>
             <div class="reminder-text">${product.name} - Stock: ${product.stock || 0} unidades</div>
         `;
         container.appendChild(item);
     });
+    
+    console.log('✅ Alertas de stock actualizadas correctamente');
 }
 
 // 29. Mostrar notificaciones
@@ -2462,5 +2460,6 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
+
 
 
