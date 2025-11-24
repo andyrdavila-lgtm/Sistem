@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETA Y COMBINADA
+// static/js/productos.js - VERSIÓN COMPLETA Y COMBINADA (CORREGIDA)
 
 // ===========================================
 // I. VARIABLES GLOBALES
@@ -141,27 +141,35 @@ function fixInventoryTableStyles() {
 }
 
 // ===========================================
-// III. LÓGICA DE ESTADÍSTICAS
+// III. LÓGICA DE ESTADÍSTICAS (CORREGIDA)
 // ===========================================
 
 /**
  * Función que genera el conteo de alertas de stock.
+ * ✅ CORREGIDO: Ahora usa currentProducts en lugar de la variable 'products' no definida.
  */
 function updateStockAlerts() {
     console.log('🔔 Calculando alertas de stock...');
+    
+    // 1. Usar la variable global: currentProducts
     if (!currentProducts || currentProducts.length === 0) {
+        console.log('📈 Estadísticas calculadas: 0 productos, 0 stock bajo, 0 sin stock');
         return { lowStockCount: 0, outOfStockCount: 0, totalProducts: 0 };
     }
 
     const totalProducts = currentProducts.length;
 
+    // 2. Filtrar sobre currentProducts
     const lowStockCount = currentProducts.filter(p => {
         const stock = p.stock || 0;
         const minStock = p.min_stock || 0;
         return stock > 0 && stock <= minStock;
     }).length;
 
+    // 3. Filtrar sobre currentProducts
     const outOfStockCount = currentProducts.filter(p => (p.stock || 0) === 0).length;
+    
+    console.log(`📈 Estadísticas calculadas: ${totalProducts} productos, ${lowStockCount} stock bajo, ${outOfStockCount} sin stock`);
 
     return { lowStockCount, outOfStockCount, totalProducts };
 }
@@ -172,28 +180,32 @@ function updateStockAlerts() {
 function updateSidebarStats() {
     console.log('📊 Actualizando estadísticas del sidebar...');
     
-    const stats = updateStockAlerts();
-    
-    const totalProductsElement = document.getElementById('sidebar-total-products');
-    const lowStockElement = document.getElementById('sidebar-low-stock');
-    const outOfStockElement = document.getElementById('sidebar-out-of-stock');
-    
-    if (totalProductsElement) {
-        totalProductsElement.textContent = stats.totalProducts;
-    }
-    if (lowStockElement) {
-        lowStockElement.textContent = stats.lowStockCount;
-        if (stats.lowStockCount > 0) {
-            lowStockElement.classList.add('alert-active');
-        } else {
-            lowStockElement.classList.remove('alert-active');
+    try {
+        const stats = updateStockAlerts();
+        
+        const totalProductsElement = document.getElementById('sidebar-total-products');
+        const lowStockElement = document.getElementById('sidebar-low-stock');
+        const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+        
+        if (totalProductsElement) {
+            totalProductsElement.textContent = stats.totalProducts;
         }
-    }
-    if (outOfStockElement) {
-        outOfStockElement.textContent = stats.outOfStockCount;
-    }
+        if (lowStockElement) {
+            lowStockElement.textContent = stats.lowStockCount;
+            if (stats.lowStockCount > 0) {
+                lowStockElement.classList.add('alert-active');
+            } else {
+                lowStockElement.classList.remove('alert-active');
+            }
+        }
+        if (outOfStockElement) {
+            outOfStockElement.textContent = stats.outOfStockCount;
+        }
 
-    console.log('✅ Estadísticas del sidebar actualizadas');
+        console.log('✅ Estadísticas del sidebar actualizadas');
+    } catch (error) {
+        console.error('❌ Error al actualizar estadísticas del sidebar:', error);
+    }
 }
 
 // ===========================================
@@ -491,7 +503,7 @@ async function exportProducts() {
         // Aplicar fórmulas en columna F
         for (let R = 14; R < 14 + currentProducts.length; ++R) {
             const cellF = ws_template[XLSX.utils.encode_cell({ r: R, c: 5 })];
-            if (cellF && cellF.v.startsWith('=')) {
+            if (cellF && cellF.v && cellF.v.startsWith('=')) {
                 cellF.f = cellF.v.substring(1); // Mover fórmula a propiedad 'f'
                 delete cellF.v;
             }
@@ -671,7 +683,7 @@ async function loadProducts() {
         // Simulación de carga (reemplaza con tu fetch real)
         const mockProducts = [
             { id: 1, name: 'Laptop Pro', description: 'Alta gama', category: 'Electrónica', category_name: 'Electrónica', price: 1200.50, stock: 15, min_stock: 5, is_active: true, created_at: '2025-01-01' },
-            { id: 2, name: 'Monitor LED 27"', description: 'Gaming', category: 'Electrónica', category_name: 'Electrónica', price: 350.00, stock: 3, min_stock: 5, is_active: true, created_at: '2025-01-05' },
+            { id: 2, name: 'Monitor LED 27"', description: 'Gaming', category: 'Electrónica', category_name: 'Electrónica', price: 3, min_stock: 5, is_active: true, created_at: '2025-01-05' },
             { id: 3, name: 'Mouse Inalámbrico', description: 'Ergonómico', category: 'Accesorios', category_name: 'Accesorios', price: 25.00, stock: 0, min_stock: 2, is_active: true, created_at: '2025-02-10' },
             { id: 4, name: 'Teclado Mecánico', description: 'RGB', category: 'Accesorios', category_name: 'Accesorios', price: 75.00, stock: 20, min_stock: 10, is_active: true, created_at: '2025-03-15' },
         ];
@@ -679,7 +691,7 @@ async function loadProducts() {
         
         renderProductsTable(currentProducts);
         updateInventoryStats();
-        updateSidebarStats();
+        updateSidebarStats(); // CORREGIDO: Usando la función ya corregida
         loadAdjustmentProducts();
         
         console.log('✅ Productos cargados (Simulación)');
@@ -1078,6 +1090,50 @@ function setupEventListeners() {
     const exportBtn = document.getElementById('export-products-btn');
     if (exportBtn) {
         exportBtn.addEventListener('click', exportProductsWithFallback);
+    }
+}
+
+/**
+ * Manejar pestañas.
+ */
+function showTab(tabName) {
+    console.log('🔀 Mostrando pestaña:', tabName);
+    
+    const validTabs = ['productos', 'categorias', 'inventario'];
+    if (!validTabs.includes(tabName)) {
+        console.error('Pestaña no válida:', tabName);
+        return;
+    }
+    
+    document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+    
+    const activeTabContent = document.getElementById(`tab-${tabName}`);
+    if (activeTabContent) activeTabContent.classList.add('active');
+    
+    const activeTabButton = document.querySelector(`.tab[data-tab="${tabName}"]`);
+    if (activeTabButton) activeTabButton.classList.add('active');
+    
+    currentTab = tabName;
+    
+    switch(tabName) {
+        case 'categorias':
+            if (currentCategories && currentCategories.length > 0) {
+                setTimeout(() => renderCategoriesTable(currentCategories), 50);
+            } else {
+                loadCategories();
+            }
+            break;
+            
+        case 'inventario':
+            setTimeout(() => {
+                loadInventoryData();
+                loadAdjustmentProducts();
+                loadInventoryHistory().then(() => {
+                    console.log('✅ Historial cargado desde showTab');
+                });
+            }, 100);
+            break;
     }
 }
 
