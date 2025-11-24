@@ -7847,6 +7847,191 @@ def debug_sri_setup():
             'success': False,
             'error': str(e)
         }), 500
+@app.route('/api/orders/<int:order_id>', methods=['GET'])
+def order_detail_api(order_id):
+    try:
+        print(f"📋 Solicitando detalles de orden: {order_id}")
+        
+        # Consulta simplificada sin client_id
+        check_query = text("SELECT id FROM orders WHERE id = :order_id")
+        order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
+
+        if not order:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+
+        # Obtener los detalles completos de la orden
+        order_query = text("""
+            SELECT o.*, u.name as created_by_name 
+            FROM orders o 
+            LEFT JOIN users u ON o.created_by = u.id 
+            WHERE o.id = :order_id
+        """)
+        order_detail = db.session.execute(order_query, {'order_id': order_id}).fetchone()
+
+        # Obtener items de la orden
+        items_query = text("""
+            SELECT oi.*, p.name as product_name 
+            FROM order_items oi 
+            LEFT JOIN products p ON oi.product_id = p.id 
+            WHERE oi.order_id = :order_id
+        """)
+        items_result = db.session.execute(items_query, {'order_id': order_id}).fetchall()
+        
+        # Formatear items
+        items = []
+        for item in items_result:
+            items.append({
+                'id': item.id,
+                'product_id': item.product_id,
+                'product_name': item.product_name or f"Producto {item.product_id}",
+                'quantity': item.quantity,
+                'price': float(item.price) if item.price else 0.0,
+                'subtotal': float(item.price * item.quantity) if item.price else 0.0
+            })
+
+        # Formatear respuesta completa
+        order_data = {
+            'id': order_detail.id,
+            'customer_name': order_detail.customer_name,
+            'customer_phone': order_detail.customer_phone,
+            'delivery_address': order_detail.delivery_address or '',
+            'table_number': order_detail.table_number or '',
+            'total': float(order_detail.total) if order_detail.total else 0.0,
+            'payment_method': order_detail.payment_method,
+            'status': order_detail.status or 'pending',
+            'created_by_name': order_detail.created_by_name or 'Sistema',
+            'created_at': order_detail.created_at.isoformat() if order_detail.created_at else None,
+            'updated_at': order_detail.updated_at.isoformat() if order_detail.updated_at else None,
+            'items': items
+        }
+
+        print(f"✅ Detalles de orden {order_id} cargados exitosamente")
+        
+        return jsonify({
+            'success': True,
+            'order': order_data
+        })
+
+    except Exception as e:
+        print(f"❌ Error en order_detail_api: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+@app.route('/api/orders/<int:order_id>', methods=['PUT'])
+def update_order_api(order_id):
+    try:
+        data = request.get_json()
+        print(f"🔄 Actualizando orden {order_id}: {data}")
+        
+        # Verificar que la orden existe
+        check_query = text("SELECT id FROM orders WHERE id = :order_id")
+        order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
+        
+        if not order:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+        
+        # Construir consulta de actualización dinámicamente
+        update_fields = []
+        params = {'order_id': order_id}
+        
+        if 'status' in data:
+            update_fields.append("status = :status")
+            params['status'] = data['status']
+        
+        if 'customer_name' in data:
+            update_fields.append("customer_name = :customer_name")
+            params['customer_name'] = data['customer_name']
+            
+        if 'customer_phone' in data:
+            update_fields.append("customer_phone = :customer_phone")
+            params['customer_phone'] = data['customer_phone']
+            
+        if 'delivery_address' in data:
+            update_fields.append("delivery_address = :delivery_address")
+            params['delivery_address'] = data['delivery_address']
+        
+        # Siempre actualizar updated_at
+        update_fields.append("updated_at = NOW()")
+        
+        if not update_fields:
+            return jsonify({
+                'success': False,
+                'message': 'No hay campos para actualizar'
+            }), 400
+        
+        update_query = text(f"""
+            UPDATE orders 
+            SET {', '.join(update_fields)}
+            WHERE id = :order_id
+        """)
+        
+        db.session.execute(update_query, params)
+        db.session.commit()
+        
+        print(f"✅ Orden {order_id} actualizada exitosamente")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Orden actualizada exitosamente',
+            'order_id': order_id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando orden {order_id}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+
+@app.route('/api/debug/order-structure')
+def debug_order_structure():
+    """Diagnóstico de la estructura de órdenes"""
+    try:
+        # Verificar tablas relacionadas con órdenes
+        tables = ['orders', 'order_items', 'users', 'products']
+        structure = {}
+        
+        for table in tables:
+            try:
+                result = db.session.execute(text(f"""
+                    SELECT column_name, data_type, is_nullable
+                    FROM information_schema.columns 
+                    WHERE table_name = '{table}'
+                    ORDER BY ordinal_position
+                """))
+                columns = [dict(row._mapping) for row in result]
+                structure[table] = {
+                    'exists': True,
+                    'columns': columns
+                }
+            except Exception as e:
+                structure[table] = {
+                    'exists': False,
+                    'error': str(e)
+                }
+        
+        return jsonify({
+            'success': True,
+            'structure': structure
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
         
 @app.route('/api/orders/<int:order_id>/status', methods=['PUT'])
 @login_required
@@ -22463,6 +22648,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
