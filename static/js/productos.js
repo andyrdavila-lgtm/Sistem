@@ -158,7 +158,7 @@ function loadUserData() {
     console.log('Datos de usuario cargados desde sesión');
 }
 
-// 5. Cargar productos desde la API
+// 5. Cargar productos desde la API - VERSIÓN MÁS ROBUSTA
 async function loadProducts() {
     try {
         console.log('Cargando productos desde API...');
@@ -171,22 +171,42 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
-            currentProducts = result.products;
+            // Asegurarnos de que currentProducts sea un array
+            currentProducts = Array.isArray(result.products) ? result.products : [];
+            
             renderProductsTable(currentProducts);
             updateInventoryStats();
-            updateSidebarStats();
+            updateSidebarStats(); // Asegurar que se actualice el sidebar
+            updateStockAlerts(); // Actualizar alertas
             loadAdjustmentProducts();
             
-            console.log('Productos cargados:', currentProducts.length);
+            console.log('✅ Productos cargados:', currentProducts.length);
+            console.log('📊 Estadísticas actualizadas en sidebar');
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
     } catch (error) {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
+        
+        // En caso de error, asegurar que currentProducts sea un array vacío
+        currentProducts = [];
+        updateSidebarStats(); // Actualizar con datos vacíos
     }
 }
 
+// Función para forzar actualización del sidebar - VERSIÓN SEGURA
+function forceUpdateSidebar() {
+    console.log('🔄 Forzando actualización del sidebar...');
+    
+    // Asegurar que currentProducts esté definido
+    if (!currentProducts) {
+        currentProducts = [];
+    }
+    
+    updateSidebarStats();
+    updateStockAlerts();
+}
 // 6. Renderizar tabla de productos
 function renderProductsTable(products) {
     const tbody = document.getElementById('products-body');
@@ -1483,77 +1503,82 @@ function selectReportType(reportType) {
     }
 }
 
-// 27. Actualizar estadísticas del sidebar - CORREGIDA
+// 27. Actualizar estadísticas del sidebar - VERSIÓN MEJORADA Y SEGURA
 async function updateSidebarStats() {
     try {
-        console.log('🔄 Actualizando estadísticas del sidebar...');
+        console.log('📊 Actualizando estadísticas del sidebar...');
         
-        updateSidebarFromLocalData();
-        
-        const response = await fetch('/api/products/stats');
-        
-        if (response.ok) {
-            const result = await response.json();
-            
-            if (result.success) {
-                const stats = result.stats;
-                updateSidebarElements(stats);
-                console.log('✅ Sidebar actualizado desde servidor');
-            }
+        // Verificar que currentProducts esté definido
+        if (!currentProducts || !Array.isArray(currentProducts)) {
+            console.warn('⚠️ currentProducts no está disponible, usando array vacío');
+            currentProducts = [];
         }
+        
+        const totalProducts = currentProducts.length;
+        const lowStockCount = currentProducts.filter(p => 
+            (p.stock || 0) > 0 && (p.stock || 0) <= (p.min_stock || 0)
+        ).length;
+        const outOfStockCount = currentProducts.filter(p => 
+            (p.stock || 0) === 0
+        ).length;
+        
+        console.log(`📈 Estadísticas calculadas: ${totalProducts} productos, ${lowStockCount} stock bajo, ${outOfStockCount} sin stock`);
+        
+        // Actualizar sidebar de escritorio
+        const totalElement = document.getElementById('sidebar-total-products');
+        const lowStockElement = document.getElementById('sidebar-low-stock');
+        const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+        
+        if (totalElement) {
+            totalElement.textContent = totalProducts;
+            console.log('✅ Total productos actualizado:', totalProducts);
+        }
+        if (lowStockElement) {
+            lowStockElement.textContent = lowStockCount;
+            console.log('✅ Stock bajo actualizado:', lowStockCount);
+        }
+        if (outOfStockElement) {
+            outOfStockElement.textContent = outOfStockCount;
+            console.log('✅ Sin stock actualizado:', outOfStockCount);
+        }
+        
+        // Actualizar sidebar móvil
+        const mobileTotalElement = document.getElementById('mobile-total-products');
+        const mobileLowStockElement = document.getElementById('mobile-low-stock');
+        const mobileOutOfStockElement = document.getElementById('mobile-out-of-stock');
+        
+        if (mobileTotalElement) mobileTotalElement.textContent = totalProducts;
+        if (mobileLowStockElement) mobileLowStockElement.textContent = lowStockCount;
+        if (mobileOutOfStockElement) mobileOutOfStockElement.textContent = outOfStockCount;
+        
+        updateStockAlerts();
+        
     } catch (error) {
-        console.warn('⚠️ No se pudieron cargar stats del servidor, usando datos locales:', error);
-        updateSidebarFromLocalData();
+        console.error('❌ Error al actualizar estadísticas del sidebar:', error);
+        // En caso de error, establecer valores por defecto
+        const elements = [
+            'sidebar-total-products', 'sidebar-low-stock', 'sidebar-out-of-stock',
+            'mobile-total-products', 'mobile-low-stock', 'mobile-out-of-stock'
+        ];
+        elements.forEach(id => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = '0';
+        });
     }
 }
 
-function updateSidebarFromLocalData() {
-    const totalProducts = currentProducts.length;
-    const lowStockCount = currentProducts.filter(p => 
-        p.stock > 0 && p.stock <= (p.min_stock || 0)
-    ).length;
-    const outOfStockCount = currentProducts.filter(p => p.stock === 0).length;
-    
-    const stats = {
-        total_products: totalProducts,
-        low_stock_count: lowStockCount,
-        out_of_stock_count: outOfStockCount
-    };
-    
-    updateSidebarElements(stats);
-    console.log('📊 Stats locales:', stats);
-}
-
-function updateSidebarElements(stats) {
-    const elements = {
-        'sidebar-total-products': stats.total_products,
-        'sidebar-low-stock': stats.low_stock_count,
-        'sidebar-out-of-stock': stats.out_of_stock_count,
-        'mobile-total-products': stats.total_products,
-        'mobile-low-stock': stats.low_stock_count,
-        'mobile-out-of-stock': stats.out_of_stock_count
-    };
-    
-    Object.entries(elements).forEach(([id, value]) => {
-        const element = document.getElementById(id);
-        if (element) {
-            element.textContent = value;
-        }
-    });
-    
-    updateStockAlerts();
-}
-
-// 28. Actualizar alertas de stock - CORREGIDA
+// 28. Actualizar alertas de stock - VERSIÓN CORREGIDA
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
     if (!container) return;
     
-    // ✅ CORREGIDO: Usar currentProducts en lugar de products
+    // CORREGIR: usar currentProducts en lugar de products
     const lowStockProducts = currentProducts.filter(p => 
-        p.stock > 0 && p.stock <= (p.min_stock || 0)
+        (p.stock || 0) > 0 && (p.stock || 0) <= (p.min_stock || 0)
     );
-    const outOfStockProducts = currentProducts.filter(p => (p.stock || 0) === 0);
+    const outOfStockProducts = currentProducts.filter(p => 
+        (p.stock || 0) === 0
+    );
     
     container.innerHTML = '';
     
@@ -1577,7 +1602,7 @@ function updateStockAlerts() {
         item.className = 'reminder-item';
         item.innerHTML = `
             <div class="reminder-date warning">Próximo</div>
-            <div class="reminder-text">${product.name} - Stock: ${product.stock} unidades</div>
+            <div class="reminder-text">${product.name} - Stock: ${product.stock || 0} unidades</div>
         `;
         container.appendChild(item);
     });
@@ -2437,4 +2462,5 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
+
 
