@@ -1544,7 +1544,7 @@ function updateSidebarElements(stats) {
     updateStockAlerts();
 }
 
-// 28. Actualizar alertas de stock - CORREGIDA (SOLO UNA VERSIÓN)
+// 28. Actualizar alertas de stock - CORREGIDA
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
     if (!container) return;
@@ -2115,6 +2115,7 @@ function analyzeByCategory() {
 }
 
 function getStockAlerts() {
+    // ✅ CORREGIDO: Usar currentProducts en lugar de products
     const lowStock = currentProducts.filter(p => 
         p.stock > 0 && p.stock <= (p.min_stock || 0)
     );
@@ -2436,3 +2437,4 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
+
