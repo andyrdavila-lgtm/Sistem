@@ -545,8 +545,6 @@ function renderCategoriesTable(categories) {
         return;
     }
     
-    console.log('✅ TBody encontrado, limpiando contenido...');
-    
     tbody.innerHTML = '';
     
     if (!categories || categories.length === 0) {
@@ -563,8 +561,22 @@ function renderCategoriesTable(categories) {
     
     console.log(`🔄 Renderizando ${categories.length} categorías...`);
     
-    categories.forEach((category, index) => {
-        console.log(`➕ Procesando categoría ${index + 1}:`, category);
+    // Calcular productos por categoría
+    const categoriesWithCount = categories.map(category => {
+        const productCount = currentProducts.filter(product => 
+            product.category_id == category.id || 
+            product.category === category.name ||
+            product.category_name === category.name
+        ).length;
+        
+        return {
+            ...category,
+            product_count: productCount
+        };
+    });
+    
+    categoriesWithCount.forEach((category, index) => {
+        console.log(`➕ Procesando categoría ${index + 1}:`, category.name, 'Productos:', category.product_count);
         
         const row = document.createElement('tr');
         row.innerHTML = `
@@ -583,7 +595,6 @@ function renderCategoriesTable(categories) {
             </td>
         `;
         tbody.appendChild(row);
-        console.log(`✅ Categoría "${category.name}" agregada a la tabla`);
     });
     
     console.log('✅ Tabla de categorías renderizada completamente');
@@ -2584,25 +2595,66 @@ function getStrategicRecommendations() {
 // 27. Actualizar estadísticas del sidebar
 async function updateSidebarStats() {
     try {
-        const response = await fetch('/api/products/stats');
-        const result = await response.json();
+        console.log('🔄 Actualizando estadísticas del sidebar...');
         
-        if (result.success) {
-            const stats = result.stats;
+        // Actualizar desde los datos locales primero (más rápido)
+        updateSidebarFromLocalData();
+        
+        // Luego intentar actualizar desde el servidor
+        const response = await fetch('/api/products/stats');
+        
+        if (response.ok) {
+            const result = await response.json();
             
-            const totalElement = document.getElementById('sidebar-total-products');
-            const lowStockElement = document.getElementById('sidebar-low-stock');
-            const outOfStockElement = document.getElementById('sidebar-out-of-stock');
-            
-            if (totalElement) totalElement.textContent = stats.total_products;
-            if (lowStockElement) lowStockElement.textContent = stats.low_stock_count;
-            if (outOfStockElement) outOfStockElement.textContent = stats.out_of_stock_count;
-            
-            updateStockAlerts();
+            if (result.success) {
+                const stats = result.stats;
+                updateSidebarElements(stats);
+                console.log('✅ Sidebar actualizado desde servidor');
+            }
         }
     } catch (error) {
-        console.error('Error al actualizar estadísticas:', error);
+        console.warn('⚠️ No se pudieron cargar stats del servidor, usando datos locales:', error);
+        // En caso de error, usar datos locales
+        updateSidebarFromLocalData();
     }
+}
+
+function updateSidebarFromLocalData() {
+    const totalProducts = currentProducts.length;
+    const lowStockCount = currentProducts.filter(p => 
+        p.stock > 0 && p.stock <= (p.min_stock || 0)
+    ).length;
+    const outOfStockCount = currentProducts.filter(p => p.stock === 0).length;
+    
+    const stats = {
+        total_products: totalProducts,
+        low_stock_count: lowStockCount,
+        out_of_stock_count: outOfStockCount
+    };
+    
+    updateSidebarElements(stats);
+    console.log('📊 Stats locales:', stats);
+}
+
+function updateSidebarElements(stats) {
+    const elements = {
+        'sidebar-total-products': stats.total_products,
+        'sidebar-low-stock': stats.low_stock_count,
+        'sidebar-out-of-stock': stats.out_of_stock_count,
+        'mobile-total-products': stats.total_products,
+        'mobile-low-stock': stats.low_stock_count,
+        'mobile-out-of-stock': stats.out_of_stock_count
+    };
+    
+    Object.entries(elements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    });
+    
+    // Actualizar alertas de stock
+    updateStockAlerts();
 }
 
 // 28. Actualizar alertas de stock
@@ -2806,13 +2858,9 @@ async function handleProductSubmit(e) {
         let method;
         
         if (editingProductId) {
-            // MODO EDICIÓN: Actualizar producto existente
-            console.log('✏️ Actualizando producto existente ID:', editingProductId);
             url = `/api/products/${editingProductId}`;
             method = 'PUT';
         } else {
-            // MODO CREACIÓN: Crear nuevo producto
-            console.log('🆕 Creando nuevo producto');
             url = '/api/products';
             method = 'POST';
         }
@@ -2835,8 +2883,22 @@ async function handleProductSubmit(e) {
         console.log('📨 Respuesta del servidor:', result);
         
         if (result.success) {
-            // Recargar productos y actualizar interfaz
-            await loadProducts();
+            // ✅ ACTUALIZACIONES MEJORADAS: Recargar todo
+            await Promise.all([
+                loadProducts(),      // Recargar productos
+                loadCategories()     // Recargar categorías
+            ]);
+            
+            // ✅ ACTUALIZAR INTERFAZ COMPLETA
+            updateSidebarStats();
+            updateInventoryStats();
+            
+            // Si estamos en la pestaña de categorías, actualizar la tabla
+            if (currentTab === 'categorias') {
+                setTimeout(() => {
+                    renderCategoriesTable(currentCategories);
+                }, 100);
+            }
             
             // Resetear formulario
             resetForm();
@@ -2847,7 +2909,6 @@ async function handleProductSubmit(e) {
                 'success'
             );
             
-            // Limpiar ID de edición
             editingProductId = null;
             
         } else {
@@ -2859,7 +2920,6 @@ async function handleProductSubmit(e) {
         showNotification('Error al procesar producto: ' + error.message, 'error');
     }
 }
-
 // 32. Resetear formulario - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
 function resetForm() {
     console.log('🔄 Reseteando formulario...');
@@ -3405,5 +3465,6 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
 
