@@ -30,6 +30,9 @@ from functools import wraps
 from flask import jsonify, request
 from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
 import time
+from sqlalchemy import text
+from flask import jsonify, request
+from datetime import datetime
 import random
 import re
 
@@ -12502,27 +12505,22 @@ def orders_api():
             end_date = request.args.get('end_date')
             status_filter = request.args.get('status')
             
-            # Construir consulta base CORREGIDA
-            query = """
-                SELECT o.*, u.name as created_by_name 
-                FROM orders o 
-                LEFT JOIN users u ON o.created_by = u.id 
-                WHERE 1=1
-            """
+            # Construir consulta base - VERSIÓN SIMPLIFICADA Y SEGURA
+            query = "SELECT * FROM orders WHERE 1=1"
             params = {}
             
             # Aplicar filtros
             if start_date:
-                query += " AND DATE(o.created_at) >= :start_date"
+                query += " AND DATE(created_at) >= :start_date"
                 params['start_date'] = start_date
             if end_date:
-                query += " AND DATE(o.created_at) <= :end_date"
+                query += " AND DATE(created_at) <= :end_date"
                 params['end_date'] = end_date
             if status_filter:
-                query += " AND o.status = :status"
+                query += " AND status = :status"
                 params['status'] = status_filter
             
-            query += " ORDER BY o.created_at DESC"
+            query += " ORDER BY created_at DESC"
             
             print(f"📊 Ejecutando consulta orders: {query}")
             print(f"📊 Con parámetros: {params}")
@@ -12536,27 +12534,22 @@ def orders_api():
                 # Obtener items de la orden con manejo de errores
                 items = []
                 try:
-                    items_query = """
-                        SELECT oi.*, p.name as product_name 
-                        FROM order_items oi 
-                        LEFT JOIN products p ON oi.product_id = p.id 
-                        WHERE oi.order_id = :order_id
-                    """
+                    items_query = "SELECT * FROM order_items WHERE order_id = :order_id"
                     items_result = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
                     items = [dict(item._mapping) for item in items_result]
-                    print(f"  📦 Items para orden {order.id}: {len(items)}")
+                    
+                    # Agregar nombres de productos si es posible
+                    for item in items:
+                        try:
+                            product_query = "SELECT name FROM products WHERE id = :product_id"
+                            product_result = db.session.execute(text(product_query), {'product_id': item['product_id']}).first()
+                            item['product_name'] = product_result.name if product_result else f"Producto {item['product_id']}"
+                        except:
+                            item['product_name'] = f"Producto {item['product_id']}"
+                            
                 except Exception as e:
-                    print(f"  ⚠️ Error cargando items para orden {order.id}: {str(e)}")
-                    # Intentar consulta alternativa sin JOIN
-                    try:
-                        items_query = "SELECT * FROM order_items WHERE order_id = :order_id"
-                        items_result = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
-                        items = [dict(item._mapping) for item in items_result]
-                        # Agregar product_name por defecto
-                        for item in items:
-                            item['product_name'] = f"Producto {item.get('product_id', 'N/A')}"
-                    except Exception as e2:
-                        print(f"  ❌ Error en consulta alternativa: {str(e2)}")
+                    print(f"⚠️ Error cargando items para orden {order.id}: {str(e)}")
+                    # Items vacíos en caso de error
                 
                 # Construir objeto de orden
                 order_data = {
@@ -12568,7 +12561,7 @@ def orders_api():
                     'total': float(order.total) if order.total else 0.0,
                     'payment_method': order.payment_method,
                     'status': order.status or 'pending',
-                    'created_by_name': getattr(order, 'created_by_name', 'Sistema'),
+                    'created_by': order.created_by,
                     'created_at': order.created_at.isoformat() if order.created_at else None,
                     'updated_at': order.updated_at.isoformat() if order.updated_at else None,
                     'items': items
@@ -12773,6 +12766,24 @@ def agregar_columna_ruc():
         return jsonify({
             'success': False,
             'message': f'Error agregando columnas: {str(e)}'
+        }), 500
+@app.route('/api/debug/check-imports')
+def check_imports():
+    """Verificar que todas las importaciones estén disponibles"""
+    try:
+        from sqlalchemy import text
+        return jsonify({
+            'success': True,
+            'message': 'Importaciones OK',
+            'imports': {
+                'text': 'available',
+                'db': 'available' if 'db' in globals() else 'missing'
+            }
+        })
+    except ImportError as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error de importación: {str(e)}'
         }), 500
         
 @app.route('/api/facturacion/actualizar-estado-autorizado', methods=['POST'])
@@ -22452,6 +22463,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
