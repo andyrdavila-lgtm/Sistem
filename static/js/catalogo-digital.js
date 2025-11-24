@@ -231,7 +231,7 @@ function applyFiltersAndSort() {
         console.log(`📂 Productos después de filtrar por categoría "${selectedCategory}":`, filteredProducts.length);
     }
 
-    // Aplicar filtro de estado
+    // Aplicar filtro de estado (CORREGIDO)
     if (selectedStatus) {
         switch (selectedStatus) {
             case 'disponible':
@@ -253,7 +253,7 @@ function applyFiltersAndSort() {
         }
     }
 
-    // Aplicar ordenamiento
+    // Aplicar ordenamiento (CORREGIDO)
     console.log(`🔄 Ordenando por: ${selectedOrder}`);
     switch (selectedOrder) {
         case 'nombre':
@@ -595,7 +595,7 @@ function updateSidebarCategories() {
             const categoryFilter = document.getElementById('filtro-categoria');
             if (categoryFilter) {
                 categoryFilter.value = category.name;
-                filterProductsByCategory(category.name);
+                applyFiltersAndSort();
             }
         });
         
@@ -664,7 +664,7 @@ function setupEventListeners() {
         const previewBtn = document.getElementById('vista-previa');
         if (previewBtn) {
             console.log('✅ Configurando botón vista previa');
-            previewBtn.addEventListener('click', generateCatalogPDF);
+            previewBtn.addEventListener('click', handlePreview);
         }
         
         const manageBtn = document.getElementById('gestionar-productos');
@@ -709,7 +709,7 @@ function toggleViewMode(mode) {
     });
     
     // Re-renderizar productos
-    applyFiltersAndSort(); // Usar applyFiltersAndSort en lugar de renderCatalogProducts
+    applyFiltersAndSort();
 }
 
 // =============================================
@@ -1312,11 +1312,13 @@ function handleNewProduct() {
 }
 
 function handlePreview() {
-    if (!window.currentProducts || window.currentProducts.length === 0) {
-        showNotification('No hay productos para mostrar en la vista previa', 'warning');
-        return;
+    // Usar la función global definida en el template
+    if (typeof window.openPreviewModal === 'function') {
+        window.openPreviewModal();
+    } else {
+        // Fallback: generar PDF directamente
+        generateCatalogPDF();
     }
-    generateCatalogPDF();
 }
 
 function handleSalesTab() {
@@ -1335,7 +1337,7 @@ function viewProductsInCategory(categoryName) {
     const categoryFilter = document.getElementById('filtro-categoria');
     if (categoryFilter) {
         categoryFilter.value = categoryName;
-        filterProductsByCategory(categoryName);
+        applyFiltersAndSort();
     }
 }
 
