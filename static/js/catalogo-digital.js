@@ -106,7 +106,7 @@ function showMainContent() {
                     <button class="catalog-action-btn secondary" id="gestionar-productos">
                         <i class="fas fa-cog"></i> Gestionar
                     </button>
-                    <button class="catalog-action-btn secondary" onclick="checkImageStatus()">
+                    <button class="catalog-action-btn secondary" id="verificar-imagenes">
                         <i class="fas fa-chart-bar"></i> Verificar Imágenes
                     </button>
                 </div>
@@ -199,28 +199,89 @@ async function loadCategoriesData() {
 }
 
 // =============================================
-// RENDERIZADO DE DATOS
+// FUNCIONES DE FILTRADO Y ORDENAMIENTO
 // =============================================
 
-function renderCatalogProducts() {
+function applyFiltersAndSort() {
+    let filteredProducts = [...currentProducts];
+    
+    // Obtener valores de filtros
+    const categoryFilter = document.getElementById('filtro-categoria');
+    const statusFilter = document.getElementById('filtro-estado');
+    const orderFilter = document.getElementById('filtro-orden');
+    
+    const selectedCategory = categoryFilter ? categoryFilter.value : '';
+    const selectedStatus = statusFilter ? statusFilter.value : '';
+    const selectedOrder = orderFilter ? orderFilter.value : 'nombre';
+
+    // Aplicar filtro de categoría
+    if (selectedCategory) {
+        filteredProducts = filteredProducts.filter(product => 
+            (product.category_name === selectedCategory) || 
+            (product.category === selectedCategory)
+        );
+    }
+
+    // Aplicar filtro de estado
+    if (selectedStatus) {
+        switch (selectedStatus) {
+            case 'disponible':
+                filteredProducts = filteredProducts.filter(product => product.stock > 0);
+                break;
+            case 'sin-stock':
+                filteredProducts = filteredProducts.filter(product => product.stock === 0);
+                break;
+            case 'stock-bajo':
+                filteredProducts = filteredProducts.filter(product => 
+                    product.stock > 0 && product.stock <= (product.min_stock || 5)
+                );
+                break;
+            // 'todos' no necesita filtro
+        }
+    }
+
+    // Aplicar ordenamiento
+    switch (selectedOrder) {
+        case 'nombre':
+            filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
+            break;
+        case 'precio-asc':
+            filteredProducts.sort((a, b) => (a.price || 0) - (b.price || 0));
+            break;
+        case 'precio-desc':
+            filteredProducts.sort((a, b) => (b.price || 0) - (a.price || 0));
+            break;
+        case 'stock':
+            filteredProducts.sort((a, b) => (b.stock || 0) - (a.stock || 0));
+            break;
+        default:
+            // Orden por defecto: nombre A-Z
+            filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    // Renderizar productos filtrados
+    renderFilteredProducts(filteredProducts);
+}
+
+function renderFilteredProducts(filteredProducts) {
     const productsContainer = document.getElementById('products-container');
     if (!productsContainer) return;
     
     productsContainer.innerHTML = '';
     
-    if (currentProducts.length === 0) {
+    if (filteredProducts.length === 0) {
         productsContainer.innerHTML = `
             <div class="catalog-empty-state">
                 <div class="catalog-empty-icon">
-                    <i class="fas fa-book-open"></i>
+                    <i class="fas fa-search"></i>
                 </div>
-                <h3 class="catalog-empty-title">No hay productos en el catálogo</h3>
+                <h3 class="catalog-empty-title">No se encontraron productos</h3>
                 <p class="catalog-empty-description">
-                    Agrega productos para comenzar a construir tu catálogo digital.
-                    Los clientes podrán verlos en un diseño atractivo estilo revista.
+                    No hay productos que coincidan con los filtros aplicados.
+                    Intenta ajustar los criterios de búsqueda.
                 </p>
-                <button class="catalog-action-btn primary" onclick="handleNewProduct()">
-                    <i class="fas fa-plus"></i> Crear Primer Producto
+                <button class="catalog-action-btn secondary" onclick="clearAllFilters()">
+                    <i class="fas fa-times"></i> Limpiar Filtros
                 </button>
             </div>
         `;
@@ -230,41 +291,52 @@ function renderCatalogProducts() {
     // Aplicar clase de modo de vista
     productsContainer.className = `products-magazine-grid ${currentViewMode === 'list' ? 'products-list-view' : ''}`;
     
-    // Agrupar productos por categoría si no hay filtro activo
+    // Renderizar productos filtrados
+    filteredProducts.forEach(product => {
+        const productCard = createCatalogProductCard(product);
+        productsContainer.appendChild(productCard);
+    });
+}
+
+function clearAllFilters() {
     const categoryFilter = document.getElementById('filtro-categoria');
-    const selectedCategory = categoryFilter ? categoryFilter.value : '';
+    const statusFilter = document.getElementById('filtro-estado');
+    const orderFilter = document.getElementById('filtro-orden');
     
-    if (!selectedCategory) {
-        // Mostrar todos los productos
-        currentProducts.forEach(product => {
-            const productCard = createCatalogProductCard(product);
-            productsContainer.appendChild(productCard);
-        });
-    } else {
-        // Filtrar por categoría seleccionada
-        const filteredProducts = currentProducts.filter(product => 
-            (product.category_name === selectedCategory) || 
-            (product.category === selectedCategory)
-        );
-        
-        if (filteredProducts.length === 0) {
-            productsContainer.innerHTML = `
-                <div class="catalog-empty-state">
-                    <i class="fas fa-search"></i>
-                    <h3 class="catalog-empty-title">No hay productos en esta categoría</h3>
-                    <p class="catalog-empty-description">
-                        No se encontraron productos en la categoría "${selectedCategory}".
-                        Intenta con otra categoría o agrega productos a esta categoría.
-                    </p>
-                </div>
-            `;
-        } else {
-            filteredProducts.forEach(product => {
-                const productCard = createCatalogProductCard(product);
-                productsContainer.appendChild(productCard);
-            });
-        }
-    }
+    if (categoryFilter) categoryFilter.value = '';
+    if (statusFilter) statusFilter.value = '';
+    if (orderFilter) orderFilter.value = 'nombre';
+    
+    // Limpiar también la navegación por categorías
+    document.querySelectorAll('.category-nav-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    // Activar el botón "Todas"
+    const firstNavBtn = document.querySelector('.category-nav-btn');
+    if (firstNavBtn) firstNavBtn.classList.add('active');
+    
+    applyFiltersAndSort();
+}
+
+function filterProductsByCategory(categoryName) {
+    applyFiltersAndSort();
+}
+
+function filterProductsByStatus(status) {
+    applyFiltersAndSort();
+}
+
+function sortProducts(order) {
+    applyFiltersAndSort();
+}
+
+// =============================================
+// RENDERIZADO DE DATOS
+// =============================================
+
+function renderCatalogProducts() {
+    // Ahora simplemente aplicamos los filtros actuales
+    applyFiltersAndSort();
 }
 
 function createCatalogProductCard(product) {
@@ -360,7 +432,7 @@ function updateCategoryNavigation() {
         if (categoryFilter) {
             categoryFilter.value = '';
         }
-        renderCatalogProducts();
+        applyFiltersAndSort();
     };
     navigationContainer.appendChild(allButton);
     
@@ -381,7 +453,7 @@ function updateCategoryNavigation() {
             if (categoryFilter) {
                 categoryFilter.value = category.name;
             }
-            renderCatalogProducts();
+            applyFiltersAndSort();
         };
         navigationContainer.appendChild(categoryButton);
     });
@@ -430,14 +502,6 @@ function updateCategoryFilter() {
     if (currentValue && categoryNames.has(currentValue)) {
         categoryFilter.value = currentValue;
     }
-}
-
-function filterProductsByCategory(categoryName) {
-    renderCatalogProducts(); // La función render ya maneja el filtrado
-}
-
-function filterProductsByStatus(status) {
-    // Esta función se manejará en el event listener
 }
 
 function updateStatsDisplay() {
@@ -515,7 +579,7 @@ function updateSidebarCategories() {
 }
 
 // =============================================
-// FUNCIONES DE EVENT LISTENERS
+// FUNCIONES DE EVENT LISTENERS (ACTUALIZADAS)
 // =============================================
 
 function setupEventListeners() {
@@ -526,29 +590,23 @@ function setupEventListeners() {
     
     console.log('🔧 Configurando event listeners...');
     
-    // Filtros
+    // Filtros - CORREGIDOS
     const categoryFilter = document.getElementById('filtro-categoria');
     if (categoryFilter) {
         console.log('✅ Encontrado filtro categoría');
-        categoryFilter.addEventListener('change', (e) => filterProductsByCategory(e.target.value));
+        categoryFilter.addEventListener('change', applyFiltersAndSort);
     }
     
     const statusFilter = document.getElementById('filtro-estado');
     if (statusFilter) {
         console.log('✅ Encontrado filtro estado');
-        statusFilter.addEventListener('change', (e) => {
-            // Esta funcionalidad se implementará en una versión futura
-            showNotification('Filtro por estado aún no implementado', 'info');
-        });
+        statusFilter.addEventListener('change', applyFiltersAndSort);
     }
     
     const orderFilter = document.getElementById('filtro-orden');
     if (orderFilter) {
         console.log('✅ Encontrado filtro orden');
-        orderFilter.addEventListener('change', (e) => {
-            // Esta funcionalidad se implementará en una versión futura
-            showNotification('Ordenamiento aún no implementado', 'info');
-        });
+        orderFilter.addEventListener('change', applyFiltersAndSort);
     }
     
     // Botones de vista
@@ -566,15 +624,17 @@ function setupEventListeners() {
         console.log('✅ Encontrado botón vista previa');
         previewBtn.addEventListener('click', generateCatalogPDF);
     }
-    const salesBtn = document.getElementById('ventas-btn');
-    if (salesBtn) {
-        salesBtn.addEventListener('click', handleSalesTab);
-    }
     
     const manageBtn = document.getElementById('gestionar-productos');
     if (manageBtn) {
         console.log('✅ Encontrado botón gestionar productos');
         manageBtn.addEventListener('click', handleInventoryTab);
+    }
+
+    // Botón de verificar imágenes
+    const verifyImagesBtn = document.getElementById('verificar-imagenes');
+    if (verifyImagesBtn) {
+        verifyImagesBtn.addEventListener('click', checkImageStatus);
     }
     
     eventListenersSetup = true;
@@ -1308,6 +1368,11 @@ window.generatePDFWithImages = generatePDFWithImages;
 window.openPrintPreviewModal = openPrintPreviewModal;
 window.downloadImageToBase64 = downloadImageToBase64;
 window.checkImageStatus = checkImageStatus;
+window.applyFiltersAndSort = applyFiltersAndSort;
+window.clearAllFilters = clearAllFilters;
+window.filterProductsByCategory = filterProductsByCategory;
+window.filterProductsByStatus = filterProductsByStatus;
+window.sortProducts = sortProducts;
 
 // Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
