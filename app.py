@@ -3235,7 +3235,7 @@ def diagnosticar_problema_guardado():
             
             # Todas las facturas (para comparar)
             query_todas = text("""
-                SELECT TOP 10 id, clave_acceso, numero_factura, client_id, created_at 
+                SELECT LIMIT 10 id, clave_acceso, numero_factura, client_id, created_at 
                 FROM facturas 
                 ORDER BY created_at DESC
             """)
@@ -4063,7 +4063,7 @@ def verificar_estado_bd():
             # Obtener últimas facturas del cliente
             ultimas = db.session.execute(
                 text("""
-                    SELECT TOP 5 id, clave_acceso, numero_factura, estado_sri, created_at 
+                    SELECT LIMIT 5 id, clave_acceso, numero_factura, estado_sri, created_at 
                     FROM facturas 
                     WHERE client_id = :client_id 
                     ORDER BY created_at DESC
@@ -5696,7 +5696,7 @@ def diagnosticar_bd():
         # Verificar datos de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT TOP 1 id, clave_acceso FROM facturas ORDER BY id DESC")
+                text("SELECT LIMIT 1 id, clave_acceso FROM facturas ORDER BY id DESC")
             ).fetchone()
             diagnostic['ultima_factura'] = dict(sample_data._mapping) if sample_data else None
         except Exception as e:
@@ -6047,7 +6047,7 @@ def diagnosticar_historico():
             if cliente_count > 0:
                 ejemplo_datos = db.session.execute(
                     text("""
-                        SELECT TOP 5 
+                        SELECT LIMIT 5 
                             id, clave_acceso, numero_factura, fecha_emision,
                             cliente_razon_social, total, estado_sri, created_at
                         FROM facturas 
@@ -7682,7 +7682,7 @@ def diagnostico_completo_facturacion():
             # Verificar estructura de una factura de ejemplo
             if facturas_count > 0:
                 factura_ejemplo = db.session.execute(
-                    text("SELECT TOP 1 * FROM facturas WHERE client_id = :client_id"),
+                    text("SELECT LIMIT 1 * FROM facturas WHERE client_id = :client_id"),
                     {'client_id': client_id}
                 ).fetchone()
                 if factura_ejemplo:
@@ -11317,7 +11317,7 @@ def debug_modules_system():
         # Verificar datos en client_modules
         client_modules_data = []
         try:
-            result = db.session.execute(text("SELECT TOP 5 * FROM client_modules"))
+            result = db.session.execute(text("SELECT LIMIT 5 * FROM client_modules"))
             for row in result:
                 client_modules_data.append({
                     'client_id': row[0] if len(row) > 0 else 'N/A',
@@ -11532,7 +11532,7 @@ def debug_client_modules_structure():
         # Verificar algunos registros de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT TOP 3 * FROM client_modules")
+                text("SELECT LIMIT 3 * FROM client_modules")
             ).fetchall()
             
             sample_records = []
@@ -13165,14 +13165,14 @@ def debug_products_structure():
         sample_data = {}
         if 'products' in tables:
             try:
-                sample_products = db.session.execute(text("SELECT TOP 3 * FROM products")).fetchall()
+                sample_products = db.session.execute(text("SELECT LIMIT 3 * FROM products")).fetchall()
                 sample_data['products'] = [dict(row._mapping) for row in sample_products]
             except Exception as e:
                 sample_data['products'] = f"Error: {str(e)}"
         
         if 'product_categories' in tables:
             try:
-                sample_categories = db.session.execute(text("SELECT TOP 3 * FROM product_categories")).fetchall()
+                sample_categories = db.session.execute(text("SELECT LIMIT 3 * FROM product_categories")).fetchall()
                 sample_data['categories'] = [dict(row._mapping) for row in sample_categories]
             except Exception as e:
                 sample_data['categories'] = f"Error: {str(e)}"
@@ -14390,7 +14390,7 @@ def generar_pdf_factura():
         # Crear documento
         doc = SimpleDocTemplate(buffer, pagesize=A4, 
                               rightMargin=72, leftMargin=72,
-                              topMargin=72, bottomMargin=18)
+                              LIMITMargin=72, bottomMargin=18)
         
         elements = []
         styles = getSampleStyleSheet()
@@ -14444,7 +14444,7 @@ def generar_pdf_factura():
         
         emisor_table = Table(emisor_info, colWidths=[doc.width/2]*2)
         emisor_table.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('VALIGN', (0, 0), (-1, -1), 'LIMIT'),
             ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#bdc3c7')),
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#ecf0f1')),
         ]))
@@ -14468,7 +14468,7 @@ def generar_pdf_factura():
         
         info_table = Table(info_factura, colWidths=[doc.width/3, doc.width*2/3])
         info_table.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('VALIGN', (0, 0), (-1, -1), 'LIMIT'),
             ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#bdc3c7')),
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#ecf0f1')),
         ]))
@@ -14496,7 +14496,7 @@ def generar_pdf_factura():
         
         cliente_table = Table(cliente_info, colWidths=[doc.width])
         cliente_table.setStyle(TableStyle([
-            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('VALIGN', (0, 0), (-1, -1), 'LIMIT'),
             ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#bdc3c7')),
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#ecf0f1')),
         ]))
@@ -15225,7 +15225,7 @@ def debug_clients_structure():
             })
         
         # Obtener datos de ejemplo
-        sample_data = db.session.execute(text("SELECT TOP 3 * FROM clients")).fetchall()
+        sample_data = db.session.execute(text("SELECT LIMIT 3 * FROM clients")).fetchall()
         sample_processed = []
         for row in sample_data:
             sample_processed.append(dict(row._mapping))
@@ -15338,7 +15338,7 @@ def sales_stats_api():
                 COUNT(CASE WHEN status = 'delivered' THEN 1 END) as delivered_orders,
                 COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders
             FROM orders 
-            WHERE client_id = :client_id
+            WHERE 1=1  -- O eliminar el WHERE si no hay client_id
         """)
         
         stats_result = db.session.execute(stats_query, {'client_id': client_id}).fetchone()
@@ -16162,7 +16162,7 @@ def products_stats_api():
             'total_value': float(total_value),
             'low_stock_count': low_stock_count,
             'out_of_stock_count': out_of_stock_count,
-            'top_products': []
+            'LIMIT_products': []
         }
         
         return jsonify({
@@ -16179,7 +16179,7 @@ def products_stats_api():
                 'total_value': 0,
                 'low_stock_count': 0,
                 'out_of_stock_count': 0,
-                'top_products': []
+                'LIMIT_products': []
             }
         })
 
@@ -16696,7 +16696,7 @@ def debug_user_modules_structure_enhanced():
         # Obtener datos de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT TOP 5 * FROM user_modules ORDER BY id DESC")
+                text("SELECT LIMIT 5 * FROM user_modules ORDER BY id DESC")
             ).fetchall()
             
             diagnostic['sample_data'] = [
@@ -18517,7 +18517,7 @@ def debug_user_modules_table():
         # Verificar algunos registros de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT TOP 3 * FROM user_modules")
+                text("SELECT LIMIT 3 * FROM user_modules")
             ).fetchall()
             
             sample_records = []
@@ -19766,7 +19766,7 @@ def debug_inventory_adjustments_structure():
         
         # Verificar datos de ejemplo
         try:
-            sample_data = db.session.execute(text("SELECT TOP 3 * FROM inventory_adjustments")).fetchall()
+            sample_data = db.session.execute(text("SELECT LIMIT 3 * FROM inventory_adjustments")).fetchall()
             sample_records = [dict(row._mapping) for row in sample_data]
         except Exception as e:
             sample_records = f"Error al obtener datos: {str(e)}"
@@ -20473,8 +20473,8 @@ def _generar_pdf_weasyprint(datos_pdf, clave_acceso):
                 .table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 11px; }
                 .table th, .table td { border: 1px solid #999; padding: 6px; text-align: left; }
                 .table th { background-color: #f0f0f0; font-weight: bold; }
-                .totals { float: right; width: 200px; margin-top: 20px; }
-                .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #666; border-top: 1px solid #ddd; padding-top: 10px; }
+                .totals { float: right; width: 200px; margin-LIMIT: 20px; }
+                .footer { margin-LIMIT: 30px; text-align: center; font-size: 10px; color: #666; border-LIMIT: 1px solid #ddd; padding-LIMIT: 10px; }
                 .company-info { background-color: #f9f9f9; padding: 10px; }
             </style>
         </head>
@@ -20569,17 +20569,17 @@ def _generar_pdf_weasyprint(datos_pdf, clave_acceso):
         raise Exception(f"WeasyPrint error: {str(e)}")
 
 def _generar_pdf_pdfkit(datos_pdf, clave_acceso):
-    """Generar PDF usando PDFKit (wkhtmltopdf)"""
+    """Generar PDF usando PDFKit (wkhtmlLIMITdf)"""
     try:
         import pdfkit
         import jinja2
         
-        # Primero verificar si wkhtmltopdf está instalado
+        # Primero verificar si wkhtmlLIMITdf está instalado
         try:
-            config = pdfkit.configuration(wkhtmltopdf='C:/Program Files/wkhtmltopdf/bin/wkhtmltopdf.exe')
+            config = pdfkit.configuration(wkhtmlLIMITdf='C:/Program Files/wkhtmlLIMITdf/bin/wkhtmlLIMITdf.exe')
         except:
             # Intentar ruta por defecto en Linux/Unix
-            config = pdfkit.configuration(wkhtmltopdf='/usr/bin/wkhtmltopdf')
+            config = pdfkit.configuration(wkhtmlLIMITdf='/usr/bin/wkhtmlLIMITdf')
         
         # Plantilla HTML
         html_template = """
@@ -20627,7 +20627,7 @@ def _generar_pdf_pdfkit(datos_pdf, clave_acceso):
         # Configurar opciones para PDF
         options = {
             'page-size': 'Letter',
-            'margin-top': '0.75in',
+            'margin-LIMIT': '0.75in',
             'margin-right': '0.75in',
             'margin-bottom': '0.75in',
             'margin-left': '0.75in',
@@ -20668,7 +20668,7 @@ def _generar_html_imprimible(datos_pdf, clave_acceso):
             .table th, .table td { border: 1px solid #999; padding: 8px; text-align: left; }
             .table th { background-color: #f0f0f0; }
             .totals { float: right; width: 300px; }
-            .footer { margin-top: 50px; text-align: center; font-size: 12px; color: #666; }
+            .footer { margin-LIMIT: 50px; text-align: center; font-size: 12px; color: #666; }
             .print-btn { background: #007bff; color: white; padding: 10px 20px; border: none; cursor: pointer; margin: 20px; }
         </style>
     </head>
@@ -22779,7 +22779,7 @@ def get_proximas_entregas():
         from sqlalchemy import text
         
         query = text("""
-            SELECT TOP 5 oc.numero_orden, p.nombre as proveedor_nombre, oc.fecha_entrega
+            SELECT LIMIT 5 oc.numero_orden, p.nombre as proveedor_nombre, oc.fecha_entrega
             FROM ordenes_compra oc
             INNER JOIN proveedores p ON oc.proveedor_id = p.id
             WHERE oc.client_id = :client_id 
@@ -23148,6 +23148,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
