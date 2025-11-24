@@ -9,7 +9,44 @@ let currentViewMode = 'grid';
 // ============================================= 
 function initializeDigitalCatalogModule() {
     console.log('🎬 Inicializando vista de catálogo digital...');
-    // NO sobrescribir el HTML del template
+    
+    // Esperar a que el DOM esté completamente listo
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            setupDigitalCatalog();
+        });
+    } else {
+        // Usar setTimeout para asegurar que el DOM esté listo
+        setTimeout(setupDigitalCatalog, 100);
+    }
+}
+
+function setupDigitalCatalog() {
+    console.log('🔧 Configurando catálogo digital...');
+    
+    // Verificar que los elementos críticos existan
+    const criticalElements = [
+        'filtro-categoria',
+        'filtro-estado', 
+        'filtro-orden',
+        'products-container'
+    ];
+    
+    let allElementsExist = true;
+    criticalElements.forEach(id => {
+        if (!document.getElementById(id)) {
+            console.error(`❌ Elemento crítico no encontrado: ${id}`);
+            allElementsExist = false;
+        }
+    });
+    
+    if (!allElementsExist) {
+        console.log('🔄 Reintentando configuración en 500ms...');
+        setTimeout(setupDigitalCatalog, 500);
+        return;
+    }
+    
+    console.log('✅ Todos los elementos críticos encontrados');
     setupEventListeners();
     loadProductsData();
     loadCategoriesData();
@@ -84,16 +121,29 @@ async function loadCategoriesData() {
 function applyFiltersAndSort() {
     console.log('🎛️ Aplicando filtros y ordenamiento...');
     
+    // Verificar que hay productos cargados
+    if (!window.currentProducts || window.currentProducts.length === 0) {
+        console.log('📭 No hay productos para filtrar');
+        renderFilteredProducts([]);
+        return;
+    }
+    
     let filteredProducts = [...window.currentProducts];
 
-    // Obtener valores de filtros
+    // Obtener valores de filtros con verificación de existencia
     const categoryFilter = document.getElementById('filtro-categoria');
     const statusFilter = document.getElementById('filtro-estado');
     const orderFilter = document.getElementById('filtro-orden');
 
-    const selectedCategory = categoryFilter?.value || '';
-    const selectedStatus = statusFilter?.value || '';
-    const selectedOrder = orderFilter?.value || 'nombre';
+    if (!categoryFilter || !statusFilter || !orderFilter) {
+        console.error('❌ Filtros no encontrados en el DOM');
+        renderFilteredProducts(filteredProducts);
+        return;
+    }
+
+    const selectedCategory = categoryFilter.value || '';
+    const selectedStatus = statusFilter.value || '';
+    const selectedOrder = orderFilter.value || 'nombre';
 
     console.log('📊 Filtros aplicados:', {
         categoría: selectedCategory || 'todas',
@@ -212,7 +262,6 @@ function renderFilteredProducts(filteredProducts) {
     filteredProducts.forEach((product, index) => {
         const productCard = createCatalogProductCard(product);
         productsContainer.appendChild(productCard);
-        console.log(`  ✓ Producto ${index + 1}: ${product.name}`);
     });
 
     console.log('✅ Renderizado completado');
@@ -254,7 +303,7 @@ function clearAllFilters() {
 }
 
 // ============================================= 
-// FUNCIONES DE EVENT LISTENERS
+// FUNCIONES DE EVENT LISTENERS - CORREGIDAS
 // ============================================= 
 function setupEventListeners() {
     if (eventListenersSetup) {
@@ -264,92 +313,115 @@ function setupEventListeners() {
 
     console.log('🔧 Configurando event listeners...');
 
-    // Esperar a que el DOM esté completamente listo
-    setTimeout(() => {
+    // Configurar listeners con verificación de existencia
+    const setupListeners = () => {
         // FILTRO DE CATEGORÍA
         const categoryFilter = document.getElementById('filtro-categoria');
-        if (categoryFilter) {
-            categoryFilter.addEventListener('change', function(e) {
+        if (categoryFilter && !categoryFilter.hasListener) {
+            categoryFilter.addEventListener('change', function() {
                 console.log('🔄 Evento: Filtro categoría cambió a:', this.value);
                 applyFiltersAndSort();
             });
+            categoryFilter.hasListener = true;
             console.log('✅ Listener configurado: filtro-categoria');
-        } else {
-            console.warn('⚠️ No se encontró: filtro-categoria');
         }
 
         // FILTRO DE ESTADO
         const statusFilter = document.getElementById('filtro-estado');
-        if (statusFilter) {
-            statusFilter.addEventListener('change', function(e) {
+        if (statusFilter && !statusFilter.hasListener) {
+            statusFilter.addEventListener('change', function() {
                 console.log('🔄 Evento: Filtro estado cambió a:', this.value);
                 applyFiltersAndSort();
             });
+            statusFilter.hasListener = true;
             console.log('✅ Listener configurado: filtro-estado');
-        } else {
-            console.warn('⚠️ No se encontró: filtro-estado');
         }
 
         // FILTRO DE ORDEN
         const orderFilter = document.getElementById('filtro-orden');
-        if (orderFilter) {
-            orderFilter.addEventListener('change', function(e) {
+        if (orderFilter && !orderFilter.hasListener) {
+            orderFilter.addEventListener('change', function() {
                 console.log('🔄 Evento: Filtro orden cambió a:', this.value);
                 applyFiltersAndSort();
             });
+            orderFilter.hasListener = true;
             console.log('✅ Listener configurado: filtro-orden');
-        } else {
-            console.warn('⚠️ No se encontró: filtro-orden');
         }
 
         // BOTONES DE VISTA
         const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
         if (viewToggleButtons.length > 0) {
             viewToggleButtons.forEach(button => {
-                button.addEventListener('click', function() {
-                    const view = this.dataset.view;
-                    console.log('🔄 Evento: Cambio de vista a:', view);
-                    toggleViewMode(view);
-                });
+                if (!button.hasListener) {
+                    button.addEventListener('click', function() {
+                        const view = this.getAttribute('data-view');
+                        console.log('🔄 Evento: Cambio de vista a:', view);
+                        toggleViewMode(view);
+                    });
+                    button.hasListener = true;
+                }
             });
             console.log(`✅ Listeners configurados: ${viewToggleButtons.length} botones de vista`);
         }
 
         // BOTÓN EXPORTAR PDF
         const pdfBtn = document.getElementById('vista-previa');
-        if (pdfBtn) {
+        if (pdfBtn && !pdfBtn.hasListener) {
             pdfBtn.addEventListener('click', function() {
                 console.log('🔄 Evento: Botón exportar PDF');
                 if (typeof openPreviewModal === 'function') {
                     openPreviewModal();
+                } else {
+                    console.warn('⚠️ openPreviewModal no está definida');
                 }
             });
+            pdfBtn.hasListener = true;
             console.log('✅ Listener configurado: vista-previa');
         }
 
         // BOTÓN GESTIONAR
         const manageBtn = document.getElementById('gestionar-productos');
-        if (manageBtn) {
+        if (manageBtn && !manageBtn.hasListener) {
             manageBtn.addEventListener('click', function() {
                 console.log('🔄 Evento: Botón gestionar');
                 window.location.href = '/productos';
             });
+            manageBtn.hasListener = true;
             console.log('✅ Listener configurado: gestionar-productos');
         }
 
         // BOTÓN VENTAS
         const salesBtn = document.getElementById('ventas-btn');
-        if (salesBtn) {
+        if (salesBtn && !salesBtn.hasListener) {
             salesBtn.addEventListener('click', function() {
                 console.log('🔄 Evento: Botón ventas');
                 window.location.href = '/ventascat';
             });
+            salesBtn.hasListener = true;
             console.log('✅ Listener configurado: ventas-btn');
         }
 
-        eventListenersSetup = true;
-        console.log('🎯 Todos los event listeners configurados correctamente');
-    }, 100);
+        // Verificar si todos los listeners están configurados
+        const criticalListeners = [
+            categoryFilter, statusFilter, orderFilter, 
+            pdfBtn, manageBtn, salesBtn
+        ];
+        
+        const allListenersSet = criticalListeners.every(element => 
+            element && element.hasListener
+        );
+
+        if (allListenersSet && viewToggleButtons.length > 0) {
+            eventListenersSetup = true;
+            console.log('🎯 Todos los event listeners configurados correctamente');
+        } else {
+            console.log('🔄 Faltan algunos listeners, reintentando...');
+            setTimeout(setupListeners, 100);
+        }
+    };
+
+    // Iniciar configuración de listeners
+    setupListeners();
 }
 
 function toggleViewMode(mode) {
@@ -364,7 +436,7 @@ function toggleViewMode(mode) {
     // Actualizar botones de vista
     const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
     viewToggleButtons.forEach(button => {
-        if (button.dataset.view === mode) {
+        if (button.getAttribute('data-view') === mode) {
             button.classList.add('active');
         } else {
             button.classList.remove('active');
@@ -723,11 +795,7 @@ window.handleInventoryTab = function() {
 };
 
 // ============================================= 
-// INICIALIZACIÓN
+// INICIALIZACIÓN AUTOMÁTICA
 // ============================================= 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeDigitalCatalogModule);
-} else {
-    // DOM ya está listo
-    initializeDigitalCatalogModule();
-}
+// Inicializar cuando el script se carga
+initializeDigitalCatalogModule();
