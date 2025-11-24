@@ -3137,6 +3137,97 @@ async function deleteCategory(categoryId) {
     }
 }
 
+// 33.1 Función para cancelar edición - AGREGAR ESTA FUNCIÓN
+function cancelEdit() {
+    console.log('❌ Cancelando edición...');
+    
+    // Resetear formulario
+    resetForm();
+    
+    // Mostrar notificación
+    showNotification('Edición cancelada', 'info');
+    
+    // Restaurar el botón a estado normal
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
+    }
+    
+    // Limpiar variable de edición
+    editingProductId = null;
+}
+
+// 33.2 Función para cancelar edición
+function cancelEdit() {
+    console.log('❌ Cancelando edición...');
+    
+    // Resetear formulario
+    resetForm();
+    
+    // Mostrar notificación
+    showNotification('Edición cancelada', 'info');
+    
+    // Restaurar el botón a estado normal
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
+    }
+    
+    // Limpiar variable de edición
+    editingProductId = null;
+}
+
+// 33.3 Función para forzar actualización completa
+async function forceRefreshAll() {
+    console.log('🔄 Forzando actualización completa...');
+    
+    showNotification('Actualizando datos...', 'info');
+    
+    try {
+        await Promise.all([
+            loadProducts(),
+            loadCategories()
+        ]);
+        
+        updateSidebarStats();
+        updateInventoryStats();
+        
+        // Actualizar la vista actual
+        switch(currentTab) {
+            case 'productos':
+                renderProductsTable(currentProducts);
+                break;
+            case 'categorías':
+                renderCategoriesTable(currentCategories);
+                break;
+            case 'inventario':
+                loadInventoryHistory();
+                break;
+        }
+        
+        showNotification('✅ Datos actualizados correctamente', 'success');
+        
+    } catch (error) {
+        console.error('Error en forceRefreshAll:', error);
+        showNotification('Error al actualizar datos', 'error');
+    }
+}
+
+// 33.4 Función para cerrar sidebar móvil
+function closeMobileSidebar() {
+    const mobileSidebar = document.getElementById('mobileSidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggleIcon = document.getElementById('sidebarToggleIcon');
+    
+    if (mobileSidebar) mobileSidebar.classList.remove('mobile-open');
+    if (overlay) overlay.classList.remove('active');
+    if (toggleIcon) toggleIcon.className = 'fas fa-bars';
+}
+
 // Funciones de diagnóstico y utilidades
 
 // Función para verificar y corregir automáticamente el inventario
@@ -3441,7 +3532,9 @@ window.editProduct = editProduct;
 window.deleteProduct = deleteProduct;
 window.editCategory = editCategory;
 window.deleteCategory = deleteCategory;
-window.cancelEdit = cancelEdit;
+indow.cancelEdit = cancelEdit; // ← AGREGAR ESTA LÍNEA
+window.forceRefreshAll = forceRefreshAll; // ← AGREGAR ESTA LÍNEA
+window.closeMobileSidebar = closeMobileSidebar; // ← AGREGAR ESTA LÍNEA
 
 // Funciones del modal de reportes
 window.closeReportModal = closeReportModal; 
@@ -3465,6 +3558,7 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
 
 
