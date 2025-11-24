@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETA Y COMBINADA (CORREGIDA)
+// static/js/productos.js - VERSIÓN COMPLETA Y COMBINADA (FINALMENTE CORREGIDA)
 
 // ===========================================
 // I. VARIABLES GLOBALES
@@ -151,22 +151,22 @@ function fixInventoryTableStyles() {
 function updateStockAlerts() {
     console.log('🔔 Calculando alertas de stock...');
     
-    // 1. Usar la variable global: currentProducts
+    // USAR LA VARIABLE GLOBAL CORRECTA: currentProducts
     if (!currentProducts || currentProducts.length === 0) {
-        console.log('📈 Estadísticas calculadas: 0 productos, 0 stock bajo, 0 sin stock');
+        console.log(`📈 Estadísticas calculadas: 0 productos, 0 stock bajo, 0 sin stock`);
         return { lowStockCount: 0, outOfStockCount: 0, totalProducts: 0 };
     }
 
     const totalProducts = currentProducts.length;
 
-    // 2. Filtrar sobre currentProducts
+    // Filtrar sobre currentProducts
     const lowStockCount = currentProducts.filter(p => {
         const stock = p.stock || 0;
         const minStock = p.min_stock || 0;
         return stock > 0 && stock <= minStock;
     }).length;
 
-    // 3. Filtrar sobre currentProducts
+    // Filtrar sobre currentProducts
     const outOfStockCount = currentProducts.filter(p => (p.stock || 0) === 0).length;
     
     console.log(`📈 Estadísticas calculadas: ${totalProducts} productos, ${lowStockCount} stock bajo, ${outOfStockCount} sin stock`);
@@ -204,6 +204,7 @@ function updateSidebarStats() {
 
         console.log('✅ Estadísticas del sidebar actualizadas');
     } catch (error) {
+        // Al haber corregido updateStockAlerts, este bloque ya no debería ejecutarse.
         console.error('❌ Error al actualizar estadísticas del sidebar:', error);
     }
 }
@@ -683,7 +684,7 @@ async function loadProducts() {
         // Simulación de carga (reemplaza con tu fetch real)
         const mockProducts = [
             { id: 1, name: 'Laptop Pro', description: 'Alta gama', category: 'Electrónica', category_name: 'Electrónica', price: 1200.50, stock: 15, min_stock: 5, is_active: true, created_at: '2025-01-01' },
-            { id: 2, name: 'Monitor LED 27"', description: 'Gaming', category: 'Electrónica', category_name: 'Electrónica', price: 3, min_stock: 5, is_active: true, created_at: '2025-01-05' },
+            { id: 2, name: 'Monitor LED 27"', description: 'Gaming', category: 'Electrónica', category_name: 'Electrónica', price: 350.00, stock: 3, min_stock: 5, is_active: true, created_at: '2025-01-05' },
             { id: 3, name: 'Mouse Inalámbrico', description: 'Ergonómico', category: 'Accesorios', category_name: 'Accesorios', price: 25.00, stock: 0, min_stock: 2, is_active: true, created_at: '2025-02-10' },
             { id: 4, name: 'Teclado Mecánico', description: 'RGB', category: 'Accesorios', category_name: 'Accesorios', price: 75.00, stock: 20, min_stock: 10, is_active: true, created_at: '2025-03-15' },
         ];
@@ -691,7 +692,7 @@ async function loadProducts() {
         
         renderProductsTable(currentProducts);
         updateInventoryStats();
-        updateSidebarStats(); // CORREGIDO: Usando la función ya corregida
+        updateSidebarStats(); // CORREGIDO: Usando la función que llama a la versión corregida
         loadAdjustmentProducts();
         
         console.log('✅ Productos cargados (Simulación)');
