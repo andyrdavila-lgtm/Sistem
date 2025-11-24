@@ -9,111 +9,10 @@ let currentViewMode = 'grid';
 // ============================================= 
 function initializeDigitalCatalogModule() {
     console.log('🎬 Inicializando vista de catálogo digital...');
-    showMainContent();
+    // NO sobrescribir el HTML del template
+    setupEventListeners();
     loadProductsData();
     loadCategoriesData();
-}
-
-function showMainContent() {
-    const content = document.querySelector('.dashboard-content');
-    if (!content) return;
-
-    content.innerHTML = `
-        <div class="catalog-header">
-            <h1 class="catalog-title">Catálogo Digital</h1>
-            <p class="catalog-subtitle">Descubre nuestra selección exclusiva de productos</p>
-        </div>
-
-        <div class="catalog-stats">
-            <div class="stat-card">
-                <div class="stat-icon">📦</div>
-                <div class="stat-info">
-                    <h3 id="productos-en-catalogo">0</h3>
-                    <p>Productos Totales</p>
-                    <span>En el catálogo</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon">✅</div>
-                <div class="stat-info">
-                    <h3 id="productos-disponibles">0</h3>
-                    <p>Disponibles</p>
-                    <span>Con stock</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon">📂</div>
-                <div class="stat-info">
-                    <h3 id="categorias-totales">0</h3>
-                    <p>Categorías</p>
-                    <span>Total categorías</span>
-                </div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-icon">⭐</div>
-                <div class="stat-info">
-                    <h3 id="productos-destacados">0</h3>
-                    <p>Destacados</p>
-                    <span>Productos populares</span>
-                </div>
-            </div>
-        </div>
-
-        <div id="category-navigation" class="category-navigation"></div>
-
-        <div class="catalog-controls">
-            <div class="filter-group">
-                <label>
-                    <i class="fas fa-folder"></i> Categoría
-                    <select id="filtro-categoria" class="filter-select">
-                        <option value="">Todas las categorías</option>
-                    </select>
-                </label>
-                <label>
-                    <i class="fas fa-tag"></i> Estado
-                    <select id="filtro-estado" class="filter-select">
-                        <option value="">Todos</option>
-                        <option value="disponible">Disponible</option>
-                        <option value="sin-stock">Sin Stock</option>
-                        <option value="stock-bajo">Stock Bajo</option>
-                    </select>
-                </label>
-                <label>
-                    <i class="fas fa-sort"></i> Ordenar por
-                    <select id="filtro-orden" class="filter-select">
-                        <option value="nombre">Nombre A-Z</option>
-                        <option value="precio-asc">Precio: Menor a Mayor</option>
-                        <option value="precio-desc">Precio: Mayor a Menor</option>
-                        <option value="stock">Stock Disponible</option>
-                    </select>
-                </label>
-                <button onclick="clearAllFilters()" class="btn-secondary">
-                    <i class="fas fa-redo"></i> Limpiar
-                </button>
-            </div>
-            <div class="action-group">
-                <button onclick="generateCatalogPDF()" class="btn-primary">
-                    <i class="fas fa-file-pdf"></i> Exportar PDF
-                </button>
-                <button onclick="handleInventoryTab()" class="btn-secondary">
-                    <i class="fas fa-cog"></i> Gestionar
-                </button>
-                <button onclick="checkImageStatus()" class="btn-secondary">
-                    <i class="fas fa-image"></i> Verificar Imágenes
-                </button>
-            </div>
-        </div>
-
-        <div id="products-container" class="products-magazine-grid">
-            <div class="loading-state">
-                <i class="fas fa-spinner fa-spin"></i>
-                <p>Cargando productos...</p>
-            </div>
-        </div>
-    `;
-
-    // Configurar event listeners después de crear el HTML
-    setupEventListeners();
 }
 
 // ============================================= 
@@ -180,7 +79,7 @@ async function loadCategoriesData() {
 }
 
 // ============================================= 
-// FUNCIONES DE FILTRADO Y ORDENAMIENTO (CORREGIDAS)
+// FUNCIONES DE FILTRADO Y ORDENAMIENTO
 // ============================================= 
 function applyFiltersAndSort() {
     console.log('🎛️ Aplicando filtros y ordenamiento...');
@@ -196,7 +95,7 @@ function applyFiltersAndSort() {
     const selectedStatus = statusFilter?.value || '';
     const selectedOrder = orderFilter?.value || 'nombre';
 
-    console.log('📊 Filtros:', {
+    console.log('📊 Filtros aplicados:', {
         categoría: selectedCategory || 'todas',
         estado: selectedStatus || 'todos',
         orden: selectedOrder
@@ -204,50 +103,81 @@ function applyFiltersAndSort() {
 
     // 1. FILTRO DE CATEGORÍA
     if (selectedCategory) {
+        const beforeCount = filteredProducts.length;
         filteredProducts = filteredProducts.filter(product => {
             const productCategory = product.category_name || product.category || '';
             return productCategory === selectedCategory;
         });
-        console.log(`📂 Después de filtrar categoría: ${filteredProducts.length}`);
+        console.log(`📂 Filtro categoría "${selectedCategory}": ${beforeCount} → ${filteredProducts.length} productos`);
     }
 
     // 2. FILTRO DE ESTADO
     if (selectedStatus) {
+        const beforeCount = filteredProducts.length;
         switch (selectedStatus) {
             case 'disponible':
-                filteredProducts = filteredProducts.filter(p => (p.stock || 0) > 0);
+                filteredProducts = filteredProducts.filter(p => {
+                    const stock = parseInt(p.stock) || 0;
+                    return stock > 0;
+                });
+                console.log(`✅ Filtro "disponible": ${beforeCount} → ${filteredProducts.length} productos`);
                 break;
             case 'sin-stock':
-                filteredProducts = filteredProducts.filter(p => (p.stock || 0) === 0);
+                filteredProducts = filteredProducts.filter(p => {
+                    const stock = parseInt(p.stock) || 0;
+                    return stock === 0;
+                });
+                console.log(`❌ Filtro "sin-stock": ${beforeCount} → ${filteredProducts.length} productos`);
                 break;
             case 'stock-bajo':
                 filteredProducts = filteredProducts.filter(p => {
-                    const stock = p.stock || 0;
-                    const minStock = p.min_stock || 5;
+                    const stock = parseInt(p.stock) || 0;
+                    const minStock = parseInt(p.min_stock) || 5;
                     return stock > 0 && stock <= minStock;
                 });
+                console.log(`⚠️ Filtro "stock-bajo": ${beforeCount} → ${filteredProducts.length} productos`);
                 break;
         }
-        console.log(`✅ Después de filtrar estado: ${filteredProducts.length}`);
     }
 
     // 3. ORDENAMIENTO
+    console.log(`🔄 Ordenando por: ${selectedOrder}`);
     switch (selectedOrder) {
         case 'nombre':
-            filteredProducts.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+            filteredProducts.sort((a, b) => {
+                const nameA = (a.name || '').toLowerCase();
+                const nameB = (b.name || '').toLowerCase();
+                return nameA.localeCompare(nameB);
+            });
+            console.log('✅ Ordenado por nombre A-Z');
             break;
         case 'precio-asc':
-            filteredProducts.sort((a, b) => (a.price || 0) - (b.price || 0));
+            filteredProducts.sort((a, b) => {
+                const priceA = parseFloat(a.price) || 0;
+                const priceB = parseFloat(b.price) || 0;
+                return priceA - priceB;
+            });
+            console.log('✅ Ordenado por precio ascendente');
             break;
         case 'precio-desc':
-            filteredProducts.sort((a, b) => (b.price || 0) - (a.price || 0));
+            filteredProducts.sort((a, b) => {
+                const priceA = parseFloat(a.price) || 0;
+                const priceB = parseFloat(b.price) || 0;
+                return priceB - priceA;
+            });
+            console.log('✅ Ordenado por precio descendente');
             break;
         case 'stock':
-            filteredProducts.sort((a, b) => (b.stock || 0) - (a.stock || 0));
+            filteredProducts.sort((a, b) => {
+                const stockA = parseInt(a.stock) || 0;
+                const stockB = parseInt(b.stock) || 0;
+                return stockB - stockA;
+            });
+            console.log('✅ Ordenado por stock');
             break;
     }
 
-    console.log(`🎯 Productos finales: ${filteredProducts.length}`);
+    console.log(`🎯 Total productos después de filtros: ${filteredProducts.length}`);
     renderFilteredProducts(filteredProducts);
 }
 
@@ -258,15 +188,16 @@ function renderFilteredProducts(filteredProducts) {
         return;
     }
 
+    console.log(`🎨 Renderizando ${filteredProducts.length} productos...`);
     productsContainer.innerHTML = '';
 
     if (filteredProducts.length === 0) {
         productsContainer.innerHTML = `
-            <div class="empty-state">
-                <i class="fas fa-box-open"></i>
-                <h3>No se encontraron productos</h3>
-                <p>No hay productos que coincidan con los filtros aplicados.</p>
-                <button onclick="clearAllFilters()" class="btn-primary">
+            <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
+                <i class="fas fa-box-open" style="font-size: 64px; color: #bdc3c7; margin-bottom: 20px;"></i>
+                <h3 style="color: #7f8c8d; margin-bottom: 10px;">No se encontraron productos</h3>
+                <p style="color: #95a5a6; margin-bottom: 20px;">No hay productos que coincidan con los filtros aplicados.</p>
+                <button onclick="clearAllFilters()" class="catalog-action-btn primary">
                     <i class="fas fa-redo"></i> Limpiar Filtros
                 </button>
             </div>
@@ -274,14 +205,17 @@ function renderFilteredProducts(filteredProducts) {
         return;
     }
 
+    // Mantener la clase del contenedor
     productsContainer.className = `products-magazine-grid ${currentViewMode === 'list' ? 'products-list-view' : ''}`;
 
-    filteredProducts.forEach(product => {
+    // Renderizar productos
+    filteredProducts.forEach((product, index) => {
         const productCard = createCatalogProductCard(product);
         productsContainer.appendChild(productCard);
+        console.log(`  ✓ Producto ${index + 1}: ${product.name}`);
     });
 
-    console.log('✅ Productos renderizados exitosamente');
+    console.log('✅ Renderizado completado');
 }
 
 function clearAllFilters() {
@@ -291,9 +225,18 @@ function clearAllFilters() {
     const statusFilter = document.getElementById('filtro-estado');
     const orderFilter = document.getElementById('filtro-orden');
 
-    if (categoryFilter) categoryFilter.value = '';
-    if (statusFilter) statusFilter.value = '';
-    if (orderFilter) orderFilter.value = 'nombre';
+    if (categoryFilter) {
+        categoryFilter.value = '';
+        console.log('  ✓ Filtro categoría limpiado');
+    }
+    if (statusFilter) {
+        statusFilter.value = '';
+        console.log('  ✓ Filtro estado limpiado');
+    }
+    if (orderFilter) {
+        orderFilter.value = 'nombre';
+        console.log('  ✓ Filtro orden restaurado a "nombre"');
+    }
 
     // Resetear navegación de categorías
     document.querySelectorAll('.category-nav-btn').forEach(btn => {
@@ -301,14 +244,17 @@ function clearAllFilters() {
     });
     
     const firstNavBtn = document.querySelector('.category-nav-btn');
-    if (firstNavBtn) firstNavBtn.classList.add('active');
+    if (firstNavBtn) {
+        firstNavBtn.classList.add('active');
+        console.log('  ✓ Navegación de categorías reseteada');
+    }
 
     applyFiltersAndSort();
-    showNotification('Filtros limpiados', 'success');
+    showNotification('Filtros limpiados correctamente', 'success');
 }
 
 // ============================================= 
-// FUNCIONES DE EVENT LISTENERS (CORREGIDAS)
+// FUNCIONES DE EVENT LISTENERS
 // ============================================= 
 function setupEventListeners() {
     if (eventListenersSetup) {
@@ -318,46 +264,116 @@ function setupEventListeners() {
 
     console.log('🔧 Configurando event listeners...');
 
-    // USAR setTimeout para asegurar que los elementos existen
+    // Esperar a que el DOM esté completamente listo
     setTimeout(() => {
-        // FILTROS
+        // FILTRO DE CATEGORÍA
         const categoryFilter = document.getElementById('filtro-categoria');
-        const statusFilter = document.getElementById('filtro-estado');
-        const orderFilter = document.getElementById('filtro-orden');
-
         if (categoryFilter) {
-            categoryFilter.addEventListener('change', function() {
-                console.log('🔄 Filtro categoría cambió:', this.value);
+            categoryFilter.addEventListener('change', function(e) {
+                console.log('🔄 Evento: Filtro categoría cambió a:', this.value);
                 applyFiltersAndSort();
             });
-            console.log('✅ Listener categoría configurado');
+            console.log('✅ Listener configurado: filtro-categoria');
         } else {
-            console.warn('⚠️ Filtro categoría no encontrado');
+            console.warn('⚠️ No se encontró: filtro-categoria');
         }
 
+        // FILTRO DE ESTADO
+        const statusFilter = document.getElementById('filtro-estado');
         if (statusFilter) {
-            statusFilter.addEventListener('change', function() {
-                console.log('🔄 Filtro estado cambió:', this.value);
+            statusFilter.addEventListener('change', function(e) {
+                console.log('🔄 Evento: Filtro estado cambió a:', this.value);
                 applyFiltersAndSort();
             });
-            console.log('✅ Listener estado configurado');
+            console.log('✅ Listener configurado: filtro-estado');
         } else {
-            console.warn('⚠️ Filtro estado no encontrado');
+            console.warn('⚠️ No se encontró: filtro-estado');
         }
 
+        // FILTRO DE ORDEN
+        const orderFilter = document.getElementById('filtro-orden');
         if (orderFilter) {
-            orderFilter.addEventListener('change', function() {
-                console.log('🔄 Filtro orden cambió:', this.value);
+            orderFilter.addEventListener('change', function(e) {
+                console.log('🔄 Evento: Filtro orden cambió a:', this.value);
                 applyFiltersAndSort();
             });
-            console.log('✅ Listener orden configurado');
+            console.log('✅ Listener configurado: filtro-orden');
         } else {
-            console.warn('⚠️ Filtro orden no encontrado');
+            console.warn('⚠️ No se encontró: filtro-orden');
+        }
+
+        // BOTONES DE VISTA
+        const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
+        if (viewToggleButtons.length > 0) {
+            viewToggleButtons.forEach(button => {
+                button.addEventListener('click', function() {
+                    const view = this.dataset.view;
+                    console.log('🔄 Evento: Cambio de vista a:', view);
+                    toggleViewMode(view);
+                });
+            });
+            console.log(`✅ Listeners configurados: ${viewToggleButtons.length} botones de vista`);
+        }
+
+        // BOTÓN EXPORTAR PDF
+        const pdfBtn = document.getElementById('vista-previa');
+        if (pdfBtn) {
+            pdfBtn.addEventListener('click', function() {
+                console.log('🔄 Evento: Botón exportar PDF');
+                if (typeof openPreviewModal === 'function') {
+                    openPreviewModal();
+                }
+            });
+            console.log('✅ Listener configurado: vista-previa');
+        }
+
+        // BOTÓN GESTIONAR
+        const manageBtn = document.getElementById('gestionar-productos');
+        if (manageBtn) {
+            manageBtn.addEventListener('click', function() {
+                console.log('🔄 Evento: Botón gestionar');
+                window.location.href = '/productos';
+            });
+            console.log('✅ Listener configurado: gestionar-productos');
+        }
+
+        // BOTÓN VENTAS
+        const salesBtn = document.getElementById('ventas-btn');
+        if (salesBtn) {
+            salesBtn.addEventListener('click', function() {
+                console.log('🔄 Evento: Botón ventas');
+                window.location.href = '/ventascat';
+            });
+            console.log('✅ Listener configurado: ventas-btn');
         }
 
         eventListenersSetup = true;
-        console.log('🎯 Event listeners configurados correctamente');
-    }, 300);
+        console.log('🎯 Todos los event listeners configurados correctamente');
+    }, 100);
+}
+
+function toggleViewMode(mode) {
+    if (mode === currentViewMode) {
+        console.log('👁️ Vista ya está en modo:', mode);
+        return;
+    }
+
+    console.log('👁️ Cambiando modo de vista a:', mode);
+    currentViewMode = mode;
+
+    // Actualizar botones de vista
+    const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
+    viewToggleButtons.forEach(button => {
+        if (button.dataset.view === mode) {
+            button.classList.add('active');
+        } else {
+            button.classList.remove('active');
+        }
+    });
+
+    // Re-renderizar productos con nueva vista
+    applyFiltersAndSort();
+    showNotification(`Vista cambiada a: ${mode === 'grid' ? 'cuadrícula' : 'lista'}`, 'success');
 }
 
 // ============================================= 
@@ -370,43 +386,60 @@ function createCatalogProductCard(product) {
     const imageUrl = getProductImageUrl(product, false);
     const badges = [];
 
-    if (product.stock === 0) {
-        badges.push('<span class="product-badge badge-agotado">Agotado</span>');
-    } else if (product.stock <= (product.min_stock || 5)) {
-        badges.push('<span class="product-badge badge-stock-bajo">Stock Bajo</span>');
+    // Badges de estado
+    const stock = parseInt(product.stock) || 0;
+    const minStock = parseInt(product.min_stock) || 5;
+
+    if (stock === 0) {
+        badges.push('<span class="product-badge badge-agotado" style="background: #e74c3c;">Agotado</span>');
+    } else if (stock <= minStock) {
+        badges.push('<span class="product-badge badge-stock-bajo" style="background: #f39c12;">Stock Bajo</span>');
     }
 
+    // Badge de nuevo
     const createdDate = new Date(product.created_at || Date.now());
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     if (createdDate > weekAgo) {
-        badges.push('<span class="product-badge badge-nuevo">Nuevo</span>');
+        badges.push('<span class="product-badge badge-nuevo" style="background: #3498db;">Nuevo</span>');
     }
 
-    const displayPrice = product.price || 0;
+    const displayPrice = parseFloat(product.price) || 0;
     const categoryName = product.category_name || product.category || 'Sin categoría';
     const productId = product.id;
-    const isAvailable = product.stock > 0;
+    const isAvailable = stock > 0;
 
     card.innerHTML = `
-        <div class="product-image-container">
-            <img src="${imageUrl}" alt="${product.name}" class="product-image" loading="lazy">
-            ${badges.join('')}
+        <div class="product-image-container" style="position: relative; height: 250px; overflow: hidden; border-radius: 8px 8px 0 0;">
+            <img src="${imageUrl}" alt="${product.name}" class="product-image" loading="lazy" 
+                 style="width: 100%; height: 100%; object-fit: cover;">
+            <div class="product-badges" style="position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 5px;">
+                ${badges.join('')}
+            </div>
         </div>
-        <div class="product-info">
-            <h3 class="product-name">${product.name}</h3>
-            <p class="product-description">${product.description || 'Descripción no disponible'}</p>
-            <div class="product-price">$${displayPrice.toFixed(2)}</div>
-            <div class="product-meta">
-                <span class="product-category">${categoryName}</span>
+        <div class="product-info" style="padding: 20px;">
+            <h3 class="product-name" style="margin: 0 0 10px 0; font-size: 18px; color: #2c3e50; font-weight: 600;">
+                ${product.name}
+            </h3>
+            <p class="product-description" style="margin: 0 0 15px 0; color: #7f8c8d; font-size: 14px; line-height: 1.5;">
+                ${product.description || 'Descripción no disponible'}
+            </p>
+            <div class="product-price" style="font-size: 24px; color: #27ae60; font-weight: bold; margin-bottom: 10px;">
+                $${displayPrice.toFixed(2)}
+            </div>
+            <div class="product-meta" style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; color: #95a5a6;">
+                <span class="product-category"><i class="fas fa-tag"></i> ${categoryName}</span>
                 <span class="product-id">#${productId}</span>
             </div>
-            <div class="product-stock">
-                <span class="stock-label ${isAvailable ? 'stock-available' : 'stock-unavailable'}">
-                    ${isAvailable ? 'Disponible' : 'Agotado'}
+            <div class="product-stock" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid #ecf0f1;">
+                <span class="stock-label" style="font-weight: 600; color: ${isAvailable ? '#27ae60' : '#e74c3c'};">
+                    ${isAvailable ? '✓ Disponible' : '✗ Agotado'}
                 </span>
-                <span class="stock-quantity">${product.stock || 0} unidades</span>
+                <span class="stock-quantity" style="color: #7f8c8d; font-size: 14px;">
+                    ${stock} unidades
+                </span>
             </div>
-            <button onclick="adjustStock(${productId})" class="btn-adjust-stock">
+            <button onclick="adjustStock(${productId})" class="btn-adjust-stock" 
+                    style="width: 100%; padding: 10px; margin-top: 10px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; transition: background 0.3s;">
                 <i class="fas fa-edit"></i> Editar Stock
             </button>
         </div>
@@ -420,7 +453,10 @@ function createCatalogProductCard(product) {
 // ============================================= 
 function updateCategoryFilter() {
     const categoryFilter = document.getElementById('filtro-categoria');
-    if (!categoryFilter) return;
+    if (!categoryFilter) {
+        console.warn('⚠️ No se encontró filtro-categoria');
+        return;
+    }
 
     const currentValue = categoryFilter.value;
     
@@ -441,7 +477,7 @@ function updateCategoryFilter() {
         if (catName) categoryNames.add(catName);
     });
 
-    // Agregar opciones
+    // Agregar opciones ordenadas
     Array.from(categoryNames).sort().forEach(catName => {
         const option = document.createElement('option');
         option.value = catName;
@@ -449,15 +485,20 @@ function updateCategoryFilter() {
         categoryFilter.appendChild(option);
     });
 
-    // Restaurar selección
+    // Restaurar selección si existe
     if (currentValue && categoryNames.has(currentValue)) {
         categoryFilter.value = currentValue;
     }
+
+    console.log(`✅ Filtro de categorías actualizado: ${categoryNames.size} categorías`);
 }
 
 function updateCategoryNavigation() {
     const navigationContainer = document.getElementById('category-navigation');
-    if (!navigationContainer) return;
+    if (!navigationContainer) {
+        console.warn('⚠️ No se encontró category-navigation');
+        return;
+    }
 
     navigationContainer.innerHTML = '';
 
@@ -466,6 +507,7 @@ function updateCategoryNavigation() {
     allButton.className = 'category-nav-btn active';
     allButton.textContent = 'Todas';
     allButton.onclick = () => {
+        console.log('🔄 Click en categoría: Todas');
         document.querySelectorAll('.category-nav-btn').forEach(btn => {
             btn.classList.remove('active');
         });
@@ -484,6 +526,7 @@ function updateCategoryNavigation() {
         btn.className = 'category-nav-btn';
         btn.textContent = category.name;
         btn.onclick = () => {
+            console.log('🔄 Click en categoría:', category.name);
             document.querySelectorAll('.category-nav-btn').forEach(b => {
                 b.classList.remove('active');
             });
@@ -496,25 +539,31 @@ function updateCategoryNavigation() {
         };
         navigationContainer.appendChild(btn);
     });
+
+    console.log(`✅ Navegación de categorías actualizada: ${window.currentCategories.length + 1} botones`);
 }
 
 function updateStatsDisplay() {
     const totalProducts = window.currentProducts.length;
-    const availableProducts = window.currentProducts.filter(p => (p.stock || 0) > 0).length;
+    const availableProducts = window.currentProducts.filter(p => (parseInt(p.stock) || 0) > 0).length;
     const totalCategories = window.currentCategories.length;
-    const featuredProducts = window.currentProducts.filter(p => p.featured || (p.stock || 0) > 10).length;
+    const featuredProducts = window.currentProducts.filter(p => p.featured || (parseInt(p.stock) || 0) > 10).length;
 
-    const elements = {
+    const stats = {
         'productos-en-catalogo': totalProducts,
         'productos-disponibles': availableProducts,
         'categorias-totales': totalCategories,
         'productos-destacados': featuredProducts
     };
 
-    Object.entries(elements).forEach(([id, value]) => {
+    Object.entries(stats).forEach(([id, value]) => {
         const elem = document.getElementById(id);
-        if (elem) elem.textContent = value;
+        if (elem) {
+            elem.textContent = value;
+        }
     });
+
+    console.log('✅ Estadísticas actualizadas:', stats);
 }
 
 function updateSidebarCategories() {
@@ -528,8 +577,8 @@ function updateSidebarCategories() {
         const emptyMsg = document.createElement('div');
         emptyMsg.className = 'reminder-item';
         emptyMsg.innerHTML = `
-            <div style="text-align: center; padding: 10px;">
-                <p>No hay categorías</p>
+            <div style="text-align: center; padding: 10px; color: #95a5a6;">
+                <p style="margin: 0;">No hay categorías</p>
                 <small>Usa "Nueva Categoría" para crear</small>
             </div>
         `;
@@ -545,9 +594,9 @@ function updateSidebarCategories() {
         const productCount = category.product_count || 0;
         
         item.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <strong>${category.name}</strong>
-                <span style="font-size: 0.9em; color: #666;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px;">
+                <strong style="color: #2c3e50;">${category.name}</strong>
+                <span style="font-size: 0.9em; color: #7f8c8d;">
                     ${productCount} producto${productCount !== 1 ? 's' : ''}
                 </span>
             </div>
@@ -563,6 +612,8 @@ function updateSidebarCategories() {
 
         sidebarSection.appendChild(item);
     });
+
+    console.log('✅ Sidebar de categorías actualizado');
 }
 
 // ============================================= 
@@ -585,10 +636,10 @@ function getProductImageUrl(product, useBase64 = false) {
         return product.image_url;
     }
     
-    return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    return 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="300"%3E%3Crect fill="%23ecf0f1" width="400" height="300"/%3E%3Ctext fill="%2395a5a6" font-family="Arial" font-size="24" x="50%25" y="50%25" text-anchor="middle" dy=".3em"%3ESin imagen%3C/text%3E%3C/svg%3E';
 }
 
-function showNotification(message, type) {
+function showNotification(message, type = 'info') {
     const existingNotification = document.querySelector('.notification');
     if (existingNotification) {
         existingNotification.remove();
@@ -605,10 +656,10 @@ function showNotification(message, type) {
     };
     
     const colors = {
-        'success': '#28a745',
-        'error': '#dc3545',
-        'warning': '#ffc107',
-        'info': '#17a2b8'
+        'success': '#27ae60',
+        'error': '#e74c3c',
+        'warning': '#f39c12',
+        'info': '#3498db'
     };
 
     notification.innerHTML = `
@@ -623,15 +674,28 @@ function showNotification(message, type) {
         padding: 15px 20px;
         border-radius: 8px;
         background: ${colors[type] || colors.info};
-        color: ${type === 'warning' ? '#212529' : 'white'};
+        color: white;
         z-index: 10000;
         font-weight: 500;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         display: flex;
         align-items: center;
         gap: 10px;
         animation: slideIn 0.3s ease-out;
     `;
+
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+    `;
+    document.head.appendChild(style);
 
     document.body.appendChild(notification);
 
@@ -643,44 +707,19 @@ function showNotification(message, type) {
     }, 4000);
 }
 
-function checkImageStatus() {
-    if (!window.currentProducts || window.currentProducts.length === 0) {
-        showNotification('No hay productos cargados', 'warning');
-        return;
-    }
-
-    const totalProducts = window.currentProducts.length;
-    const withBase64 = window.currentProducts.filter(p => p.image_base64).length;
-    const withUrl = window.currentProducts.filter(p => p.image_url && !p.image_url.startsWith('data:')).length;
-    const withoutImages = window.currentProducts.filter(p => !p.image_url && !p.image_base64).length;
-
-    console.log('📊 Estado de imágenes:');
-    console.log(`Total: ${totalProducts}`);
-    console.log(`Con Base64: ${withBase64} (${((withBase64/totalProducts)*100).toFixed(1)}%)`);
-    console.log(`Con URL: ${withUrl} (${((withUrl/totalProducts)*100).toFixed(1)}%)`);
-    console.log(`Sin imágenes: ${withoutImages}`);
-
-    showNotification(
-        `Imágenes: ${withBase64}/${totalProducts} en Base64 (${((withBase64/totalProducts)*100).toFixed(1)}%)`,
-        'info'
-    );
-}
-
 // ============================================= 
 // FUNCIONES GLOBALES
 // ============================================= 
 window.initializeDigitalCatalogModule = initializeDigitalCatalogModule;
 window.applyFiltersAndSort = applyFiltersAndSort;
 window.clearAllFilters = clearAllFilters;
-window.checkImageStatus = checkImageStatus;
+window.loadProductsData = loadProductsData;
+window.loadCategoriesData = loadCategoriesData;
 window.adjustStock = function(productId) {
     window.location.href = `/productos?adjust_stock=${productId}`;
 };
 window.handleInventoryTab = function() {
     window.location.href = '/productos';
-};
-window.generateCatalogPDF = function() {
-    showNotification('Función de PDF disponible en versión completa', 'info');
 };
 
 // ============================================= 
@@ -689,5 +728,6 @@ window.generateCatalogPDF = function() {
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initializeDigitalCatalogModule);
 } else {
+    // DOM ya está listo
     initializeDigitalCatalogModule();
 }
