@@ -7847,75 +7847,138 @@ def debug_sri_setup():
             'success': False,
             'error': str(e)
         }), 500
-@app.route('/api/orders/<int:order_id>', methods=['GET'])
+# MANTENER SOLO ESTE ENDPOINT - ELIMINAR LOS DEMÁS
+@app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT'])
 def order_detail_api(order_id):
     try:
-        print(f"📋 Solicitando detalles de orden: {order_id}")
-        
-        # Consulta simplificada sin client_id
-        check_query = text("SELECT id FROM orders WHERE id = :order_id")
-        order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
+        if request.method == 'GET':
+            print(f"📋 Solicitando detalles de orden: {order_id}")
+            
+            # Consulta simplificada
+            check_query = text("SELECT id FROM orders WHERE id = :order_id")
+            order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
 
-        if not order:
+            if not order:
+                return jsonify({
+                    'success': False,
+                    'message': 'Orden no encontrada'
+                }), 404
+
+            # Obtener los detalles completos de la orden
+            order_query = text("""
+                SELECT o.*, u.name as created_by_name 
+                FROM orders o 
+                LEFT JOIN users u ON o.created_by = u.id 
+                WHERE o.id = :order_id
+            """)
+            order_detail = db.session.execute(order_query, {'order_id': order_id}).fetchone()
+
+            # Obtener items de la orden
+            items_query = text("""
+                SELECT oi.*, p.name as product_name 
+                FROM order_items oi 
+                LEFT JOIN products p ON oi.product_id = p.id 
+                WHERE oi.order_id = :order_id
+            """)
+            items_result = db.session.execute(items_query, {'order_id': order_id}).fetchall()
+            
+            # Formatear items
+            items = []
+            for item in items_result:
+                items.append({
+                    'id': item.id,
+                    'product_id': item.product_id,
+                    'product_name': item.product_name or f"Producto {item.product_id}",
+                    'quantity': item.quantity,
+                    'price': float(item.price) if item.price else 0.0,
+                    'subtotal': float(item.price * item.quantity) if item.price else 0.0
+                })
+
+            # Formatear respuesta completa
+            order_data = {
+                'id': order_detail.id,
+                'customer_name': order_detail.customer_name,
+                'customer_phone': order_detail.customer_phone,
+                'delivery_address': order_detail.delivery_address or '',
+                'table_number': order_detail.table_number or '',
+                'total': float(order_detail.total) if order_detail.total else 0.0,
+                'payment_method': order_detail.payment_method,
+                'status': order_detail.status or 'pending',
+                'created_by_name': order_detail.created_by_name or 'Sistema',
+                'created_at': order_detail.created_at.isoformat() if order_detail.created_at else None,
+                'updated_at': order_detail.updated_at.isoformat() if order_detail.updated_at else None,
+                'items': items
+            }
+
+            print(f"✅ Detalles de orden {order_id} cargados exitosamente")
+            
             return jsonify({
-                'success': False,
-                'message': 'Orden no encontrada'
-            }), 404
-
-        # Obtener los detalles completos de la orden
-        order_query = text("""
-            SELECT o.*, u.name as created_by_name 
-            FROM orders o 
-            LEFT JOIN users u ON o.created_by = u.id 
-            WHERE o.id = :order_id
-        """)
-        order_detail = db.session.execute(order_query, {'order_id': order_id}).fetchone()
-
-        # Obtener items de la orden
-        items_query = text("""
-            SELECT oi.*, p.name as product_name 
-            FROM order_items oi 
-            LEFT JOIN products p ON oi.product_id = p.id 
-            WHERE oi.order_id = :order_id
-        """)
-        items_result = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-        
-        # Formatear items
-        items = []
-        for item in items_result:
-            items.append({
-                'id': item.id,
-                'product_id': item.product_id,
-                'product_name': item.product_name or f"Producto {item.product_id}",
-                'quantity': item.quantity,
-                'price': float(item.price) if item.price else 0.0,
-                'subtotal': float(item.price * item.quantity) if item.price else 0.0
+                'success': True,
+                'order': order_data
             })
 
-        # Formatear respuesta completa
-        order_data = {
-            'id': order_detail.id,
-            'customer_name': order_detail.customer_name,
-            'customer_phone': order_detail.customer_phone,
-            'delivery_address': order_detail.delivery_address or '',
-            'table_number': order_detail.table_number or '',
-            'total': float(order_detail.total) if order_detail.total else 0.0,
-            'payment_method': order_detail.payment_method,
-            'status': order_detail.status or 'pending',
-            'created_by_name': order_detail.created_by_name or 'Sistema',
-            'created_at': order_detail.created_at.isoformat() if order_detail.created_at else None,
-            'updated_at': order_detail.updated_at.isoformat() if order_detail.updated_at else None,
-            'items': items
-        }
-
-        print(f"✅ Detalles de orden {order_id} cargados exitosamente")
-        
-        return jsonify({
-            'success': True,
-            'order': order_data
-        })
-
+        elif request.method == 'PUT':
+            data = request.get_json()
+            print(f"🔄 Actualizando orden {order_id}: {data}")
+            
+            # Verificar que la orden existe
+            check_query = text("SELECT id FROM orders WHERE id = :order_id")
+            order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
+            
+            if not order:
+                return jsonify({
+                    'success': False,
+                    'message': 'Orden no encontrada'
+                }), 404
+            
+            # Construir consulta de actualización dinámicamente
+            update_fields = []
+            params = {'order_id': order_id}
+            
+            if 'status' in data:
+                update_fields.append("status = :status")
+                params['status'] = data['status']
+            
+            if 'customer_name' in data:
+                update_fields.append("customer_name = :customer_name")
+                params['customer_name'] = data['customer_name']
+                
+            if 'customer_phone' in data:
+                update_fields.append("customer_phone = :customer_phone")
+                params['customer_phone'] = data['customer_phone']
+                
+            if 'delivery_address' in data:
+                update_fields.append("delivery_address = :delivery_address")
+                params['delivery_address'] = data['delivery_address']
+            
+            # Siempre actualizar updated_at
+            update_fields.append("updated_at = NOW()")
+            
+            if not update_fields:
+                return jsonify({
+                    'success': False,
+                    'message': 'No hay campos para actualizar'
+                }), 400
+            
+            update_query = text(f"""
+                UPDATE orders 
+                SET {', '.join(update_fields)}
+                WHERE id = :order_id
+            """)
+            
+            db.session.execute(update_query, params)
+            db.session.commit()
+            
+            print(f"✅ Orden {order_id} actualizada exitosamente")
+            
+            return jsonify({
+                'success': True,
+                'message': 'Orden actualizada exitosamente',
+                'order_id': order_id
+            })
+            
     except Exception as e:
+        db.session.rollback()
         print(f"❌ Error en order_detail_api: {str(e)}")
         import traceback
         traceback.print_exc()
@@ -7923,6 +7986,47 @@ def order_detail_api(order_id):
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+
+@app.route('/api/orders/<int:order_id>', methods=['DELETE'])
+def delete_order_api(order_id):
+    try:
+        print(f"🗑️ Eliminando orden: {order_id}")
+        
+        # Verificar que la orden existe
+        check_query = text("SELECT id FROM orders WHERE id = :order_id")
+        order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
+        
+        if not order:
+            return jsonify({
+                'success': False,
+                'message': 'Orden no encontrada'
+            }), 404
+        
+        # Eliminar items de la orden primero (debido a foreign key)
+        delete_items_query = text("DELETE FROM order_items WHERE order_id = :order_id")
+        db.session.execute(delete_items_query, {'order_id': order_id})
+        
+        # Eliminar la orden
+        delete_order_query = text("DELETE FROM orders WHERE id = :order_id")
+        db.session.execute(delete_order_query, {'order_id': order_id})
+        
+        db.session.commit()
+        
+        print(f"✅ Orden {order_id} eliminada exitosamente")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Orden eliminada exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error eliminando orden {order_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar orden: {str(e)}'
+        }), 500
+
 @app.route('/api/orders/<int:order_id>', methods=['PUT'])
 def update_order_api(order_id):
     try:
@@ -14886,142 +14990,6 @@ def sales_stats_api():
                 'activeOrders': 0
             }
         })
-
-@app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT', 'DELETE'])
-@login_required
-def order_detail_api(order_id):
-    """API para gestionar una orden específica - VERSIÓN MEJORADA"""
-    try:
-        client_id = current_user.client_id
-        
-        # Verificar que la orden pertenece al cliente
-        from sqlalchemy import text
-        check_query = text("SELECT id FROM orders WHERE id = :order_id AND client_id = :client_id")
-        order = db.session.execute(check_query, {'order_id': order_id, 'client_id': client_id}).fetchone()
-        
-        if not order:
-            return jsonify({'success': False, 'message': 'Orden no encontrada'}), 404
-        
-        if request.method == 'GET':
-            # Obtener detalles de la orden
-            order_query = text("""
-                SELECT o.*, u.full_name as created_by_name
-                FROM orders o
-                LEFT JOIN users u ON o.created_by = u.id
-                WHERE o.id = :order_id
-            """)
-            
-            order_result = db.session.execute(order_query, {'order_id': order_id}).fetchone()
-            order_dict = dict(order_result._mapping)
-            
-            # Obtener items
-            items_query = text("""
-                SELECT oi.*, p.name as product_name, p.description as product_description
-                FROM order_items oi
-                LEFT JOIN products p ON oi.product_id = p.id
-                WHERE oi.order_id = :order_id
-            """)
-            
-            items_result = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-            items_data = []
-            for item_row in items_result:
-                item_dict = dict(item_row._mapping)
-                items_data.append({
-                    'id': item_dict.get('id'),
-                    'product_id': item_dict.get('product_id'),
-                    'product_name': item_dict.get('product_name', 'Producto'),
-                    'product_description': item_dict.get('product_description', ''),
-                    'quantity': item_dict.get('quantity', 1),
-                    'price': float(item_dict.get('price', 0)),
-                    'subtotal': float(item_dict.get('quantity', 1) * item_dict.get('price', 0))
-                })
-            
-            return jsonify({
-                'success': True,
-                'order': {
-                    'id': order_dict.get('id'),
-                    'customer_name': order_dict.get('customer_name', ''),
-                    'customer_phone': order_dict.get('customer_phone', ''),
-                    'delivery_address': order_dict.get('delivery_address', ''),
-                    'table_number': order_dict.get('table_number'),
-                    'payment_method': order_dict.get('payment_method', ''),
-                    'total': float(order_dict.get('total', 0)),
-                    'status': order_dict.get('status', 'pending'),
-                    'created_at': order_dict.get('created_at').isoformat() if order_dict.get('created_at') else None,
-                    'created_by_name': order_dict.get('created_by_name', 'Sistema'),
-                    'items': items_data
-                }
-            })
-            
-        elif request.method == 'PUT':
-            data = request.get_json()
-            
-            # Actualizar estado de la orden
-            if 'status' in data:
-                update_query = text("""
-                    UPDATE orders 
-                    SET status = :status, updated_at = NOW()
-                    WHERE id = :order_id
-                """)
-                
-                db.session.execute(update_query, {
-                    'status': data['status'],
-                    'order_id': order_id
-                })
-                
-                db.session.commit()
-                
-                return jsonify({
-                    'success': True,
-                    'message': f'Estado de la orden actualizado a: {data["status"]}'
-                })
-            
-            return jsonify({
-                'success': False,
-                'message': 'No se proporcionó campo para actualizar'
-            }), 400
-            
-        elif request.method == 'DELETE':
-            # Verificar si la orden puede ser eliminada (solo pendiente o cancelada)
-            check_status_query = text("SELECT status FROM orders WHERE id = :order_id")
-            status_result = db.session.execute(check_status_query, {'order_id': order_id}).fetchone()
-            
-            if status_result and status_result[0] not in ['pending', 'cancelled']:
-                return jsonify({
-                    'success': False,
-                    'message': 'No se puede eliminar una orden que ya está en proceso'
-                }), 400
-            
-            # Eliminar items primero (por la foreign key)
-            delete_items_query = text("DELETE FROM order_items WHERE order_id = :order_id")
-            db.session.execute(delete_items_query, {'order_id': order_id})
-            
-            # Eliminar orden
-            delete_order_query = text("DELETE FROM orders WHERE id = :order_id")
-            result = db.session.execute(delete_order_query, {'order_id': order_id})
-            
-            db.session.commit()
-            
-            if result.rowcount > 0:
-                return jsonify({
-                    'success': True,
-                    'message': 'Orden eliminada exitosamente'
-                })
-            else:
-                return jsonify({
-                    'success': False,
-                    'message': 'No se pudo eliminar la orden'
-                }), 400
-                
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en order_detail_api: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
         
 # En tu app.py o routes.py
 @app.route('/api/sales/popular-products')
@@ -22648,6 +22616,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
