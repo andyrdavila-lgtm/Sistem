@@ -1915,9 +1915,10 @@ window.exportComprasReport = exportComprasReport;
 window.marcarComoPagado = marcarComoPagado;
 window.marcarComoRecibido = marcarComoRecibido;
 window.verificarTablasCompras = verificarTablasCompras;
-window.verificarEstructuraTabla = verificarEstructuraTabla;
+window.verificarEstructuraTabla = verificarEstructuraCompleta;
 window.verificarEstructuraCompleta = verificarEstructuraCompleta;
 window.verificarEndpointsCompras = verificarEndpointsCompras;
 
 
 console.log('✅ Módulo de compras cargado completamente');
+
