@@ -1478,6 +1478,7 @@ function seleccionarProducto(productoId) {
 }
 
 // 34. Marcar como recibido con actualización de inventario - MEJORADA
+// 34. Marcar como recibido con actualización de inventario - CORREGIDA
 async function marcarComoRecibido(ordenId) {
     try {
         console.log('🔄 Marcando como recibido...');
@@ -1488,34 +1489,34 @@ async function marcarComoRecibido(ordenId) {
         
         console.log('📦 Marcando orden como recibida:', ordenId);
         
-        // Primero obtener los detalles de la orden para saber qué productos actualizar
-        const ordenResponse = await fetch(`/api/compras/ordenes/${ordenId}`);
-        if (!ordenResponse.ok) {
-            if (ordenResponse.status === 404) {
-                throw new Error(`Orden ${ordenId} no encontrada`);
-            }
-            throw new Error(`Error obteniendo detalles de orden: ${ordenResponse.status}`);
-        }
+        // Obtener client_id del contexto actual
+        const clientId = window.currentClientId || 1;
         
-        const ordenResult = await ordenResponse.json();
-        if (!ordenResult.success) {
-            throw new Error(ordenResult.message || 'Error obteniendo detalles de orden');
-        }
-        
-        const orden = ordenResult.orden;
-        console.log('📋 Productos en la orden:', orden.productos);
-        
-        // Ahora marcar la orden como recibida (el servidor se encargará del inventario)
+        // Marcar la orden como recibida
         const response = await fetch(`/api/compras/ordenes/${ordenId}/recibido`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json'
-            }
+            },
+            body: JSON.stringify({
+                client_id: clientId
+            })
         });
         
         if (!response.ok) {
             const errorText = await response.text();
-            throw new Error(`Error HTTP: ${response.status} - ${errorText}`);
+            console.error('❌ Error en respuesta:', errorText);
+            
+            // Intentar parsear como JSON, si falla usar texto plano
+            let errorMessage = 'Error desconocido';
+            try {
+                const errorResult = JSON.parse(errorText);
+                errorMessage = errorResult.message || errorResult.error || errorText;
+            } catch {
+                errorMessage = errorText;
+            }
+            
+            throw new Error(`Error ${response.status}: ${errorMessage}`);
         }
         
         const result = await response.json();
@@ -1551,14 +1552,81 @@ async function marcarComoRecibido(ordenId) {
             await loadProductosCompras();
             
         } else {
-            throw new Error(result.message || 'Error desconocido');
+            throw new Error(result.message || 'Error desconocido al procesar la orden');
         }
         
     } catch (error) {
         console.error('❌ Error marcando como recibido:', error);
-        showComprasNotification('❌ Error marcando como recibido: ' + error.message, 'error');
+        
+        // Mensaje más específico según el tipo de error
+        let mensajeError = error.message;
+        if (error.message.includes('transaction is aborted')) {
+            mensajeError = 'Error de transacción en la base de datos. Por favor, contacte al administrador del sistema.';
+        } else if (error.message.includes('500')) {
+            mensajeError = 'Error interno del servidor. Por favor, intente nuevamente o contacte al soporte técnico.';
+        }
+        
+        showComprasNotification('❌ ' + mensajeError, 'error');
     }
 }
+
+// Función para verificar si una orden puede ser marcada como recibida
+async function verificarEstadoOrden(ordenId) {
+    try {
+        const response = await fetch(`/api/compras/ordenes/${ordenId}`);
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+        
+        const result = await response.json();
+        if (result.success) {
+            const orden = result.orden;
+            const estadosPermitidos = ['pendiente', 'pagado', 'en-proceso'];
+            
+            if (!estadosPermitidos.includes(orden.estado)) {
+                throw new Error(`La orden está en estado "${orden.estado}" y no puede ser marcada como recibida`);
+            }
+            
+            return orden;
+        } else {
+            throw new Error(result.message || 'Error verificando orden');
+        }
+    } catch (error) {
+        console.error('Error verificando estado de orden:', error);
+        throw error;
+    }
+}
+
+// Función para reparar transacciones bloqueadas
+async function repararTransaccionesCompras() {
+    try {
+        console.log('🔧 Intentando reparar transacciones de compras...');
+        
+        const response = await fetch('/api/compras/reparar-transacciones', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                client_id: window.currentClientId || 1
+            })
+        });
+        
+        const result = await response.json();
+        if (result.success) {
+            console.log('✅ Transacciones reparadas');
+            showComprasNotification('Sistema de compras reparado exitosamente', 'success');
+        } else {
+            throw new Error(result.message);
+        }
+    } catch (error) {
+        console.error('Error reparando transacciones:', error);
+        showComprasNotification('Error en reparación: ' + error.message, 'warning');
+    }
+}
+
+// Hacer disponible globalmente
+window.repararTransaccionesCompras = repararTransaccionesCompras;
 
 // 35. Marcar como pagado
 async function marcarComoPagado(ordenId) {
@@ -1850,5 +1918,6 @@ window.verificarTablasCompras = verificarTablasCompras;
 window.verificarEstructuraTabla = verificarEstructuraTabla;
 window.verificarEstructuraCompleta = verificarEstructuraCompleta;
 window.verificarEndpointsCompras = verificarEndpointsCompras;
+
 
 console.log('✅ Módulo de compras cargado completamente');
