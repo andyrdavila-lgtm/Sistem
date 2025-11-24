@@ -529,26 +529,32 @@ async function loadProveedores() {
         const result = await response.json();
         
         if (result.success) {
-            currentProveedores = result.proveedores;
+            // FILTRAR: Solo mostrar proveedores activos
+            currentProveedores = result.proveedores.filter(proveedor => 
+                proveedor.estado === 'activo'
+            );
+            
+            // Guardar todos los proveedores por si los necesitamos
+            window.allProveedores = result.proveedores;
+            
             renderProveedoresTable(currentProveedores);
             updateProveedoresSelect();
             updateFiltroProveedores();
             
-            console.log('✅ Proveedores cargados:', currentProveedores.length);
+            console.log('✅ Proveedores activos cargados:', currentProveedores.length);
+            console.log('📋 Total de proveedores (incluyendo inactivos):', result.proveedores.length);
         } else {
             throw new Error(result.message);
         }
     } catch (error) {
         console.error('Error cargando proveedores:', error);
         showComprasNotification('Error cargando proveedores: ' + error.message, 'error');
-        // No usar datos de prueba
         currentProveedores = [];
         renderProveedoresTable(currentProveedores);
         updateProveedoresSelect();
         updateFiltroProveedores();
     }
 }
-
 // 15. Actualizar filtro de proveedores
 function updateFiltroProveedores() {
     const filtroProveedor = document.getElementById('filter-proveedor');
@@ -1343,12 +1349,20 @@ function editarProveedor(proveedorId) {
 
 // 32. Funciones de eliminación
 async function eliminarProveedor(proveedorId) {
-    if (!confirm('¿Está seguro de que desea eliminar este proveedor? Esta acción no se puede deshacer.')) {
+    if (!confirm('¿Está seguro de que desea eliminar este proveedor? Esta acción lo marcará como inactivo.')) {
         return;
     }
     
     try {
-        console.log('🗑️ Eliminando proveedor:', proveedorId);
+        console.log('🗑️ Marcando proveedor como inactivo ID:', proveedorId);
+        
+        const proveedor = currentProveedores.find(p => p.id == proveedorId);
+        if (!proveedor) {
+            showComprasNotification('Proveedor no encontrado', 'error');
+            return;
+        }
+        
+        console.log('📤 Enviando DELETE (marcar como inactivo) para:', proveedor.nombre);
         
         const response = await fetch(`/api/compras/proveedores/${proveedorId}`, {
             method: 'DELETE',
@@ -1357,25 +1371,37 @@ async function eliminarProveedor(proveedorId) {
             }
         });
         
+        console.log('📥 Respuesta recibida:', response.status);
+        
         if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
+            const errorText = await response.text();
+            throw new Error(`Error ${response.status}: ${errorText}`);
         }
         
         const result = await response.json();
+        console.log('📊 Resultado:', result);
         
         if (result.success) {
-            showComprasNotification('Proveedor eliminado exitosamente', 'success');
-            await loadProveedores();
+            showComprasNotification('✅ Proveedor marcado como inactivo exitosamente', 'success');
+            
+            // ACTUALIZACIÓN INMEDIATA: Remover de la lista local
+            currentProveedores = currentProveedores.filter(p => p.id != proveedorId);
+            
+            // Recargar datos
+            await loadProveedores(); // Esto cargará solo los activos
             await loadComprasStats();
+            
+            console.log('🔄 Lista de proveedores actualizada. Proveedores activos:', currentProveedores.length);
+            
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
+        
     } catch (error) {
-        console.error('Error eliminando proveedor:', error);
-        showComprasNotification('Error eliminando proveedor: ' + error.message, 'error');
+        console.error('❌ Error eliminando proveedor:', error);
+        showComprasNotification('❌ Error eliminando proveedor: ' + error.message, 'error');
     }
 }
-
 async function cancelarOrden(ordenId) {
     if (!confirm('¿Está seguro de que desea cancelar esta orden? Esta acción no se puede deshacer.')) {
         return;
@@ -1921,4 +1947,5 @@ window.verificarEndpointsCompras = verificarEndpointsCompras;
 
 
 console.log('✅ Módulo de compras cargado completamente');
+
 
