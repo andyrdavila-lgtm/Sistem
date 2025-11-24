@@ -1061,7 +1061,6 @@ async function searchInventoryHistory(searchTerm) {
 }
 
 // 24. Funciones de exportación
-// 24. Funciones de exportación MEJORADAS - Reportes administrativos profesionales
 async function exportProducts() {
     try {
         console.log('📊 Generando reporte administrativo de productos...');
@@ -1073,7 +1072,7 @@ async function exportProducts() {
         const fecha = new Date().toLocaleDateString('es-ES');
         const hora = new Date().toLocaleTimeString('es-ES');
         
-        // Encabezado del reporte
+        // ✅ CORREGIDO: Usar currentProducts
         let csvContent = `"REPORTE DE PRODUCTOS - SISTEMACOM"\n`;
         csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
         csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
@@ -1090,7 +1089,7 @@ async function exportProducts() {
         csvContent += `"DETALLE DE PRODUCTOS"\n`;
         csvContent += `"ID","Nombre","Descripción","Categoría","Precio","Stock","Stock Mínimo","Valor Total","Estado","Fecha Creación"\n`;
         
-        // ✅ USAR currentProducts en el forEach
+        // ✅ CORREGIDO: Usar currentProducts
         currentProducts.forEach(product => {
             const valorTotal = (product.price || 0) * (product.stock || 0);
             const estado = product.is_active ? 'ACTIVO' : 'INACTIVO';
@@ -2660,15 +2659,16 @@ function updateSidebarElements(stats) {
 
 // 28. Actualizar alertas de stock
 // CORREGIR la función updateStockAlerts
+// ✅ VERSIÓN CORREGIDA - REEMPLAZAR COMPLETAMENTE
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
     if (!container) return;
     
-    // ✅ USAR currentProducts en lugar de products
+    // ✅ CORREGIDO: Usar currentProducts en lugar de products
     const lowStockProducts = currentProducts.filter(p => 
         p.stock > 0 && p.stock <= (p.min_stock || 0)
     );
-    const outOfStockProducts = currentProducts.filter(p => p.stock === 0);
+    const outOfStockProducts = currentProducts.filter(p => (p.stock || 0) === 0);
     
     container.innerHTML = '';
     
@@ -3561,6 +3561,7 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
 
 
