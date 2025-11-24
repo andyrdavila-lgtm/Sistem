@@ -67,53 +67,7 @@
                     <!-- Acciones del topbar -->
                 </div>
             </header>
-            
-            <!-- Contenido del Módulo de Compras -->
-            <div class="dashboard-content">
-                <!-- Estadísticas de Compras -->
-                <div class="finance-stats">
-                    <div class="finance-stat-card">
-                        <div class="finance-stat-icon">
-                            <i class="fas fa-shopping-cart"></i>
-                        </div>
-                        <div class="finance-stat-number" id="total-compras">$0</div>
-                        <div class="finance-stat-label">Total Compras</div>
-                        <div class="finance-stat-trend" id="trend-total-compras">
-                            <!-- Tendencia se cargará dinámicamente -->
-                        </div>
-                    </div>
-                    <div class="finance-stat-card">
-                        <div class="finance-stat-icon">
-                            <i class="fas fa-clipboard-list"></i>
-                        </div>
-                        <div class="finance-stat-number" id="ordenes-activas">0</div>
-                        <div class="finance-stat-label">Órdenes Activas</div>
-                        <div class="finance-stat-trend" id="trend-ordenes-activas">
-                            <!-- Tendencia se cargará dinámicamente -->
-                        </div>
-                    </div>
-                    <div class="finance-stat-card">
-                        <div class="finance-stat-icon">
-                            <i class="fas fa-truck"></i>
-                        </div>
-                        <div class="finance-stat-number" id="entregas-pendientes">0</div>
-                        <div class="finance-stat-label">Entregas Pendientes</div>
-                        <div class="finance-stat-trend" id="trend-entregas-pendientes">
-                            <!-- Tendencia se cargará dinámicamente -->
-                        </div>
-                    </div>
-                    <div class="finance-stat-card">
-                        <div class="finance-stat-icon">
-                            <i class="fas fa-building"></i>
-                        </div>
-                        <div class="finance-stat-number" id="proveedores-activos">0</div>
-                        <div class="finance-stat-label">Proveedores Activos</div>
-                        <div class="finance-stat-trend" id="trend-proveedores-activos">
-                            <!-- Tendencia se cargará dinámicamente -->
-                        </div>
-                    </div>
-                </div>
-                
+    
                 <!-- Filtros -->
                 <div class="filters-container">
                     <div class="filters-row">
@@ -530,4 +484,5 @@
 
 {% block extra_js %}
     <script src="{{ url_for('static', filename='js/compras.js') }}"></script>
+
 {% endblock %}
