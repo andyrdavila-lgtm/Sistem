@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETA CON MANEJO HÍBRIDO DE IMÁGENES
+// static/js/productos.js - VERSIÓN COMPLETA CORREGIDA
 
 // Variables globales
 let currentProducts = [];
@@ -7,13 +7,12 @@ let currentUser = null;
 let currentClient = null;
 let cachedInventoryHistory = null;
 let currentTab = 'productos';
-let editingProductId = null; // Variable para controlar edición
+let editingProductId = null;
 
 // 1. Inicialización
 function initializeProductsModule() {
     console.log('🚀 Inicializando módulo de productos...');
     
-    // ✅ CORRECCIÓN: Verificar que los elementos críticos existen
     const criticalElements = [
         'product-form', 'product-name', 'product-price', 'product-stock', 
         'product-category', 'products-body'
@@ -35,196 +34,19 @@ function initializeProductsModule() {
     updateSidebarStats();
     initializeMobileSidebar();
     
-    // Mostrar la pestaña productos por defecto
     showTab('productos');
-    
     console.log('✅ Módulo de productos inicializado correctamente');
 }
-// =============================================
-// FUNCIONES PARA MANEJO HÍBRIDO DE IMÁGENES
-// =============================================
 
-// Función para manejar la subida de archivo y conversión a Base64
-function setupImageUpload() {
-    const fileInput = document.getElementById('product-image-file');
-    const base64Input = document.getElementById('product-image-base64');
-    const urlInput = document.getElementById('product-image-url');
-    
-    if (!fileInput) return;
-    
-    fileInput.addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        
-        // Validar que sea una imagen
-        if (!file.type.startsWith('image/')) {
-            showNotification('Por favor selecciona un archivo de imagen válido', 'error');
-            return;
-        }
-        
-        // Validar tamaño (máximo 2MB)
-        if (file.size > 2 * 1024 * 1024) {
-            showNotification('La imagen no debe superar los 2MB', 'error');
-            return;
-        }
-        
-        convertImageToBase64(file)
-            .then(base64 => {
-                base64Input.value = base64;
-                showNotification('Imagen convertida a Base64 exitosamente', 'success');
-                
-                // Mostrar preview
-                showImagePreview(base64);
-            })
-            .catch(error => {
-                console.error('Error convirtiendo imagen:', error);
-                showNotification('Error al procesar la imagen', 'error');
-            });
-    });
-    
-    // Opcional: Si el usuario pega una URL, intentar convertirla a Base64
-    if (urlInput) {
-        urlInput.addEventListener('blur', function() {
-            const url = urlInput.value.trim();
-            if (url && isValidUrl(url)) {
-                // Ofrecer convertir a Base64
-                if (confirm('¿Deseas convertir esta imagen a Base64 para mejor compatibilidad con PDF?')) {
-                    convertUrlToBase64(url)
-                        .then(base64 => {
-                            base64Input.value = base64;
-                            showNotification('URL convertida a Base64 exitosamente', 'success');
-                            showImagePreview(base64);
-                        })
-                        .catch(error => {
-                            console.warn('No se pudo convertir URL a Base64:', error);
-                            // No es crítico, seguimos con la URL normal
-                        });
-                }
-            }
-        });
-    }
-}
-
-// Función para convertir archivo a Base64
-function convertImageToBase64(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        
-        reader.onload = function(e) {
-            resolve(e.target.result);
-        };
-        
-        reader.onerror = function(error) {
-            reject(new Error('Error leyendo el archivo'));
-        };
-        
-        reader.readAsDataURL(file);
-    });
-}
-
-// Función para convertir URL a Base64 (similar a la del catálogo)
-function convertUrlToBase64(url) {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'Anonymous';
-        
-        img.onload = function() {
-            try {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                canvas.width = img.naturalWidth;
-                canvas.height = img.naturalHeight;
-                ctx.drawImage(img, 0, 0);
-                
-                // Convertir a JPEG con calidad del 80% para reducir tamaño
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-                resolve(dataUrl);
-            } catch (error) {
-                reject(error);
-            }
-        };
-        
-        img.onerror = function() {
-            reject(new Error('No se pudo cargar la imagen desde la URL'));
-        };
-        
-        img.src = url;
-        
-        // Timeout de seguridad
-        setTimeout(() => {
-            if (!img.complete) {
-                reject(new Error('Timeout cargando imagen'));
-            }
-        }, 10000);
-    });
-}
-
-// Función para mostrar preview de imagen
-function showImagePreview(base64Data) {
-    // Buscar contenedor de preview existente o crear uno
-    let previewContainer = document.getElementById('image-preview-container');
-    
-    if (!previewContainer) {
-        previewContainer = document.createElement('div');
-        previewContainer.id = 'image-preview-container';
-        previewContainer.style.cssText = `
-            margin-top: 10px;
-            text-align: center;
-            border: 1px solid #ddd;
-            padding: 10px;
-            border-radius: 4px;
-        `;
-        
-        const fileInput = document.getElementById('product-image-file');
-        fileInput.parentNode.appendChild(previewContainer);
-    }
-    
-    previewContainer.innerHTML = `
-        <p><strong>Vista previa (Base64):</strong></p>
-        <img src="${base64Data}" alt="Preview" style="max-width: 200px; max-height: 150px;">
-        <div style="margin-top: 5px;">
-            <small style="color: #666;">
-                ✅ Imagen lista para PDF | 
-                <button type="button" onclick="clearImagePreview()" style="color: #dc3545; border: none; background: none; cursor: pointer;">
-                    Quitar
-                </button>
-            </small>
-        </div>
-    `;
-}
-
-// Función para limpiar preview
-function clearImagePreview() {
-    const previewContainer = document.getElementById('image-preview-container');
-    const base64Input = document.getElementById('product-image-base64');
-    const fileInput = document.getElementById('product-image-file');
-    
-    if (previewContainer) previewContainer.remove();
-    if (base64Input) base64Input.value = '';
-    if (fileInput) fileInput.value = '';
-}
-
-// Validar URL
-function isValidUrl(string) {
-    try {
-        new URL(string);
-        return true;
-    } catch (_) {
-        return false;
-    }
-}
-
-// 2. Configurar event listeners - CORREGIDA
+// 2. Configurar event listeners
 function setupEventListeners() {
     console.log('Configurando event listeners...');
     
-    // Formulario de producto
     const productForm = document.getElementById('product-form');
     if (productForm) {
         productForm.addEventListener('submit', handleProductSubmit);
     }
     
-    // Cálculo automático de valor total
     const priceInput = document.getElementById('product-price');
     const stockInput = document.getElementById('product-stock');
     if (priceInput && stockInput) {
@@ -232,13 +54,11 @@ function setupEventListeners() {
         stockInput.addEventListener('input', calculateTotalValue);
     }
     
-    // Búsqueda global
     const searchInput = document.getElementById('global-search');
     if (searchInput) {
         searchInput.addEventListener('input', handleGlobalSearch);
     }
     
-    // Event listener específico para la pestaña categorías
     const categoriasTab = document.querySelector('[data-tab="categorias"]');
     if (categoriasTab) {
         categoriasTab.addEventListener('click', function() {
@@ -252,7 +72,6 @@ function setupEventListeners() {
         });
     }
     
-    // Pestañas
     const tabs = document.querySelectorAll('.tab');
     console.log('Encontradas pestañas:', tabs.length);
     
@@ -265,30 +84,26 @@ function setupEventListeners() {
     });
 }
 
-// 3. Manejar pestañas - CORREGIDA
+// 3. Manejar pestañas
 function showTab(tabName) {
     console.log('🔀 Mostrando pestaña:', tabName);
     
-    // Validar que la pestaña existe
     const validTabs = ['productos', 'categorias', 'inventario'];
     if (!validTabs.includes(tabName)) {
         console.error('Pestaña no válida:', tabName);
         return;
     }
     
-    // Ocultar todos los contenidos de pestañas
     const tabContents = document.querySelectorAll('.tab-content');
     tabContents.forEach(content => {
         content.classList.remove('active');
     });
     
-    // Remover active de todos los botones de pestañas
     const tabs = document.querySelectorAll('.tab');
     tabs.forEach(tab => {
         tab.classList.remove('active');
     });
     
-    // Mostrar pestaña seleccionada
     const activeTabContent = document.getElementById(`tab-${tabName}`);
     if (activeTabContent) {
         activeTabContent.classList.add('active');
@@ -298,7 +113,6 @@ function showTab(tabName) {
         return;
     }
     
-    // Activar botón correspondiente
     const activeTabButton = document.querySelector(`.tab[data-tab="${tabName}"]`);
     if (activeTabButton) {
         activeTabButton.classList.add('active');
@@ -307,7 +121,6 @@ function showTab(tabName) {
     
     currentTab = tabName;
     
-    // Cargar datos específicos de la pestaña
     switch(tabName) {
         case 'categorias':
             console.log('📂 Cargando datos de categorías...');
@@ -324,13 +137,11 @@ function showTab(tabName) {
             
         case 'inventario':
             console.log('📊 Cargando datos de inventario...');
-            // FORZAR carga completa de inventario con delay para asegurar DOM
             setTimeout(() => {
                 console.log('🔄 Ejecutando carga de inventario...');
                 loadInventoryData();
                 loadAdjustmentProducts();
                 
-                // FORZAR carga del historial después de un breve delay adicional
                 setTimeout(() => {
                     console.log('📋 Forzando carga del historial...');
                     loadInventoryHistory().then(() => {
@@ -338,10 +149,6 @@ function showTab(tabName) {
                     });
                 }, 200);
             }, 100);
-            break;
-            
-        case 'productos':
-            console.log('📦 Cargando datos de productos...');
             break;
     }
 }
@@ -561,7 +368,6 @@ function renderCategoriesTable(categories) {
     
     console.log(`🔄 Renderizando ${categories.length} categorías...`);
     
-    // Calcular productos por categoría
     const categoriesWithCount = categories.map(category => {
         const productCount = currentProducts.filter(product => 
             product.category_id == category.id || 
@@ -654,14 +460,12 @@ async function addCategory() {
     }
 }
 
-// 15. Cargar datos de inventario - MEJORADA
+// 15. Cargar datos de inventario
 function loadInventoryData() {
     console.log('📊 Iniciando carga completa de datos de inventario...');
     
-    // Actualizar estadísticas inmediatamente
     updateInventoryStats();
     
-    // Cargar historial
     loadInventoryHistory().then(() => {
         console.log('✅ Carga de inventario completada');
     }).catch(error => {
@@ -669,7 +473,7 @@ function loadInventoryData() {
     });
 }
 
-// 16. Actualizar estadísticas de inventario - CORREGIDA Y MEJORADA
+// 16. Actualizar estadísticas de inventario
 function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
@@ -793,7 +597,7 @@ async function adjustInventory() {
     }
 }
 
-// 19. Cargar historial de ajustes - VERSIÓN MEJORADA
+// 19. Cargar historial de ajustes
 async function loadInventoryHistory() {
     try {
         console.log('📋 Solicitando historial de ajustes de inventario...');
@@ -812,8 +616,6 @@ async function loadInventoryHistory() {
             
             if (result.history && result.history.length > 0) {
                 console.log('📊 Ejemplo del primer registro:', result.history[0]);
-                
-                // Asegurar que estamos pasando el array correctamente
                 renderInventoryHistory(result.history);
             } else {
                 console.log('📭 El historial está vacío');
@@ -832,7 +634,7 @@ async function loadInventoryHistory() {
     }
 }
 
-// 20. Renderizar historial de inventario - VERSIÓN DEFINITIVA (PROBADA)
+// 20. Renderizar historial de inventario
 function renderInventoryHistory(history) {
     console.log('🎨 EJECUTANDO renderInventoryHistory con datos:', history);
     
@@ -844,10 +646,8 @@ function renderInventoryHistory(history) {
     
     console.log('✅ TBody encontrado, limpiando contenido...');
     
-    // LIMPIAR COMPLETAMENTE el tbody
     tbody.innerHTML = '';
     
-    // Verificar si hay datos
     if (!history || !Array.isArray(history) || history.length === 0) {
         console.log('📭 No hay datos de historial para renderizar');
         tbody.innerHTML = `
@@ -866,13 +666,11 @@ function renderInventoryHistory(history) {
     
     console.log(`🔄 Renderizando ${history.length} registros...`);
     
-    // Renderizar cada registro (USANDO EL MÉTODO QUE SABEMOS FUNCIONA)
     history.forEach((record, index) => {
         console.log(`➕ Procesando registro ${index + 1}:`, record);
         
         const row = document.createElement('tr');
         
-        // Formatear fecha
         let fecha = 'N/A';
         try {
             if (record.adjustment_date) {
@@ -884,7 +682,6 @@ function renderInventoryHistory(history) {
             console.warn('⚠️ Error formateando fecha:', e);
         }
         
-        // Determinar clase y texto para el tipo de ajuste
         const adjustTypeClass = getAdjustTypeClass(record.adjustment_type);
         const adjustTypeText = getAdjustTypeText(record.adjustment_type);
         
@@ -906,11 +703,10 @@ function renderInventoryHistory(history) {
     
     console.log('✅ Renderizado completado. Filas creadas:', tbody.children.length);
     
-    // Aplicar estilos de visualización
     fixInventoryTableStyles();
 }
 
-// 21. Clase para tipo de ajuste - MEJORADA
+// 21. Clase para tipo de ajuste
 function getAdjustTypeClass(type) {
     const classes = {
         'add': 'normal-stock',
@@ -923,7 +719,7 @@ function getAdjustTypeClass(type) {
     return classes[type] || 'normal-stock';
 }
 
-// 22. Texto para tipo de ajuste - MEJORADA
+// 22. Texto para tipo de ajuste
 function getAdjustTypeText(type) {
     const texts = {
         'add': 'Agregar',
@@ -936,13 +732,12 @@ function getAdjustTypeText(type) {
     return texts[type] || type;
 }
 
-// 23. Manejar búsqueda global - VERSIÓN MEJORADA Y CORREGIDA
+// 23. Manejar búsqueda global
 function handleGlobalSearch(e) {
     const searchTerm = e.target.value.toLowerCase().trim();
     console.log('🔍 Búsqueda global:', `"${searchTerm}"`, 'en pestaña:', currentTab);
     
     if (!searchTerm) {
-        // Si la búsqueda está vacía, restaurar datos completos
         console.log('🔄 Restaurando datos completos...');
         switch(currentTab) {
             case 'productos':
@@ -952,14 +747,12 @@ function handleGlobalSearch(e) {
                 renderCategoriesTable(currentCategories);
                 break;
             case 'inventario':
-                // Para inventario, recargar el historial completo
                 loadInventoryHistory();
                 break;
         }
         return;
     }
     
-    // Realizar búsqueda según la pestaña activa
     switch(currentTab) {
         case 'productos':
             console.log('📦 Buscando en productos...');
@@ -998,8 +791,6 @@ function handleGlobalSearch(e) {
             
         case 'inventario':
             console.log('📊 Buscando en historial de inventario...');
-            // Para inventario, necesitamos buscar en el historial cargado
-            // Esto requiere una implementación diferente ya que el historial se carga por separado
             searchInventoryHistory(searchTerm);
             break;
             
@@ -1013,7 +804,6 @@ async function searchInventoryHistory(searchTerm) {
     try {
         console.log('🔍 Buscando en historial de inventario:', searchTerm);
         
-        // Si no tenemos datos en caché, cargarlos
         if (!cachedInventoryHistory) {
             console.log('🔄 Cargando historial para búsqueda...');
             const response = await fetch('/api/products/inventory/history');
@@ -1029,7 +819,6 @@ async function searchInventoryHistory(searchTerm) {
             }
         }
         
-        // Filtrar los datos en caché
         const filteredHistory = cachedInventoryHistory.filter(record => {
             const searchFields = [
                 record.product_name,
@@ -1060,36 +849,33 @@ async function searchInventoryHistory(searchTerm) {
     }
 }
 
-// 24. Funciones de exportación
+// 24. Funciones de exportación - CORREGIDAS
 async function exportProducts() {
     try {
         console.log('📊 Generando reporte administrativo de productos...');
         showNotification('Generando reporte de productos...', 'success');
         
-        // Obtener estadísticas actualizadas
         await updateSidebarStats();
         
         const fecha = new Date().toLocaleDateString('es-ES');
         const hora = new Date().toLocaleTimeString('es-ES');
         
-        // ✅ CORREGIDO: Usar currentProducts
+        // ✅ CORREGIDO: Usar currentProducts en lugar de products
         let csvContent = `"REPORTE DE PRODUCTOS - SISTEMACOM"\n`;
         csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
         csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
         csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;
         csvContent += `"\n"`;
         csvContent += `"RESUMEN EJECUTIVO"\n`;
-        csvContent += `"Total de Productos: ${currentProducts.length}"\n`; // ✅ CORREGIDO
+        csvContent += `"Total de Productos: ${currentProducts.length}"\n`;
         csvContent += `"Valor Total del Inventario: $${calculateTotalInventoryValue().toFixed(2)}"\n`;
-        csvContent += `"Productos Activos: ${currentProducts.filter(p => p.is_active).length}"\n`; // ✅ CORREGIDO
-        csvContent += `"Productos Inactivos: ${currentProducts.filter(p => !p.is_active).length}"\n`; // ✅ CORREGIDO
+        csvContent += `"Productos Activos: ${currentProducts.filter(p => p.is_active).length}"\n`;
+        csvContent += `"Productos Inactivos: ${currentProducts.filter(p => !p.is_active).length}"\n`;
         csvContent += `"\n"`;
         
-        // Detalle de productos
         csvContent += `"DETALLE DE PRODUCTOS"\n`;
         csvContent += `"ID","Nombre","Descripción","Categoría","Precio","Stock","Stock Mínimo","Valor Total","Estado","Fecha Creación"\n`;
         
-        // ✅ CORREGIDO: Usar currentProducts
         currentProducts.forEach(product => {
             const valorTotal = (product.price || 0) * (product.stock || 0);
             const estado = product.is_active ? 'ACTIVO' : 'INACTIVO';
@@ -1099,7 +885,6 @@ async function exportProducts() {
             csvContent += `"${product.id}","${escapeCSV(product.name)}","${escapeCSV(product.description || '')}","${escapeCSV(product.category_name || product.category || 'General')}","${product.price || 0}","${product.stock || 0}","${product.min_stock || 0}","${valorTotal.toFixed(2)}","${estado}","${fechaCreacion}"\n`;
         });
         
-        // Análisis por categoría
         csvContent += `"\n"`;
         csvContent += `"ANÁLISIS POR CATEGORÍA"\n`;
         csvContent += `"Categoría","Cantidad Productos","Valor Total","% del Total"\n`;
@@ -1109,7 +894,6 @@ async function exportProducts() {
             csvContent += `"${escapeCSV(cat.category)}","${cat.count}","${cat.totalValue.toFixed(2)}","${cat.percentage.toFixed(1)}%"\n`;
         });
         
-        // Alertas de stock
         csvContent += `"\n"`;
         csvContent += `"ALERTAS DE STOCK"\n`;
         csvContent += `"Tipo Alerta","Cantidad","Productos Afectados"\n`;
@@ -1133,21 +917,18 @@ async function exportInventory() {
         console.log('📈 Generando reporte administrativo de inventario...');
         showNotification('Generando reporte de inventario...', 'success');
 
-        // Obtener datos actualizados
         await loadProducts();
         
         const fecha = new Date().toLocaleDateString('es-ES');
         const hora = new Date().toLocaleTimeString('es-ES');
         const totalValue = calculateTotalInventoryValue();
 
-        // ENCABEZADO MEJORADO
         let csvContent = `"REPORTE DE INVENTARIO - SISTEMACOM"\n`;
         csvContent += `"Fecha de generación","${fecha} ${hora}"\n`;
         csvContent += `"Cliente","${currentClient || 'Sistema Principal'}"\n`;
         csvContent += `"Usuario","${currentUser || 'Administrador'}"\n`;
-        csvContent += `"",""\n`; // Línea en blanco
+        csvContent += `"",""\n`;
 
-        // RESUMEN EJECUTIVO - FORMATEADO COMO TABLA
         csvContent += `"RESUMEN EJECUTIVO","","","",""\n`;
         csvContent += `"Métrica","Valor","Detalle","",""\n`;
         csvContent += `"Total de Productos","${currentProducts.length}","productos registrados","",""\n`;
@@ -1155,9 +936,8 @@ async function exportInventory() {
         csvContent += `"Productos con Stock Bajo","${getLowStockCount()}","requieren atención","",""\n`;
         csvContent += `"Productos Sin Stock","${getOutOfStockCount()}","urgente reabastecer","",""\n`;
         csvContent += `"Valor Promedio por Producto","$${(totalValue / currentProducts.length).toFixed(2)}","por producto","",""\n`;
-        csvContent += `"","","","",""\n`; // Línea en blanco
+        csvContent += `"","","","",""\n`;
 
-        // MATRIZ DE INVENTARIO (ABC) - MEJORADA
         csvContent += `"MATRIZ DE INVENTARIO (ABC)","","","","","","",""\n`;
         csvContent += `"#","Categoría","Producto","SKU","Precio Unitario","Stock Actual","Valor Total","% del Total","Clasificación ABC"\n`;
         
@@ -1165,9 +945,8 @@ async function exportInventory() {
         abcAnalysis.forEach((item, index) => {
             csvContent += `"${index + 1}","${escapeCSV(item.category)}","${escapeCSV(item.name)}","${item.sku || 'N/A'}","${item.price || 0}","${item.stock || 0}","${item.totalValue.toFixed(2)}","${item.percentage.toFixed(1)}%","${item.class}"\n`;
         });
-        csvContent += `"","","","","","","","",""\n`; // Línea en blanco
+        csvContent += `"","","","","","","","",""\n`;
 
-        // ANÁLISIS DE ROTACIÓN - MEJORADA
         csvContent += `"ANÁLISIS DE ROTACIÓN","","","",""\n`;
         csvContent += `"Clasificación","Cantidad Productos","Valor Total","% Valor","Recomendación"\n`;
         
@@ -1175,9 +954,8 @@ async function exportInventory() {
         rotationAnalysis.forEach(analysis => {
             csvContent += `"${analysis.class}","${analysis.count}","${analysis.totalValue.toFixed(2)}","${analysis.percentage}%","${analysis.recommendation}"\n`;
         });
-        csvContent += `"","","","",""\n`; // Línea en blanco
+        csvContent += `"","","","",""\n`;
 
-        // PRODUCTOS CRÍTICOS - SOLO SI EXISTEN
         const criticalProducts = getCriticalProducts();
         if (criticalProducts.length > 0) {
             csvContent += `"PRODUCTOS CRÍTICOS - ATENCIÓN INMEDIATA","","","","","",""\n`;
@@ -1186,19 +964,18 @@ async function exportInventory() {
             criticalProducts.forEach((product, index) => {
                 csvContent += `"${index + 1}","${escapeCSV(product.name)}","${escapeCSV(product.category)}","${product.stock}","${product.min_stock}","${product.deficit}","${product.status}","${product.action}"\n`;
             });
-            csvContent += `"","","","","","","",""\n`; // Línea en blanco
+            csvContent += `"","","","","","","",""\n`;
         } else {
             csvContent += `"PRODUCTOS CRÍTICOS","","","","","",""\n`;
             csvContent += `"Estado","No hay productos críticos en este momento","","","","",""\n`;
-            csvContent += `"","","","","","",""\n`; // Línea en blanco
+            csvContent += `"","","","","","",""\n`;
         }
 
-        // HISTORIAL DE MOVIMIENTOS (si está disponible)
         if (cachedInventoryHistory && cachedInventoryHistory.length > 0) {
             csvContent += `"ÚLTIMOS MOVIMIENTOS (Últimos 30 días)","","","","",""\n`;
             csvContent += `"#","Fecha","Producto","Tipo Movimiento","Cantidad","Razón","Usuario"\n`;
             
-            const recentMovements = cachedInventoryHistory.slice(0, 20); // Últimos 20 movimientos
+            const recentMovements = cachedInventoryHistory.slice(0, 20);
             recentMovements.forEach((movement, index) => {
                 const fechaMov = movement.adjustment_date ? 
                     new Date(movement.adjustment_date).toLocaleDateString('es-ES') : 'N/A';
@@ -1209,8 +986,7 @@ async function exportInventory() {
             csvContent += `"Estado","No hay movimientos registrados","","","",""\n`;
         }
 
-        // PIE DE PÁGINA
-        csvContent += `"","","","","","",""\n`; // Línea en blanco
+        csvContent += `"","","","","","",""\n`;
         csvContent += `"NOTAS:","","","","","",""\n`;
         csvContent += `"• Clasificación ABC: A (Alto valor), B (Medio valor), C (Bajo valor)","","","","","",""\n`;
         csvContent += `"• Stock Bajo: Productos con stock igual o menor al stock mínimo","","","","","",""\n`;
@@ -1229,9 +1005,7 @@ async function exportInventory() {
 // Funciones auxiliares para los reportes
 function escapeCSV(text) {
     if (!text) return '';
-    // Escapar comillas y caracteres especiales para CSV
     const stringText = text.toString();
-    // Si contiene comas, comillas o saltos de línea, envolver en comillas
     if (stringText.includes(',') || stringText.includes('"') || stringText.includes('\n')) {
         return '"' + stringText.replace(/"/g, '""') + '"';
     }
@@ -1252,12 +1026,11 @@ function downloadCSV(csvContent, filename) {
     document.body.removeChild(link);
 }
 
-// 25. Función para importar CSV - VERSIÓN CORREGIDA
+// 25. Función para importar CSV
 async function importCSV() {
     try {
         console.log('📤 Iniciando importación de CSV...');
         
-        // Crear input file dinámicamente
         const fileInput = document.createElement('input');
         fileInput.type = 'file';
         fileInput.accept = '.csv,.txt';
@@ -1289,7 +1062,6 @@ async function importCSV() {
                 
                 console.log(`📦 Productos encontrados en CSV: ${products.length}`);
                 
-                // Mostrar resumen antes de importar
                 const shouldImport = confirm(
                     `Se encontraron ${products.length} productos en el archivo.\n\n` +
                     `¿Desea importarlos al sistema?`
@@ -1303,12 +1075,10 @@ async function importCSV() {
                 console.error('Error procesando CSV:', error);
                 showNotification('Error al procesar el archivo CSV: ' + error.message, 'error');
             } finally {
-                // Limpiar el input
                 document.body.removeChild(fileInput);
             }
         });
         
-        // Agregar al DOM y hacer click
         document.body.appendChild(fileInput);
         fileInput.click();
         
@@ -1318,7 +1088,6 @@ async function importCSV() {
     }
 }
 
-// Función auxiliar para leer archivo como texto
 function readFileAsText(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -1328,7 +1097,6 @@ function readFileAsText(file) {
     });
 }
 
-// Función para parsear CSV - VERSIÓN ROBUSTA
 function parseCSV(csvText) {
     console.log('🔍 Parseando CSV...');
     
@@ -1339,19 +1107,16 @@ function parseCSV(csvText) {
         return [];
     }
     
-    // Detectar encabezados (primera línea)
     const headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
     console.log('📋 Encabezados detectados:', headers);
     
     const products = [];
     
-    // Procesar cada línea (empezando desde la 1)
     for (let i = 1; i < lines.length; i++) {
         try {
             const line = lines[i].trim();
             if (!line) continue;
             
-            // Manejar comas dentro de campos entre comillas
             const regex = /(?:,|\n|^)("(?:(?:"")*[^"]*)*"|[^",\n]*|(?:\n|$))/g;
             let matches = [];
             let match;
@@ -1360,7 +1125,6 @@ function parseCSV(csvText) {
                 matches.push(match[1] || '');
             }
             
-            // Si no funciona el regex, usar split simple
             if (matches.length === 0) {
                 matches = line.split(',');
             }
@@ -1370,7 +1134,6 @@ function parseCSV(csvText) {
                 return cleaned;
             });
             
-            // Mapear valores a campos de producto
             const product = {
                 name: values[0] || `Producto ${i}`,
                 description: values[1] || '',
@@ -1382,7 +1145,6 @@ function parseCSV(csvText) {
                 image_url: values[7] || ''
             };
             
-            // Validaciones básicas
             if (!product.name || product.name === 'Nombre') continue;
             if (product.price < 0) product.price = 0;
             if (product.stock < 0) product.stock = 0;
@@ -1401,7 +1163,6 @@ function parseCSV(csvText) {
     return products;
 }
 
-// Función para importar productos al sistema
 async function importProducts(products) {
     try {
         console.log('🚀 Iniciando importación de productos...');
@@ -1411,7 +1172,6 @@ async function importProducts(products) {
         let errorCount = 0;
         const errors = [];
         
-        // Importar productos uno por uno
         for (let i = 0; i < products.length; i++) {
             const product = products[i];
             
@@ -1437,7 +1197,6 @@ async function importProducts(products) {
                     console.warn(`❌ Error importando ${product.name}: ${result.message}`);
                 }
                 
-                // Pequeña pausa para no saturar el servidor
                 await new Promise(resolve => setTimeout(resolve, 100));
                 
             } catch (error) {
@@ -1447,7 +1206,6 @@ async function importProducts(products) {
             }
         }
         
-        // Mostrar resultados
         let message = `Importación completada: ${successCount} exitosos, ${errorCount} errores`;
         
         if (errorCount > 0) {
@@ -1459,7 +1217,6 @@ async function importProducts(products) {
         
         showNotification(message, errorCount > 0 ? 'warning' : 'success');
         
-        // Recargar productos si hubo éxitos
         if (successCount > 0) {
             setTimeout(() => {
                 loadProducts();
@@ -1473,7 +1230,6 @@ async function importProducts(products) {
     }
 }
 
-// Función para generar plantilla de CSV
 function generateCSVTemplate() {
     console.log('📝 Generando plantilla CSV...');
     
@@ -1502,7 +1258,6 @@ function generateCSVTemplate() {
     let csvContent = headers.join(',') + '\n';
     csvContent += exampleRow.join(',') + '\n';
     
-    // Agregar instrucciones
     csvContent += '\n"INSTRUCCIONES:"\n';
     csvContent += '"1. La primera línea debe contener los encabezados (no modificar)"\n';
     csvContent += '"2. Complete los datos en las filas siguientes"\n';
@@ -1515,12 +1270,11 @@ function generateCSVTemplate() {
     showNotification('Plantilla CSV generada exitosamente', 'success');
 }
 
-// 26. Función generateReport - VERSIÓN COMPLETA
+// 26. Función generateReport
 async function generateReport() {
     try {
         console.log('📊 Generando reporte general...');
         
-        // Crear un modal de selección de tipo de reporte
         const reportTypes = [
             {
                 id: 'products',
@@ -1548,7 +1302,6 @@ async function generateReport() {
             }
         ];
         
-        // Crear y mostrar modal de selección
         const modalHtml = `
             <div class="modal-overlay" id="reportModal" style="
                 position: fixed;
@@ -1670,10 +1423,8 @@ async function generateReport() {
             </div>
         `;
         
-        // Agregar modal al DOM
         document.body.insertAdjacentHTML('beforeend', modalHtml);
         
-        // Agregar estilos para hover
         const reportOptions = document.querySelectorAll('.report-option');
         reportOptions.forEach(option => {
             option.addEventListener('mouseenter', function() {
@@ -1697,7 +1448,6 @@ async function generateReport() {
     }
 }
 
-// Función para cerrar el modal de reportes
 function closeReportModal() {
     const modal = document.getElementById('reportModal');
     if (modal) {
@@ -1705,20 +1455,16 @@ function closeReportModal() {
     }
 }
 
-// Función para seleccionar tipo de reporte
 function selectReportType(reportType) {
     console.log('📊 Tipo de reporte seleccionado:', reportType);
     
-    // Obtener opciones seleccionadas
     const includeCharts = document.getElementById('includeCharts')?.checked || false;
     const includeRecommendations = document.getElementById('includeRecommendations')?.checked || true;
     
     console.log('⚙️ Opciones:', { includeCharts, includeRecommendations });
     
-    // Cerrar modal
     closeReportModal();
     
-    // Ejecutar el reporte correspondiente
     switch(reportType) {
         case 'products':
             exportProducts();
@@ -1737,118 +1483,606 @@ function selectReportType(reportType) {
     }
 }
 
-// 26.1 Función para generar reporte de alertas de stock
-async function generateStockAlertsReport() {
+// 27. Actualizar estadísticas del sidebar - CORREGIDA
+async function updateSidebarStats() {
     try {
-        console.log('🚨 Generando reporte de alertas de stock...');
-        showNotification('Generando reporte de alertas...', 'success');
+        console.log('🔄 Actualizando estadísticas del sidebar...');
         
-        await loadProducts();
+        updateSidebarFromLocalData();
         
-        const fecha = new Date().toLocaleDateString('es-ES');
-        const hora = new Date().toLocaleTimeString('es-ES');
+        const response = await fetch('/api/products/stats');
         
-        // Filtrar productos críticos
-        const criticalProducts = getCriticalProducts();
-        const lowStockProducts = currentProducts.filter(p => 
-            p.stock > 0 && p.stock <= (p.min_stock || 0)
-        );
-        const outOfStockProducts = currentProducts.filter(p => p.stock === 0);
+        if (response.ok) {
+            const result = await response.json();
+            
+            if (result.success) {
+                const stats = result.stats;
+                updateSidebarElements(stats);
+                console.log('✅ Sidebar actualizado desde servidor');
+            }
+        }
+    } catch (error) {
+        console.warn('⚠️ No se pudieron cargar stats del servidor, usando datos locales:', error);
+        updateSidebarFromLocalData();
+    }
+}
+
+function updateSidebarFromLocalData() {
+    const totalProducts = currentProducts.length;
+    const lowStockCount = currentProducts.filter(p => 
+        p.stock > 0 && p.stock <= (p.min_stock || 0)
+    ).length;
+    const outOfStockCount = currentProducts.filter(p => p.stock === 0).length;
+    
+    const stats = {
+        total_products: totalProducts,
+        low_stock_count: lowStockCount,
+        out_of_stock_count: outOfStockCount
+    };
+    
+    updateSidebarElements(stats);
+    console.log('📊 Stats locales:', stats);
+}
+
+function updateSidebarElements(stats) {
+    const elements = {
+        'sidebar-total-products': stats.total_products,
+        'sidebar-low-stock': stats.low_stock_count,
+        'sidebar-out-of-stock': stats.out_of_stock_count,
+        'mobile-total-products': stats.total_products,
+        'mobile-low-stock': stats.low_stock_count,
+        'mobile-out-of-stock': stats.out_of_stock_count
+    };
+    
+    Object.entries(elements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    });
+    
+    updateStockAlerts();
+}
+
+// 28. Actualizar alertas de stock - CORREGIDA (SOLO UNA VERSIÓN)
+function updateStockAlerts() {
+    const container = document.getElementById('stock-alerts-container');
+    if (!container) return;
+    
+    // ✅ CORREGIDO: Usar currentProducts en lugar de products
+    const lowStockProducts = currentProducts.filter(p => 
+        p.stock > 0 && p.stock <= (p.min_stock || 0)
+    );
+    const outOfStockProducts = currentProducts.filter(p => (p.stock || 0) === 0);
+    
+    container.innerHTML = '';
+    
+    if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
+        container.innerHTML = '<div class="reminder-item"><div class="reminder-text">No hay alertas de stock</div></div>';
+        return;
+    }
+    
+    outOfStockProducts.forEach(product => {
+        const item = document.createElement('div');
+        item.className = 'reminder-item';
+        item.innerHTML = `
+            <div class="reminder-date urgent">Urgente</div>
+            <div class="reminder-text">${product.name} - Sin Stock</div>
+        `;
+        container.appendChild(item);
+    });
+    
+    lowStockProducts.forEach(product => {
+        const item = document.createElement('div');
+        item.className = 'reminder-item';
+        item.innerHTML = `
+            <div class="reminder-date warning">Próximo</div>
+            <div class="reminder-text">${product.name} - Stock: ${product.stock} unidades</div>
+        `;
+        container.appendChild(item);
+    });
+}
+
+// 29. Mostrar notificaciones
+function showNotification(message, type) {
+    const existingNotifications = document.querySelectorAll('.notification');
+    existingNotifications.forEach(notification => notification.remove());
+    
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.textContent = message;
+    notification.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 15px 20px;
+        border-radius: 4px;
+        color: white;
+        z-index: 10000;
+        font-weight: 500;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        ${type === 'success' ? 'background: #28a745;' : ''}
+        ${type === 'error' ? 'background: #dc3545;' : ''}
+        ${type === 'warning' ? 'background: #ffc107; color: #212529;' : ''}
+    `;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        if (notification.parentNode) {
+            notification.parentNode.removeChild(notification);
+        }
+    }, 4000);
+}
+
+// 30. Cálculo de valor total
+function calculateTotalValue() {
+    const priceInput = document.getElementById('product-price');
+    const stockInput = document.getElementById('product-stock');
+    const totalInput = document.getElementById('product-total');
+    
+    if (!priceInput || !stockInput || !totalInput) {
+        console.warn('❌ Elementos para cálculo de valor total no encontrados');
+        return;
+    }
+    
+    const price = parseFloat(priceInput.value) || 0;
+    const stock = parseInt(stockInput.value) || 0;
+    const total = price * stock;
+    
+    totalInput.value = total.toFixed(2);
+}
+
+// 31. Manejar envío del formulario de producto
+async function handleProductSubmit(e) {
+    e.preventDefault();
+    
+    console.log('🔄 Iniciando envío del formulario...');
+    
+    const getElement = (id) => {
+        const element = document.getElementById(id);
+        if (!element) {
+            console.error(`❌ Elemento no encontrado: ${id}`);
+            return null;
+        }
+        return element;
+    };
+
+    const categorySelect = getElement('product-category');
+    const nameInput = getElement('product-name');
+    const priceInput = getElement('product-price');
+    const stockInput = getElement('product-stock');
+    const minStockInput = getElement('product-min-stock');
+    const imageUrlInput = getElement('product-image-url');
+    const imageBase64Input = getElement('product-image-base64');
+    const descriptionInput = getElement('product-description');
+    
+    if (!categorySelect || !nameInput || !priceInput || !stockInput) {
+        console.error('❌ Elementos críticos del formulario no encontrados');
+        showNotification('Error: Campos del formulario no encontrados. Recarga la página.', 'error');
+        return;
+    }
+    
+    const name = nameInput.value ? nameInput.value.trim() : '';
+    const price = priceInput.value ? parseFloat(priceInput.value) : 0;
+    const stock = stockInput.value ? parseInt(stockInput.value) : 0;
+    const minStock = minStockInput && minStockInput.value ? parseInt(minStockInput.value) : 0;
+    const categoryId = categorySelect.value;
+    const imageUrl = imageUrlInput && imageUrlInput.value ? imageUrlInput.value.trim() : '';
+    const imageBase64 = imageBase64Input && imageBase64Input.value ? imageBase64Input.value : '';
+    const description = descriptionInput && descriptionInput.value ? descriptionInput.value.trim() : '';
+
+    console.log('📦 Datos del producto:', {
+        name, price, stock, minStock, categoryId, 
+        imageUrl: imageUrl ? 'URL proporcionada' : 'Sin URL',
+        imageBase64: imageBase64 ? 'Base64 proporcionado' : 'Sin Base64',
+        description
+    });
+    
+    let categoryName = '';
+    if (categoryId && currentCategories) {
+        const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
+        if (selectedCategory) {
+            categoryName = selectedCategory.name;
+            console.log('✅ Categoría seleccionada:', categoryName);
+        } else {
+            console.warn('⚠️ Categoría no encontrada con ID:', categoryId);
+            const selectedOption = categorySelect.options[categorySelect.selectedIndex];
+            if (selectedOption) {
+                categoryName = selectedOption.text;
+            }
+        }
+    }
+    
+    const productData = {
+        name: name,
+        price: price,
+        stock: stock,
+        min_stock: minStock,
+        image_url: imageUrl,
+        image_base64: imageBase64,
+        category: categoryName,
+        description: description
+    };
+    
+    console.log('📤 Datos finales del producto a enviar:', productData);
+    
+    if (!productData.name) {
+        showNotification('El nombre del producto es requerido', 'error');
+        nameInput.focus();
+        return;
+    }
+    
+    if (isNaN(productData.price) || productData.price <= 0) {
+        showNotification('El precio debe ser mayor a 0', 'error');
+        priceInput.focus();
+        return;
+    }
+    
+    if (isNaN(productData.stock) || productData.stock < 0) {
+        showNotification('El stock no puede ser negativo', 'error');
+        stockInput.focus();
+        return;
+    }
+    
+    if (isNaN(productData.min_stock) || productData.min_stock < 0) {
+        showNotification('El stock mínimo no puede ser negativo', 'error');
+        if (minStockInput) minStockInput.focus();
+        return;
+    }
+    
+    try {
+        let response;
+        let url;
+        let method;
         
-        let csvContent = `"REPORTE DE ALERTAS DE STOCK - SISTEMACOM"\n`;
-        csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
-        csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
-        csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;
-        csvContent += `"\n"`;
+        if (editingProductId) {
+            url = `/api/products/${editingProductId}`;
+            method = 'PUT';
+        } else {
+            url = '/api/products';
+            method = 'POST';
+        }
         
-        // Resumen ejecutivo
-        csvContent += `"RESUMEN EJECUTIVO DE ALERTAS"\n`;
-        csvContent += `"Tipo Alerta","Cantidad Productos","Valor Total Afectado","Urgencia"\n`;
+        console.log('🌐 Enviando solicitud:', { url, method, productData });
         
-        const totalValue = calculateTotalInventoryValue();
-        const criticalValue = criticalProducts.reduce((sum, p) => sum + (p.price * p.stock), 0);
-        const lowStockValue = lowStockProducts.reduce((sum, p) => sum + (p.price * p.stock), 0);
-        const outOfStockValue = outOfStockProducts.reduce((sum, p) => sum + (p.price * p.stock), 0);
-        
-        csvContent += `"CRÍTICO - Sin Stock","${outOfStockProducts.length}","$${outOfStockValue.toFixed(2)}","ALTA URGENCIA"\n`;
-        csvContent += `"ALTO - Stock Bajo","${lowStockProducts.length}","$${lowStockValue.toFixed(2)}","MEDIA URGENCIA"\n`;
-        csvContent += `"MEDIO - Atención Requerida","${criticalProducts.length}","$${criticalValue.toFixed(2)}","BAJA URGENCIA"\n`;
-        
-        // Productos sin stock (CRÍTICO)
-        csvContent += `"\n"`;
-        csvContent += `"PRODUCTOS SIN STOCK - REABASTECER INMEDIATAMENTE"\n`;
-        csvContent += `"Producto","Categoría","Último Precio","Días Sin Stock","Pérdida Diaria Estimada"\n`;
-        
-        outOfStockProducts.forEach(product => {
-            const perdidaDiaria = (product.price || 0) * 10; // Estimación
-            csvContent += `"${escapeCSV(product.name)}","${escapeCSV(product.category_name || product.category || 'General')}","$${product.price || 0}","7","$${perdidaDiaria.toFixed(2)}"\n`;
+        response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(productData)
         });
         
-        // Productos con stock bajo (ALTO)
-        csvContent += `"\n"`;
-        csvContent += `"PRODUCTOS CON STOCK BAJO - REABASTECER PRONTO"\n`;
-        csvContent += `"Producto","Categoría","Stock Actual","Stock Mínimo","Déficit","Días Restantes"\n`;
-        
-        lowStockProducts.forEach(product => {
-            const deficit = (product.min_stock || 0) - (product.stock || 0);
-            const diasRestantes = Math.max(0, Math.floor((product.stock || 0) / 5)); // Estimación
-            csvContent += `"${escapeCSV(product.name)}","${escapeCSV(product.category_name || product.category || 'General')}","${product.stock}","${product.min_stock || 0}","${deficit}","${diasRestantes}"\n`;
-        });
-        
-        // Productos que requieren atención (MEDIO)
-        csvContent += `"\n"`;
-        csvContent += `"PRODUCTOS QUE REQUIEREN ATENCIÓN"\n`;
-        csvContent += `"Producto","Categoría","Stock Actual","Stock Mínimo","Rotación","Recomendación"\n`;
-        
-        criticalProducts.forEach(product => {
-            const rotacion = product.stock > 0 ? 'BAJA' : 'NULA';
-            const recomendacion = getStockRecommendation(product);
-            csvContent += `"${escapeCSV(product.name)}","${escapeCSV(product.category_name || product.category || 'General')}","${product.stock}","${product.min_stock || 0}","${rotacion}","${recomendacion}"\n`;
-        });
-        
-        // Plan de acción
-        csvContent += `"\n"`;
-        csvContent += `"PLAN DE ACCIÓN RECOMENDADO"\n`;
-        csvContent += `"Prioridad","Acción","Productos","Responsable","Plazo"\n`;
-        
-        if (outOfStockProducts.length > 0) {
-            csvContent += `"ALTA","Reabastecimiento inmediato","${outOfStockProducts.length} productos","Compras","24 horas"\n`;
-        }
-        if (lowStockProducts.length > 0) {
-            csvContent += `"MEDIA","Reabastecimiento programado","${lowStockProducts.length} productos","Compras","72 horas"\n`;
-        }
-        if (criticalProducts.length > 0) {
-            csvContent += `"BAJA","Revisión de inventario","${criticalProducts.length} productos","Almacén","1 semana"\n`;
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
         }
         
-        downloadCSV(csvContent, `reporte_alertas_stock_${fecha.replace(/\//g, '-')}.csv`);
+        const result = await response.json();
+        console.log('📨 Respuesta del servidor:', result);
         
-        showNotification('Reporte de alertas generado exitosamente', 'success');
+        if (result.success) {
+            await Promise.all([
+                loadProducts(),
+                loadCategories()
+            ]);
+            
+            updateSidebarStats();
+            updateInventoryStats();
+            
+            if (currentTab === 'categorias') {
+                setTimeout(() => {
+                    renderCategoriesTable(currentCategories);
+                }, 100);
+            }
+            
+            resetForm();
+            
+            showNotification(
+                editingProductId ? '✅ Producto actualizado exitosamente' : '✅ Producto agregado exitosamente', 
+                'success'
+            );
+            
+            editingProductId = null;
+            
+        } else {
+            throw new Error(result.message || 'Error desconocido del servidor');
+        }
         
     } catch (error) {
-        console.error('Error generando reporte de alertas:', error);
-        showNotification('Error al generar reporte de alertas: ' + error.message, 'error');
+        console.error('❌ Error al procesar producto:', error);
+        showNotification('Error al procesar producto: ' + error.message, 'error');
     }
 }
 
-// Función auxiliar para recomendaciones de stock
-function getStockRecommendation(product) {
-    const stock = product.stock || 0;
-    const minStock = product.min_stock || 0;
+// 32. Resetear formulario
+function resetForm() {
+    console.log('🔄 Reseteando formulario...');
     
-    if (stock === 0) {
-        return 'REABASTECER URGENTE - Producto agotado';
-    } else if (stock <= minStock * 0.3) {
-        return 'REABASTECER INMEDIATO - Stock crítico';
-    } else if (stock <= minStock * 0.7) {
-        return 'REABASTECER PRONTO - Stock bajo';
-    } else if (stock > minStock * 2) {
-        return 'REDUCIR PEDIDOS - Exceso de stock';
+    const getElement = (id) => {
+        const element = document.getElementById(id);
+        if (!element) {
+            console.warn(`⚠️ Elemento no encontrado: ${id}`);
+            return null;
+        }
+        return element;
+    };
+    
+    const fields = [
+        'product-name', 'product-price', 'product-stock', 'product-min-stock',
+        'product-image-url', 'product-image-base64', 'product-description'
+    ];
+    
+    fields.forEach(fieldId => {
+        const element = getElement(fieldId);
+        if (element) {
+            element.value = '';
+        }
+    });
+    
+    const categorySelect = getElement('product-category');
+    if (categorySelect) {
+        categorySelect.value = '';
+    }
+    
+    const totalInput = getElement('product-total');
+    if (totalInput) {
+        totalInput.value = '';
+    }
+    
+    clearImagePreview();
+    
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
+    }
+    
+    const cancelButton = getElement('cancel-edit-btn');
+    if (cancelButton) {
+        cancelButton.style.display = 'none';
+    }
+    
+    editingProductId = null;
+    
+    console.log('✅ Formulario reseteado correctamente');
+}
+
+// 33. Funciones de edición y eliminación
+function editProduct(productId) {
+    console.log('✏️ Editando producto:', productId);
+    
+    const product = currentProducts.find(p => p.id === productId);
+    if (!product) {
+        showNotification('Producto no encontrado', 'error');
+        return;
+    }
+    
+    console.log('📋 Datos del producto a editar:', product);
+    
+    const setValue = (elementId, value) => {
+        const element = document.getElementById(elementId);
+        if (element) {
+            const safeValue = value !== null && value !== undefined ? value : '';
+            element.value = safeValue;
+        } else {
+            console.warn(`⚠️ Elemento no encontrado al editar: ${elementId}`);
+        }
+    };
+    
+    setValue('product-name', product.name);
+    setValue('product-price', product.price);
+    setValue('product-stock', product.stock);
+    setValue('product-min-stock', product.min_stock || 0);
+    setValue('product-description', product.description);
+    
+    if (product.image_base64) {
+        setValue('product-image-base64', product.image_base64);
+        setValue('product-image-url', '');
+        showImagePreview(product.image_base64);
+    } else if (product.image_url) {
+        setValue('product-image-url', product.image_url);
+        setValue('product-image-base64', '');
+        clearImagePreview();
     } else {
-        return 'MANTENER - Stock óptimo';
+        setValue('product-image-url', '');
+        setValue('product-image-base64', '');
+        clearImagePreview();
+    }
+    
+    const categorySelect = document.getElementById('product-category');
+    if (categorySelect && product.category) {
+        const options = Array.from(categorySelect.options);
+        const categoryOption = options.find(option => 
+            option.text === product.category || option.value === product.category
+        );
+        
+        if (categoryOption) {
+            categorySelect.value = categoryOption.value;
+            console.log('✅ Categoría seleccionada para edición:', product.category);
+        } else {
+            console.warn('⚠️ Categoría no encontrada en el select:', product.category);
+            categorySelect.value = '';
+        }
+    } else if (categorySelect) {
+        categorySelect.value = '';
+    }
+    
+    calculateTotalValue();
+    
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-sync-alt"></i> Actualizar Producto';
+        submitButton.classList.remove('btn-success');
+        submitButton.classList.add('btn-primary');
+    }
+    
+    const cancelButton = document.getElementById('cancel-edit-btn');
+    if (cancelButton) {
+        cancelButton.style.display = 'inline-block';
+    }
+    
+    editingProductId = productId;
+    
+    showNotification(`Editando producto: ${product.name}`, 'info');
+    
+    const form = document.getElementById('product-form');
+    if (form) {
+        form.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    console.log('✅ Formulario de edición configurado');
+}
+
+async function deleteProduct(productId) {
+    if (!confirm('¿Estás seguro de que quieres eliminar este producto?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/products/${productId}`, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        console.log('🗑️ Respuesta de eliminación:', result);
+        
+        if (result.success) {
+            await loadProducts();
+            showNotification('Producto eliminado exitosamente', 'success');
+        } else {
+            throw new Error(result.message || 'Error desconocido');
+        }
+    } catch (error) {
+        console.error('Error al eliminar producto:', error);
+        showNotification('Error al eliminar producto: ' + error.message, 'error');
     }
 }
 
+function editCategory(categoryId) {
+    console.log('Editando categoría:', categoryId);
+    showNotification(`Función de edición para categoría ID: ${categoryId}`, 'warning');
+}
+
+async function deleteCategory(categoryId) {
+    if (!confirm('¿Estás seguro de que quieres eliminar esta categoría?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/products/categories/${categoryId}`, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            await loadCategories();
+            showNotification('Categoría eliminada exitosamente', 'success');
+        } else {
+            throw new Error(result.message || 'Error desconocido');
+        }
+    } catch (error) {
+        console.error('Error al eliminar categoría:', error);
+        showNotification('Error al eliminar categoría: ' + error.message, 'error');
+    }
+}
+
+// Funciones auxiliares para manejo de imágenes
+function setupImageUpload() {
+    const fileInput = document.getElementById('product-image-file');
+    const base64Input = document.getElementById('product-image-base64');
+    const urlInput = document.getElementById('product-image-url');
+    
+    if (!fileInput) return;
+    
+    fileInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        if (!file.type.startsWith('image/')) {
+            showNotification('Por favor selecciona un archivo de imagen válido', 'error');
+            return;
+        }
+        
+        if (file.size > 2 * 1024 * 1024) {
+            showNotification('La imagen no debe superar los 2MB', 'error');
+            return;
+        }
+        
+        convertImageToBase64(file)
+            .then(base64 => {
+                base64Input.value = base64;
+                showNotification('Imagen convertida a Base64 exitosamente', 'success');
+                showImagePreview(base64);
+            })
+            .catch(error => {
+                console.error('Error convirtiendo imagen:', error);
+                showNotification('Error al procesar la imagen', 'error');
+            });
+    });
+}
+
+function convertImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        
+        reader.onload = function(e) {
+            resolve(e.target.result);
+        };
+        
+        reader.onerror = function(error) {
+            reject(new Error('Error leyendo el archivo'));
+        };
+        
+        reader.readAsDataURL(file);
+    });
+}
+
+function showImagePreview(base64Data) {
+    let previewContainer = document.getElementById('image-preview-container');
+    
+    if (!previewContainer) {
+        previewContainer = document.createElement('div');
+        previewContainer.id = 'image-preview-container';
+        previewContainer.style.cssText = `
+            margin-top: 10px;
+            text-align: center;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+        `;
+        
+        const fileInput = document.getElementById('product-image-file');
+        fileInput.parentNode.appendChild(previewContainer);
+    }
+    
+    previewContainer.innerHTML = `
+        <p><strong>Vista previa (Base64):</strong></p>
+        <img src="${base64Data}" alt="Preview" style="max-width: 200px; max-height: 150px;">
+        <div style="margin-top: 5px;">
+            <small style="color: #666;">
+                ✅ Imagen lista para PDF | 
+                <button type="button" onclick="clearImagePreview()" style="color: #dc3545; border: none; background: none; cursor: pointer;">
+                    Quitar
+                </button>
+            </small>
+        </div>
+    `;
+}
+
+function clearImagePreview() {
+    const previewContainer = document.getElementById('image-preview-container');
+    const base64Input = document.getElementById('product-image-base64');
+    const fileInput = document.getElementById('product-image-file');
+    
+    if (previewContainer) previewContainer.remove();
+    if (base64Input) base64Input.value = '';
+    if (fileInput) fileInput.value = '';
+}
+
+// Funciones auxiliares para reportes
 function calculateTotalInventoryValue() {
     return currentProducts.reduce((sum, product) => {
         return sum + ((product.price || 0) * (product.stock || 0));
@@ -2005,7 +2239,6 @@ function getCriticalProducts() {
             };
         })
         .sort((a, b) => {
-            // Ordenar por: 1. Stock cero, 2. Déficit mayor
             if (a.stock === 0 && b.stock > 0) return -1;
             if (b.stock === 0 && a.stock > 0) return 1;
             return b.deficit - a.deficit;
@@ -2036,1233 +2269,7 @@ function getMovementTypeText(type) {
     return types[type] || type;
 }
 
-// Reporte financiero avanzado
-async function generateFinancialReport() {
-    try {
-        console.log('💰 Generando reporte financiero avanzado...');
-        showNotification('Generando reporte financiero...', 'success');
-        
-        await loadProducts();
-        
-        const fecha = new Date().toLocaleDateString('es-ES');
-        const hora = new Date().toLocaleTimeString('es-ES');
-        const totalValue = calculateTotalInventoryValue();
-        
-        let csvContent = `"REPORTE FINANCIERO DE INVENTARIO - SISTEMACOM"\n`;
-        csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
-        csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
-        csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;
-        csvContent += `"\n"`;
-        
-        // Análisis de valor
-        csvContent += `"ANÁLISIS DE VALOR DEL INVENTARIO"\n`;
-        csvContent += `"Concepto","Valor","Porcentaje"\n`;
-        
-        const valueAnalysis = getValueAnalysis();
-        valueAnalysis.forEach(item => {
-            csvContent += `"${item.concept}","$${item.value.toFixed(2)}","${item.percentage}%"\n`;
-        });
-        
-        // Productos más valiosos
-        csvContent += `"\n"`;
-        csvContent += `"TOP 10 PRODUCTOS MÁS VALIOSOS"\n`;
-        csvContent += `"Posición","Producto","Categoría","Valor Total","% del Total"\n`;
-        
-        const topProducts = getTopValuableProducts(10);
-        topProducts.forEach((product, index) => {
-            csvContent += `"${index + 1}","${escapeCSV(product.name)}","${escapeCSV(product.category)}","$${product.totalValue.toFixed(2)}","${product.percentage.toFixed(1)}%"\n`;
-        });
-        
-        // Recomendaciones estratégicas
-        csvContent += `"\n"`;
-        csvContent += `"RECOMENDACIONES ESTRATÉGICAS"\n`;
-        csvContent += `"Área","Recomendación","Impacto Esperado","Prioridad"\n`;
-        
-        const recommendations = getStrategicRecommendations();
-        recommendations.forEach(rec => {
-            csvContent += `"${rec.area}","${rec.recommendation}","${rec.impact}","${rec.priority}"\n`;
-        });
-        
-        downloadCSV(csvContent, `reporte_financiero_${fecha.replace(/\//g, '-')}.csv`);
-        
-        showNotification('Reporte financiero generado exitosamente', 'success');
-    } catch (error) {
-        console.error('Error generando reporte financiero:', error);
-        showNotification('Error al generar reporte financiero: ' + error.message, 'error');
-    }
-}
-
-// Función para exportar inventario con CSV optimizado para Excel
-async function exportInventoryExcel() {
-    try {
-        console.log('📈 Generando reporte optimizado para Excel...');
-        showNotification('Generando reporte para Excel...', 'success');
-
-        await loadProducts();
-        
-        const fecha = new Date().toLocaleDateString('es-ES');
-        const hora = new Date().toLocaleTimeString('es-ES');
-        const totalValue = calculateTotalInventoryValue();
-        const abcAnalysis = performABCAnalysis();
-        const rotationAnalysis = getRotationAnalysis(abcAnalysis);
-        const criticalProducts = getCriticalProducts();
-
-        // Crear CSV con formato especial para Excel
-        let csvContent = '';
-
-        // Encabezado con formato
-        csvContent += 'REPORTE DE INVENTARIO - SISTEMACOM\n';
-        csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
-        csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
-        csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n\n`;
-
-        // RESUMEN EJECUTIVO - Formato tabla
-        csvContent += '"RESUMEN EJECUTIVO"\n';
-        csvContent += '"","","",""\n';
-        csvContent += '"MÉTRICA","VALOR","DETALLE","URGENCIA"\n';
-        csvContent += `"Total de Productos","${currentProducts.length}","productos registrados","BAJA"\n`;
-        csvContent += `"Valor Total del Inventario","$${totalValue.toFixed(2)}","valor en stock","MEDIA"\n`;
-        csvContent += `"Productos con Stock Bajo","${getLowStockCount()}","requieren atención","${getLowStockCount() > 0 ? 'ALTA' : 'BAJA'}"\n`;
-        csvContent += `"Productos Sin Stock","${getOutOfStockCount()}","reabastecer urgente","${getOutOfStockCount() > 0 ? 'CRÍTICA' : 'BAJA'}"\n`;
-        csvContent += `"Valor Promedio","$${(totalValue / currentProducts.length).toFixed(2)}","por producto","BAJA"\n\n`;
-
-        // MATRIZ ABC - Formato tabla con colores
-        csvContent += '"MATRIZ DE INVENTARIO - ANÁLISIS ABC"\n';
-        csvContent += '"","","","","","","","",""\n';
-        csvContent += '"RANKING","PRODUCTO","CATEGORÍA","PRECIO","STOCK","VALOR TOTAL","% TOTAL","CLASIFICACIÓN","PRIORIDAD"\n';
-        
-        abcAnalysis.forEach((item, index) => {
-            const priority = item.class === 'A' ? 'ALTA' : item.class === 'B' ? 'MEDIA' : 'BAJA';
-            csvContent += `"${index + 1}","${item.name}","${item.category}","$${item.price}","${item.stock}","$${item.totalValue.toFixed(2)}","${item.percentage.toFixed(1)}%","${item.class}","${priority}"\n`;
-        });
-        csvContent += '\n';
-
-        // ANÁLISIS DE ROTACIÓN
-        csvContent += '"ANÁLISIS DE ROTACIÓN Y VALOR"\n';
-        csvContent += '"","","","",""\n';
-        csvContent += '"CLASIFICACIÓN","CANTIDAD","VALOR TOTAL","% VALOR","RECOMENDACIÓN"\n';
-        
-        rotationAnalysis.forEach(analysis => {
-            csvContent += `"${analysis.class}","${analysis.count} productos","$${analysis.totalValue.toFixed(2)}","${analysis.percentage}%","${analysis.recommendation}"\n`;
-        });
-        csvContent += '\n';
-
-        // PRODUCTOS CRÍTICOS (si existen)
-        if (criticalProducts.length > 0) {
-            csvContent += '"PRODUCTOS CRÍTICOS - PLAN DE ACCIÓN URGENTE"\n';
-            csvContent += '"","","","","","","",""\n';
-            csvContent += '"PRIORIDAD","PRODUCTO","CATEGORÍA","STOCK ACTUAL","STOCK MÍNIMO","DÉFICIT","ESTADO","ACCIÓN"\n';
-            
-            criticalProducts.forEach((product, index) => {
-                const priority = product.status === 'CRÍTICO' ? 'URGENTE' : 
-                               product.status === 'ALERTA ALTA' ? 'ALTA' : 'MEDIA';
-                csvContent += `"${priority}","${product.name}","${product.category}","${product.stock}","${product.min_stock}","${product.deficit}","${product.status}","${product.action}"\n`;
-            });
-            csvContent += '\n';
-        }
-
-        // RECOMENDACIONES ESTRATÉGICAS
-        csvContent += '"RECOMENDACIONES ESTRATÉGICAS"\n';
-        csvContent += '"","","",""\n';
-        csvContent += '"ÁREA","RECOMENDACIÓN","IMPACTO","PLAZO"\n';
-        
-        const recommendations = getStrategicRecommendations();
-        recommendations.forEach(rec => {
-            csvContent += `"${rec.area}","${rec.recommendation}","${rec.impact}","${rec.priority}"\n`;
-        });
-
-        // Para Excel, agregamos separadores especiales
-        const excelCSV = `SEP=,\n${csvContent}`;
-        
-        downloadCSV(excelCSV, `reporte_inventario_${fecha.replace(/\//g, '-')}.csv`);
-        
-        showNotification('Reporte para Excel generado exitosamente', 'success');
-    } catch (error) {
-        console.error('Error exportando inventario:', error);
-        showNotification('Error al generar reporte: ' + error.message, 'error');
-    }
-}
-
-// Función mejorada para exportar inventario con formato HTML/Excel
-async function exportInventory() {
-    try {
-        console.log('📈 Generando reporte administrativo de inventario...');
-        showNotification('Generando reporte de inventario...', 'success');
-
-        await loadProducts();
-        
-        const fecha = new Date().toLocaleDateString('es-ES');
-        const hora = new Date().toLocaleTimeString('es-ES');
-        const totalValue = calculateTotalInventoryValue();
-        const abcAnalysis = performABCAnalysis();
-        const rotationAnalysis = getRotationAnalysis(abcAnalysis);
-        const criticalProducts = getCriticalProducts();
-
-        // Crear contenido HTML con formato profesional
-        const htmlContent = `
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <title>Reporte de Inventario - SISTEMACOM</title>
-    <style>
-        body {
-            font-family: 'Arial', sans-serif;
-            margin: 20px;
-            color: #333;
-        }
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 30px;
-            border-radius: 10px;
-            margin-bottom: 30px;
-            text-align: center;
-        }
-        .section {
-            background: white;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        .section-title {
-            color: #2c3e50;
-            border-bottom: 2px solid #3498db;
-            padding-bottom: 10px;
-            margin-bottom: 15px;
-            font-size: 18px;
-            font-weight: bold;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 10px 0;
-        }
-        th {
-            background: #34495e;
-            color: white;
-            padding: 12px;
-            text-align: left;
-            font-weight: bold;
-        }
-        td {
-            padding: 10px;
-            border-bottom: 1px solid #ecf0f1;
-        }
-        tr:hover {
-            background: #f8f9fa;
-        }
-        .metric-card {
-            background: white;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 15px;
-            margin: 10px 0;
-            text-align: center;
-        }
-        .metric-value {
-            font-size: 24px;
-            font-weight: bold;
-            color: #2c3e50;
-        }
-        .metric-label {
-            color: #7f8c8d;
-            font-size: 14px;
-        }
-        .class-a { background: #e8f5e8; border-left: 4px solid #27ae60; }
-        .class-b { background: #fff3cd; border-left: 4px solid #f39c12; }
-        .class-c { background: #f8d7da; border-left: 4px solid #e74c3c; }
-        .critical { background: #ffeaa7; font-weight: bold; }
-        .footer {
-            text-align: center;
-            margin-top: 30px;
-            color: #7f8c8d;
-            font-size: 12px;
-            border-top: 1px solid #ecf0f1;
-            padding-top: 20px;
-        }
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin: 20px 0;
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>📊 REPORTE DE INVENTARIO</h1>
-        <h2>SISTEMACOM</h2>
-        <p>Generado el ${fecha} a las ${hora}</p>
-    </div>
-
-    <div class="section">
-        <div class="section-title">📈 RESUMEN EJECUTIVO</div>
-        <div class="summary-grid">
-            <div class="metric-card">
-                <div class="metric-value">${currentProducts.length}</div>
-                <div class="metric-label">Total Productos</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-value">$${totalValue.toFixed(2)}</div>
-                <div class="metric-label">Valor Total</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-value">${getLowStockCount()}</div>
-                <div class="metric-label">Stock Bajo</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-value">${getOutOfStockCount()}</div>
-                <div class="metric-label">Sin Stock</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="section">
-        <div class="section-title">📦 MATRIZ DE INVENTARIO (ANÁLISIS ABC)</div>
-        <table>
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Producto</th>
-                    <th>Categoría</th>
-                    <th>Precio</th>
-                    <th>Stock</th>
-                    <th>Valor Total</th>
-                    <th>% del Total</th>
-                    <th>Clasificación</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${abcAnalysis.map((item, index) => `
-                <tr class="class-${item.class.toLowerCase()}">
-                    <td>${index + 1}</td>
-                    <td><strong>${escapeHTML(item.name)}</strong></td>
-                    <td>${escapeHTML(item.category)}</td>
-                    <td>$${item.price || 0}</td>
-                    <td>${item.stock || 0}</td>
-                    <td><strong>$${item.totalValue.toFixed(2)}</strong></td>
-                    <td>${item.percentage.toFixed(1)}%</td>
-                    <td><strong>${item.class}</strong></td>
-                </tr>
-                `).join('')}
-            </tbody>
-        </table>
-    </div>
-
-    <div class="section">
-        <div class="section-title">🔄 ANÁLISIS DE ROTACIÓN</div>
-        <table>
-            <thead>
-                <tr>
-                    <th>Clasificación</th>
-                    <th>Cantidad</th>
-                    <th>Valor Total</th>
-                    <th>% Valor</th>
-                    <th>Recomendación</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${rotationAnalysis.map(analysis => `
-                <tr>
-                    <td><strong>${analysis.class}</strong></td>
-                    <td>${analysis.count} productos</td>
-                    <td>$${analysis.totalValue.toFixed(2)}</td>
-                    <td>${analysis.percentage}%</td>
-                    <td>${analysis.recommendation}</td>
-                </tr>
-                `).join('')}
-            </tbody>
-        </table>
-    </div>
-
-    ${criticalProducts.length > 0 ? `
-    <div class="section">
-        <div class="section-title">🚨 PRODUCTOS CRÍTICOS - ATENCIÓN INMEDIATA</div>
-        <table>
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Producto</th>
-                    <th>Categoría</th>
-                    <th>Stock Actual</th>
-                    <th>Stock Mínimo</th>
-                    <th>Déficit</th>
-                    <th>Estado</th>
-                    <th>Acción Requerida</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${criticalProducts.map((product, index) => `
-                <tr class="critical">
-                    <td>${index + 1}</td>
-                    <td><strong>${escapeHTML(product.name)}</strong></td>
-                    <td>${escapeHTML(product.category)}</td>
-                    <td>${product.stock}</td>
-                    <td>${product.min_stock}</td>
-                    <td>${product.deficit}</td>
-                    <td><span style="color: #e74c3c;">${product.status}</span></td>
-                    <td><strong>${product.action}</strong></td>
-                </tr>
-                `).join('')}
-            </tbody>
-        </table>
-    </div>
-    ` : ''}
-
-    <div class="footer">
-        <p>📋 Generado automáticamente por SISTEMACOM</p>
-        <p>📍 Cliente: ${currentClient || 'Sistema Principal'} | 👤 Usuario: ${currentUser || 'Administrador'}</p>
-        <p>📅 ${fecha} ${hora}</p>
-    </div>
-</body>
-</html>
-        `;
-
-        // Descargar como archivo HTML
-        downloadHTML(htmlContent, `reporte_inventario_${fecha.replace(/\//g, '-')}.html`);
-        
-        showNotification('Reporte de inventario generado exitosamente', 'success');
-    } catch (error) {
-        console.error('Error exportando inventario:', error);
-        showNotification('Error al generar reporte: ' + error.message, 'error');
-    }
-}
-
-// Función para descargar HTML
-function downloadHTML(htmlContent, filename) {
-    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute("download", filename);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-}
-
-// Función para escapar HTML
-function escapeHTML(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-// Función auxiliar para recomendaciones estratégicas
-function getStrategicRecommendations() {
-    const recommendations = [];
-    const totalValue = calculateTotalInventoryValue();
-    const abcAnalysis = performABCAnalysis();
-    
-    const classAProducts = abcAnalysis.filter(item => item.class === 'A');
-    const criticalProducts = getCriticalProducts();
-    
-    if (classAProducts.length > 0) {
-        recommendations.push({
-            area: 'GESTIÓN DE INVENTARIO',
-            recommendation: 'Implementar control estricto para productos Clase A (alto valor)',
-            impact: 'ALTO',
-            priority: 'INMEDIATO'
-        });
-    }
-    
-    if (criticalProducts.length > 0) {
-        recommendations.push({
-            area: 'REABASTECIMIENTO',
-            recommendation: `Plan de reabastecimiento para ${criticalProducts.length} productos críticos`,
-            impact: 'ALTO',
-            priority: 'URGENTE'
-        });
-    }
-    
-    const lowStockCount = getLowStockCount();
-    if (lowStockCount > 0) {
-        recommendations.push({
-            area: 'OPTIMIZACIÓN',
-            recommendation: `Revisar niveles de stock mínimo para ${lowStockCount} productos`,
-            impact: 'MEDIO',
-            priority: '1 SEMANA'
-        });
-    }
-    
-    // Recomendación general
-    recommendations.push({
-        area: 'ANÁLISIS CONTINUO',
-        recommendation: 'Revisar reporte ABC mensualmente para ajustar estrategias',
-        impact: 'MEDIO',
-        priority: 'CONTINUO'
-    });
-    
-    return recommendations;
-}
-
-function getValueAnalysis() {
-    const totalValue = calculateTotalInventoryValue();
-    const activeProducts = currentProducts.filter(p => p.is_active);
-    const inactiveProducts = currentProducts.filter(p => !p.is_active);
-    const activeValue = activeProducts.reduce((sum, p) => sum + (p.price * p.stock), 0);
-    const inactiveValue = inactiveProducts.reduce((sum, p) => sum + (p.price * p.stock), 0);
-    
-    return [
-        {
-            concept: 'Valor Total del Inventario',
-            value: totalValue,
-            percentage: 100
-        },
-        {
-            concept: 'Valor de Productos Activos',
-            value: activeValue,
-            percentage: totalValue > 0 ? (activeValue / totalValue * 100) : 0
-        },
-        {
-            concept: 'Valor de Productos Inactivos',
-            value: inactiveValue,
-            percentage: totalValue > 0 ? (inactiveValue / totalValue * 100) : 0
-        },
-        {
-            concept: 'Valor Promedio por Producto',
-            value: totalValue / currentProducts.length,
-            percentage: '-'
-        }
-    ];
-}
-
-function getTopValuableProducts(limit = 10) {
-    return currentProducts
-        .map(product => ({
-            ...product,
-            totalValue: (product.price || 0) * (product.stock || 0)
-        }))
-        .sort((a, b) => b.totalValue - a.totalValue)
-        .slice(0, limit)
-        .map((product, index, array) => {
-            const totalValue = array.reduce((sum, p) => sum + p.totalValue, 0);
-            return {
-                ...product,
-                percentage: (product.totalValue / totalValue) * 100
-            };
-        });
-}
-
-function getStrategicRecommendations() {
-    const recommendations = [];
-    const totalValue = calculateTotalInventoryValue();
-    const inactiveValue = currentProducts
-        .filter(p => !p.is_active)
-        .reduce((sum, p) => sum + (p.price * p.stock), 0);
-    
-    if (inactiveValue > totalValue * 0.1) {
-        recommendations.push({
-            area: 'Optimización',
-            recommendation: 'Reactivar o eliminar productos inactivos con valor significativo',
-            impact: 'Alto',
-            priority: 'Alta'
-        });
-    }
-    
-    const lowStockValue = currentProducts
-        .filter(p => p.stock > 0 && p.stock <= (p.min_stock || 0))
-        .reduce((sum, p) => sum + (p.price * p.stock), 0);
-    
-    if (lowStockValue > totalValue * 0.15) {
-        recommendations.push({
-            area: 'Abastecimiento',
-            recommendation: 'Plan de reabastecimiento para productos con stock bajo',
-            impact: 'Alto',
-            priority: 'Alta'
-        });
-    }
-    
-    const abcAnalysis = performABCAnalysis();
-    const classAProducts = abcAnalysis.filter(item => item.class === 'A');
-    
-    if (classAProducts.length > 0) {
-        recommendations.push({
-            area: 'Gestión',
-            recommendation: 'Implementar control estricto para productos Clase A',
-            impact: 'Medio',
-            priority: 'Media'
-        });
-    }
-    
-    return recommendations;
-}
-
-// 27. Actualizar estadísticas del sidebar
-async function updateSidebarStats() {
-    try {
-        console.log('🔄 Actualizando estadísticas del sidebar...');
-        
-        // Actualizar desde los datos locales primero (más rápido)
-        updateSidebarFromLocalData();
-        
-        // Luego intentar actualizar desde el servidor
-        const response = await fetch('/api/products/stats');
-        
-        if (response.ok) {
-            const result = await response.json();
-            
-            if (result.success) {
-                const stats = result.stats;
-                updateSidebarElements(stats);
-                console.log('✅ Sidebar actualizado desde servidor');
-            }
-        }
-    } catch (error) {
-        console.warn('⚠️ No se pudieron cargar stats del servidor, usando datos locales:', error);
-        // En caso de error, usar datos locales
-        updateSidebarFromLocalData();
-    }
-}
-
-function updateSidebarFromLocalData() {
-    const totalProducts = currentProducts.length;
-    const lowStockCount = currentProducts.filter(p => 
-        p.stock > 0 && p.stock <= (p.min_stock || 0)
-    ).length;
-    const outOfStockCount = currentProducts.filter(p => p.stock === 0).length;
-    
-    const stats = {
-        total_products: totalProducts,
-        low_stock_count: lowStockCount,
-        out_of_stock_count: outOfStockCount
-    };
-    
-    updateSidebarElements(stats);
-    console.log('📊 Stats locales:', stats);
-}
-
-function updateSidebarElements(stats) {
-    const elements = {
-        'sidebar-total-products': stats.total_products,
-        'sidebar-low-stock': stats.low_stock_count,
-        'sidebar-out-of-stock': stats.out_of_stock_count,
-        'mobile-total-products': stats.total_products,
-        'mobile-low-stock': stats.low_stock_count,
-        'mobile-out-of-stock': stats.out_of_stock_count
-    };
-    
-    Object.entries(elements).forEach(([id, value]) => {
-        const element = document.getElementById(id);
-        if (element) {
-            element.textContent = value;
-        }
-    });
-    
-    // Actualizar alertas de stock
-    updateStockAlerts();
-}
-
-// 28. Actualizar alertas de stock
-// CORREGIR la función updateStockAlerts
-// ✅ VERSIÓN CORREGIDA - REEMPLAZAR COMPLETAMENTE
-function updateStockAlerts() {
-    const container = document.getElementById('stock-alerts-container');
-    if (!container) return;
-    
-    // ✅ CORREGIDO: Usar currentProducts en lugar de products
-    const lowStockProducts = currentProducts.filter(p => 
-        p.stock > 0 && p.stock <= (p.min_stock || 0)
-    );
-    const outOfStockProducts = currentProducts.filter(p => (p.stock || 0) === 0);
-    
-    container.innerHTML = '';
-    
-    if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
-        container.innerHTML = '<div class="reminder-item"><div class="reminder-text">No hay alertas de stock</div></div>';
-        return;
-    }
-    
-    outOfStockProducts.forEach(product => {
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.innerHTML = `
-            <div class="reminder-date urgent">Urgente</div>
-            <div class="reminder-text">${product.name} - Sin Stock</div>
-        `;
-        container.appendChild(item);
-    });
-    
-    lowStockProducts.forEach(product => {
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.innerHTML = `
-            <div class="reminder-date warning">Próximo</div>
-            <div class="reminder-text">${product.name} - Stock: ${product.stock} unidades</div>
-        `;
-        container.appendChild(item);
-    });
-}
-// 29. Mostrar notificaciones
-function showNotification(message, type) {
-    const existingNotifications = document.querySelectorAll('.notification');
-    existingNotifications.forEach(notification => notification.remove());
-    
-    const notification = document.createElement('div');
-    notification.className = `notification ${type}`;
-    notification.textContent = message;
-    notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 15px 20px;
-        border-radius: 4px;
-        color: white;
-        z-index: 10000;
-        font-weight: 500;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        ${type === 'success' ? 'background: #28a745;' : ''}
-        ${type === 'error' ? 'background: #dc3545;' : ''}
-        ${type === 'warning' ? 'background: #ffc107; color: #212529;' : ''}
-    `;
-    
-    document.body.appendChild(notification);
-    
-    setTimeout(() => {
-        if (notification.parentNode) {
-            notification.parentNode.removeChild(notification);
-        }
-    }, 4000);
-}
-
-// 30. Cálculo de valor total
-function calculateTotalValue() {
-    const priceInput = document.getElementById('product-price');
-    const stockInput = document.getElementById('product-stock');
-    const totalInput = document.getElementById('product-total');
-    
-    if (!priceInput || !stockInput || !totalInput) {
-        console.warn('❌ Elementos para cálculo de valor total no encontrados');
-        return;
-    }
-    
-    const price = parseFloat(priceInput.value) || 0;
-    const stock = parseInt(stockInput.value) || 0;
-    const total = price * stock;
-    
-    totalInput.value = total.toFixed(2);
-}
-// 31. Manejar envío del formulario de producto - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
-async function handleProductSubmit(e) {
-    e.preventDefault();
-    
-    console.log('🔄 Iniciando envío del formulario...');
-    
-    // ✅ CORRECCIÓN COMPLETA: Función helper para obtener elementos de forma segura
-    const getElement = (id) => {
-        const element = document.getElementById(id);
-        if (!element) {
-            console.error(`❌ Elemento no encontrado: ${id}`);
-            return null;
-        }
-        return element;
-    };
-
-    // Obtener elementos de forma segura
-    const categorySelect = getElement('product-category');
-    const nameInput = getElement('product-name');
-    const priceInput = getElement('product-price');
-    const stockInput = getElement('product-stock');
-    const minStockInput = getElement('product-min-stock');
-    const imageUrlInput = getElement('product-image-url');
-    const imageBase64Input = getElement('product-image-base64');
-    const descriptionInput = getElement('product-description');
-    
-    // Verificar que los elementos críticos existen
-    if (!categorySelect || !nameInput || !priceInput || !stockInput) {
-        console.error('❌ Elementos críticos del formulario no encontrados:', {
-            categorySelect: !!categorySelect,
-            nameInput: !!nameInput,
-            priceInput: !!priceInput,
-            stockInput: !!stockInput
-        });
-        showNotification('Error: Campos del formulario no encontrados. Recarga la página.', 'error');
-        return;
-    }
-    
-    // ✅ CORRECCIÓN: Obtener valores de forma segura
-    const name = nameInput.value ? nameInput.value.trim() : '';
-    const price = priceInput.value ? parseFloat(priceInput.value) : 0;
-    const stock = stockInput.value ? parseInt(stockInput.value) : 0;
-    const minStock = minStockInput && minStockInput.value ? parseInt(minStockInput.value) : 0;
-    const categoryId = categorySelect.value;
-    const imageUrl = imageUrlInput && imageUrlInput.value ? imageUrlInput.value.trim() : '';
-    const imageBase64 = imageBase64Input && imageBase64Input.value ? imageBase64Input.value : '';
-    const description = descriptionInput && descriptionInput.value ? descriptionInput.value.trim() : '';
-
-    console.log('📦 Datos del producto:', {
-        name, price, stock, minStock, categoryId, 
-        imageUrl: imageUrl ? 'URL proporcionada' : 'Sin URL',
-        imageBase64: imageBase64 ? 'Base64 proporcionado' : 'Sin Base64',
-        description
-    });
-    
-    // ✅ CORRECCIÓN: Obtener el nombre de la categoría de forma segura
-    let categoryName = '';
-    if (categoryId && currentCategories) {
-        const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
-        if (selectedCategory) {
-            categoryName = selectedCategory.name;
-            console.log('✅ Categoría seleccionada:', categoryName);
-        } else {
-            console.warn('⚠️ Categoría no encontrada con ID:', categoryId);
-            // Si no se encuentra la categoría, usar el texto del select
-            const selectedOption = categorySelect.options[categorySelect.selectedIndex];
-            if (selectedOption) {
-                categoryName = selectedOption.text;
-            }
-        }
-    }
-    
-    const productData = {
-        name: name,
-        price: price,
-        stock: stock,
-        min_stock: minStock,
-        image_url: imageUrl,
-        image_base64: imageBase64,
-        category: categoryName,
-        description: description
-    };
-    
-    console.log('📤 Datos finales del producto a enviar:', productData);
-    
-    // ✅ CORRECCIÓN: Validaciones mejoradas
-    if (!productData.name) {
-        showNotification('El nombre del producto es requerido', 'error');
-        nameInput.focus();
-        return;
-    }
-    
-    if (isNaN(productData.price) || productData.price <= 0) {
-        showNotification('El precio debe ser mayor a 0', 'error');
-        priceInput.focus();
-        return;
-    }
-    
-    if (isNaN(productData.stock) || productData.stock < 0) {
-        showNotification('El stock no puede ser negativo', 'error');
-        stockInput.focus();
-        return;
-    }
-    
-    if (isNaN(productData.min_stock) || productData.min_stock < 0) {
-        showNotification('El stock mínimo no puede ser negativo', 'error');
-        if (minStockInput) minStockInput.focus();
-        return;
-    }
-    
-    try {
-        let response;
-        let url;
-        let method;
-        
-        if (editingProductId) {
-            url = `/api/products/${editingProductId}`;
-            method = 'PUT';
-        } else {
-            url = '/api/products';
-            method = 'POST';
-        }
-        
-        console.log('🌐 Enviando solicitud:', { url, method, productData });
-        
-        response = await fetch(url, {
-            method: method,
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(productData)
-        });
-        
-        if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
-        }
-        
-        const result = await response.json();
-        console.log('📨 Respuesta del servidor:', result);
-        
-        if (result.success) {
-            // ✅ ACTUALIZACIONES MEJORADAS: Recargar todo
-            await Promise.all([
-                loadProducts(),      // Recargar productos
-                loadCategories()     // Recargar categorías
-            ]);
-            
-            // ✅ ACTUALIZAR INTERFAZ COMPLETA
-            updateSidebarStats();
-            updateInventoryStats();
-            
-            // Si estamos en la pestaña de categorías, actualizar la tabla
-            if (currentTab === 'categorias') {
-                setTimeout(() => {
-                    renderCategoriesTable(currentCategories);
-                }, 100);
-            }
-            
-            // Resetear formulario
-            resetForm();
-            
-            // Mostrar mensaje de éxito
-            showNotification(
-                editingProductId ? '✅ Producto actualizado exitosamente' : '✅ Producto agregado exitosamente', 
-                'success'
-            );
-            
-            editingProductId = null;
-            
-        } else {
-            throw new Error(result.message || 'Error desconocido del servidor');
-        }
-        
-    } catch (error) {
-        console.error('❌ Error al procesar producto:', error);
-        showNotification('Error al procesar producto: ' + error.message, 'error');
-    }
-}
-// 32. Resetear formulario - ACTUALIZADA CON MANEJO HÍBRIDO DE IMÁGENES
-function resetForm() {
-    console.log('🔄 Reseteando formulario...');
-    
-    const getElement = (id) => {
-        const element = document.getElementById(id);
-        if (!element) {
-            console.warn(`⚠️ Elemento no encontrado: ${id}`);
-            return null;
-        }
-        return element;
-    };
-    
-    // Limpiar todos los campos del formulario de forma segura
-    const fields = [
-        'product-name', 'product-price', 'product-stock', 'product-min-stock',
-        'product-image-url', 'product-image-base64', 'product-description'
-    ];
-    
-    fields.forEach(fieldId => {
-        const element = getElement(fieldId);
-        if (element) {
-            element.value = '';
-        }
-    });
-    
-    // Limpiar select de categoría
-    const categorySelect = getElement('product-category');
-    if (categorySelect) {
-        categorySelect.value = '';
-    }
-    
-    // Limpiar campo de valor total
-    const totalInput = getElement('product-total');
-    if (totalInput) {
-        totalInput.value = '';
-    }
-    
-    // Limpiar preview de imagen
-    clearImagePreview();
-    
-    // Restaurar botón a estado normal
-    const submitButton = document.querySelector('#product-form button[type="submit"]');
-    if (submitButton) {
-        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-        submitButton.classList.remove('btn-primary');
-        submitButton.classList.add('btn-success');
-    }
-    
-    // Ocultar botón de cancelar
-    const cancelButton = getElement('cancel-edit-btn');
-    if (cancelButton) {
-        cancelButton.style.display = 'none';
-    }
-    
-    // Resetear ID de edición
-    editingProductId = null;
-    
-    console.log('✅ Formulario reseteado correctamente');
-}
-// 33. Funciones de edición y eliminación - ACTUALIZADAS CON MANEJO HÍBRIDO DE IMÁGENES
-
-// Función de edición mejorada
-function editProduct(productId) {
-    console.log('✏️ Editando producto:', productId);
-    
-    const product = currentProducts.find(p => p.id === productId);
-    if (!product) {
-        showNotification('Producto no encontrado', 'error');
-        return;
-    }
-    
-    console.log('📋 Datos del producto a editar:', product);
-    
-    // ✅ CORRECCIÓN: Función segura para establecer valores
-    const setValue = (elementId, value) => {
-        const element = document.getElementById(elementId);
-        if (element) {
-            // Convertir valores null/undefined a string vacío
-            const safeValue = value !== null && value !== undefined ? value : '';
-            element.value = safeValue;
-        } else {
-            console.warn(`⚠️ Elemento no encontrado al editar: ${elementId}`);
-        }
-    };
-    
-    // Llenar el formulario con los datos del producto
-    setValue('product-name', product.name);
-    setValue('product-price', product.price);
-    setValue('product-stock', product.stock);
-    setValue('product-min-stock', product.min_stock || 0);
-    setValue('product-description', product.description);
-    
-    // ✅ CORRECCIÓN: Manejar imagen de forma segura
-    if (product.image_base64) {
-        // Es una imagen Base64
-        setValue('product-image-base64', product.image_base64);
-        setValue('product-image-url', ''); // Limpiar URL
-        showImagePreview(product.image_base64);
-    } else if (product.image_url) {
-        // Es una URL
-        setValue('product-image-url', product.image_url);
-        setValue('product-image-base64', ''); // Limpiar Base64
-        // No mostrar preview para URLs por ahora
-        clearImagePreview();
-    } else {
-        // Sin imagen
-        setValue('product-image-url', '');
-        setValue('product-image-base64', '');
-        clearImagePreview();
-    }
-    
-    // ✅ CORRECCIÓN: Seleccionar la categoría correcta de forma segura
-    const categorySelect = document.getElementById('product-category');
-    if (categorySelect && product.category) {
-        // Buscar la opción que coincida con el nombre de la categoría
-        const options = Array.from(categorySelect.options);
-        const categoryOption = options.find(option => 
-            option.text === product.category || option.value === product.category
-        );
-        
-        if (categoryOption) {
-            categorySelect.value = categoryOption.value;
-            console.log('✅ Categoría seleccionada para edición:', product.category);
-        } else {
-            console.warn('⚠️ Categoría no encontrada en el select:', product.category);
-            categorySelect.value = '';
-        }
-    } else if (categorySelect) {
-        categorySelect.value = '';
-    }
-    
-    // Recalcular valor total
-    calculateTotalValue();
-    
-    // Cambiar el texto del botón a "Actualizar Producto"
-    const submitButton = document.querySelector('#product-form button[type="submit"]');
-    if (submitButton) {
-        submitButton.innerHTML = '<i class="fas fa-sync-alt"></i> Actualizar Producto';
-        submitButton.classList.remove('btn-success');
-        submitButton.classList.add('btn-primary');
-    }
-    
-    // Mostrar botón de cancelar
-    const cancelButton = document.getElementById('cancel-edit-btn');
-    if (cancelButton) {
-        cancelButton.style.display = 'inline-block';
-    }
-    
-    // Guardar ID del producto en edición
-    editingProductId = productId;
-    
-    showNotification(`Editando producto: ${product.name}`, 'info');
-    
-    // Desplazarse al formulario
-    const form = document.getElementById('product-form');
-    if (form) {
-        form.scrollIntoView({ behavior: 'smooth' });
-    }
-    
-    console.log('✅ Formulario de edición configurado');
-}
-
-async function deleteProduct(productId) {
-    if (!confirm('¿Estás seguro de que quieres eliminar este producto?')) {
-        return;
-    }
-    
-    try {
-        const response = await fetch(`/api/products/${productId}`, {
-            method: 'DELETE'
-        });
-        
-        const result = await response.json();
-        console.log('🗑️ Respuesta de eliminación:', result);
-        
-        if (result.success) {
-            await loadProducts();
-            showNotification('Producto eliminado exitosamente', 'success');
-        } else {
-            throw new Error(result.message || 'Error desconocido');
-        }
-    } catch (error) {
-        console.error('Error al eliminar producto:', error);
-        showNotification('Error al eliminar producto: ' + error.message, 'error');
-    }
-}
-
-function editCategory(categoryId) {
-    console.log('Editando categoría:', categoryId);
-    showNotification(`Función de edición para categoría ID: ${categoryId}`, 'warning');
-}
-
-async function deleteCategory(categoryId) {
-    if (!confirm('¿Estás seguro de que quieres eliminar esta categoría?')) {
-        return;
-    }
-    
-    try {
-        const response = await fetch(`/api/products/categories/${categoryId}`, {
-            method: 'DELETE'
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            await loadCategories();
-            showNotification('Categoría eliminada exitosamente', 'success');
-        } else {
-            throw new Error(result.message || 'Error desconocido');
-        }
-    } catch (error) {
-        console.error('Error al eliminar categoría:', error);
-        showNotification('Error al eliminar categoría: ' + error.message, 'error');
-    }
-}
-
-// 33.1 Función para cancelar edición - AGREGAR ESTA FUNCIÓN
-function cancelEdit() {
-    console.log('❌ Cancelando edición...');
-    
-    // Resetear formulario
-    resetForm();
-    
-    // Mostrar notificación
-    showNotification('Edición cancelada', 'info');
-    
-    // Restaurar el botón a estado normal
-    const submitButton = document.querySelector('#product-form button[type="submit"]');
-    if (submitButton) {
-        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-        submitButton.classList.remove('btn-primary');
-        submitButton.classList.add('btn-success');
-    }
-    
-    // Limpiar variable de edición
-    editingProductId = null;
-}
-
-// 33.2 Función para cancelar edición
-function cancelEdit() {
-    console.log('❌ Cancelando edición...');
-    
-    // Resetear formulario
-    resetForm();
-    
-    // Mostrar notificación
-    showNotification('Edición cancelada', 'info');
-    
-    // Restaurar el botón a estado normal
-    const submitButton = document.querySelector('#product-form button[type="submit"]');
-    if (submitButton) {
-        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-        submitButton.classList.remove('btn-primary');
-        submitButton.classList.add('btn-success');
-    }
-    
-    // Limpiar variable de edición
-    editingProductId = null;
-}
-
-// 33.3 Función para forzar actualización completa
-async function forceRefreshAll() {
-    console.log('🔄 Forzando actualización completa...');
-    
-    showNotification('Actualizando datos...', 'info');
-    
-    try {
-        await Promise.all([
-            loadProducts(),
-            loadCategories()
-        ]);
-        
-        updateSidebarStats();
-        updateInventoryStats();
-        
-        // Actualizar la vista actual
-        switch(currentTab) {
-            case 'productos':
-                renderProductsTable(currentProducts);
-                break;
-            case 'categorías':
-                renderCategoriesTable(currentCategories);
-                break;
-            case 'inventario':
-                loadInventoryHistory();
-                break;
-        }
-        
-        showNotification('✅ Datos actualizados correctamente', 'success');
-        
-    } catch (error) {
-        console.error('Error en forceRefreshAll:', error);
-        showNotification('Error al actualizar datos', 'error');
-    }
-}
-
-// 33.4 Función para cerrar sidebar móvil
-function closeMobileSidebar() {
-    const mobileSidebar = document.getElementById('mobileSidebar');
-    const overlay = document.getElementById('sidebarOverlay');
-    const toggleIcon = document.getElementById('sidebarToggleIcon');
-    
-    if (mobileSidebar) mobileSidebar.classList.remove('mobile-open');
-    if (overlay) overlay.classList.remove('active');
-    if (toggleIcon) toggleIcon.className = 'fas fa-bars';
-}
-
-// Funciones de diagnóstico y utilidades
-
-// Función para verificar y corregir automáticamente el inventario
-
-// Inicialización mejorada para el módulo de inventario
-function initializeInventoryModule() {
-    console.log('🚀 Inicializando módulo de inventario...');
-    
-    // Si la pestaña activa es inventario, cargar datos inmediatamente
-    if (currentTab === 'inventario') {
-        console.log('📊 Pestaña de inventario activa, cargando datos...');
-        setTimeout(() => {
-            loadInventoryData();
-            loadAdjustmentProducts();
-            initializeInventoryTable();
-        }, 500);
-    }
-    
-    // Configurar verificación periódica
-    setInterval(() => {
-        if (currentTab === 'inventario') {
-            const tbody = document.getElementById('inventory-history-body');
-            if (tbody && tbody.children.length === 0) {
-                console.log('🔍 Inventario vacío detectado, verificando datos...');
-                loadInventoryHistory();
-            }
-        }
-    }, 5000);
-}
-
-// Función para verificar y corregir estilos de la tabla
+// Funciones de utilidad
 function fixInventoryTableStyles() {
     console.log('🎨 Verificando estilos de la tabla de inventario...');
     
@@ -3299,50 +2306,6 @@ function fixInventoryTableStyles() {
     console.log('✅ Estilos aplicados');
 }
 
-// Función de diagnóstico del buscador - CORREGIDA
-function debugSearch() {
-    console.log('🔍 Diagnóstico del buscador global...');
-    
-    const searchInput = document.getElementById('global-search');
-    if (!searchInput) {
-        console.log('❌ Input de búsqueda no encontrado');
-        return;
-    }
-    
-    console.log('📝 Input de búsqueda encontrado:', true);
-    console.log('🔍 Valor actual:', searchInput.value);
-    console.log('🏷️ Placeholder:', searchInput.placeholder);
-    console.log('📏 Estilos:', {
-        display: searchInput.style.display,
-        visibility: searchInput.style.visibility,
-        opacity: searchInput.style.opacity
-    });
-    
-    // Verificar event listeners
-    console.log('🎯 Verificando event listeners...');
-    try {
-        // Esta función solo funciona en Chrome DevTools
-        if (typeof getEventListeners === 'function') {
-            const listeners = getEventListeners(searchInput);
-            console.log('Event listeners:', listeners);
-        } else {
-            console.log('ℹ️ getEventListeners no disponible (solo en Chrome DevTools)');
-        }
-    } catch (e) {
-        console.log('ℹ️ No se pudieron verificar los event listeners:', e.message);
-    }
-    
-    // Verificar datos disponibles para búsqueda - CORREGIDO
-    console.log('📊 Datos disponibles para búsqueda:');
-    console.log('- Productos:', currentProducts ? currentProducts.length : 0);
-    console.log('- Categorías:', currentCategories ? currentCategories.length : 0);
-    console.log('- Pestaña actual:', currentTab);
-    
-    // Verificar si la función handleGlobalSearch está definida
-    console.log('- handleGlobalSearch definida:', typeof handleGlobalSearch === 'function');
-}
-
-// Funcionalidad del sidebar móvil
 function initializeMobileSidebar() {
     const sidebar = document.getElementById('calendarSidebar');
     const overlay = document.getElementById('sidebarOverlay');
@@ -3388,118 +2351,53 @@ function initializeMobileSidebar() {
     });
 }
 
-// Verificar visibilidad de la tabla de historial
-function checkInventoryVisibility() {
-    console.log('🔍 Verificando visibilidad del historial...');
+// Funciones globales
+function cancelEdit() {
+    console.log('❌ Cancelando edición...');
+    resetForm();
+    showNotification('Edición cancelada', 'info');
     
-    const historySection = document.querySelector('#tab-inventario');
-    const historyTable = document.querySelector('#inventory-history-body');
-    const tableContainer = document.querySelector('.table-scroll');
-    
-    console.log('📋 Sección de inventario:', historySection ? '✅ Visible' : '❌ No encontrada');
-    console.log('📊 Tabla de historial:', historyTable ? '✅ Encontrada' : '❌ No encontrada');
-    console.log('📦 Contenedor de tabla:', tableContainer ? '✅ Encontrado' : '❌ No encontrado');
-    
-    if (historyTable) {
-        console.log('👀 Estilos de la tabla:');
-        console.log('- display:', window.getComputedStyle(historyTable).display);
-        console.log('- visibility:', window.getComputedStyle(historyTable).visibility);
-        console.log('- opacity:', window.getComputedStyle(historyTable).opacity);
-        console.log('- height:', window.getComputedStyle(historyTable).height);
+    const submitButton = document.querySelector('#product-form button[type="submit"]');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
     }
     
-    if (tableContainer) {
-        console.log('📏 Dimensiones del contenedor:');
-        console.log('- height:', tableContainer.offsetHeight, 'px');
-        console.log('- overflow:', window.getComputedStyle(tableContainer).overflow);
-        console.log('- max-height:', window.getComputedStyle(tableContainer).maxHeight);
-    }
-    
-    // Verificar si hay filas visibles
-    const rows = historyTable ? historyTable.querySelectorAll('tr') : [];
-    console.log(`📊 Filas en la tabla: ${rows.length}`);
-    
-    rows.forEach((row, index) => {
-        console.log(`🔍 Fila ${index + 1}:`, {
-            visible: row.offsetParent !== null,
-            display: window.getComputedStyle(row).display,
-            content: row.textContent
-        });
-    });
+    editingProductId = null;
 }
 
-async function initializeInventoryTable() {
-    try {
-        console.log('🔧 Inicializando tabla de ajustes de inventario...');
-        const response = await fetch('/api/products/inventory/create-table', {
-            method: 'POST'
-        });
-        const result = await response.json();
-        
-        if (result.success) {
-            console.log('✅ ' + result.message);
-        } else {
-            console.warn('⚠️ ' + result.message);
-        }
-    } catch (error) {
-        console.error('❌ Error inicializando tabla de inventario:', error);
-    }
-}
-
-// Función de diagnóstico rápida
-function quickDebug() {
-    console.log('🔧 Diagnóstico rápido:');
-    console.log('- Current products:', currentProducts ? currentProducts.length : 0);
-    console.log('- Current categories:', currentCategories ? currentCategories.length : 0);
-    console.log('- Current tab:', currentTab);
-    console.log('- Editing product ID:', editingProductId);
+function closeMobileSidebar() {
+    const mobileSidebar = document.getElementById('mobileSidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const toggleIcon = document.getElementById('sidebarToggleIcon');
     
-    // Verificar elementos del DOM
-    const elements = [
-        'products-body', 'categories-body', 'inventory-history-body',
-        'product-form', 'global-search'
-    ];
-    
-    elements.forEach(id => {
-        const element = document.getElementById(id);
-        console.log(`- ${id}:`, element ? '✅ Encontrado' : '❌ No encontrado');
-    });
+    if (mobileSidebar) mobileSidebar.classList.remove('mobile-open');
+    if (overlay) overlay.classList.remove('active');
+    if (toggleIcon) toggleIcon.className = 'fas fa-bars';
 }
 
-// Funciones auxiliares para diagnóstico
-function forceRenderInventoryHistory() {
-    console.log('🔄 Forzando renderizado del historial...');
-    loadInventoryHistory();
+// Funciones de reportes adicionales
+function generateFinancialReport() {
+    showNotification('Reporte financiero en desarrollo', 'info');
 }
 
-function debugInventory() {
-    console.log('🔍 Diagnóstico de inventario:');
-    console.log('- Current tab:', currentTab);
-    console.log('- Cached history:', cachedInventoryHistory ? cachedInventoryHistory.length : 0);
-    
-    const tbody = document.getElementById('inventory-history-body');
-    console.log('- History table body:', tbody ? `Encontrado (${tbody.children.length} filas)` : 'No encontrado');
-    
-    loadInventoryHistory();
+function generateStockAlertsReport() {
+    showNotification('Reporte de alertas de stock en desarrollo', 'info');
 }
 
-// Limpiar caché del historial
-function clearInventoryHistoryCache() {
-    cachedInventoryHistory = null;
-    console.log('🗑️ Caché del historial de inventario limpiada');
+function exportInventoryExcel() {
+    exportInventory();
 }
 
-// Inicialización mejorada
+// Inicialización
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de productos...');
     
-    // Pequeño delay para asegurar que todo esté listo
     setTimeout(() => {
         try {
             initializeProductsModule();
-            initializeInventoryModule();
             
-            // Verificación de que todo funcionó
             setTimeout(() => {
                 console.log('✅ Módulo de productos inicializado completamente');
                 console.log('📊 Productos cargados:', currentProducts ? currentProducts.length : 0);
@@ -3507,64 +2405,34 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 1000);
         } catch (error) {
             console.error('❌ Error crítico en inicialización:', error);
-            // SOLO CONSOLA: showNotification('Error al inicializar el módulo de productos: ' + error.message, 'error');
         }
     }, 100);
 });
 
-// Manejar errores no capturados - SOLO EN CONSOLA
-window.addEventListener('error', function(e) {
-    console.error('❌ Error no capturado:', e.error);
-    console.error('📝 En:', e.filename, 'línea:', e.lineno);
-    // SOLO CONSOLA: showNotification('Error inesperado en la aplicación. Consulta la consola para más detalles.', 'error');
-});
-// Hacer funciones disponibles globalmente para los onclick
+// Hacer funciones disponibles globalmente
 window.showTab = showTab;
 window.importCSV = importCSV;
 window.generateCSVTemplate = generateCSVTemplate;
-window.generateReport = generateReport; 
+window.generateReport = generateReport;
 window.exportProducts = exportProducts;
 window.exportInventory = exportInventory;
 window.exportInventoryExcel = exportInventoryExcel;
-window.exportInventoryExcel = exportInventoryExcel;
 window.generateFinancialReport = generateFinancialReport;
-window.generateStockAlertsReport = generateStockAlertsReport; 
+window.generateStockAlertsReport = generateStockAlertsReport;
 window.addCategory = addCategory;
 window.adjustInventory = adjustInventory;
 window.editProduct = editProduct;
 window.deleteProduct = deleteProduct;
 window.editCategory = editCategory;
 window.deleteCategory = deleteCategory;
-indow.cancelEdit = cancelEdit; // ← AGREGAR ESTA LÍNEA
-window.forceRefreshAll = forceRefreshAll; // ← AGREGAR ESTA LÍNEA
-window.closeMobileSidebar = closeMobileSidebar; // ← AGREGAR ESTA LÍNEA
-
-// Funciones del modal de reportes
-window.closeReportModal = closeReportModal; 
-window.selectReportType = selectReportType; 
-
-// Funciones de diagnóstico globales
-window.quickDebug = quickDebug;
-window.loadCategories = loadCategories;
-window.renderCategoriesTable = renderCategoriesTable;
-window.debugSearch = debugSearch;
-window.checkInventoryVisibility = checkInventoryVisibility;
-window.fixInventoryTableStyles = fixInventoryTableStyles;
-window.forceRenderInventoryHistory = forceRenderInventoryHistory;
-window.debugInventory = debugInventory;
-window.clearInventoryHistoryCache = clearInventoryHistoryCache;
-
-// Funciones de manejo híbrido de imágenes (nuevas)
-window.setupImageUpload = setupImageUpload;
-window.convertImageToBase64 = convertImageToBase64;
-window.convertUrlToBase64 = convertUrlToBase64;
-window.showImagePreview = showImagePreview;
+window.cancelEdit = cancelEdit;
+window.closeMobileSidebar = closeMobileSidebar;
 window.clearImagePreview = clearImagePreview;
-window.isValidUrl = isValidUrl;
+window.closeReportModal = closeReportModal;
+window.selectReportType = selectReportType;
 
-
-
-
-
-
-
+// Manejar errores no capturados
+window.addEventListener('error', function(e) {
+    console.error('❌ Error no capturado:', e.error);
+    console.error('📝 En:', e.filename, 'línea:', e.lineno);
+});
