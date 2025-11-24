@@ -21934,11 +21934,14 @@ def verificar_estructura_completa():
 @app.route('/api/compras/ordenes/<int:orden_id>/recibido', methods=['PUT'])
 @login_required
 def marcar_orden_recibida(orden_id):
-    """Marcar orden como recibida y actualizar inventario - CON REGISTRO CONTABLE"""
+    """Marcar orden como recibida y actualizar inventario - CORREGIDO PARA POSTGRESQL"""
     try:
         from sqlalchemy import text
         
         print(f"📦 Marcando orden {orden_id} como recibida...")
+        
+        # Hacer rollback de cualquier transacción previa abortada
+        db.session.rollback()
         
         # 1. Verificar que la orden existe y pertenece al cliente
         orden_query = text("""
@@ -21964,6 +21967,13 @@ def marcar_orden_recibida(orden_id):
         total_orden = float(orden_result[3]) if orden_result[3] else 0
         estado_actual = orden_result[4]
         
+        # Verificar que la orden puede ser marcada como recibida
+        if estado_actual not in ['pendiente', 'pagado', 'en-proceso']:
+            return jsonify({
+                'success': False,
+                'message': f'No se puede marcar como recibida una orden en estado "{estado_actual}"'
+            }), 400
+        
         # Obtener nombre del proveedor
         proveedor_query = text("SELECT nombre FROM proveedores WHERE id = :proveedor_id")
         proveedor_result = db.session.execute(proveedor_query, {'proveedor_id': proveedor_id}).fetchone()
@@ -21971,7 +21981,7 @@ def marcar_orden_recibida(orden_id):
         
         # 2. Obtener detalles de la orden para actualizar inventario
         detalles_query = text("""
-            SELECT producto_id, cantidad 
+            SELECT producto_id, cantidad, precio_unitario
             FROM orden_compra_detalles 
             WHERE orden_id = :orden_id
         """)
@@ -21984,20 +21994,21 @@ def marcar_orden_recibida(orden_id):
                 'message': 'La orden no tiene productos'
             }), 400
         
-        # 3. Actualizar inventario para cada producto
+        # 3. Actualizar inventario para cada producto - CORREGIDO PARA POSTGRESQL
         actualizaciones_exitosas = 0
         
         for detalle in detalles_result:
             producto_id = detalle[0]
             cantidad = detalle[1]
+            precio_unitario = detalle[2]
             
             try:
                 print(f"📦 Actualizando inventario para producto {producto_id}: +{cantidad} unidades")
                 
-                # Actualizar stock del producto
+                # Actualizar stock del producto - CORREGIDO: COALESCE en lugar de ISNULL
                 update_stock_query = text("""
                     UPDATE products 
-                    SET stock = ISNULL(stock, 0) + :cantidad,
+                    SET stock = COALESCE(stock, 0) + :cantidad,
                         updated_at = NOW()
                     WHERE id = :producto_id
                 """)
@@ -22014,9 +22025,9 @@ def marcar_orden_recibida(orden_id):
                     try:
                         insert_movimiento_query = text("""
                             INSERT INTO inventory_movements 
-                            (product_id, movement_type, quantity, reference_type, reference_id, notes)
+                            (product_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
                             VALUES 
-                            (:product_id, 'entrada', :quantity, 'compra', :orden_id, 'Recepción de orden de compra')
+                            (:product_id, 'entrada', :quantity, 'compra', :orden_id, 'Recepción de orden de compra', NOW())
                         """)
                         
                         db.session.execute(insert_movimiento_query, {
@@ -22024,6 +22035,20 @@ def marcar_orden_recibida(orden_id):
                             'quantity': cantidad,
                             'orden_id': orden_id
                         })
+                        
+                        # Actualizar el último costo del producto
+                        update_costo_query = text("""
+                            UPDATE products 
+                            SET last_cost = :precio_unitario,
+                                cost_price = :precio_unitario
+                            WHERE id = :producto_id
+                        """)
+                        
+                        db.session.execute(update_costo_query, {
+                            'producto_id': producto_id,
+                            'precio_unitario': precio_unitario
+                        })
+                        
                     except Exception as mov_error:
                         print(f"⚠️ Error registrando movimiento de inventario: {mov_error}")
                         # Continuar aunque falle el registro del movimiento
@@ -22032,12 +22057,14 @@ def marcar_orden_recibida(orden_id):
                 
             except Exception as product_error:
                 print(f"❌ Error actualizando producto {producto_id}: {product_error}")
+                # Continuar con el siguiente producto
                 continue
         
         # 4. Actualizar estado de la orden
         update_orden_query = text("""
             UPDATE ordenes_compra 
-            SET estado = 'recibido'
+            SET estado = 'recibido',
+                fecha_recepcion = NOW()
             WHERE id = :orden_id AND client_id = :client_id
         """)
         
@@ -22047,23 +22074,25 @@ def marcar_orden_recibida(orden_id):
         })
         
         if result.rowcount == 0:
+            db.session.rollback()
             return jsonify({
                 'success': False,
                 'message': 'No se pudo actualizar la orden'
             }), 500
         
-        # 5. REGISTRAR EN CONTABILIDAD COMO CUENTA POR PAGAR
+        # 5. REGISTRAR EN CONTABILIDAD COMO CUENTA POR PAGAR - CORREGIDO PARA POSTGRESQL
+        registrada_contabilidad = False
         try:
             # Solo registrar como cuenta por pagar si la orden no está pagada
             if estado_actual != 'pagado':
                 print(f"💰 Registrando en contabilidad como cuenta por pagar: ${total_orden}")
                 
-                # Registrar en tabla de cuentas por pagar
+                # Registrar en tabla de cuentas por pagar - CORREGIDO: NOW() + INTERVAL
                 insert_cuentas_pagar_query = text("""
                     INSERT INTO cuentas_por_pagar 
-                    (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                    (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id, created_at)
                     VALUES 
-                    (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
+                    (:orden_compra_id, :proveedor_id, :monto, 'pendiente', NOW() + INTERVAL '30 days', :descripcion, :client_id, NOW())
                 """)
                 
                 db.session.execute(insert_cuentas_pagar_query, {
@@ -22078,43 +22107,75 @@ def marcar_orden_recibida(orden_id):
                 try:
                     insert_movimiento_contable_query = text("""
                         INSERT INTO movimientos_contables 
-                        (fecha, descripcion, cuenta_debito, cuenta_credito, monto, referencia, tipo, client_id)
+                        (fecha, descripcion, cuenta_debito, cuenta_credito, monto, referencia, tipo, client_id, created_at)
                         VALUES 
-                        (NOW(), :descripcion, '1401', '2101', :monto, :referencia, 'compra_inventario', :client_id)
+                        (NOW(), :descripcion, '1401', '2101', :monto, :referencia, 'compra_inventario', :client_id, NOW())
                     """)
                     
                     db.session.execute(insert_movimiento_contable_query, {
                         'descripcion': f'Compra inventario - {proveedor_nombre}',
                         'monto': total_orden,
-                        'referencia': f'OC-{orden_id}',
+                        'referencia': f'OC-{numero_orden}',
                         'client_id': current_user.client_id
                     })
                     
                     print("✅ Movimiento contable registrado correctamente")
+                    registrada_contabilidad = True
                     
                 except Exception as contable_error:
                     print(f"⚠️ Error registrando movimiento contable: {contable_error}")
                     # Continuar aunque falle el registro contable
+                    
         except Exception as contabilidad_error:
             print(f"⚠️ Error registrando en contabilidad: {contabilidad_error}")
-            # No hacer rollback por errores de contabilidad
+            # No hacer rollback por errores de contabilidad, solo continuar
         
+        # 6. CONFIRMAR TODOS LOS CAMBIOS
         db.session.commit()
         
         return jsonify({
             'success': True,
-            'message': f'Orden marcada como recibida. Inventario actualizado para {actualizaciones_exitosas} producto(s). Registrada como cuenta por pagar.',
+            'message': f'Orden marcada como recibida. Inventario actualizado para {actualizaciones_exitosas} producto(s).',
             'productos_actualizados': actualizaciones_exitosas,
-            'registrada_contabilidad': True
+            'registrada_contabilidad': registrada_contabilidad,
+            'numero_orden': numero_orden
         })
         
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error marcando orden como recibida: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
         return jsonify({
             'success': False,
             'message': f'Error actualizando orden: {str(e)}'
-        }), 500        
+        }), 500  
+
+@app.route('/api/compras/reparar-transacciones', methods=['POST'])
+@login_required
+def reparar_transacciones_compras():
+    """Reparar transacciones bloqueadas en el módulo de compras"""
+    try:
+        # Forzar rollback de cualquier transacción activa
+        db.session.rollback()
+        
+        # Ejecutar consulta de prueba para verificar conexión
+        db.session.execute(text("SELECT 1"))
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Transacciones reparadas exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'message': f'Error reparando transacciones: {str(e)}'
+        }), 500
+        
 @app.route('/api/contabilidad/cuentas-por-pagar', methods=['GET'])
 @login_required
 def get_cuentas_por_pagar():
@@ -22616,6 +22677,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
