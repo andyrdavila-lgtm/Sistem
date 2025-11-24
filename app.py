@@ -8332,33 +8332,108 @@ def debug_order_structure():
 def create_order():
     try:
         data = request.get_json()
+        print(f"📥 Datos recibidos para nueva orden: {data}")
         
-        # ... (validaciones existentes)
+        # Validar datos requeridos
+        required_fields = ['customer_name', 'customer_phone', 'payment_method']
+        for field in required_fields:
+            if not data.get(field):
+                return jsonify({
+                    'success': False,
+                    'message': f'Campo requerido faltante: {field}'
+                }), 400
         
-        # Insertar la orden
+        # Calcular total si no se proporciona
+        total = data.get('total', 0)
+        if total == 0 and data.get('items'):
+            total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
+        
+        # 1. Insertar la orden principal
         order_insert_query = text("""
-            INSERT INTO orders (...) VALUES (...)
-            RETURNING id
+            INSERT INTO orders (
+                customer_name, customer_phone, delivery_address, 
+                table_number, total, payment_method, status, 
+                created_by, created_at, updated_at
+            ) VALUES (
+                :customer_name, :customer_phone, :delivery_address,
+                :table_number, :total, :payment_method, 'pending',
+                :created_by, NOW(), NOW()
+            ) RETURNING id
         """)
         
-        result = db.session.execute(order_insert_query, {...})
+        # Obtener ID del usuario actual
+        user_id = getattr(g, 'user', None)
+        created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
+        
+        # Ejecutar inserción de orden
+        result = db.session.execute(
+            order_insert_query,
+            {
+                'customer_name': data['customer_name'],
+                'customer_phone': data['customer_phone'],
+                'delivery_address': data.get('delivery_address', ''),
+                'table_number': data.get('table_number', ''),
+                'total': float(total),
+                'payment_method': data['payment_method'],
+                'created_by': created_by
+            }
+        )
+        
         order_id = result.scalar()
+        print(f"✅ Orden creada con ID: {order_id}")
         
-        # Insertar items
-        for item in data.get('items', []):
-            # ... (insertar items)
+        # 2. Insertar items de la orden
+        if data.get('items') and isinstance(data['items'], list):
+            items_created = 0
+            for item in data['items']:
+                try:
+                    item_insert_query = text("""
+                        INSERT INTO order_items (
+                            order_id, product_id, quantity, price, created_at
+                        ) VALUES (
+                            :order_id, :product_id, :quantity, :price, NOW()
+                        )
+                    """)
+                    
+                    db.session.execute(
+                        item_insert_query,
+                        {
+                            'order_id': order_id,
+                            'product_id': item.get('product_id'),
+                            'quantity': item.get('quantity', 1),
+                            'price': float(item.get('price', 0))
+                        }
+                    )
+                    items_created += 1
+                    print(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
+                except Exception as e:
+                    print(f"  ❌ Error agregando item: {str(e)}")
+                    continue
+            
+            print(f"📦 Total de items creados: {items_created}")
         
-        # Descontar del inventario inmediatamente
+        # 3. Descontar del inventario - ¡FUERA DEL BUCLE!
         deduct_inventory_for_order(order_id)
+        print(f"📦 Inventario descontado para orden {order_id}")
         
         db.session.commit()
         
-        return jsonify({'success': True, 'order_id': order_id})
+        return jsonify({
+            'success': True,
+            'message': 'Orden creada exitosamente',
+            'order_id': order_id
+        })
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'message': str(e)}), 500
-
+        print(f"❌ Error crítico en orders_api: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+        
 @app.route('/api/orders/<int:order_id>/cancel', methods=['PUT'])
 @login_required
 def cancel_order(order_id):
@@ -23073,6 +23148,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
