@@ -429,6 +429,7 @@
                                             <th>Nombre</th>
                                             <th>Precio</th>
                                             <th>Stock</th>
+                                            <th>Stock Mínimo</th>
                                             <th>Categoría</th>
                                             <th>Estado</th>
                                             <th>Acciones</th>
@@ -830,7 +831,103 @@
                 </form>
             `;
         }
-        
+        function renderProducts() {
+            const tbody = document.getElementById('products-body');
+            tbody.innerHTML = '';
+
+            products.forEach(product => {
+                const status = getStockStatus(product.stock, product.minStock);
+                const statusClass = getStatusClass(status);
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>
+                        ${product.image ? 
+                            `<img src="${product.image}" alt="${product.name}" 
+                                  style="max-width: 50px; max-height: 50px; border-radius: 4px;"
+                                  onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo='">` : 
+                            '<i class="fas fa-box text-muted" style="font-size: 24px;"></i>'}
+                    </td>
+                    <td>${product.name}</td>
+                    <td>$${product.price.toFixed(2)}</td>
+                    <td>${product.stock}</td>
+                    <td>${product.minStock}</td>
+                    <td>${product.category || 'Sin categoría'}</td>
+                    <td><span class="badge badge-${statusClass}">${status}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="editProduct('${product.id}')">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteProduct('${product.id}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function getStockStatus(stock, minStock) {
+            if (stock === 0) {
+                return 'Sin Stock';
+            } else if (stock <= minStock) {
+                return 'Stock Bajo';
+            } else {
+                return 'En Stock';
+            }
+        }
+
+        // Obtener clase CSS para el estado
+        function getStatusClass(status) {
+            switch(status) {
+                case 'En Stock': return 'success';
+                case 'Stock Bajo': return 'warning';
+                case 'Sin Stock': return 'danger';
+                default: return 'secondary';
+            }
+        }
+
+        function updateStockAlerts() {
+            const container = document.getElementById('stock-alerts-container');
+            const mobileContainer = document.getElementById('mobile-stock-alerts');
+            
+            container.innerHTML = '';
+            mobileContainer.innerHTML = '';
+
+            const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= p.minStock);
+            const outOfStockProducts = products.filter(p => p.stock === 0);
+
+            if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
+                container.innerHTML = '<div class="alert alert-success">Todo el stock está en niveles óptimos</div>';
+                mobileContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está en niveles óptimos</div>';
+                return;
+            }
+
+            lowStockProducts.forEach(product => {
+                const alert = document.createElement('div');
+                alert.className = 'alert alert-warning';
+                alert.innerHTML = `<strong>${product.name}</strong> tiene stock bajo (${product.stock} unidades). Stock mínimo: ${product.minStock}`;
+                container.appendChild(alert);
+                
+                const mobileAlert = document.createElement('div');
+                mobileAlert.className = 'mobile-alert-item low';
+                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Stock bajo: ${product.stock} unidades`;
+                mobileContainer.appendChild(mobileAlert);
+            });
+
+            outOfStockProducts.forEach(product => {
+                const alert = document.createElement('div');
+                alert.className = 'alert alert-danger';
+                alert.innerHTML = `<strong>${product.name}</strong> está sin stock. Stock mínimo: ${product.minStock}`;
+                container.appendChild(alert);
+                
+                const mobileAlert = document.createElement('div');
+                mobileAlert.className = 'mobile-alert-item out';
+                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Sin stock`;
+                mobileContainer.appendChild(mobileAlert);
+            });
+        }
+
 
         // Sincronizar datos entre sidebar de escritorio y móvil
         function updateMobileSidebar() {
@@ -848,4 +945,5 @@
         }
     </script>
 {% endblock %}
+
 
