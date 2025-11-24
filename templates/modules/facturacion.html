@@ -609,6 +609,18 @@
             padding: 2px 4px;
             border-radius: 3px;
         }
+        
+        .mt-2 {
+            margin-top: 10px;
+        }
+        
+        .mt-3 {
+            margin-top: 15px;
+        }
+        
+        .ml-2 {
+            margin-left: 10px;
+        }
     </style>
 {% endblock %}
 
@@ -649,8 +661,17 @@
                 </div>
             </div>
             
-            
-                
+            <div class="config-card">
+                <div class="config-header">
+                    <i class="fas fa-bolt"></i>
+                    <h3>Acciones Rápidas</h3>
+                </div>
+                <div class="config-body">
+                    <button class="btn btn-warning btn-block" id="forzar-produccion-btn">
+                        <i class="fas fa-exclamation-triangle"></i> Forzar Modo PRODUCCIÓN
+                    </button>
+                    <small class="text-muted d-block mt-2">Usar solo si el sistema está en modo pruebas</small>
+                </div>
             </div>
         </div>
 
@@ -741,7 +762,7 @@
                             <th>N° Factura</th>
                             <th>Cliente</th>
                             <th>Fecha Emisión</th>
-                            <th>Valor</th>
+                            <th>Subtotal</th>
                             <th>IVA</th>
                             <th>Total</th>
                             <th>Estado SRI</th>
@@ -751,7 +772,7 @@
                     </thead>
                     <tbody id="facturas-body">
                         <tr>
-                            <td colspan="7" class="text-center">Cargando facturas...</td>
+                            <td colspan="9" class="text-center">Cargando facturas...</td>
                         </tr>
                     </tbody>
                 </table>
@@ -784,20 +805,12 @@
                     <input type="password" id="clave-firma" class="form-control" placeholder="Ingrese la contraseña del certificado">
                     <small class="text-muted">Contraseña del archivo .p12</small>
                 </div>
-                <div class="form-group">
-                    <label>Ambiente SRI *</label>
-                    <select id="ambiente-sri-modal" class="form-control">
-                        <option value="pruebas">Pruebas</option>
-                        <option value="produccion">Producción</option>
-                    </select>
-                    <small class="text-muted">Seleccione el ambiente del SRI</small>
-                </div>
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="facturacionSRI.cerrarModalFirma()">
                         <i class="fas fa-times"></i> Cancelar
                     </button>
-                    <button type="button" class="btn btn-danger" onclick="facturacionSRI.eliminarFirmaGuardada()" id="btn-eliminar-firma">
+                    <button type="button" class="btn btn-danger" onclick="facturacionSRI.eliminarFirmaGuardada()" id="btn-eliminar-firma" style="display: none;">
                         <i class="fas fa-trash"></i> Eliminar
                     </button>
                     <button type="button" class="btn btn-primary" onclick="facturacionSRI.guardarConfiguracionFirma()">
@@ -813,7 +826,7 @@
         <div class="modal" style="max-width: 600px;">
             <div class="modal-header">
                 <h3><i class="fas fa-building"></i> Configurar Datos del Emisor</h3>
-                <button type="button" class="modal-close" onclick="document.getElementById('modal-configuracion-emisor').classList.remove('active')">
+                <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalConfiguracionEmisor()">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -890,7 +903,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" 
-                        onclick="document.getElementById('modal-configuracion-emisor').classList.remove('active')">
+                        onclick="facturacionSRI.cerrarModalConfiguracionEmisor()">
                     <i class="fas fa-times"></i> Cancelar
                 </button>
                 <button type="button" class="btn btn-primary" 
@@ -906,7 +919,7 @@
         <div class="modal" style="max-width: 1000px;">
             <div class="modal-header">
                 <h3><i class="fas fa-receipt"></i> Seleccionar Pedido para Facturar</h3>
-                <button type="button" class="modal-close" onclick="document.getElementById('modal-seleccion-pedido').classList.remove('active')">
+                <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalSeleccionPedido()">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -957,7 +970,7 @@
         <div class="modal" style="max-width: 1200px;">
             <div class="modal-header">
                 <h3><i class="fas fa-file-invoice-dollar"></i> Facturación - Pedido #<span id="pedido-id"></span></h3>
-                <button type="button" class="modal-close" onclick="document.getElementById('modal-facturacion-completa').classList.remove('active')">
+                <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalFacturacionCompleta()">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -1080,7 +1093,7 @@
 
                     <div class="form-actions">
                         <button type="button" class="btn btn-secondary" 
-                                onclick="document.getElementById('modal-facturacion-completa').classList.remove('active')">
+                                onclick="facturacionSRI.cerrarModalFacturacionCompleta()">
                             <i class="fas fa-times"></i> Cancelar
                         </button>
                         <button type="button" class="btn btn-primary" 
@@ -1098,7 +1111,7 @@
         <div class="modal" style="max-width: 1000px;">
             <div class="modal-header">
                 <h3><i class="fas fa-file-invoice"></i> Detalle de Factura</h3>
-                <button type="button" class="modal-close" onclick="document.getElementById('modal-detalle-factura').classList.remove('active')">
+                <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalDetalleFactura()">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -1107,95 +1120,73 @@
             </div>
         </div>
     </div>
-    
 {% endblock %}
 
 {% block extra_js %}
     <script src="{{ url_for('static', filename='js/facturacion.js') }}"></script>
     <script>
-        // Extender la clase FacturacionSRI con métodos para manejar impuestos
-        FacturacionSRI.prototype.seleccionarImpuesto = function(porcentaje, codigo, tipo) {
-            // Remover selección anterior
-            document.querySelectorAll('.impuesto-option').forEach(option => {
-                option.classList.remove('selected');
-            });
-            
-            // Agregar selección actual
-            event.currentTarget.classList.add('selected');
-            
-            // Marcar el radio button
-            const radio = event.currentTarget.querySelector('input[type="radio"]');
-            radio.checked = true;
-            
-            // Actualizar resumen
-            this.actualizarResumenImpuestos(porcentaje);
-            
-            // Guardar el impuesto seleccionado
-            this.impuestoSeleccionado = {
-                porcentaje: porcentaje,
-                codigo: codigo,
-                tipo: tipo
-            };
-        };
-
-        FacturacionSRI.prototype.actualizarResumenImpuestos = function(porcentajeIVA) {
-            if (!this.pedidoSeleccionado) return;
-            
-            const subtotal = this.pedidoSeleccionado.total || 0;
-            const iva = subtotal * (porcentajeIVA / 100);
-            const total = subtotal + iva;
-            
-            if (document.getElementById('resumen-subtotal')) {
-                document.getElementById('resumen-subtotal').textContent = subtotal.toFixed(2);
-                document.getElementById('resumen-porcentaje').textContent = porcentajeIVA;
-                document.getElementById('resumen-iva').textContent = iva.toFixed(2);
-                document.getElementById('resumen-total-final').textContent = total.toFixed(2);
-            }
-        };
-
-        FacturacionSRI.prototype.mostrarFormularioFacturacionCompleto = function() {
-            if (!this.pedidoSeleccionado) return;
-            
-            // Actualizar información del pedido en el modal existente
-            const modal = document.getElementById('modal-facturacion-completa');
-            if (modal) {
-                document.getElementById('pedido-id').textContent = this.pedidoSeleccionado.id;
-                document.getElementById('resumen-cliente').textContent = this.pedidoSeleccionado.customer_name || 'N/A';
-                document.getElementById('resumen-total').textContent = (this.pedidoSeleccionado.total || 0).toFixed(2);
-                document.getElementById('resumen-items').textContent = this.pedidoSeleccionado.items ? this.pedidoSeleccionado.items.length : 0;
-                document.getElementById('resumen-fecha').textContent = this.pedidoSeleccionado.created_at ? 
-                    new Date(this.pedidoSeleccionado.created_at).toLocaleDateString() : 'N/A';
-                
-                // Rellenar datos del cliente si están disponibles
-                if (this.pedidoSeleccionado.customer_name) {
-                    document.getElementById('razon-social').value = this.pedidoSeleccionado.customer_name;
-                }
-                if (this.pedidoSeleccionado.customer_phone) {
-                    document.getElementById('telefono-cliente').value = this.pedidoSeleccionado.customer_phone;
-                }
-                if (this.pedidoSeleccionado.delivery_address) {
-                    document.getElementById('direccion-cliente').value = this.pedidoSeleccionado.delivery_address;
-                }
-                
-                // Mostrar modal
-                modal.classList.add('active');
-                
-                // Actualizar resumen de impuestos
-                this.actualizarResumenImpuestos(this.impuestoSeleccionado.porcentaje);
-            }
-        };
-
         // Inicialización cuando el DOM esté listo
         document.addEventListener('DOMContentLoaded', function() {
-            // Configurar event listeners adicionales
-            const configurarEmisorBtn = document.getElementById('configurar-emisor-btn');
-            if (configurarEmisorBtn) {
-                configurarEmisorBtn.addEventListener('click', function() {
-                    if (window.facturacionSRI) {
+            console.log('🔧 Inicializando FacturacionSRI...');
+            
+            try {
+                // Verificar que la clase existe
+                if (typeof FacturacionSRI === 'function') {
+                    window.facturacionSRI = new FacturacionSRI();
+                    console.log('✅ FacturacionSRI inicializado correctamente');
+                    
+                    // Configurar event listeners adicionales para los botones principales
+                    document.getElementById('configurar-firma-btn').addEventListener('click', function() {
+                        window.facturacionSRI.mostrarModalFirma();
+                    });
+                    
+                    document.getElementById('nueva-factura-btn').addEventListener('click', function() {
+                        window.facturacionSRI.mostrarModalNuevaFactura();
+                    });
+                    
+                    document.getElementById('configurar-emisor-btn').addEventListener('click', function() {
                         window.facturacionSRI.mostrarModalConfiguracionEmisor();
-                    }
-                });
+                    });
+                    
+                    document.getElementById('forzar-produccion-btn').addEventListener('click', function() {
+                        window.facturacionSRI.forzarModoProduccion();
+                    });
+                    
+                } else {
+                    console.error('❌ FacturacionSRI no está definido');
+                    // Recargar el script
+                    var script = document.createElement('script');
+                    script.src = "{{ url_for('static', filename='js/facturacion.js') }}";
+                    script.onload = function() {
+                        window.facturacionSRI = new FacturacionSRI();
+                    };
+                    document.head.appendChild(script);
+                }
+            } catch (error) {
+                console.error('❌ Error inicializando FacturacionSRI:', error);
+                
+                // Mostrar error al usuario
+                alert('Error al inicializar el sistema de facturación: ' + error.message + '\n\nRecargue la página.');
             }
         });
+
+        // Métodos globales para los modales
+        function cerrarModalFirma() {
+            if (window.facturacionSRI) {
+                window.facturacionSRI.cerrarModalFirma();
+            }
+        }
+
+        function guardarConfiguracionFirma() {
+            if (window.facturacionSRI) {
+                window.facturacionSRI.guardarConfiguracionFirma();
+            }
+        }
+
+        function eliminarFirmaGuardada() {
+            if (window.facturacionSRI) {
+                window.facturacionSRI.eliminarFirmaGuardada();
+            }
+        }
     </script>
 {% endblock %}
