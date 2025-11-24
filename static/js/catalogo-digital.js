@@ -199,10 +199,12 @@ async function loadCategoriesData() {
 }
 
 // =============================================
-// FUNCIONES DE FILTRADO Y ORDENAMIENTO
+// FUNCIONES DE FILTRADO Y ORDENAMIENTO (CORREGIDAS)
 // =============================================
 
 function applyFiltersAndSort() {
+    console.log('🎛️ Aplicando filtros y ordenamiento...');
+    
     let filteredProducts = [...currentProducts];
     
     // Obtener valores de filtros
@@ -214,12 +216,19 @@ function applyFiltersAndSort() {
     const selectedStatus = statusFilter ? statusFilter.value : '';
     const selectedOrder = orderFilter ? orderFilter.value : 'nombre';
 
+    console.log('📊 Filtros aplicados:', {
+        categoría: selectedCategory,
+        estado: selectedStatus,
+        orden: selectedOrder
+    });
+
     // Aplicar filtro de categoría
     if (selectedCategory) {
-        filteredProducts = filteredProducts.filter(product => 
-            (product.category_name === selectedCategory) || 
-            (product.category === selectedCategory)
-        );
+        filteredProducts = filteredProducts.filter(product => {
+            const productCategory = product.category_name || product.category;
+            return productCategory === selectedCategory;
+        });
+        console.log(`📂 Productos después de filtrar por categoría "${selectedCategory}":`, filteredProducts.length);
     }
 
     // Aplicar filtro de estado
@@ -227,20 +236,25 @@ function applyFiltersAndSort() {
         switch (selectedStatus) {
             case 'disponible':
                 filteredProducts = filteredProducts.filter(product => product.stock > 0);
+                console.log(`✅ Productos disponibles:`, filteredProducts.length);
                 break;
             case 'sin-stock':
                 filteredProducts = filteredProducts.filter(product => product.stock === 0);
+                console.log(`❌ Productos sin stock:`, filteredProducts.length);
                 break;
             case 'stock-bajo':
                 filteredProducts = filteredProducts.filter(product => 
                     product.stock > 0 && product.stock <= (product.min_stock || 5)
                 );
+                console.log(`⚠️ Productos con stock bajo:`, filteredProducts.length);
                 break;
-            // 'todos' no necesita filtro
+            default:
+                console.log('📦 Mostrando todos los productos');
         }
     }
 
     // Aplicar ordenamiento
+    console.log(`🔄 Ordenando por: ${selectedOrder}`);
     switch (selectedOrder) {
         case 'nombre':
             filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
@@ -259,13 +273,20 @@ function applyFiltersAndSort() {
             filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
     }
 
+    console.log(`🎯 Productos finales después de filtros:`, filteredProducts.length);
+    
     // Renderizar productos filtrados
     renderFilteredProducts(filteredProducts);
 }
 
 function renderFilteredProducts(filteredProducts) {
     const productsContainer = document.getElementById('products-container');
-    if (!productsContainer) return;
+    if (!productsContainer) {
+        console.error('❌ No se encontró el contenedor de productos');
+        return;
+    }
+    
+    console.log('🎨 Renderizando productos:', filteredProducts.length);
     
     productsContainer.innerHTML = '';
     
@@ -296,9 +317,13 @@ function renderFilteredProducts(filteredProducts) {
         const productCard = createCatalogProductCard(product);
         productsContainer.appendChild(productCard);
     });
+    
+    console.log('✅ Productos renderizados exitosamente');
 }
 
 function clearAllFilters() {
+    console.log('🧹 Limpiando todos los filtros...');
+    
     const categoryFilter = document.getElementById('filtro-categoria');
     const statusFilter = document.getElementById('filtro-estado');
     const orderFilter = document.getElementById('filtro-orden');
@@ -590,60 +615,87 @@ function setupEventListeners() {
     
     console.log('🔧 Configurando event listeners...');
     
-    // Filtros - CORREGIDOS
-    const categoryFilter = document.getElementById('filtro-categoria');
-    if (categoryFilter) {
-        console.log('✅ Encontrado filtro categoría');
-        categoryFilter.addEventListener('change', applyFiltersAndSort);
-    }
-    
-    const statusFilter = document.getElementById('filtro-estado');
-    if (statusFilter) {
-        console.log('✅ Encontrado filtro estado');
-        statusFilter.addEventListener('change', applyFiltersAndSort);
-    }
-    
-    const orderFilter = document.getElementById('filtro-orden');
-    if (orderFilter) {
-        console.log('✅ Encontrado filtro orden');
-        orderFilter.addEventListener('change', applyFiltersAndSort);
-    }
-    
-    // Botones de vista
-    const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
-    viewToggleButtons.forEach(button => {
-        button.addEventListener('click', (e) => {
-            const view = e.target.closest('button').dataset.view;
-            toggleViewMode(view);
+    // Filtros - CORREGIDOS con delegación de eventos
+    setTimeout(() => {
+        const categoryFilter = document.getElementById('filtro-categoria');
+        const statusFilter = document.getElementById('filtro-estado');
+        const orderFilter = document.getElementById('filtro-orden');
+        
+        console.log('🔍 Buscando filtros...');
+        console.log('Filtro categoría:', categoryFilter);
+        console.log('Filtro estado:', statusFilter);
+        console.log('Filtro orden:', orderFilter);
+        
+        if (categoryFilter) {
+            console.log('✅ Configurando filtro categoría');
+            categoryFilter.addEventListener('change', function() {
+                console.log('🔄 Cambió filtro categoría:', this.value);
+                applyFiltersAndSort();
+            });
+        }
+        
+        if (statusFilter) {
+            console.log('✅ Configurando filtro estado');
+            statusFilter.addEventListener('change', function() {
+                console.log('🔄 Cambió filtro estado:', this.value);
+                applyFiltersAndSort();
+            });
+        }
+        
+        if (orderFilter) {
+            console.log('✅ Configurando filtro orden');
+            orderFilter.addEventListener('change', function() {
+                console.log('🔄 Cambió filtro orden:', this.value);
+                applyFiltersAndSort();
+            });
+        }
+        
+        // Botones de vista
+        const viewToggleButtons = document.querySelectorAll('.view-toggle-btn');
+        viewToggleButtons.forEach(button => {
+            button.addEventListener('click', (e) => {
+                const view = e.target.closest('button').dataset.view;
+                console.log('🔄 Cambiando vista a:', view);
+                toggleViewMode(view);
+            });
         });
-    });
-    
-    // Botones de acción
-    const previewBtn = document.getElementById('vista-previa');
-    if (previewBtn) {
-        console.log('✅ Encontrado botón vista previa');
-        previewBtn.addEventListener('click', generateCatalogPDF);
-    }
-    
-    const manageBtn = document.getElementById('gestionar-productos');
-    if (manageBtn) {
-        console.log('✅ Encontrado botón gestionar productos');
-        manageBtn.addEventListener('click', handleInventoryTab);
-    }
+        
+        // Botones de acción
+        const previewBtn = document.getElementById('vista-previa');
+        if (previewBtn) {
+            console.log('✅ Configurando botón vista previa');
+            previewBtn.addEventListener('click', generateCatalogPDF);
+        }
+        
+        const manageBtn = document.getElementById('gestionar-productos');
+        if (manageBtn) {
+            console.log('✅ Configurando botón gestionar productos');
+            manageBtn.addEventListener('click', handleInventoryTab);
+        }
 
-    // Botón de verificar imágenes
-    const verifyImagesBtn = document.getElementById('verificar-imagenes');
-    if (verifyImagesBtn) {
-        verifyImagesBtn.addEventListener('click', checkImageStatus);
-    }
-    
-    eventListenersSetup = true;
-    console.log('🎯 Event listeners configurados correctamente');
+        const salesBtn = document.getElementById('ventas-btn');
+        if (salesBtn) {
+            console.log('✅ Configurando botón ventas');
+            salesBtn.addEventListener('click', handleSalesTab);
+        }
+
+        // Botón de verificar imágenes
+        const verifyImagesBtn = document.getElementById('verificar-imagenes');
+        if (verifyImagesBtn) {
+            console.log('✅ Configurando botón verificar imágenes');
+            verifyImagesBtn.addEventListener('click', checkImageStatus);
+        }
+        
+        eventListenersSetup = true;
+        console.log('🎯 Event listeners configurados correctamente');
+        
+    }, 500); // Pequeño delay para asegurar que el DOM esté listo
 }
 
 function toggleViewMode(mode) {
     if (mode === currentViewMode) return;
     
+    console.log('👁️ Cambiando modo de vista a:', mode);
     currentViewMode = mode;
     
     // Actualizar botones de vista
@@ -657,7 +709,7 @@ function toggleViewMode(mode) {
     });
     
     // Re-renderizar productos
-    renderCatalogProducts();
+    applyFiltersAndSort(); // Usar applyFiltersAndSort en lugar de renderCatalogProducts
 }
 
 // =============================================
