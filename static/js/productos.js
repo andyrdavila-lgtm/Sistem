@@ -1080,16 +1080,17 @@ async function exportProducts() {
         csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;
         csvContent += `"\n"`;
         csvContent += `"RESUMEN EJECUTIVO"\n`;
-        csvContent += `"Total de Productos: ${currentProducts.length}"\n`;
+        csvContent += `"Total de Productos: ${currentProducts.length}"\n`; // ✅ CORREGIDO
         csvContent += `"Valor Total del Inventario: $${calculateTotalInventoryValue().toFixed(2)}"\n`;
-        csvContent += `"Productos Activos: ${currentProducts.filter(p => p.is_active).length}"\n`;
-        csvContent += `"Productos Inactivos: ${currentProducts.filter(p => !p.is_active).length}"\n`;
+        csvContent += `"Productos Activos: ${currentProducts.filter(p => p.is_active).length}"\n`; // ✅ CORREGIDO
+        csvContent += `"Productos Inactivos: ${currentProducts.filter(p => !p.is_active).length}"\n`; // ✅ CORREGIDO
         csvContent += `"\n"`;
         
         // Detalle de productos
         csvContent += `"DETALLE DE PRODUCTOS"\n`;
         csvContent += `"ID","Nombre","Descripción","Categoría","Precio","Stock","Stock Mínimo","Valor Total","Estado","Fecha Creación"\n`;
         
+        // ✅ USAR currentProducts en el forEach
         currentProducts.forEach(product => {
             const valorTotal = (product.price || 0) * (product.stock || 0);
             const estado = product.is_active ? 'ACTIVO' : 'INACTIVO';
@@ -2658,11 +2659,15 @@ function updateSidebarElements(stats) {
 }
 
 // 28. Actualizar alertas de stock
+// CORREGIR la función updateStockAlerts
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
     if (!container) return;
     
-    const lowStockProducts = currentProducts.filter(p => p.stock > 0 && p.stock <= p.min_stock);
+    // ✅ USAR currentProducts en lugar de products
+    const lowStockProducts = currentProducts.filter(p => 
+        p.stock > 0 && p.stock <= (p.min_stock || 0)
+    );
     const outOfStockProducts = currentProducts.filter(p => p.stock === 0);
     
     container.innerHTML = '';
@@ -2692,7 +2697,6 @@ function updateStockAlerts() {
         container.appendChild(item);
     });
 }
-
 // 29. Mostrar notificaciones
 function showNotification(message, type) {
     const existingNotifications = document.querySelectorAll('.notification');
@@ -3557,6 +3561,7 @@ window.convertUrlToBase64 = convertUrlToBase64;
 window.showImagePreview = showImagePreview;
 window.clearImagePreview = clearImagePreview;
 window.isValidUrl = isValidUrl;
+
 
 
 
