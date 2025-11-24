@@ -22725,63 +22725,94 @@ def get_proximas_entregas():
 @app.route('/api/compras/stats', methods=['GET'])
 @login_required
 def get_compras_stats():
-    """Obtener estadísticas de compras"""
+    """Obtener estadísticas de compras - CORREGIDA"""
     try:
         from sqlalchemy import text
         
-        # Total compras
-        total_query = text("""
-            SELECT ISNULL(SUM(total), 0) 
+        client_id = current_user.client_id
+        print(f"📊 Obteniendo stats de compras para cliente: {client_id}")
+        
+        # 1. TOTAL COMPRAS (suma de órdenes no canceladas)
+        total_compras_query = text("""
+            SELECT COALESCE(SUM(total), 0) 
             FROM ordenes_compra 
-            WHERE client_id = :client_id
+            WHERE client_id = :client_id 
             AND estado NOT IN ('cancelado')
         """)
-        total_compras = db.session.execute(total_query, {'client_id': current_user.client_id}).scalar() or 0
         
-        # Órdenes pendientes
-        pendientes_query = text("""
+        total_compras = db.session.execute(total_compras_query, {
+            'client_id': client_id
+        }).scalar() or 0
+        
+        print(f"💰 Total compras: ${total_compras}")
+
+        # 2. ÓRDENES ACTIVAS (pendientes, en-proceso, pagadas)
+        ordenes_activas_query = text("""
             SELECT COUNT(*) 
             FROM ordenes_compra 
             WHERE client_id = :client_id 
-            AND estado IN ('pendiente', 'pagado')
+            AND estado IN ('pendiente', 'en-proceso', 'pagado')
         """)
-        ordenes_pendientes = db.session.execute(pendientes_query, {'client_id': current_user.client_id}).scalar() or 0
         
-        # Proveedores activos
-        proveedores_query = text("""
+        ordenes_activas = db.session.execute(ordenes_activas_query, {
+            'client_id': client_id
+        }).scalar() or 0
+        
+        print(f"📋 Órdenes activas: {ordenes_activas}")
+
+        # 3. ENTREGAS PENDIENTES (órdenes con fecha de entrega futura)
+        entregas_pendientes_query = text("""
+            SELECT COUNT(*) 
+            FROM ordenes_compra 
+            WHERE client_id = :client_id 
+            AND estado IN ('pendiente', 'en-proceso', 'pagado')
+            AND fecha_entrega >= CURRENT_DATE
+        """)
+        
+        entregas_pendientes = db.session.execute(entregas_pendientes_query, {
+            'client_id': client_id
+        }).scalar() or 0
+        
+        print(f"📦 Entregas pendientes: {entregas_pendientes}")
+
+        # 4. PROVEEDORES ACTIVOS
+        proveedores_activos_query = text("""
             SELECT COUNT(*) 
             FROM proveedores 
             WHERE client_id = :client_id 
             AND estado = 'activo'
         """)
-        proveedores_activos = db.session.execute(proveedores_query, {'client_id': current_user.client_id}).scalar() or 0
         
-        # Entregas pendientes (órdenes por recibir)
-        entregas_query = text("""
-            SELECT COUNT(*) 
-            FROM ordenes_compra 
-            WHERE client_id = :client_id 
-            AND estado IN ('pendiente', 'pagado')
-            AND fecha_entrega >= CAST(NOW() AS DATE)
-        """)
-        entregas_pendientes = db.session.execute(entregas_query, {'client_id': current_user.client_id}).scalar() or 0
+        proveedores_activos = db.session.execute(proveedores_activos_query, {
+            'client_id': client_id
+        }).scalar() or 0
+        
+        print(f"🏢 Proveedores activos: {proveedores_activos}")
+
+        stats = {
+            'total_compras': float(total_compras),
+            'ordenes_pendientes': ordenes_activas,
+            'proveedores_activos': proveedores_activos,
+            'entregas_pendientes': entregas_pendientes
+        }
+        
+        print(f"✅ Stats calculadas: {stats}")
         
         return jsonify({
             'success': True,
-            'stats': {
-                'total_compras': float(total_compras),
-                'ordenes_pendientes': ordenes_pendientes,
-                'proveedores_activos': proveedores_activos,
-                'entregas_pendientes': entregas_pendientes
-            }
+            'stats': stats
         })
         
     except Exception as e:
         print(f"❌ Error obteniendo stats de compras: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Datos por defecto en caso de error
         return jsonify({
             'success': True,
             'stats': {
-                'total_compras': 0,
+                'total_compras': 0.0,
                 'ordenes_pendientes': 0,
                 'proveedores_activos': 0,
                 'entregas_pendientes': 0
@@ -23059,6 +23090,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
