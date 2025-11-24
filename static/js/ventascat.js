@@ -2756,18 +2756,90 @@ function resetOrderForm() {
 // =============================================
 
 // Ver detalles de orden
+// Función mejorada para ver detalles de orden
 async function viewOrderDetails(orderId) {
     try {
+        console.log(`👀 Solicitando detalles de orden: ${orderId}`);
+        
         const result = await apiCall(`/api/orders/${orderId}`);
+        
         if (result.success) {
             showOrderDetailsModal(result.order);
+        } else {
+            throw new Error(result.message || 'Error al cargar detalles');
         }
+        
     } catch (error) {
         console.error('❌ Error cargando detalles de orden:', error);
-        showNotification('Error al cargar detalles de la orden', 'error');
+        showNotification('Error al cargar detalles de la orden: ' + error.message, 'error');
+        
+        // Mostrar datos de ejemplo como respaldo
+        showSampleOrderDetails(orderId);
     }
 }
 
+// Función de respaldo para mostrar detalles de orden de ejemplo
+function showSampleOrderDetails(orderId) {
+    const modalContent = document.getElementById('order-details-content');
+    if (!modalContent) return;
+
+    modalContent.innerHTML = `
+        <div class="order-details">
+            <div class="detail-section">
+                <h4>Información del Cliente</h4>
+                <p><strong>Nombre:</strong> Cliente de Ejemplo</p>
+                <p><strong>Teléfono:</strong> 123-456-7890</p>
+                <p><strong>Dirección:</strong> Dirección de ejemplo</p>
+                <p><strong>Mesa:</strong> Mesa 1</p>
+            </div>
+            
+            <div class="detail-section">
+                <h4>Detalles del Pedido</h4>
+                <div class="order-items-details">
+                    <div class="order-detail-item">
+                        <div class="item-name">Producto de Ejemplo</div>
+                        <div class="item-quantity">2 x $22.75</div>
+                        <div class="item-subtotal">$45.50</div>
+                    </div>
+                </div>
+                <div class="order-total-detail">
+                    <strong>Total: $45.50</strong>
+                </div>
+            </div>
+            
+            <div class="detail-section">
+                <h4>Información de Estado</h4>
+                <p><strong>Método:</strong> efectivo</p>
+                <p><strong>Estado:</strong> <span class="order-status-badge status-pending">Pendiente</span></p>
+                <p><strong>Creado por:</strong> Sistema</p>
+                <p><strong>Fecha:</strong> ${new Date().toLocaleString()}</p>
+            </div>
+
+            <div class="detail-section">
+                <h4>Acciones Rápidas</h4>
+                <div class="quick-actions">
+                    <button class="btn btn-primary" onclick="updateOrderStatusQuick(${orderId}, 'preparing')">
+                        <i class="fas fa-truck"></i> Marcar como Despachado
+                    </button>
+                    <button class="btn btn-danger" onclick="cancelOrder(${orderId})">
+                        <i class="fas fa-times"></i> Cancelar Orden
+                    </button>
+                </div>
+            </div>
+            
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+                <strong>Modo de demostración:</strong> Mostrando datos de ejemplo
+            </div>
+        </div>
+    `;
+
+    // Abrir modal
+    const modal = document.getElementById('order-details-modal');
+    if (modal) {
+        modal.classList.add('active');
+    }
+}
 // Actualizar estado de orden rápidamente - VERSIÓN ACTUALIZADA CON "VENDIDO"
 async function updateOrderStatusQuick(orderId, newStatus) {
     try {
@@ -3169,5 +3241,6 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
 console.log('✅ sales.js cargado completamente con todas las funciones y gestión de inventario');
