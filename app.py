@@ -12542,7 +12542,7 @@ def orders_api():
                     'id': order.id,
                     'customer_name': order.customer_name,
                     'customer_phone': order.customer_phone,
-                    'delivery_address': order.delivery_address,
+                    'delivery_address': order.delivery_address or '',
                     'table_number': order.table_number,
                     'total': float(order.total) if order.total else 0.0,
                     'payment_method': order.payment_method,
@@ -12572,8 +12572,8 @@ def orders_api():
             data = request.get_json()
             print(f"📥 Datos recibidos para nueva orden: {data}")
             
-            # Validar datos requeridos
-            required_fields = ['customer_name', 'customer_phone', 'delivery_address', 'payment_method']
+            # Validar datos requeridos - CORREGIDO: delivery_address no es NOT NULL
+            required_fields = ['customer_name', 'customer_phone', 'payment_method']
             for field in required_fields:
                 if not data.get(field):
                     return jsonify({
@@ -12581,7 +12581,7 @@ def orders_api():
                         'message': f'Campo requerido faltante: {field}'
                     }), 400
             
-            # 1. Insertar la orden principal (SIN client_id)
+            # 1. Insertar la orden principal
             order_insert_query = text("""
                 INSERT INTO orders (
                     customer_name, customer_phone, delivery_address, 
@@ -12598,13 +12598,13 @@ def orders_api():
             user_id = getattr(g, 'user', None)
             created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
             
-            # Ejecutar inserción de orden
+            # Ejecutar inserción de orden - CORREGIDO: delivery_address puede ser None
             result = db.session.execute(
                 order_insert_query,
                 {
                     'customer_name': data['customer_name'],
                     'customer_phone': data['customer_phone'],
-                    'delivery_address': data['delivery_address'],
+                    'delivery_address': data.get('delivery_address'),  # Ahora puede ser None
                     'table_number': data.get('table_number'),
                     'total': float(data.get('total', 0)),
                     'payment_method': data['payment_method'],
@@ -22427,6 +22427,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
