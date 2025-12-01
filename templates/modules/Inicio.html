@@ -3,60 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard - A&D</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <title>Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inicio.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+    <!-- Overlay para móviles -->
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+    
+    <!-- Botón toggle para móviles -->
+    <button class="sidebar-toggle-mobile" id="sidebarToggle">
+        <i class="fas fa-bars"></i>
+    </button>
+
     <div class="dashboard-container">
         <!-- Sidebar izquierdo -->
-        <aside class="dashboard-sidebar">
+        <aside class="dashboard-sidebar" id="dashboardSidebar">
+            <button class="sidebar-close" id="sidebarClose">
+                <i class="fas fa-times"></i>
+            </button>
+            
             <div class="sidebar-header">
-                <h2><i class="fas fa-chart-line"></i> Dashboard A&D</h2>
-            </div>
-            
-            <div class="sidebar-section">
-                <h3>Resumen General</h3>
-                <div class="stats-card">
-                    <div class="stats-number" id="total-clients">0</div>
-                    <div class="stats-label">Clientes Totales</div>
-                </div>
-                <div class="stats-card">
-                    <div class="stats-number" id="active-projects">0</div>
-                    <div class="stats-label">Proyectos Activos</div>
-                </div>
-                <div class="stats-card">
-                    <div class="stats-number" id="monthly-revenue">$0</div>
-                    <div class="stats-label">Ingresos Mensuales</div>
+                <h2><i class="fas fa-chart-line"></i> Dashboard</h2>
+                <div class="user-info">
+                    <div class="user-avatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div class="user-details">
+                        <div class="user-name">Administrador</div>
+                        <div class="user-position">Supervisor General</div>
+                    </div>
                 </div>
             </div>
             
+            <!-- Clientes Asignados -->
             <div class="sidebar-section">
-                <h3>Fechas Importantes</h3>
-                <div class="reminder-item">
-                    <div class="reminder-date">15 Oct 2024</div>
-                    <div class="reminder-text">Reunión con Cliente XYZ</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-date">20 Oct 2024</div>
-                    <div class="reminder-text">Entrega Proyecto Alpha</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-date">25 Oct 2024</div>
-                    <div class="reminder-text">Vencimiento Pago</div>
-                </div>
-            </div>
-            
-            <div class="sidebar-section">
-                <h3>Recordatorios</h3>
-                <div class="reminder-item">
-                    <div class="reminder-text">Llamar a proveedor</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-text">Actualizar documentación</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-text">Revisar contratos pendientes</div>
+                <h3>Clientes Asignados</h3>
+                <div id="clientes-lista">
+                    <div class="cliente-item loading">
+                        <i class="fas fa-spinner fa-spin"></i> Cargando clientes...
+                    </div>
                 </div>
             </div>
         </aside>
@@ -65,23 +51,15 @@
         <main class="dashboard-main">
             <!-- Top Bar -->
             <header class="dashboard-topbar">
-                <div class="search-bar">
-                    <input type="text" placeholder="Buscar clientes, proyectos...">
+                <div class="topbar-left">
+                    <div class="company-info">
+                        <span class="client-name">Panel Principal</span>
+                    </div>
                 </div>
                 
-                <nav class="dashboard-tabs">
-                    <button class="tab active">Inicio</button>
-                    <button class="tab">Clientes</button>
-                    <button class="tab">Calendario</button>
-                </nav>
-                
                 <div class="topbar-actions">
-                    <button class="notification-bell">
-                        <i class="fas fa-bell"></i>
-                        <span class="notification-badge">3</span>
-                    </button>
                     <button class="logout-btn" onclick="logout()">
-                        <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
+                        <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Cerrar Sesión</span>
                     </button>
                 </div>
             </header>
@@ -90,108 +68,225 @@
             <div class="dashboard-content">
                 <!-- Filtros de fecha -->
                 <div class="date-filters">
-                    <label for="start-date">Fecha Inicio:</label>
-                    <input type="date" id="start-date" class="date-input">
-                    
-                    <label for="end-date">Fecha Fin:</label>
-                    <input type="date" id="end-date" class="date-input">
-                    
-                    <button class="update-btn" onclick="updateDashboard()">
-                        <i class="fas fa-sync-alt"></i> Actualizar
-                    </button>
+                    <div class="filters-row">
+                        <div class="filter-group">
+                            <label for="start-date">Fecha Inicio:</label>
+                            <input type="date" id="start-date" class="date-input">
+                        </div>
+                        <div class="filter-group">
+                            <label for="end-date">Fecha Fin:</label>
+                            <input type="date" id="end-date" class="date-input">
+                        </div>
+                        <button class="update-btn" onclick="actualizarDashboardCompleto()">
+                            <i class="fas fa-sync-alt"></i> <span class="btn-text">Actualizar Todo</span>
+                        </button>
+                    </div>
                 </div>
                 
-                <!-- Tarjetas de resumen -->
+                <!-- Tarjetas de resumen MEJORADAS -->
                 <div class="summary-cards">
-                    <div class="summary-card">
-                        <h3>Ventas del Mes</h3>
-                        <div class="value">$24,580</div>
-                        <div class="trend">+12.5% vs mes anterior</div>
+                    <div class="summary-card highlight">
+                        <div class="card-icon">
+                            <i class="fas fa-dollar-sign"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Ingresos Totales</h3>
+                            <div class="value" id="ingresos-totales">$0</div>
+                            <div class="trend" id="trend-ingresos">Cargando...</div>
+                            <div class="sub-info" id="detalle-ingresos">Ventas: $0 | Servicios: $0</div>
+                        </div>
                     </div>
                     <div class="summary-card">
-                        <h3>Nuevos Clientes</h3>
-                        <div class="value">42</div>
-                        <div class="trend">+8.2% vs mes anterior</div>
+                        <div class="card-icon">
+                            <i class="fas fa-chart-bar"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Rendimiento Mensual</h3>
+                            <div class="value" id="rendimiento-mensual">0%</div>
+                            <div class="trend" id="trend-rendimiento">vs mes anterior</div>
+                            <div class="sub-info" id="detalle-rendimiento">Meta: $0 | Alcanzado: 0%</div>
+                        </div>
                     </div>
                     <div class="summary-card">
-                        <h3>Tickets Abiertos</h3>
-                        <div class="value">18</div>
-                        <div class="trend negative">-5.3% vs mes anterior</div>
+                        <div class="card-icon">
+                            <i class="fas fa-shopping-cart"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Ventas del Día</h3>
+                            <div class="value" id="ventas-hoy">0</div>
+                            <div class="trend" id="trend-ventas">Cargando...</div>
+                            <div class="sub-info" id="detalle-ventas">Online: 0 | Presencial: 0</div>
+                        </div>
                     </div>
                     <div class="summary-card">
-                        <h3>Satisfacción Cliente</h3>
-                        <div class="value">94%</div>
-                        <div class="trend">+2.1% vs mes anterior</div>
+                        <div class="card-icon">
+                            <i class="fas fa-utensils"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Menú Digital</h3>
+                            <div class="value" id="pedidos-activos">0</div>
+                            <div class="trend" id="trend-pedidos">pedidos activos</div>
+                            <div class="sub-info" id="detalle-pedidos">Preparación: 0 | Listos: 0</div>
+                        </div>
+                    </div>
+                    <div class="summary-card warning">
+                        <div class="card-icon">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Stock Crítico</h3>
+                            <div class="value" id="stock-critico">0</div>
+                            <div class="trend negative">productos</div>
+                            <div class="sub-info" id="detalle-stock">Necesitan atención inmediata</div>
+                        </div>
+                    </div>
+                    <div class="summary-card">
+                        <div class="card-icon">
+                            <i class="fas fa-users"></i>
+                        </div>
+                        <div class="card-content">
+                            <h3>Satisfacción</h3>
+                            <div class="value" id="satisfaccion-clientes">0%</div>
+                            <div class="trend" id="trend-satisfaccion">Cargando...</div>
+                            <div class="sub-info" id="detalle-satisfaccion">Reseñas: 0 | Rating: 0/5</div>
+                        </div>
                     </div>
                 </div>
                 
-                <!-- Secciones de contenido -->
-                <div class="dashboard-sections">
-                    <!-- Top Clientes -->
-                    <section class="dashboard-section">
-                        <div class="section-header">
-                            <h2>Top Clientes</h2>
-                            <button class="update-btn small">Ver Todos</button>
+                <!-- Métricas Avanzadas -->
+                <div class="metricas-avanzadas">
+                    <div class="metrica-card">
+                        <div class="metrica-header">
+                            <div class="metrica-title">Flujo de Caja</div>
+                            <i class="fas fa-exchange-alt"></i>
                         </div>
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Cliente</th>
-                                    <th>Ventas</th>
-                                    <th>Estado</th>
-                                </tr>
-                            </thead>
-                            <tbody id="top-clients-table">
-                                <!-- Los datos se cargarán por API -->
-                            </tbody>
-                        </table>
-                    </section>
+                        <div class="metrica-value" id="flujo-caja">$0</div>
+                        <div class="metrica-trend" id="trend-flujo-caja">Cargando...</div>
+                        <div class="metrica-details" id="detalle-flujo-caja">Entradas: $0 | Salidas: $0</div>
+                    </div>
                     
-                    <!-- Rendimiento por Categorías -->
+                    <div class="metrica-card">
+                        <div class="metrica-header">
+                            <div class="metrica-title">Margen de Ganancia</div>
+                            <i class="fas fa-percentage"></i>
+                        </div>
+                        <div class="metrica-value" id="margen-ganancia">0%</div>
+                        <div class="metrica-trend" id="trend-margen">Cargando...</div>
+                        <div class="metrica-details" id="detalle-margen">Ingresos: $0 | Costos: $0</div>
+                    </div>
+                    
+                    <div class="metrica-card">
+                        <div class="metrica-header">
+                            <div class="metrica-title">Eficiencia Operativa</div>
+                            <i class="fas fa-tachometer-alt"></i>
+                        </div>
+                        <div class="metrica-value" id="eficiencia-operativa">0%</div>
+                        <div class="metrica-trend" id="trend-eficiencia">Cargando...</div>
+                        <div class="metrica-details" id="detalle-eficiencia">Tiempo promedio: 0 min</div>
+                    </div>
+                    
+                    <div class="metrica-card">
+                        <div class="metrica-header">
+                            <div class="metrica-title">Rotación de Inventario</div>
+                            <i class="fas fa-undo-alt"></i>
+                        </div>
+                        <div class="metrica-value" id="rotacion-inventario">0x</div>
+                        <div class="metrica-trend" id="trend-rotacion">Cargando...</div>
+                        <div class="metrica-details" id="detalle-rotacion">Ventas: 0 | Stock: 0</div>
+                    </div>
+                </div>
+    
+                    <!-- Rendimiento por Negocio -->
                     <section class="dashboard-section">
                         <div class="section-header">
-                            <h2>Rendimiento por Categorías</h2>
+                            <h2><i class="fas fa-chart-pie"></i> Rendimiento por Negocio</h2>
                         </div>
-                        <div class="chart-container" id="categories-chart">
-                            <!-- Gráfico se cargará por API -->
-                            <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--color-gray-dark);">
-                                Gráfico de categorías
+                        <div class="chart-container" id="negocios-chart">
+                            <div class="chart-placeholder">
+                                <i class="fas fa-chart-pie"></i>
+                                <p>Gráfico de Rendimiento</p>
+                                <small>Los datos se cargarán automáticamente</small>
                             </div>
                         </div>
                     </section>
                     
-                    <!-- Resumen de Estados -->
+                    <!-- Análisis de Clientes -->
                     <section class="dashboard-section">
                         <div class="section-header">
-                            <h2>Resumen de Estados</h2>
+                            <h2><i class="fas fa-user-chart"></i> Análisis de Clientes</h2>
+                        </div>
+                        <div class="performance-grid">
+                            <div class="performance-item">
+                                <div class="performance-label">Comportamiento de Compra</div>
+                                <div class="performance-value" id="frecuencia-compra">0</div>
+                                <div class="performance-trend">compras/cliente</div>
+                            </div>
+                            <div class="performance-item">
+                                <div class="performance-label">Valor de Transacción</div>
+                                <div class="performance-value" id="valor-transaccion">$0</div>
+                                <div class="performance-trend">promedio</div>
+                            </div>
+                            <div class="performance-item">
+                                <div class="performance-label">Segmentación</div>
+                                <div class="performance-value" id="segmentacion-clientes">0</div>
+                                <div class="performance-trend">segmentos activos</div>
+                            </div>
+                        </div>
+                    </section>
+                    
+                    <!-- Actividad Reciente -->
+                    <section class="dashboard-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-history"></i> Actividad Reciente</h2>
+                            <button class="update-btn small" onclick="cargarActividadReciente()">
+                                <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
+                            </button>
+                        </div>
+                        <div class="activity-list" id="actividad-reciente">
+                            <div class="activity-item loading">
+                                <i class="fas fa-spinner fa-spin"></i> Cargando actividad...
+                            </div>
+                        </div>
+                    </section>
+                    
+                    <!-- Métricas Clave -->
+                    <section class="dashboard-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-tachometer-alt"></i> Métricas Clave</h2>
                         </div>
                         <div class="status-summary">
                             <div class="status-item">
-                                <div class="count" id="status-active">0</div>
-                                <div class="label">Activos</div>
+                                <div class="count" id="metric-clientes">0</div>
+                                <div class="label">Clientes Activos</div>
                             </div>
                             <div class="status-item">
-                                <div class="count" id="status-pending">0</div>
-                                <div class="label">Pendientes</div>
+                                <div class="count" id="metric-productos">0</div>
+                                <div class="label">Productos</div>
                             </div>
                             <div class="status-item">
-                                <div class="count" id="status-completed">0</div>
-                                <div class="label">Completados</div>
+                                <div class="count" id="metric-transacciones">0</div>
+                                <div class="label">Transacciones/Día</div>
                             </div>
                             <div class="status-item">
-                                <div class="count" id="status-cancelled">0</div>
-                                <div class="label">Cancelados</div>
+                                <div class="count" id="metric-tickets">0</div>
+                                <div class="label">Tickets Abiertos</div>
                             </div>
                         </div>
                     </section>
                     
-                    <!-- Alertas del Sistema -->
+                    <!-- Alertas del Sistema MEJORADAS -->
                     <section class="dashboard-section full-width">
                         <div class="section-header">
-                            <h2>Alertas del Sistema</h2>
+                            <h2><i class="fas fa-bell"></i> Alertas y Notificaciones</h2>
+                            <button class="update-btn small" onclick="actualizarAlertas()">
+                                <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
+                            </button>
                         </div>
                         <div class="alert-list" id="system-alerts">
-                            <!-- Las alertas se cargarán por API -->
+                            <div class="alert-item info">
+                                <i class="fas fa-info-circle"></i>
+                                <span>Bienvenido al panel de control. Los datos se están cargando...</span>
+                            </div>
                         </div>
                     </section>
                 </div>
@@ -200,5 +295,415 @@
     </div>
 
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+    <script>
+        // Funciones para cargar datos del dashboard
+        async function cargarClientesAsignados() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const clientes = [
+                    { id: 1, nombre: "Restaurante La Casona", estado: "Activo", modulos: 5 },
+                    { id: 2, nombre: "Café del Centro", estado: "Activo", modulos: 4 },
+                    { id: 3, nombre: "Bar El Rincón", estado: "Inactivo", modulos: 3 },
+                    { id: 4, nombre: "Pizzería Napoli", estado: "Activo", modulos: 6 }
+                ];
+                
+                const lista = document.getElementById('clientes-lista');
+                
+                lista.innerHTML = '';
+                clientes.forEach(cliente => {
+                    const div = document.createElement('div');
+                    div.className = `cliente-item ${cliente.estado.toLowerCase()}`;
+                    div.innerHTML = `
+                        <div class="cliente-nombre">${cliente.nombre}</div>
+                        <div class="cliente-estado">${cliente.estado}</div>
+                        <div class="cliente-modulos">${cliente.modulos} módulos</div>
+                    `;
+                    div.onclick = () => seleccionarCliente(cliente.id);
+                    lista.appendChild(div);
+                });
+            } catch (error) {
+                console.error('Error cargando clientes:', error);
+                document.getElementById('clientes-lista').innerHTML = 
+                    '<div class="cliente-item error">Error cargando clientes</div>';
+            }
+        }
+
+        async function cargarModulosSistema() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const modulos = [
+                    { id: 'facturacion', nombre: 'Facturación', descripcion: 'Gestión de ventas y facturas', estado: 'active', icono: 'fas fa-file-invoice', metrica: '125 ventas', uso: 85 },
+                    { id: 'menu-digital', nombre: 'Menú Digital', descripcion: 'Gestión de pedidos y menús', estado: 'active', icono: 'fas fa-utensils', metrica: '42 pedidos', uso: 72 },
+                    { id: 'contabilidad', nombre: 'Contabilidad', descripcion: 'Control financiero y reportes', estado: 'active', icono: 'fas fa-calculator', metrica: '$12,580', uso: 68 },
+                    { id: 'productos', nombre: 'Productos', descripcion: 'Gestión de inventario y productos', estado: 'active', icono: 'fas fa-boxes', metrica: '245 productos', uso: 91 },
+                    { id: 'recetas', nombre: 'Recetas', descripcion: 'Control de costos y recetas', estado: 'active', icono: 'fas fa-book', metrica: '58 recetas', uso: 63 },
+                    { id: 'compras', nombre: 'Compras', descripcion: 'Gestión de proveedores y compras', estado: 'active', icono: 'fas fa-shopping-cart', metrica: '15 proveedores', uso: 47 }
+                ];
+                
+                const grid = document.getElementById('modulos-grid');
+                
+                grid.innerHTML = '';
+                modulos.forEach(modulo => {
+                    const card = document.createElement('div');
+                    card.className = `module-card ${modulo.estado}`;
+                    card.innerHTML = `
+                        <div class="module-header">
+                            <div class="module-icon">
+                                <i class="${modulo.icono}"></i>
+                            </div>
+                            <h4>${modulo.nombre}</h4>
+                            <span class="module-badge ${modulo.estado}">${modulo.estado}</span>
+                        </div>
+                        <div class="module-description">${modulo.descripcion}</div>
+                        <div class="module-stats">
+                            <span class="module-stat">${modulo.metrica}</span>
+                            <span class="module-usage">${modulo.uso}% uso</span>
+                        </div>
+                    `;
+                    card.onclick = () => irAModulo(modulo.id);
+                    grid.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Error cargando módulos:', error);
+                document.getElementById('modulos-grid').innerHTML = 
+                    '<div class="module-card error">Error cargando módulos</div>';
+            }
+        }
+
+        async function cargarMetricasPrincipales() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const metricas = {
+                    ingresosTotales: '24,580',
+                    ventasHoy: '42',
+                    pedidosActivos: '18',
+                    stockCritico: '7',
+                    satisfaccion: '94',
+                    rendimiento: '78',
+                    totalClientes: '156',
+                    totalProductos: '245',
+                    transaccionesDia: '342',
+                    ticketsAbiertos: '12',
+                    negociosActivos: '8',
+                    modulosActivos: '24',
+                    ingresosHoy: '2,850',
+                    ventasPendientes: '9'
+                };
+                
+                // Actualizar tarjetas principales
+                document.getElementById('ingresos-totales').textContent = `$${metricas.ingresosTotales}`;
+                document.getElementById('ventas-hoy').textContent = metricas.ventasHoy;
+                document.getElementById('pedidos-activos').textContent = metricas.pedidosActivos;
+                document.getElementById('stock-critico').textContent = metricas.stockCritico;
+                document.getElementById('satisfaccion-clientes').textContent = `${metricas.satisfaccion}%`;
+                document.getElementById('rendimiento-mensual').textContent = `${metricas.rendimiento}%`;
+                
+                // Actualizar métricas clave
+                document.getElementById('metric-clientes').textContent = metricas.totalClientes;
+                document.getElementById('metric-productos').textContent = metricas.totalProductos;
+                document.getElementById('metric-transacciones').textContent = metricas.transaccionesDia;
+                document.getElementById('metric-tickets').textContent = metricas.ticketsAbiertos;
+                
+                // Actualizar sidebar
+                document.getElementById('total-negocios').textContent = metricas.negociosActivos;
+                document.getElementById('total-modulos').textContent = metricas.modulosActivos;
+                document.getElementById('ingresos-hoy').textContent = `$${metricas.ingresosHoy}`;
+                document.getElementById('ventas-pendientes').textContent = metricas.ventasPendientes;
+                
+                // Actualizar detalles
+                document.getElementById('detalle-ingresos').textContent = `Ventas: $18,420 | Servicios: $6,160`;
+                document.getElementById('detalle-ventas').textContent = `Online: 28 | Presencial: 14`;
+                document.getElementById('detalle-pedidos').textContent = `Preparación: 12 | Listos: 6`;
+                document.getElementById('detalle-rendimiento').textContent = `Meta: $30,000 | Alcanzado: 82%`;
+                document.getElementById('detalle-satisfaccion').textContent = `Reseñas: 42 | Rating: 4.7/5`;
+                document.getElementById('detalle-stock').textContent = `Necesitan atención inmediata`;
+                
+                // Actualizar tendencias
+                document.getElementById('trend-ingresos').textContent = '+12.5% vs mes anterior';
+                document.getElementById('trend-ventas').textContent = '+8.2% vs ayer';
+                document.getElementById('trend-pedidos').textContent = '-5.3% vs semana anterior';
+                document.getElementById('trend-rendimiento').textContent = '+2.1% vs mes anterior';
+                document.getElementById('trend-satisfaccion').textContent = '+1.8% vs mes anterior';
+                
+            } catch (error) {
+                console.error('Error cargando métricas:', error);
+            }
+        }
+
+        async function cargarMetricasAvanzadas() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const metricas = {
+                    flujoCaja: '8,420',
+                    margenGanancia: '32',
+                    eficienciaOperativa: '78',
+                    rotacionInventario: '4.2',
+                    entradas: '12,580',
+                    salidas: '4,160',
+                    ingresos: '24,580',
+                    costos: '16,720',
+                    tiempoPromedio: '18',
+                    ventasInventario: '1,250',
+                    stockTotal: '298'
+                };
+                
+                // Actualizar métricas avanzadas
+                document.getElementById('flujo-caja').textContent = `$${metricas.flujoCaja}`;
+                document.getElementById('margen-ganancia').textContent = `${metricas.margenGanancia}%`;
+                document.getElementById('eficiencia-operativa').textContent = `${metricas.eficienciaOperativa}%`;
+                document.getElementById('rotacion-inventario').textContent = `${metricas.rotacionInventario}x`;
+                
+                // Actualizar tendencias
+                document.getElementById('trend-flujo-caja').textContent = '+15.3% vs mes anterior';
+                document.getElementById('trend-margen').textContent = '+2.8% vs mes anterior';
+                document.getElementById('trend-eficiencia').textContent = '+5.1% vs mes anterior';
+                document.getElementById('trend-rotacion').textContent = '+0.7x vs mes anterior';
+                
+                // Actualizar detalles
+                document.getElementById('detalle-flujo-caja').textContent = `Entradas: $${metricas.entradas} | Salidas: $${metricas.salidas}`;
+                document.getElementById('detalle-margen').textContent = `Ingresos: $${metricas.ingresos} | Costos: $${metricas.costos}`;
+                document.getElementById('detalle-eficiencia').textContent = `Tiempo promedio: ${metricas.tiempoPromedio} min`;
+                document.getElementById('detalle-rotacion').textContent = `Ventas: ${metricas.ventasInventario} | Stock: ${metricas.stockTotal}`;
+                
+            } catch (error) {
+                console.error('Error cargando métricas avanzadas:', error);
+            }
+        }
+
+        async function cargarRendimientoPersonal() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const data = {
+                    productividad: '78',
+                    horas: '168',
+                    cumplimiento: '85'
+                };
+                
+                document.getElementById('productividad-promedio').textContent = `${data.productividad}%`;
+                document.getElementById('horas-trabajadas').textContent = data.horas;
+                document.getElementById('cumplimiento-metas').textContent = `${data.cumplimiento}%`;
+                
+                document.getElementById('trend-productividad').textContent = '+4.2% vs mes anterior';
+                document.getElementById('trend-horas').textContent = '+12h vs mes anterior';
+                document.getElementById('trend-metas').textContent = '+7.5% vs mes anterior';
+                
+            } catch (error) {
+                console.error('Error cargando rendimiento personal:', error);
+            }
+        }
+
+        async function cargarAnalisisClientes() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const data = {
+                    frecuenciaCompra: '3.2',
+                    valorTransaccion: '42.50',
+                    segmentosActivos: '5'
+                };
+                
+                document.getElementById('frecuencia-compra').textContent = data.frecuenciaCompra;
+                document.getElementById('valor-transaccion').textContent = `$${data.valorTransaccion}`;
+                document.getElementById('segmentacion-clientes').textContent = data.segmentosActivos;
+                
+            } catch (error) {
+                console.error('Error cargando análisis de clientes:', error);
+            }
+        }
+
+        async function cargarIndicadoresCalidad() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const data = {
+                    satisfaccionNegocio: '92',
+                    tiempoRespuesta: '8',
+                    resolucionIncidencias: '96'
+                };
+                
+                document.getElementById('satisfaccion-negocio').textContent = `${data.satisfaccionNegocio}%`;
+                document.getElementById('tiempo-respuesta').textContent = `${data.tiempoRespuesta}min`;
+                document.getElementById('resolucion-incidencias').textContent = `${data.resolucionIncidencias}%`;
+                
+                document.getElementById('trend-satisfaccion-negocio').textContent = '+3.1% vs mes anterior';
+                document.getElementById('trend-tiempo-respuesta').textContent = '-2min vs mes anterior';
+                document.getElementById('trend-resolucion').textContent = '+4.2% vs mes anterior';
+                
+            } catch (error) {
+                console.error('Error cargando indicadores de calidad:', error);
+            }
+        }
+
+        async function cargarActividadReciente() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const actividades = [
+                    { tipo: 'venta', titulo: 'Nueva venta registrada', detalles: 'Cliente: Café del Centro - Monto: $125.00', tiempo: 'Hace 5 min', icono: 'fas fa-shopping-cart', color: 'success' },
+                    { tipo: 'pedido', titulo: 'Pedido completado', detalles: 'Pedido #2845 - Tiempo: 18 min', tiempo: 'Hace 12 min', icono: 'fas fa-utensils', color: 'primary' },
+                    { tipo: 'alerta', titulo: 'Stock bajo detectado', detalles: 'Producto: Harina - Stock: 8 unidades', tiempo: 'Hace 25 min', icono: 'fas fa-exclamation-triangle', color: 'warning' },
+                    { tipo: 'pago', titulo: 'Pago procesado', detalles: 'Proveedor: Distribuidora Central - Monto: $2,850.00', tiempo: 'Hace 42 min', icono: 'fas fa-dollar-sign', color: 'info' }
+                ];
+                
+                const contenedor = document.getElementById('actividad-reciente');
+                contenedor.innerHTML = '';
+                
+                actividades.forEach(actividad => {
+                    const item = document.createElement('div');
+                    item.className = 'activity-item';
+                    item.innerHTML = `
+                        <div class="activity-icon ${actividad.color}">
+                            <i class="${actividad.icono}"></i>
+                        </div>
+                        <div class="activity-content">
+                            <div class="activity-title">${actividad.titulo}</div>
+                            <div class="activity-details">${actividad.detalles}</div>
+                            <div class="activity-time">${actividad.tiempo}</div>
+                        </div>
+                    `;
+                    contenedor.appendChild(item);
+                });
+            } catch (error) {
+                console.error('Error cargando actividad reciente:', error);
+            }
+        }
+
+        async function actualizarAlertas() {
+            try {
+                // Simulación de datos - reemplazar con API real
+                const alertas = [
+                    { tipo: 'warning', mensaje: '7 productos con stock crítico', icono: 'fas fa-exclamation-triangle' },
+                    { tipo: 'error', mensaje: '3 facturas pendientes de pago', icono: 'fas fa-file-invoice-dollar' },
+                    { tipo: 'info', mensaje: 'Actualización del sistema disponible', icono: 'fas fa-sync' }
+                ];
+                
+                const contenedor = document.getElementById('system-alerts');
+                const contador = document.getElementById('alertas-count');
+                
+                contenedor.innerHTML = '';
+                alertas.forEach(alerta => {
+                    const item = document.createElement('div');
+                    item.className = `alert-item ${alerta.tipo}`;
+                    item.innerHTML = `
+                        <i class="${alerta.icono}"></i>
+                        <span>${alerta.mensaje}</span>
+                    `;
+                    contenedor.appendChild(item);
+                });
+                
+                contador.textContent = `${alertas.length} alertas`;
+            } catch (error) {
+                console.error('Error actualizando alertas:', error);
+            }
+        }
+
+        async function actualizarDashboardCompleto() {
+            // Mostrar indicador de carga
+            const botonActualizar = document.querySelector('.update-btn');
+            const iconoOriginal = botonActualizar.innerHTML;
+            botonActualizar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Actualizando...';
+            botonActualizar.disabled = true;
+            
+            try {
+                await Promise.all([
+                    cargarClientesAsignados(),
+                    cargarModulosSistema(),
+                    cargarMetricasPrincipales(),
+                    cargarMetricasAvanzadas(),
+                    cargarRendimientoPersonal(),
+                    cargarAnalisisClientes(),
+                    cargarIndicadoresCalidad(),
+                    cargarActividadReciente(),
+                    actualizarAlertas()
+                ]);
+                
+                mostrarNotificacion('✅ Dashboard actualizado correctamente', 'success');
+            } catch (error) {
+                console.error('Error actualizando dashboard:', error);
+                mostrarNotificacion('❌ Error al actualizar el dashboard', 'error');
+            } finally {
+                // Restaurar botón
+                botonActualizar.innerHTML = iconoOriginal;
+                botonActualizar.disabled = false;
+            }
+        }
+
+        function irAModulo(modulo) {
+            // En un entorno real, redirigiría al módulo correspondiente
+            console.log(`Navegando al módulo: ${modulo}`);
+            mostrarNotificacion(`Redirigiendo a ${modulo}...`, 'info');
+        }
+
+        function seleccionarCliente(clienteId) {
+            // Implementar selección de cliente
+            console.log('Cliente seleccionado:', clienteId);
+            mostrarNotificacion(`Cliente ${clienteId} seleccionado`, 'info');
+        }
+
+        function gestionarModulos() {
+            // Implementar gestión de módulos
+            console.log('Gestionar módulos');
+            mostrarNotificacion('Abriendo gestión de módulos...', 'info');
+        }
+
+        function mostrarNotificacion(mensaje, tipo) {
+            // Crear elemento de notificación
+            const notificacion = document.createElement('div');
+            notificacion.className = `notification notification-${tipo}`;
+            notificacion.innerHTML = `
+                <div class="notification-content">
+                    <i class="fas fa-${tipo === 'success' ? 'check' : tipo === 'error' ? 'exclamation-triangle' : 'info-circle'}"></i>
+                    <span>${mensaje}</span>
+                </div>
+                <button class="notification-close" onclick="this.parentElement.remove()">
+                    <i class="fas fa-times"></i>
+                </button>
+                <div class="notification-progress"></div>
+            `;
+            
+            // Agregar al cuerpo del documento
+            document.body.appendChild(notificacion);
+            
+            // Eliminar automáticamente después de 5 segundos
+            setTimeout(() => {
+                if (notificacion.parentElement) {
+                    notificacion.remove();
+                }
+            }, 5000);
+        }
+
+        // Funciones para el manejo del sidebar en móviles
+        function toggleSidebar() {
+            const sidebar = document.getElementById('dashboardSidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.toggle('mobile-open');
+            overlay.classList.toggle('active');
+        }
+
+        function closeSidebar() {
+            const sidebar = document.getElementById('dashboardSidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.remove('mobile-open');
+            overlay.classList.remove('active');
+        }
+
+        // Inicializar dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            // Configurar eventos del sidebar móvil
+            document.getElementById('sidebarToggle').addEventListener('click', toggleSidebar);
+            document.getElementById('sidebarClose').addEventListener('click', closeSidebar);
+            document.getElementById('sidebarOverlay').addEventListener('click', closeSidebar);
+            
+            // Cargar datos iniciales
+            actualizarDashboardCompleto();
+            
+            // Actualizar automáticamente cada 5 minutos
+            setInterval(actualizarDashboardCompleto, 300000);
+        });
+
+        // Manejar redimensionamiento de ventana
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 768) {
+                closeSidebar();
+            }
+        });
+    </script>
 </body>
 </html>
