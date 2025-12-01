@@ -1,4 +1,4 @@
-// static/js/sales.js - VERSIÓN COMPLETA Y ACTUALIZADA
+// static/js/sales.js - VERSIÓN COMPLETA Y CORREGIDA
 
 // Estado global de la aplicación
 let currentSalesState = {
@@ -113,7 +113,10 @@ function setupEventListeners() {
     console.log('✅ Event listeners configurados');
 }
 
-// Función mejorada para manejar errores de API
+// =============================================
+// FUNCIÓN API CALL MEJORADA - VERSIÓN CORREGIDA
+// =============================================
+
 async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`);
@@ -125,40 +128,53 @@ async function apiCall(url, options = {}) {
             ...options
         });
 
+        // Verificar si es un endpoint opcional
+        const isOptionalEndpoint = url.includes('/api/debug/') || url.includes('/api/sales/stats');
+        
         if (!response.ok) {
-            // Si es un 404, no lanzar error para endpoints opcionales
-            if (response.status === 404 && 
-                (url.includes('/api/debug/') || url.includes('/api/sales/stats'))) {
-                console.log(`ℹ️ Endpoint no encontrado (opcional): ${url}`);
+            // Para endpoints opcionales, retornar objeto en lugar de lanzar error
+            if (response.status === 404 && isOptionalEndpoint) {
+                console.log(`ℹ️ Endpoint opcional no encontrado: ${url}`);
                 return { success: false, message: 'Endpoint no disponible' };
             }
-            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
+            
+            // Para otros errores, lanzar excepción
+            const errorText = await response.text();
+            throw new Error(`Error HTTP ${response.status}: ${errorText}`);
         }
 
         const result = await response.json();
         
-        if (!result.success) {
+        // Solo validar success para endpoints no opcionales
+        if (!result.success && !isOptionalEndpoint) {
             throw new Error(result.message || 'Error en la respuesta del servidor');
         }
 
         return result;
+        
     } catch (error) {
         console.error(`❌ Error en API call ${url}:`, error);
         
-        // Mostrar error específico según el tipo
-        if (error.message.includes('500')) {
-            showNotification('Error del servidor. Verifica que las tablas existan.', 'error');
-        } else if (error.message.includes('404')) {
-            // Para endpoints opcionales, no mostrar error
-            if (url.includes('/api/debug/') || url.includes('/api/sales/stats')) {
-                console.log(`ℹ️ Endpoint opcional no disponible: ${url}`);
-                return { success: false, message: 'Endpoint no disponible' };
-            }
-            showNotification('Recurso no encontrado', 'error');
-        } else {
-            showNotification(error.message, 'error');
+        // Verificar si es endpoint opcional
+        const isOptionalEndpoint = url.includes('/api/debug/') || url.includes('/api/sales/stats');
+        
+        if (isOptionalEndpoint) {
+            console.log(`ℹ️ Endpoint opcional no disponible: ${url}`);
+            return { success: false, message: 'Endpoint no disponible' };
         }
         
+        // Mostrar notificación solo para errores críticos
+        if (error.message.includes('500')) {
+            showNotification('Error del servidor. Verifica que el backend esté funcionando.', 'error');
+        } else if (error.message.includes('404')) {
+            showNotification('Recurso no encontrado en el servidor', 'error');
+        } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
+            showNotification('Error de conexión. Verifica que el servidor esté activo.', 'error');
+        } else {
+            showNotification('Error de comunicación: ' + error.message, 'error');
+        }
+        
+        // Para endpoints no opcionales, relanzar el error
         throw error;
     }
 }
@@ -173,29 +189,51 @@ async function initializeSalesTables() {
         } else {
             console.log('ℹ️ Tablas ya existen o no se pudieron crear');
         }
+        return result;
     } catch (error) {
         console.log('ℹ️ Tablas ya existen o no se pudieron crear. Continuando...');
-        // No lanzar el error, continuar con la carga normal
+        return { success: false, message: error.message };
     }
 }
 
-// Cargar datos iniciales - VERSIÓN MEJORADA
+// =============================================
+// CARGA DE DATOS - VERSIÓN MEJORADA
+// =============================================
+
 async function loadInitialData() {
     try {
         console.log('📥 Cargando datos iniciales...');
         showLoadingState();
         
-        // Primero inicializar tablas si es necesario
-        await initializeSalesTables();
+        // Inicializar tablas si es necesario (manejar como opcional)
+        const tablesResult = await initializeSalesTables();
+        if (tablesResult && tablesResult.success) {
+            console.log('✅ Tablas inicializadas');
+        }
         
-        // Cargar datos en paralelo pero con manejo individual de errores
-        await Promise.allSettled([
-            loadCategories(),
-            loadProducts(),
-            loadOrdersFromBackend()
+        // Cargar datos críticos con manejo individual
+        const results = await Promise.allSettled([
+            loadCategories().catch(error => {
+                console.error('Error cargando categorías:', error);
+                return []; // Valor por defecto
+            }),
+            loadProducts().catch(error => {
+                console.error('Error cargando productos:', error);
+                return []; // Valor por defecto
+            }),
+            loadOrdersFromBackend().catch(error => {
+                console.error('Error cargando órdenes:', error);
+                return []; // Valor por defecto
+            })
         ]);
         
-        // Cargar estadísticas después de tener los datos
+        console.log('📊 Resultados de carga:', {
+            categorías: results[0].status,
+            productos: results[1].status,
+            órdenes: results[2].status
+        });
+        
+        // Cargar estadísticas (opcional)
         await loadSalesStats();
         
         hideLoadingState();
@@ -203,40 +241,58 @@ async function loadInitialData() {
         console.log('✅ Datos iniciales cargados correctamente');
         
     } catch (error) {
-        console.error('❌ Error cargando datos iniciales:', error);
-        showNotification('Error al cargar datos: ' + error.message, 'error');
+        console.error('❌ Error crítico en loadInitialData:', error);
+        showNotification('Error crítico al cargar datos iniciales', 'error');
         hideLoadingState();
         
-        // Intentar renderizar con los datos que tengamos
+        // Intentar renderizar con datos por defecto
         renderSalesInterface();
     }
 }
 
-// Cargar categorías desde backend
+// Cargar categorías desde backend - VERSIÓN MEJORADA
 async function loadCategories() {
     try {
         console.log('📂 Cargando categorías desde API...');
         const result = await apiCall('/api/products/categories');
-        currentSalesState.categories = result.categories || [];
-        console.log(`✅ ${currentSalesState.categories.length} categorías cargadas desde API`);
+        
+        // Validar estructura de respuesta
+        if (result && Array.isArray(result.categories)) {
+            currentSalesState.categories = result.categories;
+            console.log(`✅ ${currentSalesState.categories.length} categorías cargadas desde API`);
+        } else {
+            console.warn('⚠️ Respuesta de categorías inválida, usando array vacío');
+            currentSalesState.categories = [];
+        }
+        
+        return currentSalesState.categories;
     } catch (error) {
-        console.error('❌ Error cargando categorías desde API:', error);
+        console.error('❌ Error cargando categorías:', error);
         currentSalesState.categories = [];
-        // No relanzar el error para permitir que continúe la carga de otros datos
+        throw error;
     }
 }
 
-// Cargar productos desde backend
+// Cargar productos desde backend - VERSIÓN MEJORADA
 async function loadProducts() {
     try {
         console.log('📦 Cargando productos desde API...');
         const result = await apiCall('/api/products');
-        currentSalesState.products = result.products || [];
-        console.log(`✅ ${currentSalesState.products.length} productos cargados desde API`);
+        
+        // Validar estructura de respuesta
+        if (result && Array.isArray(result.products)) {
+            currentSalesState.products = result.products;
+            console.log(`✅ ${currentSalesState.products.length} productos cargados desde API`);
+        } else {
+            console.warn('⚠️ Respuesta de productos inválida, usando array vacío');
+            currentSalesState.products = [];
+        }
+        
+        return currentSalesState.products;
     } catch (error) {
-        console.error('❌ Error cargando productos desde API:', error);
+        console.error('❌ Error cargando productos:', error);
         currentSalesState.products = [];
-        // No relanzar el error para permitir que continúe la carga de otros datos
+        throw error;
     }
 }
 
@@ -245,12 +301,20 @@ async function loadOrdersFromBackend() {
     try {
         console.log('📋 Cargando órdenes desde API...');
         const result = await apiCall('/api/orders');
-        currentSalesState.orders = result.orders || [];
-        console.log(`✅ ${currentSalesState.orders.length} órdenes cargadas desde API`);
+        
+        if (result && Array.isArray(result.orders)) {
+            currentSalesState.orders = result.orders;
+            console.log(`✅ ${currentSalesState.orders.length} órdenes cargadas desde API`);
+        } else {
+            console.warn('⚠️ Respuesta de órdenes inválida, usando array vacío');
+            currentSalesState.orders = [];
+        }
+        
+        return currentSalesState.orders;
     } catch (error) {
-        console.log('⚠️ No se pudieron cargar órdenes, usando datos vacíos');
+        console.error('❌ Error cargando órdenes:', error);
         currentSalesState.orders = [];
-        // No relanzar el error para permitir que continúe la carga
+        throw error;
     }
 }
 
@@ -330,6 +394,91 @@ function updateStatsDisplay() {
         }
     });
 }
+
+// =============================================
+// FUNCIÓN HANDLE ORDER SUBMIT CORREGIDA
+// =============================================
+
+async function handleOrderSubmit(e) {
+    e.preventDefault();
+    
+    try {
+        // Validaciones iniciales
+        if (currentSalesState.currentOrder.items.length === 0) {
+            showNotification('Agrega al menos un producto al pedido', 'error');
+            return;
+        }
+
+        // Obtener y validar elementos del formulario
+        const getRequiredElement = (id) => {
+            const element = document.getElementById(id);
+            if (!element) throw new Error(`Elemento del formulario no encontrado: ${id}`);
+            return element;
+        };
+
+        const customerName = getRequiredElement('customer-name');
+        const customerPhone = getRequiredElement('customer-phone');
+        const deliveryAddress = getRequiredElement('delivery-address');
+        const paymentMethod = getRequiredElement('payment-method');
+        const tableNumber = document.getElementById('table-number'); // Opcional
+
+        // Validar valores
+        if (!customerName.value.trim() || !customerPhone.value.trim() || 
+            !deliveryAddress.value.trim() || !paymentMethod.value.trim()) {
+            showNotification('Completa todos los campos requeridos', 'error');
+            return;
+        }
+
+        // Preparar datos para enviar
+        const orderData = {
+            customer_name: customerName.value.trim(),
+            customer_phone: customerPhone.value.trim(),
+            delivery_address: deliveryAddress.value.trim(),
+            table_number: tableNumber ? tableNumber.value : null,
+            payment_method: paymentMethod.value,
+            total: currentSalesState.currentOrder.total,
+            items: currentSalesState.currentOrder.items.map(item => ({
+                product_id: item.product.id,
+                quantity: item.quantity,
+                price: item.product.price,
+                product_name: item.product.name // Para referencia
+            }))
+        };
+
+        console.log('📤 Enviando pedido al servidor:', orderData);
+
+        // Enviar pedido al backend
+        const result = await apiCall('/api/orders', {
+            method: 'POST',
+            body: JSON.stringify(orderData)
+        });
+
+        if (result.success) {
+            showNotification('✅ Pedido creado exitosamente', 'success');
+            resetOrderForm();
+            
+            // Recargar datos actualizados
+            await Promise.allSettled([
+                loadOrdersFromBackend(),
+                loadSalesStats()
+            ]);
+            
+            renderRecentOrders();
+            updateOrderCounters();
+            
+        } else {
+            throw new Error(result.message || 'Error desconocido al crear pedido');
+        }
+
+    } catch (error) {
+        console.error('❌ Error creando pedido:', error);
+        showNotification('Error al crear pedido: ' + error.message, 'error');
+    }
+}
+
+// =============================================
+// FUNCIONES DE RENDERIZADO
+// =============================================
 
 // Renderizar interfaz de ventas
 function renderSalesInterface() {
@@ -872,93 +1021,6 @@ function selectCategory(categoryId) {
     renderProducts(categoryId);
 }
 
-// Manejar envío del pedido
-// Manejar envío del pedido - VERSIÓN CORREGIDA
-async function handleOrderSubmit(e) {
-    e.preventDefault();
-    
-    try {
-        if (currentSalesState.currentOrder.items.length === 0) {
-            showNotification('Agrega al menos un producto al pedido', 'error');
-            return;
-        }
-
-        // Obtener datos del formulario CON VERIFICACIÓN
-        const customerName = document.getElementById('customer-name');
-        const customerPhone = document.getElementById('customer-phone');
-        const deliveryAddress = document.getElementById('delivery-address');
-        const tableNumber = document.getElementById('table-number');
-        const paymentMethod = document.getElementById('payment-method');
-
-        // Verificar que los elementos existen antes de usar .value
-        if (!customerName || !customerPhone || !deliveryAddress || !paymentMethod) {
-            console.error('❌ Elementos del formulario no encontrados:', {
-                customerName: !!customerName,
-                customerPhone: !!customerPhone,
-                deliveryAddress: !!deliveryAddress,
-                tableNumber: !!tableNumber,
-                paymentMethod: !!paymentMethod
-            });
-            showNotification('Error: Formulario incompleto. Recarga la página.', 'error');
-            return;
-        }
-
-        // Obtener valores
-        const customerNameValue = customerName.value;
-        const customerPhoneValue = customerPhone.value;
-        const deliveryAddressValue = deliveryAddress.value;
-        const tableNumberValue = tableNumber ? tableNumber.value : null;
-        const paymentMethodValue = paymentMethod.value;
-
-        // Validar campos requeridos
-        if (!customerNameValue.trim() || !customerPhoneValue.trim() || !deliveryAddressValue.trim() || !paymentMethodValue.trim()) {
-            showNotification('Completa todos los campos requeridos', 'error');
-            return;
-        }
-
-        // Preparar datos para enviar
-        const orderData = {
-            customer_name: customerNameValue,
-            customer_phone: customerPhoneValue,
-            delivery_address: deliveryAddressValue,
-            table_number: tableNumberValue,
-            payment_method: paymentMethodValue,
-            total: currentSalesState.currentOrder.total,
-            items: currentSalesState.currentOrder.items.map(item => ({
-                product_id: item.product.id,
-                quantity: item.quantity,
-                price: item.product.price
-            }))
-        };
-
-        console.log('📤 Enviando pedido:', orderData);
-
-        // Enviar pedido al backend
-        const result = await apiCall('/api/orders', {
-            method: 'POST',
-            body: JSON.stringify(orderData)
-        });
-
-        if (result.success) {
-            showNotification('Pedido creado exitosamente', 'success');
-            resetOrderForm();
-            
-            // Recargar datos
-            await loadOrdersFromBackend();
-            await loadSalesStats();
-            renderRecentOrders();
-            updateOrderCounters();
-            
-        } else {
-            throw new Error(result.message || 'Error al crear pedido');
-        }
-
-    } catch (error) {
-        console.error('❌ Error creando pedido:', error);
-        showNotification('Error al crear pedido: ' + error.message, 'error');
-    }
-}
-
 // Reiniciar formulario de pedido
 function resetOrderForm() {
     currentSalesState.currentOrder = {
@@ -1132,10 +1194,6 @@ function resetTablePositions() {
     }
 }
 
-// Hacer la función disponible globalmente
-window.resetTablePositions = resetTablePositions;
-
-// Función para guardar posiciones de mesas (si las mesas son arrastrables)
 // Guardar posiciones en localStorage - VERSIÓN MEJORADA
 function saveTablePositions() {
     try {
@@ -1284,7 +1342,6 @@ function makeTablesDraggable() {
 }
 
 // Inicializar funcionalidad de mesas cuando se cambie a la pestaña table-map
-// Inicializar funcionalidad de mesas - VERSIÓN MEJORADA
 function initializeTableMap() {
     console.log('🗺️ Inicializando mapa de mesas...');
     
@@ -1534,41 +1591,45 @@ function updateTableSelect() {
             return;
         }
 
-        // Obtener todas las mesas disponibles
-        const tables = document.querySelectorAll('.table');
-        const availableTables = Array.from(tables).filter(table => {
-            const statusElement = table.querySelector('.table-status');
-            return statusElement && statusElement.textContent !== 'Eliminada';
-        });
-
-        // Guardar la selección actual
+        // Guardar selección actual
         const currentValue = tableSelect.value;
 
-        // Limpiar el select
-        tableSelect.innerHTML = '<option value="">Seleccionar mesa</option>';
+        // Limpiar y reconstruir opciones
+        tableSelect.innerHTML = `
+            <option value="">Seleccionar mesa</option>
+            <option value="Delivery">Delivery</option>
+            <option value="Takeaway">Takeaway</option>
+        `;
 
-        // Agregar opción para delivery/takeaway
-        tableSelect.innerHTML += '<option value="Delivery">Delivery</option>';
-        tableSelect.innerHTML += '<option value="Takeaway">Takeaway</option>';
-
-        // Agregar las mesas disponibles
-        availableTables.forEach(table => {
-            const tableNumberElement = table.querySelector('.table-number');
-            if (tableNumberElement) {
-                const tableNumber = tableNumberElement.textContent;
-                const option = document.createElement('option');
-                option.value = tableNumber;
-                option.textContent = tableNumber;
-                tableSelect.appendChild(option);
+        // Agregar mesas disponibles de forma segura
+        const tables = document.querySelectorAll('.table');
+        tables.forEach(table => {
+            try {
+                const tableNumberElem = table.querySelector('.table-number');
+                const tableStatusElem = table.querySelector('.table-status');
+                
+                if (tableNumberElem && tableStatusElem) {
+                    const tableNumber = tableNumberElem.textContent;
+                    const tableStatus = tableStatusElem.textContent;
+                    
+                    if (tableStatus === 'Disponible' || tableStatus === 'Available') {
+                        const option = document.createElement('option');
+                        option.value = tableNumber;
+                        option.textContent = tableNumber;
+                        tableSelect.appendChild(option);
+                    }
+                }
+            } catch (error) {
+                console.error('Error procesando mesa:', error);
             }
         });
 
-        // Restaurar la selección si aún existe
-        if (currentValue && Array.from(tableSelect.options).some(option => option.value === currentValue)) {
+        // Restaurar selección si existe
+        if (currentValue && Array.from(tableSelect.options).some(opt => opt.value === currentValue)) {
             tableSelect.value = currentValue;
         }
 
-        console.log(`✅ Select de mesas actualizado con ${availableTables.length} mesas disponibles`);
+        console.log(`✅ Select de mesas actualizado con ${tables.length} mesas encontradas`);
     } catch (error) {
         console.error('❌ Error actualizando select de mesas:', error);
     }
@@ -1692,7 +1753,6 @@ function handleAddTableForm(event) {
     }
 }
 
-// Agregar nueva mesa al mapa
 // Agregar nueva mesa al mapa - VERSIÓN MEJORADA
 function addNewTable(name, capacity = 4) {
     try {
@@ -2207,9 +2267,38 @@ window.reinitializeSalesModule = function() {
     initializeSalesModule();
 };
 
+// =============================================
+// FUNCIÓN DE DIAGNÓSTICO DE API
+// =============================================
+
+async function testAPIConnection() {
+    console.log('🧪 Probando conexión con APIs...');
+    
+    const endpoints = [
+        '/api/products/categories',
+        '/api/products', 
+        '/api/orders',
+        '/api/sales/stats'
+    ];
+    
+    for (const endpoint of endpoints) {
+        try {
+            const response = await fetch(endpoint);
+            console.log(`🔍 ${endpoint}: ${response.status} ${response.statusText}`);
+        } catch (error) {
+            console.error(`❌ ${endpoint}:`, error.message);
+        }
+    }
+}
+
+window.testAPIConnection = testAPIConnection;
+
 // Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
     console.log('📄 DOM cargado, verificando módulo de ventas...');
+    
+    // Ejecutar diagnóstico de API
+    setTimeout(testAPIConnection, 1000);
     
     // Esperar a que el sistema principal esté listo
     setTimeout(() => {
@@ -2230,7 +2319,6 @@ if (typeof window.onModuleChange === 'function') {
             window.reinitializeSalesModule();
         }
     };
-    
 }
 
 // Función para cerrar modales
