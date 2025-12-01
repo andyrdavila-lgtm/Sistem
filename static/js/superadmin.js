@@ -1,6 +1,16 @@
 // SuperAdmin JavaScript - Gestión de Clientes y Usuarios - Versión Final Corregida
 let currentEditingId = null;
 
+// Asegurar que las funciones críticas existan antes de usarlas
+if (typeof window.showAlert === 'undefined') {
+    window.showAlert = function(message, type = 'info') {
+        console.log(`[ALERT ${type.toUpperCase()}] ${message}`);
+        if (typeof alert !== 'undefined') {
+            alert(`[${type.toUpperCase()}] ${message}`);
+        }
+    };
+}
+
 // Constantes para URLs API
 const API_BASE = '/api/superadmin';
 const API_ENDPOINTS = {
@@ -669,9 +679,8 @@ async function loadClientData(clientId) {
 }
 
 // =============================================
-// FUNCIÓN SAVEUSER CORREGIDA
+// FUNCIÓN SAVEUSER CORREGIDA - VERSIÓN FINAL
 // =============================================
-
 async function saveUser() {
     console.log('💾 Iniciando saveUser...');
     
@@ -712,14 +721,18 @@ async function saveUser() {
             return false;
         }
 
-        // Construir objeto de datos
+        // Construir objeto de datos EXACTO como el backend espera
         const userData = {
             full_name: name,
             email: email,
             role: role,
-            password: password || "DefaultPass123",
             is_active: status === 'active'
         };
+
+        // Solo agregar password si se proporciona (para nuevos usuarios)
+        if (password && !currentEditingId) {
+            userData.password = password;
+        }
 
         // Solo agregar campos opcionales si tienen valor
         if (clientId && clientId !== "") {
@@ -733,14 +746,15 @@ async function saveUser() {
         // Mostrar estado de carga en el botón
         const submitBtn = document.getElementById('user-submit');
         if (submitBtn) {
+            const originalText = submitBtn.innerHTML;
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
             submitBtn.disabled = true;
         }
 
-        // Usar el endpoint correcto
+        // ✅ CORRECCIÓN: Usar SOLO API_ENDPOINTS.USERS, NO create_user_fixed
         const url = currentEditingId ? 
             `${API_ENDPOINTS.USERS}/${currentEditingId}` : 
-            API_ENDPOINTS.USERS;
+            API_ENDPOINTS.USERS;  // Esto es '/api/superadmin/users'
         
         const method = currentEditingId ? 'PUT' : 'POST';
         
@@ -810,8 +824,16 @@ async function saveUser() {
 
     } catch (error) {
         console.error('❌ Error en saveUser:', error);
-        // FIXED: Use showAlert instead of showNotification
+        // ✅ CORRECCIÓN: Usar showAlert que SÍ existe
         showAlert('❌ Error al guardar usuario: ' + error.message, 'error');
+        
+        // Restaurar botón en caso de error
+        const submitBtn = document.getElementById('user-submit');
+        if (submitBtn) {
+            submitBtn.innerHTML = 'Guardar Usuario';
+            submitBtn.disabled = false;
+        }
+        
         return false;
     }
 }
@@ -3174,7 +3196,7 @@ styleSheet.textContent = additionalStyles;
 document.head.appendChild(styleSheet);
 
 // =============================================
-// INICIALIZACIÓN FINAL
+// INICIALIZACIÓN FINAL Y EXPORTACIÓN
 // =============================================
 
 console.log('✅ JavaScript del SuperAdmin cargado y configurado correctamente');
@@ -3189,6 +3211,22 @@ window.closeClientModal = closeClientModal;
 window.renderClientModules = renderClientModules;
 window.showAlert = showAlert;
 window.showNotification = showNotification;
+window.loadUsers = loadUsers;
+window.loadClients = loadClients;
+window.editUser = editUser;
+window.editClient = editClient;
+window.deleteUser = deleteUser;
+window.deleteClient = deleteClient;
+window.blockUser = blockUser;
+window.unblockUser = unblockUser;
+window.viewUser = viewUser;
+window.viewClient = viewClient;
+
+// Depuración: Mostrar qué funciones están disponibles
+console.log('🔍 Debug: Funciones disponibles en window:');
+console.log('  saveUser:', typeof window.saveUser);
+console.log('  showAlert:', typeof window.showAlert);
+console.log('  showNotification:', typeof window.showNotification);
 
 // Cerrar modales al hacer clic fuera
 window.onclick = function(event) {
@@ -3207,3 +3245,5 @@ window.onclick = function(event) {
     }
 };
 
+// Finalizar con un mensaje de éxito
+console.log('🎉 SuperAdmin JavaScript completamente inicializado y listo para usar!');
