@@ -635,16 +635,13 @@ async function saveUser() {
     setLoadingState('user-submit', true);
 
     try {
-        const url = currentEditingId 
-            ? `${API_ENDPOINTS.USERS}/${currentEditingId}`
-            : API_ENDPOINTS.USERS;
+        // ✅ CORRECCIÓN: Usar el endpoint correcto
+        const url = '/api/superadmin/users-auto-fix'; // ← Cambiado aquí
         
-        const method = currentEditingId ? 'PUT' : 'POST';
-
-        console.log(`📡 Enviando ${method} a: ${url}`);
+        console.log(`📡 Enviando POST a: ${url}`);
 
         const response = await fetch(url, {
-            method: method,
+            method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -654,7 +651,6 @@ async function saveUser() {
         console.log('📨 Estado de respuesta:', response.status, response.statusText);
 
         if (!response.ok) {
-            // Intentar obtener más detalles del error
             let errorMessage = `HTTP error! status: ${response.status}`;
             try {
                 const errorData = await response.json();
@@ -670,10 +666,8 @@ async function saveUser() {
         console.log('✅ Respuesta del servidor:', result);
 
         if (result.success) {
-            const message = currentEditingId 
-                ? 'Usuario actualizado correctamente' 
-                : 'Usuario creado correctamente';
-            showAlert(message, 'success');
+            const message = 'Usuario creado correctamente'; // ✅ CORRECCIÓN: usar showAlert
+            showAlert(message, 'success'); // ← Cambiado de showNotification a showAlert
             
             closeUserModal();
             loadUsers();
@@ -696,7 +690,7 @@ async function saveUser() {
             userMessage = 'Error con el email: ' + error.message;
         }
         
-        showAlert(userMessage, 'error');
+        showAlert(userMessage, 'error'); // ← Cambiado de showNotification a showAlert
     } finally {
         setLoadingState('user-submit', false);
     }
@@ -1178,37 +1172,6 @@ async function loadClientsForUserModal() {
     } catch (error) {
         console.error('Error cargando clientes:', error);
         showAlert('Error al cargar lista de clientes: ' + error.message, 'error');
-    }
-}
-
-async function saveUser(userData) {
-    console.log('💾 Guardando usuario:', userData);
-    
-    try {
-        // TEMPORAL: Usar el nuevo endpoint fixed
-        const response = await fetch('/api/superadmin/create_user_fixed', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(userData)
-        });
-
-        const result = await response.json();
-        
-        if (result.success) {
-            console.log('✅ Usuario creado:', result.user);
-            showNotification('Usuario creado exitosamente', 'success');
-            return result.user;
-        } else {
-            console.error('❌ Error al crear usuario:', result.error);
-            showNotification(`Error: ${result.error}`, 'error');
-            throw new Error(result.error);
-        }
-    } catch (error) {
-        console.error('❌ Error completo en saveUser:', error);
-        showNotification('Error al crear el usuario', 'error');
-        throw error;
     }
 }
 function closeUserModal() {
@@ -4336,6 +4299,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
