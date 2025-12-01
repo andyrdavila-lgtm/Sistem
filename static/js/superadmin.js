@@ -712,7 +712,7 @@ async function saveUser() {
             return false;
         }
 
-        // Construir objeto de datos EXACTO como en la prueba exitosa
+        // Construir objeto de datos
         const userData = {
             full_name: name,
             email: email,
@@ -737,7 +737,7 @@ async function saveUser() {
             submitBtn.disabled = true;
         }
 
-        // ✅ CORRECCIÓN CRÍTICA: Usar el endpoint CORRECTO
+        // Usar el endpoint correcto
         const url = currentEditingId ? 
             `${API_ENDPOINTS.USERS}/${currentEditingId}` : 
             API_ENDPOINTS.USERS;
@@ -810,6 +810,7 @@ async function saveUser() {
 
     } catch (error) {
         console.error('❌ Error en saveUser:', error);
+        // FIXED: Use showAlert instead of showNotification
         showAlert('❌ Error al guardar usuario: ' + error.message, 'error');
         return false;
     }
@@ -3205,3 +3206,4 @@ window.onclick = function(event) {
         closeCustomModal();
     }
 };
+
