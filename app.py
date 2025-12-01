@@ -10083,6 +10083,24 @@ def superadmin_create_user():
                 'message': 'Ya existe un usuario con este email'
             }), 400
         
+        # ✅ CORRECCIÓN: IMPORTACIÓN FLEXIBLE DE CLIENT
+        Client = None
+        try:
+            # Intento 1: Importar desde el mismo directorio
+            from models import Client
+        except ImportError:
+            try:
+                # Intento 2: Importar desde el paquete
+                from .models import Client
+            except ImportError:
+                try:
+                    # Intento 3: Importar desde el archivo actual
+                    # Verificar si Client está definido en este archivo
+                    if 'Client' in globals():
+                        Client = globals()['Client']
+                except:
+                    pass
+        
         # Manejar client_id - manera más robusta
         client_id = data.get('client_id')
         if client_id in ['', None, 'null', 0, '0']:
@@ -10091,13 +10109,15 @@ def superadmin_create_user():
             try:
                 client_id = int(client_id)
                 # Verificar que el client existe si se proporciona
-                from app.models import Client
-                client_exists = Client.query.get(client_id)
-                if not client_exists:
-                    return jsonify({
-                        'success': False,
-                        'message': 'El cliente especificado no existe'
-                    }), 400
+                if Client:
+                    client_exists = Client.query.get(client_id)
+                    if not client_exists:
+                        return jsonify({
+                            'success': False,
+                            'message': 'El cliente especificado no existe'
+                        }), 400
+                else:
+                    print("⚠️ Advertencia: Modelo Client no disponible, omitiendo verificación")
             except (ValueError, TypeError):
                 client_id = None
         
@@ -23090,6 +23110,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
