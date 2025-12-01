@@ -671,30 +671,28 @@ async function saveUser() {
         return;
     }
 
-    // Construir objeto de datos (compatible con tu API)
+    // Construir objeto de datos EXACTAMENTE como en la prueba exitosa
     const userData = {
         full_name: name,
         email: email,
         role: role,
-        client_id: clientId || null,
-        is_active: status === 'active',
-        phone: phone || null,
-        department: department || null,
-        password: password || undefined
+        password: password || "defaultPassword123", // Siempre incluir password
+        is_active: status === 'active'
     };
 
-    console.log('📦 Datos a enviar:', userData);
-    console.log('🔧 Editando usuario ID:', currentEditingId);
+    // Solo agregar campos opcionales si tienen valor
+    if (clientId && clientId !== "") userData.client_id = parseInt(clientId);
+    if (phone) userData.phone = phone;
+    if (department) userData.department = department;
+
+    console.log('📦 Datos a enviar (formato exacto):', userData);
 
     setLoadingState('user-submit', true);
 
     try {
-        // ✅ CORRECCIÓN: Usar endpoint verificado que existe
-        const url = currentEditingId 
-            ? `/api/superadmin/users/${currentEditingId}` // Para editar
-            : `/api/superadmin/users`; // Para crear (sabemos que existe porque GET funciona)
-        
-        const method = currentEditingId ? 'PUT' : 'POST';
+        // ✅ USAR EL ENDPOINT EXACTO QUE SABEMOS QUE FUNCIONA
+        const url = '/api/superadmin/users';
+        const method = 'POST';
         
         console.log(`📡 Enviando ${method} a: ${url}`);
 
@@ -708,62 +706,62 @@ async function saveUser() {
 
         console.log('📨 Estado de respuesta:', response.status, response.statusText);
 
+        // Primero intentar leer como texto
+        const responseText = await response.text();
+        console.log('📄 Respuesta completa:', responseText);
+
         if (!response.ok) {
-            // Intentar obtener mensaje de error detallado
-            let errorMessage = `Error del servidor: ${response.status} ${response.statusText}`;
+            // Intentar parsear como JSON para obtener detalles
+            let errorMessage = `Error ${response.status}: ${response.statusText}`;
             try {
-                const errorData = await response.json();
-                console.error('❌ Detalles del error del servidor:', errorData);
-                
-                // Mostrar mensaje más específico
+                const errorData = JSON.parse(responseText);
                 if (errorData.message) {
                     errorMessage = errorData.message;
                 }
                 if (errorData.errors) {
-                    // Si hay errores de validación, mostrarlos
-                    const validationErrors = Object.values(errorData.errors).flat().join(', ');
-                    errorMessage = `Errores de validación: ${validationErrors}`;
+                    errorMessage += "\n" + JSON.stringify(errorData.errors, null, 2);
                 }
             } catch (e) {
-                console.error('❌ No se pudo parsear la respuesta de error:', e);
+                // Si no es JSON, usar el texto plano
+                errorMessage = responseText || errorMessage;
             }
             throw new Error(errorMessage);
         }
 
-        const result = await response.json();
-        console.log('✅ Respuesta del servidor:', result);
+        // Parsear la respuesta exitosa
+        let result;
+        try {
+            result = JSON.parse(responseText);
+        } catch (e) {
+            throw new Error(`Respuesta no es JSON válido: ${responseText}`);
+        }
+
+        console.log('✅ Respuesta parseada:', result);
 
         if (result.success) {
-            const message = currentEditingId 
-                ? '✅ Usuario actualizado correctamente' 
-                : '✅ Usuario creado correctamente';
-            showAlert(message, 'success');
+            showAlert(result.message || 'Usuario creado correctamente', 'success');
             
+            // Cerrar modal y recargar datos
             closeUserModal();
-            loadUsers();
-            loadDashboardStats();
+            
+            // Recargar la lista de usuarios
+            setTimeout(() => {
+                loadUsers();
+                loadDashboardStats();
+            }, 500);
+            
         } else {
-            throw new Error(result.message || result.error || 'Error desconocido del servidor');
+            throw new Error(result.message || 'Error desconocido del servidor');
         }
 
     } catch (error) {
-        console.error('❌ Error completo en saveUser:', error);
+        console.error('❌ Error en saveUser:', error);
+        showAlert('Error al guardar usuario: ' + error.message, 'error');
         
-        // Mostrar mensaje de error amigable
-        let userMessage = error.message;
-        
+        // Si es error 500, mostrar sugerencia
         if (error.message.includes('500')) {
-            userMessage = '❌ Error interno del servidor. Por favor, contacte al administrador.';
-        } else if (error.message.includes('404')) {
-            userMessage = '❌ Endpoint no encontrado. Verifique la configuración de la API.';
-        } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
-            userMessage = '❌ Error de conexión. Verifique su internet e intente nuevamente.';
-        } else if (error.message.toLowerCase().includes('email') || error.message.toLowerCase().includes('duplicate')) {
-            userMessage = '❌ Error con el email: ' + error.message;
+            console.log('💡 Sugerencia: Verifica los logs del servidor en /var/log/nginx/error.log');
         }
-        
-        showAlert(userMessage, 'error');
-        
     } finally {
         setLoadingState('user-submit', false);
     }
@@ -4374,6 +4372,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
