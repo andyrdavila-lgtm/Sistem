@@ -155,6 +155,66 @@ function setupEventListeners() {
 // =============================================
 // FUNCIONES DE NAVEGACIÓN CORREGIDAS
 // =============================================
+// Función para obtener el token CSRF (si tu API lo requiere)
+function getCSRFToken() {
+    const token = document.querySelector('meta[name="csrf-token"]');
+    return token ? token.getAttribute('content') : '';
+}
+
+// Función para probar el endpoint de creación de usuarios
+async function testUserCreationEndpoint() {
+    console.log('🧪 Probando endpoint de creación de usuarios...');
+    
+    try {
+        // Primero probar con un GET para verificar que el endpoint existe
+        const getResponse = await fetch('/api/superadmin/users', {
+            method: 'GET'
+        });
+        console.log('✅ GET /api/superadmin/users:', getResponse.status);
+        
+        // Probar un POST con datos mínimos
+        const testData = {
+            full_name: "Usuario de Prueba",
+            email: "test_" + Date.now() + "@example.com",
+            role: "user",
+            is_active: true,
+            password: "TestPassword123"
+        };
+        
+        console.log('📤 Enviando datos de prueba:', testData);
+        
+        const postResponse = await fetch('/api/superadmin/users', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(testData)
+        });
+        
+        console.log('📥 Respuesta POST:', {
+            status: postResponse.status,
+            statusText: postResponse.statusText
+        });
+        
+        const responseText = await postResponse.text();
+        console.log('📄 Cuerpo de la respuesta:', responseText);
+        
+        if (postResponse.ok) {
+            console.log('✅ Endpoint funciona correctamente');
+            return true;
+        } else {
+            console.error('❌ Endpoint no funciona:', responseText);
+            return false;
+        }
+    } catch (error) {
+        console.error('❌ Error probando endpoint:', error);
+        return false;
+    }
+}
+
+// Hacer la función disponible globalmente para pruebas
+window.testUserCreationEndpoint = testUserCreationEndpoint;
+
 function startDashboardAutoRefresh() {
     setInterval(() => {
         const activeSection = document.querySelector('.content-section.active');
@@ -611,7 +671,7 @@ async function saveUser() {
         return;
     }
 
-    // Construir objeto de datos
+    // Construir objeto de datos (compatible con tu API)
     const userData = {
         full_name: name,
         email: email,
@@ -619,13 +679,9 @@ async function saveUser() {
         client_id: clientId || null,
         is_active: status === 'active',
         phone: phone || null,
-        department: department || null
+        department: department || null,
+        password: password || undefined
     };
-
-    // Solo incluir password si se está creando un nuevo usuario o se cambió
-    if (password && (!currentEditingId || password !== '********')) {
-        userData.password = password;
-    }
 
     console.log('📦 Datos a enviar:', userData);
     console.log('🔧 Editando usuario ID:', currentEditingId);
@@ -633,10 +689,10 @@ async function saveUser() {
     setLoadingState('user-submit', true);
 
     try {
-        // ✅ USAR ENDPOINT CORRECTO
+        // ✅ CORRECCIÓN: Usar endpoint verificado que existe
         const url = currentEditingId 
-            ? `${API_ENDPOINTS.USERS}/${currentEditingId}`
-            : API_ENDPOINTS.USERS;
+            ? `/api/superadmin/users/${currentEditingId}` // Para editar
+            : `/api/superadmin/users`; // Para crear (sabemos que existe porque GET funciona)
         
         const method = currentEditingId ? 'PUT' : 'POST';
         
@@ -646,39 +702,41 @@ async function saveUser() {
             method: method,
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': getCSRFToken()
             },
             body: JSON.stringify(userData)
         });
 
         console.log('📨 Estado de respuesta:', response.status, response.statusText);
 
-        // Intentar obtener el mensaje de error del servidor
-        let errorData;
-        try {
-            errorData = await response.json();
-        } catch (e) {
-            errorData = { message: 'No se pudo procesar la respuesta del servidor' };
-        }
-
         if (!response.ok) {
-            let errorMessage = `HTTP error! status: ${response.status}`;
-            if (errorData && errorData.message) {
-                errorMessage = errorData.message;
-                if (errorData.errors) {
-                    errorMessage += ': ' + Object.values(errorData.errors).join(', ');
+            // Intentar obtener mensaje de error detallado
+            let errorMessage = `Error del servidor: ${response.status} ${response.statusText}`;
+            try {
+                const errorData = await response.json();
+                console.error('❌ Detalles del error del servidor:', errorData);
+                
+                // Mostrar mensaje más específico
+                if (errorData.message) {
+                    errorMessage = errorData.message;
                 }
+                if (errorData.errors) {
+                    // Si hay errores de validación, mostrarlos
+                    const validationErrors = Object.values(errorData.errors).flat().join(', ');
+                    errorMessage = `Errores de validación: ${validationErrors}`;
+                }
+            } catch (e) {
+                console.error('❌ No se pudo parsear la respuesta de error:', e);
             }
             throw new Error(errorMessage);
         }
 
-        const result = errorData;
+        const result = await response.json();
         console.log('✅ Respuesta del servidor:', result);
 
         if (result.success) {
             const message = currentEditingId 
-                ? 'Usuario actualizado correctamente' 
-                : 'Usuario creado correctamente';
+                ? '✅ Usuario actualizado correctamente' 
+                : '✅ Usuario creado correctamente';
             showAlert(message, 'success');
             
             closeUserModal();
@@ -691,24 +749,25 @@ async function saveUser() {
     } catch (error) {
         console.error('❌ Error completo en saveUser:', error);
         
-        // ✅ CORRECCIÓN: Usar showAlert en lugar de showNotification
-        let userMessage = 'Error al guardar usuario: ' + error.message;
+        // Mostrar mensaje de error amigable
+        let userMessage = error.message;
         
         if (error.message.includes('500')) {
-            userMessage = 'Error interno del servidor (500). Por favor, contacte al administrador del sistema.';
-        } else if (error.message.includes('NetworkError')) {
-            userMessage = 'Error de conexión. Verifique su internet e intente nuevamente.';
-        } else if (error.message.includes('email') || error.message.toLowerCase().includes('duplicate')) {
-            userMessage = 'Error con el email: ' + error.message;
+            userMessage = '❌ Error interno del servidor. Por favor, contacte al administrador.';
+        } else if (error.message.includes('404')) {
+            userMessage = '❌ Endpoint no encontrado. Verifique la configuración de la API.';
+        } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
+            userMessage = '❌ Error de conexión. Verifique su internet e intente nuevamente.';
+        } else if (error.message.toLowerCase().includes('email') || error.message.toLowerCase().includes('duplicate')) {
+            userMessage = '❌ Error con el email: ' + error.message;
         }
         
         showAlert(userMessage, 'error');
         
-        // ✅ CORRECCIÓN: Habilitar el botón de nuevo
+    } finally {
         setLoadingState('user-submit', false);
     }
 }
-
 // Función para obtener el token CSRF
 function getCSRFToken() {
     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -4057,26 +4116,6 @@ function safeElementOperation(elementId, operation) {
         operation(element);
     }
 }
-
-
-// INTERCEPTOR DE FETCH PARA MANEJO GLOBAL DE ERRORES
-const originalFetch = window.fetch;
-window.fetch = async function(...args) {
-    try {
-        const response = await originalFetch(...args);
-        
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        
-        return response;
-    } catch (error) {
-        console.error('Fetch error:', error);
-        showAlert('Error de conexión con el servidor', 'error');
-        throw error;
-    }
-};
-
 // Cerrar modales al hacer clic fuera
 window.onclick = function(event) {
     const clientModal = document.getElementById('clientModal');
@@ -4335,6 +4374,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
