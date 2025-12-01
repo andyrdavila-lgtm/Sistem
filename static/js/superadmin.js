@@ -623,10 +623,8 @@ async function saveUser() {
     };
 
     // Solo incluir password si se está creando un nuevo usuario o se cambió
-    if (password && !currentEditingId) {
+    if (password && (!currentEditingId || password !== '********')) {
         userData.password = password;
-    } else if (password && currentEditingId) {
-        userData.password = password; // Para cambio de contraseña en edición
     }
 
     console.log('📦 Datos a enviar:', userData);
@@ -635,9 +633,12 @@ async function saveUser() {
     setLoadingState('user-submit', true);
 
     try {
-        // ✅ CORRECCIÓN IMPORTANTE: Usar endpoint correcto
-        const url = '/api/superadmin/users-auto-fix';
-        const method = 'POST';
+        // ✅ USAR ENDPOINT CORRECTO
+        const url = currentEditingId 
+            ? `${API_ENDPOINTS.USERS}/${currentEditingId}`
+            : API_ENDPOINTS.USERS;
+        
+        const method = currentEditingId ? 'PUT' : 'POST';
         
         console.log(`📡 Enviando ${method} a: ${url}`);
 
@@ -645,25 +646,33 @@ async function saveUser() {
             method: method,
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': getCSRFToken()
             },
             body: JSON.stringify(userData)
         });
 
         console.log('📨 Estado de respuesta:', response.status, response.statusText);
 
+        // Intentar obtener el mensaje de error del servidor
+        let errorData;
+        try {
+            errorData = await response.json();
+        } catch (e) {
+            errorData = { message: 'No se pudo procesar la respuesta del servidor' };
+        }
+
         if (!response.ok) {
             let errorMessage = `HTTP error! status: ${response.status}`;
-            try {
-                const errorData = await response.json();
-                errorMessage = errorData.message || errorData.error || errorMessage;
-                console.error('❌ Detalles del error del servidor:', errorData);
-            } catch (e) {
-                console.error('❌ No se pudo parsear la respuesta de error:', e);
+            if (errorData && errorData.message) {
+                errorMessage = errorData.message;
+                if (errorData.errors) {
+                    errorMessage += ': ' + Object.values(errorData.errors).join(', ');
+                }
             }
             throw new Error(errorMessage);
         }
 
-        const result = await response.json();
+        const result = errorData;
         console.log('✅ Respuesta del servidor:', result);
 
         if (result.success) {
@@ -682,22 +691,83 @@ async function saveUser() {
     } catch (error) {
         console.error('❌ Error completo en saveUser:', error);
         
-        // Mensajes de error más específicos
+        // ✅ CORRECCIÓN: Usar showAlert en lugar de showNotification
         let userMessage = 'Error al guardar usuario: ' + error.message;
         
         if (error.message.includes('500')) {
-            userMessage = 'Error interno del servidor (500). Por favor, contacte al administrador.';
+            userMessage = 'Error interno del servidor (500). Por favor, contacte al administrador del sistema.';
         } else if (error.message.includes('NetworkError')) {
             userMessage = 'Error de conexión. Verifique su internet e intente nuevamente.';
-        } else if (error.message.includes('email') || error.message.includes('Email')) {
+        } else if (error.message.includes('email') || error.message.toLowerCase().includes('duplicate')) {
             userMessage = 'Error con el email: ' + error.message;
         }
         
         showAlert(userMessage, 'error');
-    } finally {
+        
+        // ✅ CORRECCIÓN: Habilitar el botón de nuevo
         setLoadingState('user-submit', false);
     }
 }
+
+// Función para obtener el token CSRF
+function getCSRFToken() {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    return token || '';
+}
+
+// Agrega al inicio del archivo, después de las constantes
+function handleApiError(response, defaultMessage = 'Error en la solicitud') {
+    if (!response.ok) {
+        return response.json().then(data => {
+            throw new Error(data.message || data.error || defaultMessage);
+        }).catch(() => {
+            throw new Error(`Error ${response.status}: ${response.statusText}`);
+        });
+    }
+    return response.json();
+}
+
+// Agrega esta función como alternativa
+async function saveUserFallback(userData, isEdit = false) {
+    console.log('🔄 Usando método alternativo para guardar usuario...');
+    
+    // Intentar diferentes endpoints
+    const endpoints = [
+        API_ENDPOINTS.USERS,
+        '/api/superadmin/create_user',
+        '/api/admin/users',
+        '/api/users'
+    ];
+    
+    for (const endpoint of endpoints) {
+        try {
+            const url = isEdit ? `${endpoint}/${currentEditingId}` : endpoint;
+            const method = isEdit ? 'PUT' : 'POST';
+            
+            console.log(`🔧 Probando endpoint: ${url}`);
+            
+            const response = await fetch(url, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(userData)
+            });
+            
+            if (response.ok) {
+                const result = await response.json();
+                return result;
+            }
+        } catch (error) {
+            console.log(`❌ Falló ${endpoint}:`, error.message);
+            continue;
+        }
+    }
+    
+    throw new Error('Todos los endpoints fallaron');
+}
+
+
 // =============================================
 // FUNCIÓN AUXILIAR PARA DIAGNÓSTICO
 // =============================================
@@ -4265,6 +4335,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
