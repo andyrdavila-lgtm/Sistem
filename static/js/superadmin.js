@@ -572,6 +572,247 @@ async function loadClientData(clientId) {
     }
 }
 
+async function saveUser() {
+    console.log('💾 Iniciando guardado de usuario...');
+    
+    // Obtener valores del formulario
+    const name = document.getElementById('user-name')?.value.trim();
+    const email = document.getElementById('user-email')?.value.trim();
+    const password = document.getElementById('user-password')?.value;
+    const confirmPassword = document.getElementById('user-password-confirm')?.value;
+    const role = document.getElementById('user-role')?.value;
+    const clientId = document.getElementById('user-client')?.value;
+    const status = document.getElementById('user-status')?.value;
+    const phone = document.getElementById('user-phone')?.value.trim();
+    const department = document.getElementById('user-department')?.value.trim();
+
+    console.log('📝 Datos del formulario:', {
+        name, email, role, clientId, status, phone, department
+    });
+
+    // Validaciones
+    if (!name || !email || !role) {
+        showAlert('Nombre, email y rol son requeridos', 'error');
+        return;
+    }
+
+    if (!currentEditingId && (!password || !confirmPassword)) {
+        showAlert('La contraseña es requerida para nuevos usuarios', 'error');
+        return;
+    }
+
+    if (password && password !== confirmPassword) {
+        showAlert('Las contraseñas no coinciden', 'error');
+        return;
+    }
+
+    if (password && password.length < 8) {
+        showAlert('La contraseña debe tener al menos 8 caracteres', 'error');
+        return;
+    }
+
+    // Construir objeto de datos
+    const userData = {
+        full_name: name,
+        email: email,
+        role: role,
+        client_id: clientId || null,
+        is_active: status === 'active',
+        phone: phone || null,
+        department: department || null
+    };
+
+    // Solo incluir password si se está creando un nuevo usuario o se cambió
+    if (password && !currentEditingId) {
+        userData.password = password;
+    } else if (password && currentEditingId) {
+        userData.password = password; // Para cambio de contraseña en edición
+    }
+
+    console.log('📦 Datos a enviar:', userData);
+    console.log('🔧 Editando usuario ID:', currentEditingId);
+
+    setLoadingState('user-submit', true);
+
+    try {
+        const url = currentEditingId 
+            ? `${API_ENDPOINTS.USERS}/${currentEditingId}`
+            : API_ENDPOINTS.USERS;
+        
+        const method = currentEditingId ? 'PUT' : 'POST';
+
+        console.log(`📡 Enviando ${method} a: ${url}`);
+
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(userData)
+        });
+
+        console.log('📨 Estado de respuesta:', response.status, response.statusText);
+
+        if (!response.ok) {
+            // Intentar obtener más detalles del error
+            let errorMessage = `HTTP error! status: ${response.status}`;
+            try {
+                const errorData = await response.json();
+                errorMessage = errorData.message || errorData.error || errorMessage;
+                console.error('❌ Detalles del error del servidor:', errorData);
+            } catch (e) {
+                console.error('❌ No se pudo parsear la respuesta de error:', e);
+            }
+            throw new Error(errorMessage);
+        }
+
+        const result = await response.json();
+        console.log('✅ Respuesta del servidor:', result);
+
+        if (result.success) {
+            const message = currentEditingId 
+                ? 'Usuario actualizado correctamente' 
+                : 'Usuario creado correctamente';
+            showAlert(message, 'success');
+            
+            closeUserModal();
+            loadUsers();
+            loadDashboardStats();
+        } else {
+            throw new Error(result.message || result.error || 'Error desconocido del servidor');
+        }
+
+    } catch (error) {
+        console.error('❌ Error completo en saveUser:', error);
+        
+        // Mensajes de error más específicos
+        let userMessage = 'Error al guardar usuario: ' + error.message;
+        
+        if (error.message.includes('500')) {
+            userMessage = 'Error interno del servidor (500). Por favor, contacte al administrador.';
+        } else if (error.message.includes('NetworkError')) {
+            userMessage = 'Error de conexión. Verifique su internet e intente nuevamente.';
+        } else if (error.message.includes('email') || error.message.includes('Email')) {
+            userMessage = 'Error con el email: ' + error.message;
+        }
+        
+        showAlert(userMessage, 'error');
+    } finally {
+        setLoadingState('user-submit', false);
+    }
+}
+
+async function saveUserData(userData) {
+    console.log('💾 Guardando datos de usuario (externo):', userData);
+    
+    try {
+        const response = await fetch(API_ENDPOINTS.USERS, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(userData)
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('❌ Error del servidor:', errorText);
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        
+        if (result.success) {
+            console.log('✅ Usuario creado:', result.user);
+            showAlert('Usuario creado exitosamente', 'success');
+            return result.user;
+        } else {
+            console.error('❌ Error al crear usuario:', result.error);
+            showAlert(`Error: ${result.error}`, 'error');
+            throw new Error(result.error);
+        }
+    } catch (error) {
+        console.error('❌ Error completo en saveUserData:', error);
+        showAlert('Error al crear el usuario: ' + error.message, 'error');
+        throw error;
+    }
+}
+
+// =============================================
+// FUNCIÓN AUXILIAR PARA DIAGNÓSTICO
+// =============================================
+
+async function diagnoseSaveUserIssue() {
+    console.log('🔍 Iniciando diagnóstico de saveUser...');
+    
+    // Verificar que los elementos del formulario existan
+    const elements = [
+        'user-name', 'user-email', 'user-password', 
+        'user-password-confirm', 'user-role', 'user-client', 
+        'user-status', 'user-phone', 'user-department'
+    ];
+    
+    elements.forEach(id => {
+        const element = document.getElementById(id);
+        console.log(`✓ Elemento ${id}:`, element ? 'EXISTE' : 'NO EXISTE');
+    });
+    
+    // Verificar endpoints
+    console.log('✓ API_ENDPOINTS.USERS:', API_ENDPOINTS.USERS);
+    
+    // Verificar currentEditingId
+    console.log('✓ currentEditingId:', currentEditingId);
+    
+    // Hacer una prueba de conexión simple
+    try {
+        console.log('🔄 Probando conexión con el endpoint...');
+        const testResponse = await fetch(API_ENDPOINTS.USERS, {
+            method: 'GET'
+        });
+        console.log('✓ Estado de conexión:', testResponse.status);
+    } catch (error) {
+        console.error('✗ Error de conexión:', error);
+    }
+    
+    console.log('✅ Diagnóstico completado');
+}
+
+// Función temporal para debug del error 500
+async function debugSaveUser() {
+    console.log('🐛 DEBUG: Probando saveUser con datos mínimos...');
+    
+    const testData = {
+        full_name: "Usuario Test",
+        email: "test@example.com",
+        role: "user",
+        is_active: true,
+        password: "password123"
+    };
+    
+    console.log('📤 Enviando datos de prueba:', testData);
+    
+    try {
+        const response = await fetch(API_ENDPOINTS.USERS, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(testData)
+        });
+        
+        console.log('📥 Respuesta:', {
+            status: response.status,
+            statusText: response.statusText,
+            headers: Object.fromEntries(response.headers)
+        });
+        
+        const text = await response.text();
+        console.log('📄 Cuerpo de la respuesta:', text);
+        
+    } catch (error) {
+        console.error('❌ Error en debug:', error);
+    }
+}
 async function saveClient() {
     console.log('🔧 saveClient() iniciado...');
     
@@ -4095,5 +4336,6 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
