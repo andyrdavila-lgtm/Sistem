@@ -1,4 +1,4 @@
-// SuperAdmin JavaScript - Gestión de Clientes y Usuarios - Versión Final Corregida
+// SuperAdmin JavaScript - Gestión de Clientes y Usuarios - Versión Corregida Completa
 let currentEditingId = null;
 
 // Constantes para URLs API
@@ -13,101 +13,6 @@ const API_ENDPOINTS = {
     SUBSCRIPTIONS: `${API_BASE}/subscriptions`,
     SEARCH: `${API_BASE}/search`
 };
-
-// =============================================
-// SISTEMA DE NOTIFICACIONES UNIFICADO
-// =============================================
-function showAlert(message, type = 'info') {
-    console.log(`[${type.toUpperCase()}] ${message}`);
-    
-    // Si estamos en entorno de prueba, usar alert nativo
-    if (typeof window === 'undefined' || !document.body) {
-        console.log(`ALERT [${type}]: ${message}`);
-        return;
-    }
-    
-    // Crear y mostrar alerta visual
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `custom-alert alert-${type}`;
-    alertDiv.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 9999;
-        min-width: 300px;
-        max-width: 400px;
-        padding: 15px;
-        border-radius: 5px;
-        color: white;
-        font-weight: bold;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-        animation: slideIn 0.3s ease-out;
-    `;
-    
-    // Colores según el tipo
-    const colors = {
-        success: '#28a745',
-        error: '#dc3545',
-        warning: '#ffc107',
-        info: '#17a2b8'
-    };
-    
-    alertDiv.style.backgroundColor = colors[type] || colors.info;
-    
-    // Iconos según el tipo
-    const icons = {
-        success: 'fa-check-circle',
-        error: 'fa-exclamation-circle',
-        warning: 'fa-exclamation-triangle',
-        info: 'fa-info-circle'
-    };
-    
-    alertDiv.innerHTML = `
-        <div style="display: flex; align-items: flex-start;">
-            <div style="font-size: 20px; margin-right: 10px;">
-                <i class="fas ${icons[type] || 'fa-info-circle'}"></i>
-            </div>
-            <div style="flex: 1;">
-                <div style="font-size: 14px; margin-bottom: 5px;">${message}</div>
-            </div>
-            <button onclick="this.parentElement.parentElement.remove()" 
-                    style="background: none; border: none; color: white; font-size: 16px; cursor: pointer; margin-left: 10px; padding: 0;">
-                &times;
-            </button>
-        </div>
-    `;
-    
-    // Remover alertas existentes
-    const existingAlerts = document.querySelectorAll('.custom-alert');
-    existingAlerts.forEach(alert => alert.remove());
-    
-    document.body.appendChild(alertDiv);
-    
-    // Auto-remover después de 5 segundos
-    setTimeout(() => {
-        if (alertDiv.parentNode) {
-            alertDiv.style.animation = 'slideOut 0.3s ease-in';
-            setTimeout(() => {
-                if (alertDiv.parentNode) {
-                    alertDiv.remove();
-                }
-            }, 300);
-        }
-    }, 5000);
-}
-
-// Alias para compatibilidad
-function showNotification(message, type = 'info') {
-    showAlert(message, type);
-}
-
-// Asegurar que estén disponibles globalmente
-window.showAlert = showAlert;
-window.showNotification = showNotification;
-
-// =============================================
-// EVENT LISTENERS Y INICIALIZACIÓN
-// =============================================
 
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 Inicializando SuperAdmin...');
@@ -248,8 +153,77 @@ function setupEventListeners() {
 }
 
 // =============================================
-// FUNCIONES DE NAVEGACIÓN
+// FUNCIONES DE NAVEGACIÓN CORREGIDAS
 // =============================================
+// Agrega esto AL PRINCIPIO, después de las constantes API_ENDPOINTS
+function showNotification(message, type = 'info') {
+    console.log(`[${type.toUpperCase()}] ${message}`);
+    // Usar alert como fallback seguro
+    alert(message);
+}
+
+// Asegurar que showNotification esté disponible globalmente
+window.showNotification = showNotification;
+
+// Función para obtener el token CSRF (si tu API lo requiere)
+function getCSRFToken() {
+    const token = document.querySelector('meta[name="csrf-token"]');
+    return token ? token.getAttribute('content') : '';
+}
+
+// Función para probar el endpoint de creación de usuarios
+async function testUserCreationEndpoint() {
+    console.log('🧪 Probando endpoint de creación de usuarios...');
+    
+    try {
+        // Primero probar con un GET para verificar que el endpoint existe
+        const getResponse = await fetch('/api/superadmin/users', {
+            method: 'GET'
+        });
+        console.log('✅ GET /api/superadmin/users:', getResponse.status);
+        
+        // Probar un POST con datos mínimos
+        const testData = {
+            full_name: "Usuario de Prueba",
+            email: "test_" + Date.now() + "@example.com",
+            role: "user",
+            is_active: true,
+            password: "TestPassword123"
+        };
+        
+        console.log('📤 Enviando datos de prueba:', testData);
+        
+        const postResponse = await fetch('/api/superadmin/users', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(testData)
+        });
+        
+        console.log('📥 Respuesta POST:', {
+            status: postResponse.status,
+            statusText: postResponse.statusText
+        });
+        
+        const responseText = await postResponse.text();
+        console.log('📄 Cuerpo de la respuesta:', responseText);
+        
+        if (postResponse.ok) {
+            console.log('✅ Endpoint funciona correctamente');
+            return true;
+        } else {
+            console.error('❌ Endpoint no funciona:', responseText);
+            return false;
+        }
+    } catch (error) {
+        console.error('❌ Error probando endpoint:', error);
+        return false;
+    }
+}
+
+// Hacer la función disponible globalmente para pruebas
+window.testUserCreationEndpoint = testUserCreationEndpoint;
 
 function startDashboardAutoRefresh() {
     setInterval(() => {
@@ -289,8 +263,8 @@ function showSection(sectionName) {
     switch(sectionName) {
         case 'dashboard':
             loadDashboardStats();
-            loadRecentActivity();
-            loadSystemStatus();
+            loadRecentActivity();    // ← NUEVO: Cargar actividad real
+            loadSystemStatus();      // ← NUEVO: Cargar estado del sistema real
             break;
         case 'clients':
             loadClients();
@@ -466,7 +440,7 @@ async function loadSystemStatus() {
 }
 
 // =============================================
-// GESTIÓN DE CLIENTES
+// GESTIÓN DE CLIENTES CORREGIDA
 // =============================================
 
 async function loadClients() {
@@ -668,10 +642,6 @@ async function loadClientData(clientId) {
     }
 }
 
-// =============================================
-// FUNCIÓN SAVEUSER CORREGIDA
-// =============================================
-
 async function saveUser() {
     console.log('💾 Iniciando saveUser...');
     
@@ -693,22 +663,22 @@ async function saveUser() {
 
         // Validaciones básicas
         if (!name || !email || !role) {
-            showAlert('❌ Nombre, email y rol son requeridos', 'error');
+            alert('❌ Nombre, email y rol son requeridos');
             return false;
         }
 
         if (!currentEditingId && (!password || !confirmPassword)) {
-            showAlert('❌ La contraseña es requerida para nuevos usuarios', 'error');
+            alert('❌ La contraseña es requerida para nuevos usuarios');
             return false;
         }
 
         if (password && password !== confirmPassword) {
-            showAlert('❌ Las contraseñas no coinciden', 'error');
+            alert('❌ Las contraseñas no coinciden');
             return false;
         }
 
         if (password && password.length < 8) {
-            showAlert('❌ La contraseña debe tener al menos 8 caracteres', 'error');
+            alert('❌ La contraseña debe tener al menos 8 caracteres');
             return false;
         }
 
@@ -737,17 +707,14 @@ async function saveUser() {
             submitBtn.disabled = true;
         }
 
-        // ✅ CORRECCIÓN CRÍTICA: Usar el endpoint CORRECTO
-        const url = currentEditingId ? 
-            `${API_ENDPOINTS.USERS}/${currentEditingId}` : 
-            API_ENDPOINTS.USERS;
+        // ✅ CORRECCIÓN CRÍTICA: Usar el endpoint CORRECTO que sabemos que funciona
+        const url = '/api/superadmin/users'; // ¡ESTE ES EL QUE FUNCIONA!
         
-        const method = currentEditingId ? 'PUT' : 'POST';
-        
-        console.log(`📡 Enviando ${method} a: ${url}`);
+        console.log(`📡 Enviando POST a: ${url}`);
 
+        // Hacer la petición SIN usar el interceptor problemático
         const response = await fetch(url, {
-            method: method,
+            method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
@@ -779,7 +746,7 @@ async function saveUser() {
             }
 
             if (result.success) {
-                showAlert('✅ ' + (result.message || 'Usuario creado correctamente'), 'success');
+                alert('✅ ' + (result.message || 'Usuario creado correctamente'));
                 
                 // Cerrar modal
                 closeUserModal();
@@ -810,11 +777,144 @@ async function saveUser() {
 
     } catch (error) {
         console.error('❌ Error en saveUser:', error);
-        showAlert('❌ Error al guardar usuario: ' + error.message, 'error');
+        alert('❌ Error al guardar usuario: ' + error.message);
         return false;
     }
 }
+// Función para obtener el token CSRF
+function getCSRFToken() {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    return token || '';
+}
 
+// Agrega al inicio del archivo, después de las constantes
+function handleApiError(response, defaultMessage = 'Error en la solicitud') {
+    if (!response.ok) {
+        return response.json().then(data => {
+            throw new Error(data.message || data.error || defaultMessage);
+        }).catch(() => {
+            throw new Error(`Error ${response.status}: ${response.statusText}`);
+        });
+    }
+    return response.json();
+}
+
+// Agrega esta función como alternativa
+async function saveUserFallback(userData, isEdit = false) {
+    console.log('🔄 Usando método alternativo para guardar usuario...');
+    
+    // Intentar diferentes endpoints
+    const endpoints = [
+        API_ENDPOINTS.USERS,
+        '/api/superadmin/create_user',
+        '/api/admin/users',
+        '/api/users'
+    ];
+    
+    for (const endpoint of endpoints) {
+        try {
+            const url = isEdit ? `${endpoint}/${currentEditingId}` : endpoint;
+            const method = isEdit ? 'PUT' : 'POST';
+            
+            console.log(`🔧 Probando endpoint: ${url}`);
+            
+            const response = await fetch(url, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(userData)
+            });
+            
+            if (response.ok) {
+                const result = await response.json();
+                return result;
+            }
+        } catch (error) {
+            console.log(`❌ Falló ${endpoint}:`, error.message);
+            continue;
+        }
+    }
+    
+    throw new Error('Todos los endpoints fallaron');
+}
+
+
+// =============================================
+// FUNCIÓN AUXILIAR PARA DIAGNÓSTICO
+// =============================================
+
+async function diagnoseSaveUserIssue() {
+    console.log('🔍 Iniciando diagnóstico de saveUser...');
+    
+    // Verificar que los elementos del formulario existan
+    const elements = [
+        'user-name', 'user-email', 'user-password', 
+        'user-password-confirm', 'user-role', 'user-client', 
+        'user-status', 'user-phone', 'user-department'
+    ];
+    
+    elements.forEach(id => {
+        const element = document.getElementById(id);
+        console.log(`✓ Elemento ${id}:`, element ? 'EXISTE' : 'NO EXISTE');
+    });
+    
+    // Verificar endpoints
+    console.log('✓ API_ENDPOINTS.USERS:', API_ENDPOINTS.USERS);
+    
+    // Verificar currentEditingId
+    console.log('✓ currentEditingId:', currentEditingId);
+    
+    // Hacer una prueba de conexión simple
+    try {
+        console.log('🔄 Probando conexión con el endpoint...');
+        const testResponse = await fetch(API_ENDPOINTS.USERS, {
+            method: 'GET'
+        });
+        console.log('✓ Estado de conexión:', testResponse.status);
+    } catch (error) {
+        console.error('✗ Error de conexión:', error);
+    }
+    
+    console.log('✅ Diagnóstico completado');
+}
+
+// Función temporal para debug del error 500
+async function debugSaveUser() {
+    console.log('🐛 DEBUG: Probando saveUser con datos mínimos...');
+    
+    const testData = {
+        full_name: "Usuario Test",
+        email: "test@example.com",
+        role: "user",
+        is_active: true,
+        password: "password123"
+    };
+    
+    console.log('📤 Enviando datos de prueba:', testData);
+    
+    try {
+        const response = await fetch(API_ENDPOINTS.USERS, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(testData)
+        });
+        
+        console.log('📥 Respuesta:', {
+            status: response.status,
+            statusText: response.statusText,
+            headers: Object.fromEntries(response.headers)
+        });
+        
+        const text = await response.text();
+        console.log('📄 Cuerpo de la respuesta:', text);
+        
+    } catch (error) {
+        console.error('❌ Error en debug:', error);
+    }
+}
 async function saveClient() {
     console.log('🔧 saveClient() iniciado...');
     
@@ -997,7 +1097,7 @@ function clearClientFilters() {
 }
 
 // =============================================
-// GESTIÓN DE USUARIOS
+// GESTIÓN DE USUARIOS CORREGIDA
 // =============================================
 
 async function loadUsers() {
@@ -1182,7 +1282,6 @@ async function loadClientsForUserModal() {
         showAlert('Error al cargar lista de clientes: ' + error.message, 'error');
     }
 }
-
 function closeUserModal() {
     const modal = document.getElementById('userModal');
     if (modal) {
@@ -1254,7 +1353,10 @@ async function deleteUser(userId) {
 }
 
 // =============================================
-// FUNCIONES DE BLOQUEO/DESBLOQUEO
+// FUNCIONES MEJORADAS DE BLOQUEO/DESBLOQUEO
+// =============================================
+// =============================================
+// FUNCIONES CORREGIDAS DE BLOQUEO/DESBLOQUEO
 // =============================================
 
 async function blockUser(userId) {
@@ -1331,7 +1433,7 @@ async function unblockUser(userId) {
     }
 }
 
-// FUNCIÓN CORREGIDA para actualizar la UI
+// FUNCIÓN CORREGIDA para actualizar la UI - MÉTODO COMPATIBLE
 function updateUserStatusUICorrected(userId, status) {
     console.log(`🔄 Actualizando UI para usuario ${userId} con estado: ${status}`);
     
@@ -1403,8 +1505,305 @@ function updateUserRowStatus(row, status) {
     console.log(`✅ UI actualizada para usuario ${userId}`);
 }
 
+// Función mejorada para bloqueo/desbloqueo con toggle
+async function toggleUserBlock(userId, currentStatus) {
+    const action = currentStatus === 'blocked' ? 'unblock' : 'block';
+    const actionText = currentStatus === 'blocked' ? 'desbloquear' : 'bloquear';
+    
+    if (!confirm(`¿Está seguro de que desea ${actionText} este usuario?`)) {
+        return;
+    }
+    
+    try {
+        console.log(`🔄 Alternando bloqueo usuario ID: ${userId}, acción: ${action}`);
+        
+        const response = await fetch(`${API_ENDPOINTS.USERS}/${userId}/toggle-block`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || `HTTP ${response.status}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert(result.message, 'success');
+            
+            // Actualizar la interfaz inmediatamente
+            const newStatus = result.is_blocked ? 'blocked' : 'active';
+            updateUserStatusUICorrected(userId, newStatus);
+            
+            // Recargar estadísticas
+            setTimeout(() => loadDashboardStats(), 1000);
+        } else {
+            throw new Error(result.message || `Error al ${actionText} usuario`);
+        }
+    } catch (error) {
+        console.error(`❌ Error en toggle bloqueo:`, error);
+        showAlert(`Error al ${actionText} usuario: ` + error.message, 'error');
+    }
+}
+
+// Función para bloqueo/desbloqueo masivo CORREGIDA
+async function bulkUserAction(userIds, action) {
+    if (!userIds || userIds.length === 0) {
+        showAlert('No hay usuarios seleccionados', 'warning');
+        return;
+    }
+    
+    const actionText = action === 'block' ? 'bloquear' : 'desbloquear';
+    const confirmMessage = action === 'block' 
+        ? `¿Está seguro de que desea BLOQUEAR ${userIds.length} usuario(s)? Los usuarios no podrán acceder al sistema.`
+        : `¿Está seguro de que desea DESBLOQUEAR ${userIds.length} usuario(s)?`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    try {
+        console.log(`🔄 Acción masiva: ${action} para ${userIds.length} usuarios`);
+        
+        const response = await fetch(`${API_ENDPOINTS.USERS}/bulk-block`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                user_ids: userIds,
+                action: action
+            })
+        });
+        
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || `HTTP ${response.status}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert(result.message, 'success');
+            
+            // Recargar la tabla completa para reflejar cambios
+            setTimeout(() => {
+                loadUsers();
+                loadDashboardStats();
+            }, 500);
+        } else {
+            throw new Error(result.message || `Error en ${actionText} masivo`);
+        }
+    } catch (error) {
+        console.error(`❌ Error en acción masiva:`, error);
+        showAlert(`Error al ${actionText} usuarios: ` + error.message, 'error');
+    }
+}
+
+// Función para obtener usuarios seleccionados (útil para acciones masivas)
+function getSelectedUserIds() {
+    const checkboxes = document.querySelectorAll('.user-checkbox:checked');
+    return Array.from(checkboxes).map(checkbox => parseInt(checkbox.value));
+}
+
+// Agregar esta función para mejorar el renderizado de la tabla de usuarios
+function updateUsersTableRow(user, row) {
+    const status = user.is_blocked ? 'blocked' : (user.is_active ? 'active' : 'inactive');
+    const statusClass = user.is_blocked ? 'blocked' : (user.is_active ? 'active' : 'inactive');
+    
+    row.innerHTML = `
+        <td>${user.id || 'N/A'}</td>
+        <td>${user.full_name || 'Sin nombre'}</td>
+        <td>${user.email || 'N/A'}</td>
+        <td>
+            <span class="badge badge-role-${user.role || 'user'}">
+                ${user.role || 'Usuario'}
+            </span>
+        </td>
+        <td>${user.client_name || 'N/A'}</td>
+        <td>
+            <span class="status-badge status-${statusClass}">
+                ${status === 'blocked' ? 'Bloqueado' : (status === 'active' ? 'Activo' : 'Inactivo')}
+            </span>
+        </td>
+        <td>${user.last_login ? formatDate(user.last_login) : 'Nunca'}</td>
+        <td>
+            <div class="action-buttons">
+                <button class="btn btn-sm btn-info" onclick="viewUser(${user.id})" title="Ver detalles">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button class="btn btn-sm btn-warning" onclick="editUser(${user.id})" title="Editar">
+                    <i class="fas fa-edit"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="deleteUser(${user.id})" title="Eliminar">
+                    <i class="fas fa-trash"></i>
+                </button>
+                ${user.is_blocked ? 
+                    `<button class="btn btn-sm btn-success" onclick="unblockUser(${user.id})" title="Desbloquear">
+                        <i class="fas fa-lock-open"></i>
+                    </button>` :
+                    `<button class="btn btn-sm btn-secondary" onclick="blockUser(${user.id})" title="Bloquear">
+                        <i class="fas fa-lock"></i>
+                    </button>`
+                }
+            </div>
+        </td>
+    `;
+}
+
+// Función auxiliar para actualizar la UI sin recargar toda la tabla
+function updateUserStatusUI(userId, status) {
+    const row = document.querySelector(`tr:has(td:first-child:contains("${userId}"))`);
+    if (!row) {
+        console.warn(`No se encontró fila para usuario ${userId}, recargando tabla...`);
+        loadUsers(); // Recargar toda la tabla si no encontramos la fila
+        return;
+    }
+    
+    // Actualizar badge de estado
+    const statusBadge = row.querySelector('.status-badge');
+    if (statusBadge) {
+        statusBadge.className = `status-badge status-${status}`;
+        statusBadge.textContent = 
+            status === 'blocked' ? 'Bloqueado' : 
+            status === 'active' ? 'Activo' : 'Inactivo';
+    }
+    
+    // Actualizar botones de acción
+    const actionCell = row.querySelector('.action-buttons');
+    if (actionCell) {
+        if (status === 'blocked') {
+            // Cambiar botón de bloqueo a desbloqueo
+            const blockBtn = actionCell.querySelector('.btn-secondary[onclick*="blockUser"]');
+            if (blockBtn) {
+                blockBtn.className = 'btn btn-sm btn-success';
+                blockBtn.innerHTML = '<i class="fas fa-lock-open"></i>';
+                blockBtn.setAttribute('onclick', `unblockUser(${userId})`);
+                blockBtn.setAttribute('title', 'Desbloquear');
+            }
+        } else {
+            // Cambiar botón de desbloqueo a bloqueo
+            const unblockBtn = actionCell.querySelector('.btn-success[onclick*="unblockUser"]');
+            if (unblockBtn) {
+                unblockBtn.className = 'btn btn-sm btn-secondary';
+                unblockBtn.innerHTML = '<i class="fas fa-lock"></i>';
+                unblockBtn.setAttribute('onclick', `blockUser(${userId})`);
+                unblockBtn.setAttribute('title', 'Bloquear');
+            }
+        }
+    }
+}
+
+// Función para bloqueo/desbloqueo masivo
+async function bulkUserAction(userIds, action) {
+    if (!userIds || userIds.length === 0) {
+        showAlert('No hay usuarios seleccionados', 'warning');
+        return;
+    }
+    
+    const actionText = action === 'block' ? 'bloquear' : 'desbloquear';
+    const confirmMessage = action === 'block' 
+        ? `¿Está seguro de que desea BLOQUEAR ${userIds.length} usuario(s)? Los usuarios no podrán acceder al sistema.`
+        : `¿Está seguro de que desea DESBLOQUEAR ${userIds.length} usuario(s)?`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    try {
+        console.log(`🔄 Acción masiva: ${action} para ${userIds.length} usuarios`);
+        
+        const response = await fetch(`${API_ENDPOINTS.USERS}/bulk-block`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                user_ids: userIds,
+                action: action
+            })
+        });
+        
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || `HTTP ${response.status}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert(result.message, 'success');
+            
+            // Recargar la tabla completa para reflejar cambios
+            setTimeout(() => {
+                loadUsers();
+                loadDashboardStats();
+            }, 500);
+        } else {
+            throw new Error(result.message || `Error en ${actionText} masivo`);
+        }
+    } catch (error) {
+        console.error(`❌ Error en acción masiva:`, error);
+        showAlert(`Error al ${actionText} usuarios: ` + error.message, 'error');
+    }
+}
+
+// Función para obtener usuarios seleccionados (útil para acciones masivas)
+function getSelectedUserIds() {
+    const checkboxes = document.querySelectorAll('.user-checkbox:checked');
+    return Array.from(checkboxes).map(checkbox => parseInt(checkbox.value));
+}
+
+// Agregar esta función para mejorar el renderizado de la tabla de usuarios
+function updateUsersTableRow(user, row) {
+    const status = user.is_blocked ? 'blocked' : (user.is_active ? 'active' : 'inactive');
+    const statusClass = user.is_blocked ? 'blocked' : (user.is_active ? 'active' : 'inactive');
+    
+    row.innerHTML = `
+        <td>${user.id || 'N/A'}</td>
+        <td>${user.full_name || 'Sin nombre'}</td>
+        <td>${user.email || 'N/A'}</td>
+        <td>
+            <span class="badge badge-role-${user.role || 'user'}">
+                ${user.role || 'Usuario'}
+            </span>
+        </td>
+        <td>${user.client_name || 'N/A'}</td>
+        <td>
+            <span class="status-badge status-${statusClass}">
+                ${status === 'blocked' ? 'Bloqueado' : (status === 'active' ? 'Activo' : 'Inactivo')}
+            </span>
+        </td>
+        <td>${user.last_login ? formatDate(user.last_login) : 'Nunca'}</td>
+        <td>
+            <div class="action-buttons">
+                <button class="btn btn-sm btn-info" onclick="viewUser(${user.id})" title="Ver detalles">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button class="btn btn-sm btn-warning" onclick="editUser(${user.id})" title="Editar">
+                    <i class="fas fa-edit"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="deleteUser(${user.id})" title="Eliminar">
+                    <i class="fas fa-trash"></i>
+                </button>
+                ${user.is_blocked ? 
+                    `<button class="btn btn-sm btn-success" onclick="unblockUser(${user.id})" title="Desbloquear">
+                        <i class="fas fa-lock-open"></i>
+                    </button>` :
+                    `<button class="btn btn-sm btn-secondary" onclick="blockUser(${user.id})" title="Bloquear">
+                        <i class="fas fa-lock"></i>
+                    </button>`
+                }
+            </div>
+        </td>
+    `;
+}
+
 // =============================================
-// GESTIÓN DE MÓDULOS
+// GESTIÓN DE MÓDULOS - CORREGIDA PARA MOSTRAR TODOS
 // =============================================
 
 async function loadSystemModules() {
@@ -1530,6 +1929,7 @@ function getTierDisplayName(tier) {
     return tiers[tier] || 'Básico';
 }
 
+
 async function loadClientsForModules() {
     try {
         const response = await fetch(API_ENDPOINTS.CLIENTS);
@@ -1563,6 +1963,7 @@ async function loadClientsForModules() {
     }
 }
 
+// FUNCIÓN MEJORADA - Manejo robusto de errores
 async function loadClientModules() {
     const clientSelect = document.getElementById('client-select');
     if (!clientSelect) return;
@@ -1617,6 +2018,8 @@ async function loadClientModules() {
     }
 }
 
+// Función mejorada para cargar módulos con compatibilidad
+// FUNCIÓN CORREGIDA - Reemplaza la función existente
 async function loadClientModulesCompatible(clientId) {
     console.log(`🔍 Intentando endpoint: /api/superadmin/clients/${clientId}/modules`);
     
@@ -1702,105 +2105,6 @@ function renderClientModulesWithData(clientId, clientModules) {
     }
     
     console.log(`✅ Interfaz actualizada con ${clientModules.length} módulos`);
-}
-
-function renderClientModules(modules) {
-    const container = document.getElementById('client-modules-list');
-    if (!container) {
-        console.error('❌ No se encontró el contenedor client-modules-list');
-        return;
-    }
-    
-    if (!modules || modules.length === 0) {
-        container.innerHTML = `
-            <div class="text-center p-4">
-                <i class="fas fa-cubes fa-3x text-muted mb-3"></i>
-                <h5>No hay módulos disponibles</h5>
-                <p class="text-muted">No se encontraron módulos en el sistema.</p>
-            </div>
-        `;
-        return;
-    }
-    
-    console.log(`🎨 Renderizando ${modules.length} módulos en la interfaz...`);
-    
-    // Ordenar: módulos core primero, luego por categoría y nombre
-    const sortedModules = [...modules].sort((a, b) => {
-        // Core primero
-        if (a.is_core && !b.is_core) return -1;
-        if (!a.is_core && b.is_core) return 1;
-        // Luego por categoría
-        const categoryCompare = (a.category || '').localeCompare(b.category || '');
-        if (categoryCompare !== 0) return categoryCompare;
-        // Finalmente por nombre
-        return (a.display_name || a.name).localeCompare(b.display_name || b.name);
-    });
-    
-    container.innerHTML = sortedModules.map((module, index) => {
-        const isAssigned = module.is_assigned;
-        const isActive = module.is_active;
-        const isCore = module.is_core;
-        
-        return `
-        <div class="client-module-item ${isCore ? 'core-module' : ''} ${isAssigned ? 'assigned' : 'not-assigned'} ${isActive ? 'active' : 'inactive'}" data-module-id="${module.id}">
-            <div class="module-checkbox">
-                <input type="checkbox" 
-                       id="module-${module.id}"
-                       ${isAssigned ? 'checked' : ''}
-                       onchange="toggleModuleAssignment(${module.id}, '${module.name}', this.checked)"
-                       ${isCore ? 'disabled' : ''}>
-                <label for="module-${module.id}" class="checkbox-label" title="${isCore ? 'Módulo core - No se puede desasignar' : (isAssigned ? 'Desasignar módulo' : 'Asignar módulo')}"></label>
-            </div>
-            
-            <div class="module-details">
-                <div class="module-header">
-                    <div class="module-title">
-                        <span class="module-name">${module.display_name || module.name}</span>
-                        <span class="module-id">#${module.id}</span>
-                    </div>
-                    <div class="module-badges">
-                        ${isCore ? '<span class="badge badge-core" title="Módulo esencial del sistema">Core</span>' : ''}
-                        <span class="badge badge-tier-${module.price_tier}" title="Plan ${getTierDisplayName(module.price_tier)}">${getTierDisplayName(module.price_tier)}</span>
-                        <span class="badge badge-category">${module.category || 'General'}</span>
-                        ${!isAssigned ? '<span class="badge badge-unassigned">No asignado</span>' : ''}
-                    </div>
-                </div>
-                <p class="module-description">${module.description || 'Sin descripción disponible'}</p>
-                <div class="module-info">
-                    <small class="text-muted">
-                        <i class="${module.icon || 'fas fa-cube'}"></i> 
-                        Ruta: <code>${module.route || 'N/A'}</code>
-                    </small>
-                </div>
-            </div>
-            
-            <div class="module-actions">
-                <div class="toggle-container">
-                    <label class="switch" title="${isAssigned ? (isActive ? 'Desactivar módulo' : 'Activar módulo') : 'Asigne el módulo para activarlo'}">
-                        <input type="checkbox" 
-                               ${isActive ? 'checked' : ''}
-                               onchange="toggleModuleStatus(${module.id}, '${module.name}', this.checked)"
-                               ${!isAssigned ? 'disabled' : ''}>
-                        <span class="slider"></span>
-                    </label>
-                    <span class="status-text ${isActive ? 'text-success' : 'text-warning'}">
-                        <i class="fas ${isActive ? 'fa-play-circle' : 'fa-pause-circle'}"></i>
-                        ${isAssigned ? (isActive ? 'Activo' : 'Inactivo') : 'No asignado'}
-                    </span>
-                </div>
-                ${!isCore ? `
-                <button class="btn btn-sm btn-outline-info module-info-btn" 
-                        onclick="showModuleDetails(${module.id})"
-                        title="Ver detalles del módulo">
-                    <i class="fas fa-info-circle"></i>
-                </button>
-                ` : ''}
-            </div>
-        </div>
-        `;
-    }).join('');
-    
-    console.log(`✅ ${modules.length} módulos renderizados correctamente`);
 }
 
 // Función de fallback mejorada
@@ -1920,8 +2224,611 @@ function updateSummaryDisplay(total, assigned, active, core) {
     `;
 }
 
+function renderClientModules(modules) {
+    const container = document.getElementById('client-modules-list');
+    if (!container) {
+        console.error('❌ No se encontró el contenedor client-modules-list');
+        return;
+    }
+    
+    if (!modules || modules.length === 0) {
+        container.innerHTML = `
+            <div class="text-center p-4">
+                <i class="fas fa-cubes fa-3x text-muted mb-3"></i>
+                <h5>No hay módulos disponibles</h5>
+                <p class="text-muted">No se encontraron módulos en el sistema.</p>
+            </div>
+        `;
+        return;
+    }
+    
+    console.log(`🎨 Renderizando ${modules.length} módulos en la interfaz...`);
+    
+    // Ordenar: módulos core primero, luego por categoría y nombre
+    const sortedModules = [...modules].sort((a, b) => {
+        // Core primero
+        if (a.is_core && !b.is_core) return -1;
+        if (!a.is_core && b.is_core) return 1;
+        // Luego por categoría
+        const categoryCompare = (a.category || '').localeCompare(b.category || '');
+        if (categoryCompare !== 0) return categoryCompare;
+        // Finalmente por nombre
+        return (a.display_name || a.name).localeCompare(b.display_name || b.name);
+    });
+    
+    container.innerHTML = sortedModules.map((module, index) => {
+        const isAssigned = module.is_assigned;
+        const isActive = module.is_active;
+        const isCore = module.is_core;
+        
+        return `
+        <div class="client-module-item ${isCore ? 'core-module' : ''} ${isAssigned ? 'assigned' : 'not-assigned'} ${isActive ? 'active' : 'inactive'}" data-module-id="${module.id}">
+            <div class="module-checkbox">
+                <input type="checkbox" 
+                       id="module-${module.id}"
+                       ${isAssigned ? 'checked' : ''}
+                       onchange="toggleModuleAssignment(${module.id}, '${module.name}', this.checked)"
+                       ${isCore ? 'disabled' : ''}>
+                <label for="module-${module.id}" class="checkbox-label" title="${isCore ? 'Módulo core - No se puede desasignar' : (isAssigned ? 'Desasignar módulo' : 'Asignar módulo')}"></label>
+            </div>
+            
+            <div class="module-details">
+                <div class="module-header">
+                    <div class="module-title">
+                        <span class="module-name">${module.display_name || module.name}</span>
+                        <span class="module-id">#${module.id}</span>
+                    </div>
+                    <div class="module-badges">
+                        ${isCore ? '<span class="badge badge-core" title="Módulo esencial del sistema">Core</span>' : ''}
+                        <span class="badge badge-tier-${module.price_tier}" title="Plan ${getTierDisplayName(module.price_tier)}">${getTierDisplayName(module.price_tier)}</span>
+                        <span class="badge badge-category">${module.category || 'General'}</span>
+                        ${!isAssigned ? '<span class="badge badge-unassigned">No asignado</span>' : ''}
+                    </div>
+                </div>
+                <p class="module-description">${module.description || 'Sin descripción disponible'}</p>
+                <div class="module-info">
+                    <small class="text-muted">
+                        <i class="${module.icon || 'fas fa-cube'}"></i> 
+                        Ruta: <code>${module.route || 'N/A'}</code>
+                    </small>
+                </div>
+            </div>
+            
+            <div class="module-actions">
+                <div class="toggle-container">
+                    <label class="switch" title="${isAssigned ? (isActive ? 'Desactivar módulo' : 'Activar módulo') : 'Asigne el módulo para activarlo'}">
+                        <input type="checkbox" 
+                               ${isActive ? 'checked' : ''}
+                               onchange="toggleModuleStatus(${module.id}, '${module.name}', this.checked)"
+                               ${!isAssigned ? 'disabled' : ''}>
+                        <span class="slider"></span>
+                    </label>
+                    <span class="status-text ${isActive ? 'text-success' : 'text-warning'}">
+                        <i class="fas ${isActive ? 'fa-play-circle' : 'fa-pause-circle'}"></i>
+                        ${isAssigned ? (isActive ? 'Activo' : 'Inactivo') : 'No asignado'}
+                    </span>
+                </div>
+                ${!isCore ? `
+                <button class="btn btn-sm btn-outline-info module-info-btn" 
+                        onclick="showModuleDetails(${module.id})"
+                        title="Ver detalles del módulo">
+                    <i class="fas fa-info-circle"></i>
+                </button>
+                ` : ''}
+            </div>
+        </div>
+        `;
+    }).join('');
+    
+    console.log(`✅ ${modules.length} módulos renderizados correctamente`);
+}
+
+// Función mejorada para asignar/desasignar módulos
+async function toggleModuleAssignment(moduleId, moduleName, isAssigned) {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect) {
+        showAlert('No hay cliente seleccionado', 'error');
+        return;
+    }
+    
+    const clientId = clientSelect.value;
+    if (!clientId) {
+        showAlert('Seleccione un cliente primero', 'error');
+        return;
+    }
+    
+    // Prevenir múltiples clics
+    const checkbox = document.getElementById(`module-${moduleId}`);
+    if (checkbox) {
+        checkbox.disabled = true;
+    }
+    
+    console.log(`🔧 ${isAssigned ? 'Asignando' : 'Desasignando'} módulo ${moduleId} (${moduleName}) al cliente ${clientId}`);
+    
+    try {
+        const method = isAssigned ? 'POST' : 'DELETE';
+        const url = `/api/superadmin/clients/${clientId}/modules/${moduleId}`;
+        
+        console.log(`📡 Enviando ${method} a: ${url}`);
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('❌ Error del servidor:', errorText);
+            
+            if (response.status === 404) {
+                console.warn('⚠️ Endpoint no implementado, usando almacenamiento local');
+                await saveModuleAssignmentLocal(clientId, moduleId, isAssigned);
+                
+                // Actualizar UI inmediatamente
+                updateModuleAssignmentUI(moduleId, isAssigned);
+                updateModulesSummaryAfterChange(); // Nueva función
+                
+                showAlert(`Módulo ${isAssigned ? 'asignado' : 'desasignado'} (modo local)`, 'success');
+                return;
+            }
+            
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        console.log('📨 Respuesta del servidor:', result);
+        
+        if (result.success) {
+            showAlert(result.message, 'success');
+            
+            // Actualizar UI inmediatamente sin recargar todo
+            updateModuleAssignmentUI(moduleId, isAssigned);
+            updateModulesSummaryAfterChange();
+            
+            // Solo recargar si es necesario para sincronizar con el backend
+            setTimeout(() => {
+                loadClientModules();
+            }, 500);
+        } else {
+            throw new Error(result.message || `Error al ${isAssigned ? 'asignar' : 'desasignar'} el módulo`);
+        }
+    } catch (error) {
+        console.error('❌ Error cambiando asignación de módulo:', error);
+        showAlert(`Error: ${error.message}`, 'error');
+        
+        // Revertir el checkbox en caso de error
+        if (checkbox) {
+            checkbox.checked = !isAssigned;
+            checkbox.disabled = false;
+        }
+    }
+}
+
+function updateModulesSummaryAfterChange() {
+    const moduleItems = document.querySelectorAll('.client-module-item');
+    let assignedCount = 0;
+    let activeCount = 0;
+    
+    moduleItems.forEach(item => {
+        if (item.classList.contains('assigned')) {
+            assignedCount++;
+            if (item.classList.contains('active')) {
+                activeCount++;
+            }
+        }
+    });
+    
+    updateModulesSummary({
+        length: moduleItems.length,
+        assigned: assignedCount,
+        active: activeCount,
+        core: document.querySelectorAll('.client-module-item.core-module').length
+    });
+}
+
+
+// Función auxiliar para actualizar UI de asignación
+function updateModuleAssignmentUI(moduleId, isAssigned) {
+    const moduleElement = document.querySelector(`[data-module-id="${moduleId}"]`);
+    if (moduleElement) {
+        moduleElement.classList.toggle('assigned', isAssigned);
+        moduleElement.classList.toggle('not-assigned', !isAssigned);
+        
+        // Habilitar/deshabilitar el toggle de activación
+        const toggle = moduleElement.querySelector('.switch input');
+        if (toggle) {
+            toggle.disabled = !isAssigned;
+            if (!isAssigned) {
+                toggle.checked = false; // Desactivar si se desasigna
+            }
+        }
+        
+        // Actualizar texto de estado
+        const statusText = moduleElement.querySelector('.status-text');
+        if (statusText) {
+            if (!isAssigned) {
+                statusText.innerHTML = '<i class="fas fa-pause-circle"></i> No asignado';
+                statusText.className = 'status-text text-warning';
+                moduleElement.classList.remove('active');
+                moduleElement.classList.add('inactive');
+            } else {
+                // Cuando se asigna, mantener el estado actual (activo/inactivo)
+                const isActive = moduleElement.classList.contains('active');
+                statusText.innerHTML = isActive ? 
+                    '<i class="fas fa-play-circle"></i> Activo' : 
+                    '<i class="fas fa-pause-circle"></i> Inactivo';
+                statusText.className = `status-text ${isActive ? 'text-success' : 'text-warning'}`;
+            }
+        }
+        
+        // Re-habilitar el checkbox después de la actualización
+        const checkbox = document.getElementById(`module-${moduleId}`);
+        if (checkbox) {
+            checkbox.disabled = false;
+        }
+    }
+}
+async function forceRefreshClientModules() {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect || !clientSelect.value) {
+        showAlert('Seleccione un cliente primero', 'error');
+        return;
+    }
+    
+    const clientId = clientSelect.value;
+    console.log('🔄 Forzando actualización de módulos desde el backend...');
+    
+    try {
+        // Limpiar cache local para forzar recarga desde BD
+        const key = `client_${clientId}_modules`;
+        localStorage.removeItem(key);
+        
+        // Recargar módulos
+        await loadClientModules();
+        showAlert('Módulos actualizados desde el backend', 'success');
+    } catch (error) {
+        console.error('Error forzando actualización:', error);
+        showAlert('Error actualizando módulos', 'error');
+    }
+}
+
+function debugModuleData(modules) {
+    console.log('🔍 DEBUG - Estructura de módulos recibida:');
+    modules.forEach((module, index) => {
+        console.log(`Módulo ${index + 1}:`, {
+            id: module.id,
+            name: module.name,
+            display_name: module.display_name,
+            is_assigned: module.is_assigned,
+            is_active: module.is_active,
+            is_core: module.is_core
+        });
+    });
+    
+    // Contar módulos asignados
+    const assignedCount = modules.filter(m => m.is_assigned).length;
+    const activeCount = modules.filter(m => m.is_active).length;
+    console.log(`📊 Resumen real: ${assignedCount}/${modules.length} asignados, ${activeCount} activos`);
+}
+
+// Función auxiliar para actualizar UI de estado
+function updateModuleStatusUI(moduleId, isActive) {
+    const moduleElement = document.querySelector(`#module-${moduleId}`).closest('.client-module-item');
+    if (moduleElement) {
+        moduleElement.classList.toggle('active', isActive);
+        moduleElement.classList.toggle('inactive', !isActive);
+        
+        const statusText = moduleElement.querySelector('.status-text');
+        if (statusText) {
+            statusText.innerHTML = isActive ? 
+                '<i class="fas fa-play-circle"></i> Activo' : 
+                '<i class="fas fa-pause-circle"></i> Inactivo';
+            statusText.className = `status-text ${isActive ? 'text-success' : 'text-warning'}`;
+        }
+    }
+}
+
+// Función mejorada para activar/desactivar módulos
+async function toggleModuleStatus(moduleId, moduleName, isActive) {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect) {
+        showAlert('No hay cliente seleccionado', 'error');
+        return;
+    }
+    
+    const clientId = clientSelect.value;
+    if (!clientId) {
+        showAlert('Seleccione un cliente primero', 'error');
+        return;
+    }
+    
+    console.log(`🔧 ${isActive ? 'Activando' : 'Desactivando'} módulo ${moduleId} (${moduleName}) para el cliente ${clientId}`);
+    
+    try {
+        const url = `/api/superadmin/clients/${clientId}/modules/${moduleId}/status`;
+        
+        const response = await fetch(url, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ is_active: isActive })
+        });
+
+        let result;
+        
+        if (response.status === 404) {
+            // Backend no implementado - usar localStorage
+            console.warn('⚠️ Endpoint no implementado en backend, usando almacenamiento local');
+            await saveModuleStatusLocal(clientId, moduleId, isActive);
+            result = { success: true, message: `Módulo ${moduleName} ${isActive ? 'activado' : 'desactivado'} (modo local)` };
+        } else {
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            result = await response.json();
+        }
+        
+        if (result.success) {
+            showAlert(result.message, 'success');
+            
+            // Actualizar UI inmediatamente
+            updateModuleStatusUI(moduleId, isActive);
+            
+            // Si fue exitoso en backend, también guardar localmente como backup
+            if (response.status !== 404) {
+                await saveModuleStatusLocal(clientId, moduleId, isActive);
+            }
+        } else {
+            throw new Error(result.message || `Error al ${isActive ? 'activar' : 'desactivar'} el módulo`);
+        }
+    } catch (error) {
+        console.error('❌ Error cambiando estado de módulo:', error);
+        showAlert(`Error: ${error.message}`, 'error');
+        
+        // Revertir el toggle en caso de error
+        const toggle = document.querySelector(`#module-${moduleId}`).closest('.client-module-item').querySelector('.switch input');
+        if (toggle) {
+            toggle.checked = !isActive;
+        }
+    }
+}
+
+// Sistema de persistencia local mejorado
+async function saveModuleAssignmentLocal(clientId, moduleId, isAssigned) {
+    try {
+        const key = `client_${clientId}_modules`;
+        let clientModules = JSON.parse(localStorage.getItem(key)) || {};
+        
+        if (isAssigned) {
+            clientModules[moduleId] = {
+                ...clientModules[moduleId],
+                assigned: true,
+                assigned_at: new Date().toISOString()
+            };
+        } else {
+            // Si se desasigna, también desactivar
+            if (clientModules[moduleId]) {
+                clientModules[moduleId].assigned = false;
+                clientModules[moduleId].active = false;
+            } else {
+                clientModules[moduleId] = {
+                    assigned: false,
+                    active: false,
+                    assigned_at: new Date().toISOString()
+                };
+            }
+        }
+        
+        localStorage.setItem(key, JSON.stringify(clientModules));
+        console.log(`💾 Guardado local: Módulo ${moduleId} ${isAssigned ? 'asignado' : 'desasignado'} para cliente ${clientId}`);
+        return true;
+    } catch (error) {
+        console.error('Error guardando en localStorage:', error);
+        return false;
+    }
+}
+
+async function saveModuleStatusLocal(clientId, moduleId, isActive) {
+    try {
+        const key = `client_${clientId}_modules`;
+        let clientModules = JSON.parse(localStorage.getItem(key)) || {};
+        
+        clientModules[moduleId] = {
+            ...clientModules[moduleId],
+            active: isActive,
+            status_updated_at: new Date().toISOString()
+        };
+        
+        localStorage.setItem(key, JSON.stringify(clientModules));
+        console.log(`💾 Guardado local: Módulo ${moduleId} ${isActive ? 'activado' : 'desactivado'} para cliente ${clientId}`);
+        return true;
+    } catch (error) {
+        console.error('Error guardando en localStorage:', error);
+        return false;
+    }
+}
+
+// Cargar módulos desde almacenamiento local
+async function loadClientModulesFromLocal(clientId) {
+    try {
+        const key = `client_${clientId}_modules`;
+        const localData = localStorage.getItem(key);
+        
+        if (!localData) {
+            return null;
+        }
+        
+        const clientModules = JSON.parse(localData);
+        const allModules = await getAllSystemModules();
+        
+        // ✅ PRIORIZAR BASE DE DATOS sobre localStorage
+        const modulesWithAssignments = allModules.map(module => {
+            const localAssignment = clientModules[module.id];
+            
+            // Si hay datos en BD, usarlos. Solo usar localStorage como fallback
+            return {
+                ...module,
+                // Usar is_assigned de la BD si existe, sino del localStorage
+                is_assigned: module.is_assigned !== undefined ? module.is_assigned : 
+                            (localAssignment ? localAssignment.assigned : false),
+                // Usar is_active de la BD si existe, sino del localStorage  
+                is_active: module.is_active !== undefined ? module.is_active :
+                          (localAssignment ? localAssignment.active : false)
+            };
+        });
+        
+        return modulesWithAssignments;
+    } catch (error) {
+        console.error('Error cargando módulos locales:', error);
+        return null;
+    }
+}
+
+// Obtener todos los módulos del sistema
+async function getAllSystemModules() {
+    try {
+        const response = await fetch(API_ENDPOINTS.MODULES);
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success) {
+                return data.modules || data.data || getFallbackModules();
+            }
+        }
+    } catch (error) {
+        console.error('Error cargando módulos del sistema:', error);
+    }
+    return getFallbackModules();
+}
+
+// FUNCIÓN PARA SINCRONIZAR CON BASE DE DATOS
+async function syncWithDatabase(clientId) {
+    console.log('🔄 Sincronizando con base de datos...');
+    
+    try {
+        // 1. Limpiar cache local
+        const key = `client_${clientId}_modules`;
+        localStorage.removeItem(key);
+        console.log('✅ Cache local limpiado');
+        
+        // 2. Forzar recarga desde BD
+        const modules = await loadClientModulesCompatible(clientId);
+        
+        // 3. Actualizar localStorage con datos reales de BD
+        const dbModules = {};
+        modules.forEach(module => {
+            dbModules[module.id] = {
+                assigned: module.is_assigned || false,
+                active: module.is_active || false,
+                synced_at: new Date().toISOString()
+            };
+        });
+        
+        localStorage.setItem(key, JSON.stringify(dbModules));
+        console.log('✅ Cache actualizado con datos de BD');
+        
+        // 4. Renderizar interfaz
+        renderClientModulesWithData(clientId, modules);
+        
+        showAlert('Sincronización con base de datos completada', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error sincronizando con BD:', error);
+        showAlert('Error sincronizando con base de datos', 'error');
+    }
+}
+
+// Función para exportar configuración de módulos
+function exportModuleConfig() {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect || !clientSelect.value) {
+        showAlert('Seleccione un cliente primero', 'error');
+        return;
+    }
+    
+    const clientId = clientSelect.value;
+    const key = `client_${clientId}_modules`;
+    const config = localStorage.getItem(key);
+    
+    if (!config) {
+        showAlert('No hay configuración para exportar', 'warning');
+        return;
+    }
+    
+    const blob = new Blob([config], { type: 'application/json' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `client_${clientId}_modules_config.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    
+    showAlert('Configuración exportada correctamente', 'success');
+}
+
+// Función para importar configuración de módulos
+function importModuleConfig(event) {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect || !clientSelect.value) {
+        showAlert('Seleccione un cliente primero', 'error');
+        return;
+    }
+    
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    const clientId = clientSelect.value;
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+        try {
+            const config = JSON.parse(e.target.result);
+            const key = `client_${clientId}_modules`;
+            
+            localStorage.setItem(key, JSON.stringify(config));
+            showAlert('Configuración importada correctamente', 'success');
+            
+            // Recargar los módulos
+            setTimeout(() => {
+                loadClientModules();
+            }, 1000);
+            
+        } catch (error) {
+            showAlert('Error importando configuración: Archivo inválido', 'error');
+        }
+    };
+    
+    reader.readAsText(file);
+    
+    // Limpiar el input
+    event.target.value = '';
+}
+
+// Función para mostrar detalles del módulo
+function showModuleDetails(moduleId) {
+    // Implementar modal con detalles completos del módulo
+    showCustomModal(
+        'Detalles del Módulo',
+        `
+        <div class="text-center">
+            <i class="fas fa-cube fa-3x text-primary mb-3"></i>
+            <h4>Módulo ID: ${moduleId}</h4>
+            <p>Funcionalidad en desarrollo...</p>
+            <p>Aquí se mostrarán los detalles completos del módulo, permisos, dependencias, etc.</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeCustomModal()">Cerrar</button>
+        </div>
+        `
+    );
+}
+
 // =============================================
-// GESTIÓN DE SUSCRIPCIONES
+// GESTIÓN DE SUSCRIPCIONES CORREGIDA
 // =============================================
 
 async function loadSubscriptions() {
@@ -2074,8 +2981,335 @@ function renderSubscriptionsTable(subscriptions) {
     console.log("✅ Tabla de suscripciones renderizada correctamente");
 }
 
+async function deleteSubscription(subscriptionId) {
+    if (!confirm('¿Está seguro de que desea eliminar esta suscripción? Esta acción no se puede deshacer.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`, {
+            method: 'DELETE'
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción eliminada correctamente', 'success');
+            loadSubscriptions();
+        } else {
+            throw new Error(result.message || 'Error al eliminar la suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al eliminar suscripción: ' + error.message, 'error');
+    }
+}
+
+function openSubscriptionModal(clientId = null) {
+    showCustomModal(
+        'Nueva Suscripción', 
+        `
+        <div class="form-group">
+            <label>Cliente</label>
+            <select id="new-subscription-client" class="form-select">
+                <option value="">Seleccionar cliente</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Plan</label>
+            <select id="new-subscription-plan" class="form-select">
+                <option value="basic">Básico</option>
+                <option value="premium">Premium</option>
+                <option value="enterprise">Empresarial</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Duración (meses)</label>
+            <input type="number" id="new-subscription-duration" class="form-input" value="12" min="1" max="36">
+        </div>
+        <div class="form-group">
+            <label>Monto mensual</label>
+            <input type="number" id="new-subscription-amount" class="form-input" step="0.01" placeholder="0.00">
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeCustomModal()">Cancelar</button>
+            <button type="button" class="btn btn-primary" onclick="createSubscription()">Crear Suscripción</button>
+        </div>
+        `
+    );
+    
+    loadClientsForSubscription();
+}
+
+async function loadClientsForSubscription() {
+    try {
+        const response = await fetch(API_ENDPOINTS.CLIENTS);
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            const select = document.getElementById('new-subscription-client');
+            const clients = data.clients || data.data;
+            
+            if (select) {
+                select.innerHTML = '<option value="">Seleccionar cliente</option>' +
+                    clients.map(client => 
+                        `<option value="${client.id}">${client.business_name} (${client.subscription_plan})</option>`
+                    ).join('');
+            }
+        } else {
+            throw new Error(data.message || 'Error desconocido del servidor');
+        }
+    } catch (error) {
+        console.error('Error cargando clientes:', error);
+        showAlert('Error al cargar clientes: ' + error.message, 'error');
+    }
+}
+
+async function createSubscription() {
+    const clientId = document.getElementById('new-subscription-client').value;
+    const plan = document.getElementById('new-subscription-plan').value;
+    const duration = document.getElementById('new-subscription-duration').value;
+    const amount = document.getElementById('new-subscription-amount').value;
+    
+    if (!clientId || !plan || !duration) {
+        showAlert('Cliente, plan y duración son requeridos', 'error');
+        return;
+    }
+    
+    try {
+        const response = await fetch(API_ENDPOINTS.SUBSCRIPTIONS, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                client_id: clientId,
+                plan: plan,
+                duration_months: parseInt(duration),
+                monthly_amount: parseFloat(amount) || 0
+            })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción creada correctamente', 'success');
+            closeCustomModal();
+            loadSubscriptions();
+            loadDashboardStats();
+        } else {
+            throw new Error(result.message || 'Error al crear suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al crear suscripción: ' + error.message, 'error');
+    }
+}
+
+async function editSubscription(subscriptionId) {
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`);
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            const subscription = data.subscription || data.data;
+            
+            showCustomModal(
+                'Editar Suscripción', 
+                `
+                <div class="form-group">
+                    <label>Plan</label>
+                    <select id="edit-subscription-plan" class="form-select">
+                        <option value="basic" ${subscription.plan === 'basic' ? 'selected' : ''}>Básico</option>
+                        <option value="premium" ${subscription.plan === 'premium' ? 'selected' : ''}>Premium</option>
+                        <option value="enterprise" ${subscription.plan === 'enterprise' ? 'selected' : ''}>Empresarial</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Estado</label>
+                    <select id="edit-subscription-status" class="form-select">
+                        <option value="active" ${subscription.status === 'active' ? 'selected' : ''}>Activa</option>
+                        <option value="suspended" ${subscription.status === 'suspended' ? 'selected' : ''}>Suspendida</option>
+                        <option value="expired" ${subscription.status === 'expired' ? 'selected' : ''}>Expirada</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Monto mensual</label>
+                    <input type="number" id="edit-subscription-amount" class="form-input" 
+                           value="${subscription.monthly_amount || 0}" step="0.01">
+                </div>
+                <div class="form-group">
+                    <label>Fecha de vencimiento</label>
+                    <input type="date" id="edit-subscription-end" class="form-input" 
+                           value="${subscription.end_date ? new Date(subscription.end_date).toISOString().split('T')[0] : ''}">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeCustomModal()">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="updateSubscription(${subscriptionId})">Actualizar</button>
+                </div>
+                `
+            );
+        } else {
+            throw new Error(data.message || 'Error desconocido del servidor');
+        }
+    } catch (error) {
+        console.error('Error cargando suscripción:', error);
+        showAlert('Error al cargar datos de la suscripción: ' + error.message, 'error');
+    }
+}
+
+async function updateSubscription(subscriptionId) {
+    const plan = document.getElementById('edit-subscription-plan').value;
+    const status = document.getElementById('edit-subscription-status').value;
+    const amount = document.getElementById('edit-subscription-amount').value;
+    const endDate = document.getElementById('edit-subscription-end').value;
+    
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                plan: plan,
+                status: status,
+                monthly_amount: parseFloat(amount),
+                end_date: endDate
+            })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción actualizada correctamente', 'success');
+            closeCustomModal();
+            loadSubscriptions();
+        } else {
+            throw new Error(result.message || 'Error al actualizar suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al actualizar suscripción: ' + error.message, 'error');
+    }
+}
+
+async function renewSubscription(subscriptionId) {
+    if (!confirm('¿Está seguro de que desea renovar esta suscripción?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}/renew`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                duration_months: 12
+            })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción renovada correctamente', 'success');
+            loadSubscriptions();
+            loadDashboardStats();
+        } else {
+            throw new Error(result.message || 'Error al renovar suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al renovar suscripción: ' + error.message, 'error');
+    }
+}
+
+async function suspendSubscription(subscriptionId) {
+    if (!confirm('¿Está seguro de que desea suspender esta suscripción?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}/suspend`, {
+            method: 'POST'
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción suspendida correctamente', 'success');
+            loadSubscriptions();
+        } else {
+            throw new Error(result.message || 'Error al suspender suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al suspender suscripción: ' + error.message, 'error');
+    }
+}
+
+async function activateSubscription(subscriptionId) {
+    try {
+        const response = await fetch(`${API_ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}/activate`, {
+            method: 'POST'
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            showAlert('Suscripción activada correctamente', 'success');
+            loadSubscriptions();
+        } else {
+            throw new Error(result.message || 'Error al activar suscripción');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        showAlert('Error al activar suscripción: ' + error.message, 'error');
+    }
+}
+
+function clearSubscriptionFilters() {
+    document.getElementById('subscription-status-filter').value = 'all';
+    document.getElementById('subscription-plan-filter').value = 'all';
+    loadSubscriptions();
+}
+
 // =============================================
-// FUNCIONES DE UTILIDAD
+// FUNCIONES DE UTILIDAD MEJORADAS
 // =============================================
 
 function formatDate(dateString) {
@@ -2088,6 +3322,57 @@ function formatDate(dateString) {
     }
 }
 
+function showAlert(message, type = 'info') {
+    // Eliminar alertas existentes
+    const existingAlerts = document.querySelectorAll('.custom-alert');
+    existingAlerts.forEach(alert => alert.remove());
+    
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `custom-alert alert-${type}`;
+    alertDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 9999;
+        min-width: 300px;
+        padding: 15px;
+        border-radius: 5px;
+        color: white;
+        font-weight: bold;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    `;
+    
+    // Colores según el tipo
+    const colors = {
+        success: '#28a745',
+        error: '#dc3545',
+        warning: '#ffc107',
+        info: '#17a2b8'
+    };
+    
+    alertDiv.style.backgroundColor = colors[type] || colors.info;
+    
+    alertDiv.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span>${message}</span>
+            <button onclick="this.parentElement.parentElement.remove()" 
+                    style="background: none; border: none; color: white; font-size: 18px; cursor: pointer;">
+                &times;
+            </button>
+        </div>
+    `;
+    
+    document.body.appendChild(alertDiv);
+    
+    // Auto-remover después de 5 segundos
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.remove();
+        }
+    }, 5000);
+}
+
+// FUNCIÓN ÚNICA CORREGIDA para setLoadingState
 function setLoadingState(elementId, isLoading) {
     // Si el elemento no existe, no hacer nada
     if (typeof elementId === 'string') {
@@ -2240,7 +3525,7 @@ function showCustomModal(title, content) {
         `;
         modal.innerHTML = `
             <div class="modal" style="background: white; padding: 20px; border-radius: 8px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto;">
-                <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+                <div class="modal-header" style="display: flex; justify-content: between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
                     <h3 style="margin: 0;">${title}</h3>
                     <button class="modal-close" onclick="closeCustomModal()" style="background: none; border: none; font-size: 24px; cursor: pointer;">&times;</button>
                 </div>
@@ -2504,261 +3789,140 @@ function setupPasswordToggles() {
     });
 }
 
-// =============================================
-// FUNCIONES DE MÓDULOS COMPLEMENTARIAS
-// =============================================
-
-async function toggleModuleAssignment(moduleId, moduleName, isAssigned) {
-    const clientSelect = document.getElementById('client-select');
-    if (!clientSelect) {
-        showAlert('No hay cliente seleccionado', 'error');
-        return;
-    }
+// FUNCIONES DE FILTRADO
+function filterModulesByAssignment() {
+    const filterValue = document.getElementById('module-assignment-filter').value;
+    const moduleItems = document.querySelectorAll('.client-module-item');
     
-    const clientId = clientSelect.value;
-    if (!clientId) {
+    moduleItems.forEach(item => {
+        const isAssigned = item.classList.contains('assigned');
+        
+        switch(filterValue) {
+            case 'assigned':
+                item.style.display = isAssigned ? 'flex' : 'none';
+                break;
+            case 'not-assigned':
+                item.style.display = !isAssigned ? 'flex' : 'none';
+                break;
+            default:
+                item.style.display = 'flex';
+        }
+    });
+}
+
+function filterModulesByStatus() {
+    const filterValue = document.getElementById('module-status-filter').value;
+    const moduleItems = document.querySelectorAll('.client-module-item');
+    
+    moduleItems.forEach(item => {
+        const isActive = item.classList.contains('active');
+        
+        switch(filterValue) {
+            case 'active':
+                item.style.display = isActive ? 'flex' : 'none';
+                break;
+            case 'inactive':
+                item.style.display = !isActive ? 'flex' : 'none';
+                break;
+            default:
+                item.style.display = 'flex';
+        }
+    });
+}
+
+// Función para limpiar todos los filtros
+function clearModuleFilters() {
+    document.getElementById('module-assignment-filter').value = 'all';
+    document.getElementById('module-status-filter').value = 'all';
+    
+    const moduleItems = document.querySelectorAll('.client-module-item');
+    moduleItems.forEach(item => {
+        item.style.display = 'flex';
+    });
+}
+
+// FUNCIÓN PARA DESACTIVAR TODOS LOS MÓDULOS
+async function deactivateAllModules() {
+    const clientSelect = document.getElementById('client-select');
+    if (!clientSelect || !clientSelect.value) {
         showAlert('Seleccione un cliente primero', 'error');
         return;
     }
     
-    // Prevenir múltiples clics
-    const checkbox = document.getElementById(`module-${moduleId}`);
-    if (checkbox) {
-        checkbox.disabled = true;
+    const clientId = clientSelect.value;
+    const clientName = clientSelect.selectedOptions[0].text;
+    
+    if (!confirm(`¿Está seguro de que desea DESACTIVAR TODOS los módulos asignados para el cliente "${clientName}"?`)) {
+        return;
     }
     
-    console.log(`🔧 ${isAssigned ? 'Asignando' : 'Desasignando'} módulo ${moduleId} (${moduleName}) al cliente ${clientId}`);
-    
     try {
-        const method = isAssigned ? 'POST' : 'DELETE';
-        const url = `/api/superadmin/clients/${clientId}/modules/${moduleId}`;
+        // Obtener todos los módulos asignados y activos
+        const assignedActiveModules = document.querySelectorAll('.client-module-item.assigned.active');
         
-        console.log(`📡 Enviando ${method} a: ${url}`);
-        
-        const response = await fetch(url, {
-            method: method,
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('❌ Error del servidor:', errorText);
-            
-            if (response.status === 404) {
-                console.warn('⚠️ Endpoint no implementado, usando almacenamiento local');
-                await saveModuleAssignmentLocal(clientId, moduleId, isAssigned);
-                
-                // Actualizar UI inmediatamente
-                updateModuleAssignmentUI(moduleId, isAssigned);
-                
-                showAlert(`Módulo ${isAssigned ? 'asignado' : 'desasignado'} (modo local)`, 'success');
-                return;
-            }
-            
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        if (assignedActiveModules.length === 0) {
+            showAlert('No hay módulos activos para desactivar', 'info');
+            return;
         }
         
-        const result = await response.json();
-        console.log('📨 Respuesta del servidor:', result);
+        let successCount = 0;
+        let errorCount = 0;
         
-        if (result.success) {
-            showAlert(result.message, 'success');
+        // Desactivar cada módulo
+        for (const moduleElement of assignedActiveModules) {
+            const moduleId = moduleElement.dataset.moduleId;
+            const moduleName = moduleElement.querySelector('.module-name').textContent;
             
-            // Actualizar UI inmediatamente sin recargar todo
-            updateModuleAssignmentUI(moduleId, isAssigned);
-            
-            // Solo recargar si es necesario para sincronizar con el backend
-            setTimeout(() => {
-                loadClientModules();
-            }, 500);
+            try {
+                const url = `/api/superadmin/clients/${clientId}/modules/${moduleId}/status`;
+                const response = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ is_active: false })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    if (result.success) {
+                        successCount++;
+                        // Actualizar UI inmediatamente
+                        updateModuleStatusUI(moduleId, false);
+                    } else {
+                        errorCount++;
+                    }
+                } else if (response.status === 404) {
+                    // Usar localStorage si el endpoint no existe
+                    await saveModuleStatusLocal(clientId, moduleId, false);
+                    successCount++;
+                    updateModuleStatusUI(moduleId, false);
+                } else {
+                    errorCount++;
+                }
+            } catch (error) {
+                console.error(`Error desactivando módulo ${moduleName}:`, error);
+                errorCount++;
+            }
+        }
+        
+        if (errorCount === 0) {
+            showAlert(`✅ Todos los módulos (${successCount}) han sido desactivados correctamente`, 'success');
         } else {
-            throw new Error(result.message || `Error al ${isAssigned ? 'asignar' : 'desasignar'} el módulo`);
+            showAlert(`✅ ${successCount} módulos desactivados, ❌ ${errorCount} errores`, 'warning');
         }
+        
+        // Actualizar resumen
+        setTimeout(() => loadClientModules(), 1000);
+        
     } catch (error) {
-        console.error('❌ Error cambiando asignación de módulo:', error);
-        showAlert(`Error: ${error.message}`, 'error');
-        
-        // Revertir el checkbox en caso de error
-        if (checkbox) {
-            checkbox.checked = !isAssigned;
-            checkbox.disabled = false;
-        }
-    }
-}
-
-// Función auxiliar para actualizar UI de asignación
-function updateModuleAssignmentUI(moduleId, isAssigned) {
-    const moduleElement = document.querySelector(`[data-module-id="${moduleId}"]`);
-    if (moduleElement) {
-        moduleElement.classList.toggle('assigned', isAssigned);
-        moduleElement.classList.toggle('not-assigned', !isAssigned);
-        
-        // Habilitar/deshabilitar el toggle de activación
-        const toggle = moduleElement.querySelector('.switch input');
-        if (toggle) {
-            toggle.disabled = !isAssigned;
-            if (!isAssigned) {
-                toggle.checked = false; // Desactivar si se desasigna
-            }
-        }
-        
-        // Actualizar texto de estado
-        const statusText = moduleElement.querySelector('.status-text');
-        if (statusText) {
-            if (!isAssigned) {
-                statusText.innerHTML = '<i class="fas fa-pause-circle"></i> No asignado';
-                statusText.className = 'status-text text-warning';
-                moduleElement.classList.remove('active');
-                moduleElement.classList.add('inactive');
-            } else {
-                // Cuando se asigna, mantener el estado actual (activo/inactivo)
-                const isActive = moduleElement.classList.contains('active');
-                statusText.innerHTML = isActive ? 
-                    '<i class="fas fa-play-circle"></i> Activo' : 
-                    '<i class="fas fa-pause-circle"></i> Inactivo';
-                statusText.className = `status-text ${isActive ? 'text-success' : 'text-warning'}`;
-            }
-        }
-        
-        // Re-habilitar el checkbox después de la actualización
-        const checkbox = document.getElementById(`module-${moduleId}`);
-        if (checkbox) {
-            checkbox.disabled = false;
-        }
-    }
-}
-
-// Función auxiliar para actualizar UI de estado
-function updateModuleStatusUI(moduleId, isActive) {
-    const moduleElement = document.querySelector(`#module-${moduleId}`).closest('.client-module-item');
-    if (moduleElement) {
-        moduleElement.classList.toggle('active', isActive);
-        moduleElement.classList.toggle('inactive', !isActive);
-        
-        const statusText = moduleElement.querySelector('.status-text');
-        if (statusText) {
-            statusText.innerHTML = isActive ? 
-                '<i class="fas fa-play-circle"></i> Activo' : 
-                '<i class="fas fa-pause-circle"></i> Inactivo';
-            statusText.className = `status-text ${isActive ? 'text-success' : 'text-warning'}`;
-        }
+        console.error('Error desactivando módulos:', error);
+        showAlert('Error al desactivar módulos: ' + error.message, 'error');
     }
 }
 
 // =============================================
-// SISTEMA DE PERSISTENCIA LOCAL
-// =============================================
-
-async function saveModuleAssignmentLocal(clientId, moduleId, isAssigned) {
-    try {
-        const key = `client_${clientId}_modules`;
-        let clientModules = JSON.parse(localStorage.getItem(key)) || {};
-        
-        if (isAssigned) {
-            clientModules[moduleId] = {
-                ...clientModules[moduleId],
-                assigned: true,
-                assigned_at: new Date().toISOString()
-            };
-        } else {
-            // Si se desasigna, también desactivar
-            if (clientModules[moduleId]) {
-                clientModules[moduleId].assigned = false;
-                clientModules[moduleId].active = false;
-            } else {
-                clientModules[moduleId] = {
-                    assigned: false,
-                    active: false,
-                    assigned_at: new Date().toISOString()
-                };
-            }
-        }
-        
-        localStorage.setItem(key, JSON.stringify(clientModules));
-        console.log(`💾 Guardado local: Módulo ${moduleId} ${isAssigned ? 'asignado' : 'desasignado'} para cliente ${clientId}`);
-        return true;
-    } catch (error) {
-        console.error('Error guardando en localStorage:', error);
-        return false;
-    }
-}
-
-async function saveModuleStatusLocal(clientId, moduleId, isActive) {
-    try {
-        const key = `client_${clientId}_modules`;
-        let clientModules = JSON.parse(localStorage.getItem(key)) || {};
-        
-        clientModules[moduleId] = {
-            ...clientModules[moduleId],
-            active: isActive,
-            status_updated_at: new Date().toISOString()
-        };
-        
-        localStorage.setItem(key, JSON.stringify(clientModules));
-        console.log(`💾 Guardado local: Módulo ${moduleId} ${isActive ? 'activado' : 'desactivado'} para cliente ${clientId}`);
-        return true;
-    } catch (error) {
-        console.error('Error guardando en localStorage:', error);
-        return false;
-    }
-}
-
-// Cargar módulos desde almacenamiento local
-async function loadClientModulesFromLocal(clientId) {
-    try {
-        const key = `client_${clientId}_modules`;
-        const localData = localStorage.getItem(key);
-        
-        if (!localData) {
-            return null;
-        }
-        
-        const clientModules = JSON.parse(localData);
-        const allModules = await getAllSystemModules();
-        
-        // ✅ PRIORIZAR BASE DE DATOS sobre localStorage
-        const modulesWithAssignments = allModules.map(module => {
-            const localAssignment = clientModules[module.id];
-            
-            // Si hay datos en BD, usarlos. Solo usar localStorage como fallback
-            return {
-                ...module,
-                // Usar is_assigned de la BD si existe, sino del localStorage
-                is_assigned: module.is_assigned !== undefined ? module.is_assigned : 
-                            (localAssignment ? localAssignment.assigned : false),
-                // Usar is_active de la BD si existe, sino del localStorage  
-                is_active: module.is_active !== undefined ? module.is_active :
-                          (localAssignment ? localAssignment.active : false)
-            };
-        });
-        
-        return modulesWithAssignments;
-    } catch (error) {
-        console.error('Error cargando módulos locales:', error);
-        return null;
-    }
-}
-
-// Obtener todos los módulos del sistema
-async function getAllSystemModules() {
-    try {
-        const response = await fetch(API_ENDPOINTS.MODULES);
-        if (response.ok) {
-            const data = await response.json();
-            if (data.success) {
-                return data.modules || data.data || getFallbackModules();
-            }
-        }
-    } catch (error) {
-        console.error('Error cargando módulos del sistema:', error);
-    }
-    return getFallbackModules();
-}
-
-// =============================================
-// FUNCIÓN DE LOGOUT
+// FUNCIÓN DE LOGOUT CORREGIDA PARA SUPERADMIN
 // =============================================
 
 function logout() {
@@ -2795,15 +3959,15 @@ function logout() {
                 
                 if (response.ok || response.status === 302 || response.status === 200) {
                     console.log('✅ [SuperAdmin] Logout exitoso');
-                    showAlert('✅ Sesión cerrada correctamente', 'success');
+                    showNotificationSuperAdmin('✅ Sesión cerrada correctamente', 'success');
                 } else {
                     console.warn('⚠️ [SuperAdmin] Respuesta inesperada:', response.status);
-                    showAlert('ℹ️ Cerrando sesión localmente...', 'info');
+                    showNotificationSuperAdmin('ℹ️ Cerrando sesión localmente...', 'info');
                 }
             })
             .catch(error => {
                 console.error('❌ [SuperAdmin] Error en logout:', error);
-                showAlert('⚠️ Cerrando sesión localmente...', 'warning');
+                showNotificationSuperAdmin('⚠️ Cerrando sesión localmente...', 'warning');
             })
             .finally(() => {
                 performFinalCleanupSuperAdmin();
@@ -2919,6 +4083,71 @@ function setLoadingStateSuperAdmin(isLoading) {
     
     loadingOverlay.style.display = isLoading ? 'flex' : 'none';
 }
+// Agregar estilos CSS para animaciones
+const notificationStyles = document.createElement('style');
+notificationStyles.textContent = `
+    @keyframes slideIn {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    @keyframes slideOut {
+        from {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        to {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+    }
+`;
+document.head.appendChild(notificationStyles);
+// Función para verificar y manejar elementos opcionales
+function safeElementOperation(elementId, operation) {
+    const element = document.getElementById(elementId);
+    if (element) {
+        operation(element);
+    }
+}
+// Cerrar modales al hacer clic fuera
+window.onclick = function(event) {
+    const clientModal = document.getElementById('clientModal');
+    const userModal = document.getElementById('userModal');
+    const customModal = document.getElementById('custom-modal');
+    
+    if (event.target === clientModal) {
+        closeClientModal();
+    }
+    if (event.target === userModal) {
+        closeUserModal();
+    }
+    if (event.target === customModal) {
+        closeCustomModal();
+    }
+}
+
+// =============================================
+// VERIFICACIÓN FINAL DE FUNCIONES
+// =============================================
+
+// Verificar que todas las funciones estén disponibles
+console.log('🔍 Verificando funciones disponibles:');
+console.log('saveUser:', typeof saveUser);
+console.log('saveClient:', typeof saveClient);
+console.log('openUserModal:', typeof openUserModal);
+console.log('openClientModal:', typeof openClientModal);
+console.log('closeUserModal:', typeof closeUserModal);
+console.log('closeClientModal:', typeof closeClientModal);
+console.log('renderClientModules:', typeof renderClientModules); // ✅ Ahora existe
+
+console.log("✅ JavaScript del SuperAdmin cargado y configurado correctamente");
 
 // =============================================
 // CSS ADICIONAL PARA ESTILOS
@@ -2926,33 +4155,6 @@ function setLoadingStateSuperAdmin(isLoading) {
 
 // Agregar estos estilos dinámicamente
 const additionalStyles = `
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
-
-@keyframes slideIn {
-    from {
-        transform: translateX(100%);
-        opacity: 0;
-    }
-    to {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes slideOut {
-    from {
-        transform: translateX(0);
-        opacity: 1;
-    }
-    to {
-        transform: translateX(100%);
-        opacity: 0;
-    }
-}
-
 .loading {
     opacity: 0.6;
     pointer-events: none;
@@ -3170,38 +4372,5 @@ input:disabled + .slider {
 
 const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
+
 document.head.appendChild(styleSheet);
-
-// =============================================
-// INICIALIZACIÓN FINAL
-// =============================================
-
-console.log('✅ JavaScript del SuperAdmin cargado y configurado correctamente');
-
-// Exportar funciones clave al ámbito global
-window.saveUser = saveUser;
-window.saveClient = saveClient;
-window.openUserModal = openUserModal;
-window.openClientModal = openClientModal;
-window.closeUserModal = closeUserModal;
-window.closeClientModal = closeClientModal;
-window.renderClientModules = renderClientModules;
-window.showAlert = showAlert;
-window.showNotification = showNotification;
-
-// Cerrar modales al hacer clic fuera
-window.onclick = function(event) {
-    const clientModal = document.getElementById('clientModal');
-    const userModal = document.getElementById('userModal');
-    const customModal = document.getElementById('custom-modal');
-    
-    if (event.target === clientModal) {
-        closeClientModal();
-    }
-    if (event.target === userModal) {
-        closeUserModal();
-    }
-    if (event.target === customModal) {
-        closeCustomModal();
-    }
-};
