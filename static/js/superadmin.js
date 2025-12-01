@@ -635,13 +635,14 @@ async function saveUser() {
     setLoadingState('user-submit', true);
 
     try {
-        // ✅ CORRECCIÓN: Usar el endpoint correcto
-        const url = '/api/superadmin/users-auto-fix'; // ← Cambiado aquí
+        // ✅ CORRECCIÓN IMPORTANTE: Usar endpoint correcto
+        const url = '/api/superadmin/users-auto-fix';
+        const method = 'POST';
         
-        console.log(`📡 Enviando POST a: ${url}`);
+        console.log(`📡 Enviando ${method} a: ${url}`);
 
         const response = await fetch(url, {
-            method: 'POST',
+            method: method,
             headers: {
                 'Content-Type': 'application/json',
             },
@@ -666,8 +667,10 @@ async function saveUser() {
         console.log('✅ Respuesta del servidor:', result);
 
         if (result.success) {
-            const message = 'Usuario creado correctamente'; // ✅ CORRECCIÓN: usar showAlert
-            showAlert(message, 'success'); // ← Cambiado de showNotification a showAlert
+            const message = currentEditingId 
+                ? 'Usuario actualizado correctamente' 
+                : 'Usuario creado correctamente';
+            showAlert(message, 'success');
             
             closeUserModal();
             loadUsers();
@@ -690,48 +693,11 @@ async function saveUser() {
             userMessage = 'Error con el email: ' + error.message;
         }
         
-        showAlert(userMessage, 'error'); // ← Cambiado de showNotification a showAlert
+        showAlert(userMessage, 'error');
     } finally {
         setLoadingState('user-submit', false);
     }
 }
-
-async function saveUserData(userData) {
-    console.log('💾 Guardando datos de usuario (externo):', userData);
-    
-    try {
-        const response = await fetch(API_ENDPOINTS.USERS, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(userData)
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('❌ Error del servidor:', errorText);
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const result = await response.json();
-        
-        if (result.success) {
-            console.log('✅ Usuario creado:', result.user);
-            showAlert('Usuario creado exitosamente', 'success');
-            return result.user;
-        } else {
-            console.error('❌ Error al crear usuario:', result.error);
-            showAlert(`Error: ${result.error}`, 'error');
-            throw new Error(result.error);
-        }
-    } catch (error) {
-        console.error('❌ Error completo en saveUserData:', error);
-        showAlert('Error al crear el usuario: ' + error.message, 'error');
-        throw error;
-    }
-}
-
 // =============================================
 // FUNCIÓN AUXILIAR PARA DIAGNÓSTICO
 // =============================================
@@ -4299,6 +4265,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
