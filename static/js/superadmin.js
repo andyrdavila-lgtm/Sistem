@@ -155,6 +155,16 @@ function setupEventListeners() {
 // =============================================
 // FUNCIONES DE NAVEGACIÓN CORREGIDAS
 // =============================================
+// Agrega esto AL PRINCIPIO, después de las constantes API_ENDPOINTS
+function showNotification(message, type = 'info') {
+    console.log(`[${type.toUpperCase()}] ${message}`);
+    // Usar alert como fallback seguro
+    alert(message);
+}
+
+// Asegurar que showNotification esté disponible globalmente
+window.showNotification = showNotification;
+
 // Función para obtener el token CSRF (si tu API lo requiere)
 function getCSRFToken() {
     const token = document.querySelector('meta[name="csrf-token"]');
@@ -653,26 +663,26 @@ async function saveUser() {
 
         // Validaciones básicas
         if (!name || !email || !role) {
-            showNotification('❌ Nombre, email y rol son requeridos', 'error');
+            alert('❌ Nombre, email y rol son requeridos');
             return false;
         }
 
         if (!currentEditingId && (!password || !confirmPassword)) {
-            showNotification('❌ La contraseña es requerida para nuevos usuarios', 'error');
+            alert('❌ La contraseña es requerida para nuevos usuarios');
             return false;
         }
 
         if (password && password !== confirmPassword) {
-            showNotification('❌ Las contraseñas no coinciden', 'error');
+            alert('❌ Las contraseñas no coinciden');
             return false;
         }
 
         if (password && password.length < 8) {
-            showNotification('❌ La contraseña debe tener al menos 8 caracteres', 'error');
+            alert('❌ La contraseña debe tener al menos 8 caracteres');
             return false;
         }
 
-        // Construir objeto de datos SIMPLIFICADO
+        // Construir objeto de datos EXACTO como en la prueba exitosa
         const userData = {
             full_name: name,
             email: email,
@@ -681,7 +691,7 @@ async function saveUser() {
             is_active: status === 'active'
         };
 
-        // Agregar campos opcionales solo si tienen valor
+        // Solo agregar campos opcionales si tienen valor
         if (clientId && clientId !== "") {
             userData.client_id = parseInt(clientId);
         }
@@ -690,23 +700,21 @@ async function saveUser() {
 
         console.log('📤 Enviando datos:', userData);
 
-        // Mostrar estado de carga
+        // Mostrar estado de carga en el botón
         const submitBtn = document.getElementById('user-submit');
         if (submitBtn) {
-            const originalText = submitBtn.innerHTML;
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
             submitBtn.disabled = true;
         }
 
-        // URL CORRECTA - Usar la misma que en la prueba exitosa
-        const url = '/api/superadmin/users';
-        const method = 'POST';
+        // ✅ CORRECCIÓN CRÍTICA: Usar el endpoint CORRECTO que sabemos que funciona
+        const url = '/api/superadmin/users'; // ¡ESTE ES EL QUE FUNCIONA!
         
-        console.log(`📡 Enviando ${method} a: ${url}`);
+        console.log(`📡 Enviando POST a: ${url}`);
 
         // Hacer la petición SIN usar el interceptor problemático
         const response = await fetch(url, {
-            method: method,
+            method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
@@ -732,25 +740,26 @@ async function saveUser() {
             try {
                 result = JSON.parse(responseText);
             } catch (e) {
-                // Si no es JSON válido, mostrar el texto
-                showNotification('✅ Usuario guardado correctamente', 'success');
-                console.log('⚠️ La respuesta no es JSON válido, pero la operación fue exitosa');
-                result = { success: true, message: 'Operación exitosa' };
+                // Si no es JSON válido, usar el texto
+                console.log('⚠️ La respuesta no es JSON válido, pero fue exitosa');
+                result = { success: true, message: 'Usuario creado correctamente' };
             }
 
             if (result.success) {
-                showNotification(result.message || '✅ Usuario guardado correctamente', 'success');
+                alert('✅ ' + (result.message || 'Usuario creado correctamente'));
                 
-                // Cerrar modal y recargar
+                // Cerrar modal
+                closeUserModal();
+                
+                // Recargar datos después de un breve retraso
                 setTimeout(() => {
-                    closeUserModal();
                     loadUsers();
                     loadDashboardStats();
-                }, 1500);
+                }, 1000);
                 
                 return true;
             } else {
-                throw new Error(result.message || 'Error desconocido');
+                throw new Error(result.message || 'Error desconocido del servidor');
             }
         } else {
             // Manejar errores del servidor
@@ -758,13 +767,7 @@ async function saveUser() {
             
             try {
                 const errorData = JSON.parse(responseText);
-                if (errorData.message) {
-                    errorMessage += errorData.message;
-                } else if (errorData.error) {
-                    errorMessage += errorData.error;
-                } else {
-                    errorMessage += responseText;
-                }
+                errorMessage += errorData.message || errorData.error || responseText;
             } catch (e) {
                 errorMessage += responseText || response.statusText;
             }
@@ -774,27 +777,7 @@ async function saveUser() {
 
     } catch (error) {
         console.error('❌ Error en saveUser:', error);
-        
-        // Mostrar mensaje de error apropiado
-        let userMessage = 'Error al guardar usuario: ' + error.message;
-        
-        if (error.message.includes('500')) {
-            userMessage = '❌ Error interno del servidor. Por favor, contacte al administrador.';
-        } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
-            userMessage = '❌ Error de conexión. Verifique su internet.';
-        } else if (error.message.toLowerCase().includes('email') || error.message.toLowerCase().includes('duplicate')) {
-            userMessage = '❌ Error con el email: ' + error.message;
-        }
-        
-        showNotification(userMessage, 'error');
-        
-        // Restaurar botón en caso de error
-        const submitBtn = document.getElementById('user-submit');
-        if (submitBtn) {
-            submitBtn.innerHTML = 'Guardar Usuario';
-            submitBtn.disabled = false;
-        }
-        
+        alert('❌ Error al guardar usuario: ' + error.message);
         return false;
     }
 }
@@ -4100,65 +4083,6 @@ function setLoadingStateSuperAdmin(isLoading) {
     
     loadingOverlay.style.display = isLoading ? 'flex' : 'none';
 }
-
-// Agrega esto AL INICIO del archivo, después de las constantes
-function showNotification(message, type = 'info') {
-    console.log(`🔔 Mostrando notificación [${type}]: ${message}`);
-    
-    // Crear elemento de notificación
-    const notification = document.createElement('div');
-    notification.className = 'custom-notification';
-    
-    // Estilos
-    notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 15px 20px;
-        border-radius: 5px;
-        color: white;
-        font-weight: bold;
-        z-index: 9999;
-        min-width: 300px;
-        max-width: 500px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-        animation: slideIn 0.3s ease-out;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    `;
-    
-    // Colores según tipo
-    const colors = {
-        success: '#28a745',
-        error: '#dc3545',
-        warning: '#ffc107',
-        info: '#17a2b8'
-    };
-    
-    notification.style.backgroundColor = colors[type] || colors.info;
-    notification.innerHTML = `
-        <div style="flex: 1; margin-right: 15px;">
-            ${message}
-        </div>
-        <button onclick="this.parentElement.remove()" 
-                style="background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 0; line-height: 1;">
-            &times;
-        </button>
-    `;
-    
-    // Agregar al documento
-    document.body.appendChild(notification);
-    
-    // Auto-remover después de 5 segundos
-    setTimeout(() => {
-        if (notification.parentNode) {
-            notification.style.animation = 'slideOut 0.3s ease-in';
-            setTimeout(() => notification.remove(), 300);
-        }
-    }, 5000);
-}
-
 // Agregar estilos CSS para animaciones
 const notificationStyles = document.createElement('style');
 notificationStyles.textContent = `
@@ -4450,6 +4374,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
