@@ -633,137 +633,169 @@ async function loadClientData(clientId) {
 }
 
 async function saveUser() {
-    console.log('💾 Iniciando guardado de usuario...');
+    console.log('💾 Iniciando saveUser...');
     
-    // Obtener valores del formulario
-    const name = document.getElementById('user-name')?.value.trim();
-    const email = document.getElementById('user-email')?.value.trim();
-    const password = document.getElementById('user-password')?.value;
-    const confirmPassword = document.getElementById('user-password-confirm')?.value;
-    const role = document.getElementById('user-role')?.value;
-    const clientId = document.getElementById('user-client')?.value;
-    const status = document.getElementById('user-status')?.value;
-    const phone = document.getElementById('user-phone')?.value.trim();
-    const department = document.getElementById('user-department')?.value.trim();
-
-    console.log('📝 Datos del formulario:', {
-        name, email, role, clientId, status, phone, department
-    });
-
-    // Validaciones
-    if (!name || !email || !role) {
-        showAlert('Nombre, email y rol son requeridos', 'error');
-        return;
-    }
-
-    if (!currentEditingId && (!password || !confirmPassword)) {
-        showAlert('La contraseña es requerida para nuevos usuarios', 'error');
-        return;
-    }
-
-    if (password && password !== confirmPassword) {
-        showAlert('Las contraseñas no coinciden', 'error');
-        return;
-    }
-
-    if (password && password.length < 8) {
-        showAlert('La contraseña debe tener al menos 8 caracteres', 'error');
-        return;
-    }
-
-    // Construir objeto de datos EXACTAMENTE como en la prueba exitosa
-    const userData = {
-        full_name: name,
-        email: email,
-        role: role,
-        password: password || "defaultPassword123", // Siempre incluir password
-        is_active: status === 'active'
-    };
-
-    // Solo agregar campos opcionales si tienen valor
-    if (clientId && clientId !== "") userData.client_id = parseInt(clientId);
-    if (phone) userData.phone = phone;
-    if (department) userData.department = department;
-
-    console.log('📦 Datos a enviar (formato exacto):', userData);
-
-    setLoadingState('user-submit', true);
-
     try {
-        // ✅ USAR EL ENDPOINT EXACTO QUE SABEMOS QUE FUNCIONA
+        // Obtener valores del formulario
+        const name = document.getElementById('user-name')?.value.trim();
+        const email = document.getElementById('user-email')?.value.trim();
+        const password = document.getElementById('user-password')?.value;
+        const confirmPassword = document.getElementById('user-password-confirm')?.value;
+        const role = document.getElementById('user-role')?.value;
+        const clientId = document.getElementById('user-client')?.value;
+        const status = document.getElementById('user-status')?.value;
+        const phone = document.getElementById('user-phone')?.value.trim();
+        const department = document.getElementById('user-department')?.value.trim();
+
+        console.log('📝 Datos del formulario:', {
+            name, email, role, clientId, status, phone, department
+        });
+
+        // Validaciones básicas
+        if (!name || !email || !role) {
+            showNotification('❌ Nombre, email y rol son requeridos', 'error');
+            return false;
+        }
+
+        if (!currentEditingId && (!password || !confirmPassword)) {
+            showNotification('❌ La contraseña es requerida para nuevos usuarios', 'error');
+            return false;
+        }
+
+        if (password && password !== confirmPassword) {
+            showNotification('❌ Las contraseñas no coinciden', 'error');
+            return false;
+        }
+
+        if (password && password.length < 8) {
+            showNotification('❌ La contraseña debe tener al menos 8 caracteres', 'error');
+            return false;
+        }
+
+        // Construir objeto de datos SIMPLIFICADO
+        const userData = {
+            full_name: name,
+            email: email,
+            role: role,
+            password: password || "DefaultPass123",
+            is_active: status === 'active'
+        };
+
+        // Agregar campos opcionales solo si tienen valor
+        if (clientId && clientId !== "") {
+            userData.client_id = parseInt(clientId);
+        }
+        if (phone) userData.phone = phone;
+        if (department) userData.department = department;
+
+        console.log('📤 Enviando datos:', userData);
+
+        // Mostrar estado de carga
+        const submitBtn = document.getElementById('user-submit');
+        if (submitBtn) {
+            const originalText = submitBtn.innerHTML;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+            submitBtn.disabled = true;
+        }
+
+        // URL CORRECTA - Usar la misma que en la prueba exitosa
         const url = '/api/superadmin/users';
         const method = 'POST';
         
         console.log(`📡 Enviando ${method} a: ${url}`);
 
+        // Hacer la petición SIN usar el interceptor problemático
         const response = await fetch(url, {
             method: method,
             headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'application/json'
             },
             body: JSON.stringify(userData)
         });
 
-        console.log('📨 Estado de respuesta:', response.status, response.statusText);
+        console.log('📥 Estado de respuesta:', response.status, response.statusText);
 
-        // Primero intentar leer como texto
+        // Leer la respuesta como texto primero
         const responseText = await response.text();
-        console.log('📄 Respuesta completa:', responseText);
+        console.log('📄 Respuesta del servidor:', responseText);
 
-        if (!response.ok) {
-            // Intentar parsear como JSON para obtener detalles
-            let errorMessage = `Error ${response.status}: ${response.statusText}`;
+        // Restaurar botón
+        if (submitBtn) {
+            submitBtn.innerHTML = 'Guardar Usuario';
+            submitBtn.disabled = false;
+        }
+
+        if (response.ok) {
+            // Intentar parsear como JSON
+            let result;
+            try {
+                result = JSON.parse(responseText);
+            } catch (e) {
+                // Si no es JSON válido, mostrar el texto
+                showNotification('✅ Usuario guardado correctamente', 'success');
+                console.log('⚠️ La respuesta no es JSON válido, pero la operación fue exitosa');
+                result = { success: true, message: 'Operación exitosa' };
+            }
+
+            if (result.success) {
+                showNotification(result.message || '✅ Usuario guardado correctamente', 'success');
+                
+                // Cerrar modal y recargar
+                setTimeout(() => {
+                    closeUserModal();
+                    loadUsers();
+                    loadDashboardStats();
+                }, 1500);
+                
+                return true;
+            } else {
+                throw new Error(result.message || 'Error desconocido');
+            }
+        } else {
+            // Manejar errores del servidor
+            let errorMessage = `Error ${response.status}: `;
+            
             try {
                 const errorData = JSON.parse(responseText);
                 if (errorData.message) {
-                    errorMessage = errorData.message;
-                }
-                if (errorData.errors) {
-                    errorMessage += "\n" + JSON.stringify(errorData.errors, null, 2);
+                    errorMessage += errorData.message;
+                } else if (errorData.error) {
+                    errorMessage += errorData.error;
+                } else {
+                    errorMessage += responseText;
                 }
             } catch (e) {
-                // Si no es JSON, usar el texto plano
-                errorMessage = responseText || errorMessage;
+                errorMessage += responseText || response.statusText;
             }
+            
             throw new Error(errorMessage);
-        }
-
-        // Parsear la respuesta exitosa
-        let result;
-        try {
-            result = JSON.parse(responseText);
-        } catch (e) {
-            throw new Error(`Respuesta no es JSON válido: ${responseText}`);
-        }
-
-        console.log('✅ Respuesta parseada:', result);
-
-        if (result.success) {
-            showAlert(result.message || 'Usuario creado correctamente', 'success');
-            
-            // Cerrar modal y recargar datos
-            closeUserModal();
-            
-            // Recargar la lista de usuarios
-            setTimeout(() => {
-                loadUsers();
-                loadDashboardStats();
-            }, 500);
-            
-        } else {
-            throw new Error(result.message || 'Error desconocido del servidor');
         }
 
     } catch (error) {
         console.error('❌ Error en saveUser:', error);
-        showAlert('Error al guardar usuario: ' + error.message, 'error');
         
-        // Si es error 500, mostrar sugerencia
+        // Mostrar mensaje de error apropiado
+        let userMessage = 'Error al guardar usuario: ' + error.message;
+        
         if (error.message.includes('500')) {
-            console.log('💡 Sugerencia: Verifica los logs del servidor en /var/log/nginx/error.log');
+            userMessage = '❌ Error interno del servidor. Por favor, contacte al administrador.';
+        } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
+            userMessage = '❌ Error de conexión. Verifique su internet.';
+        } else if (error.message.toLowerCase().includes('email') || error.message.toLowerCase().includes('duplicate')) {
+            userMessage = '❌ Error con el email: ' + error.message;
         }
-    } finally {
-        setLoadingState('user-submit', false);
+        
+        showNotification(userMessage, 'error');
+        
+        // Restaurar botón en caso de error
+        const submitBtn = document.getElementById('user-submit');
+        if (submitBtn) {
+            submitBtn.innerHTML = 'Guardar Usuario';
+            submitBtn.disabled = false;
+        }
+        
+        return false;
     }
 }
 // Función para obtener el token CSRF
@@ -4069,9 +4101,15 @@ function setLoadingStateSuperAdmin(isLoading) {
     loadingOverlay.style.display = isLoading ? 'flex' : 'none';
 }
 
-function showNotificationSuperAdmin(message, type = 'info') {
+// Agrega esto AL INICIO del archivo, después de las constantes
+function showNotification(message, type = 'info') {
+    console.log(`🔔 Mostrando notificación [${type}]: ${message}`);
+    
+    // Crear elemento de notificación
     const notification = document.createElement('div');
-    notification.className = `notification notification-${type}`;
+    notification.className = 'custom-notification';
+    
+    // Estilos
     notification.style.cssText = `
         position: fixed;
         top: 20px;
@@ -4079,34 +4117,74 @@ function showNotificationSuperAdmin(message, type = 'info') {
         padding: 15px 20px;
         border-radius: 5px;
         color: white;
-        z-index: 1000;
-        max-width: 400px;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        font-weight: bold;
+        z-index: 9999;
+        min-width: 300px;
+        max-width: 500px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        animation: slideIn 0.3s ease-out;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        background: ${type === 'success' ? '#27ae60' : type === 'error' ? '#e74c3c' : type === 'warning' ? '#f39c12' : '#3498db'};
     `;
     
+    // Colores según tipo
+    const colors = {
+        success: '#28a745',
+        error: '#dc3545',
+        warning: '#ffc107',
+        info: '#17a2b8'
+    };
+    
+    notification.style.backgroundColor = colors[type] || colors.info;
     notification.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
-            <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'}"></i>
-            <span>${message}</span>
+        <div style="flex: 1; margin-right: 15px;">
+            ${message}
         </div>
-        <button onclick="this.parentElement.remove()" style="background: none; border: none; color: white; cursor: pointer; margin-left: 10px;">
-            <i class="fas fa-times"></i>
+        <button onclick="this.parentElement.remove()" 
+                style="background: none; border: none; color: white; font-size: 20px; cursor: pointer; padding: 0; line-height: 1;">
+            &times;
         </button>
     `;
     
+    // Agregar al documento
     document.body.appendChild(notification);
     
+    // Auto-remover después de 5 segundos
     setTimeout(() => {
-        if (notification.parentElement) {
-            notification.remove();
+        if (notification.parentNode) {
+            notification.style.animation = 'slideOut 0.3s ease-in';
+            setTimeout(() => notification.remove(), 300);
         }
     }, 5000);
 }
 
+// Agregar estilos CSS para animaciones
+const notificationStyles = document.createElement('style');
+notificationStyles.textContent = `
+    @keyframes slideIn {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    @keyframes slideOut {
+        from {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        to {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+    }
+`;
+document.head.appendChild(notificationStyles);
 // Función para verificar y manejar elementos opcionales
 function safeElementOperation(elementId, operation) {
     const element = document.getElementById(elementId);
@@ -4372,6 +4450,7 @@ const styleSheet = document.createElement('style');
 styleSheet.textContent = additionalStyles;
 
 document.head.appendChild(styleSheet);
+
 
 
 
