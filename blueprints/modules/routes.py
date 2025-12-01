@@ -15,6 +15,12 @@ def MenuVirtual():
     """Módulo Calendario para usuarios normales"""
     return render_template('modules/menu-publico.html')
 
+@modules_bp.route('/inicio')
+@login_required
+def Inicio():
+    """Módulo Calendario para usuarios normales"""
+    return render_template('modules/Inicio.html')
+
 @modules_bp.route('/ventascat')
 @login_required
 def VentasCatalogo():
@@ -129,3 +135,4 @@ def inicio():
             return redirect(f'/{first_module.name}')
     else:
         return redirect(url_for('auth.no_modules'))
+
