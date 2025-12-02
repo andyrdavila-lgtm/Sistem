@@ -1594,7 +1594,7 @@ async function handleProductSubmit(e) {
         name: document.getElementById('product-name').value.trim(),
         price: parseFloat(document.getElementById('product-price').value),
         stock: parseInt(document.getElementById('product-stock').value),
-        image_url: document.getElementById('product-image').value.trim(),
+        image_url: document.getElementById('product-image-url').value.trim(),
         category: categoryName,
         description: document.getElementById('product-description').value.trim()
     };
@@ -2221,3 +2221,4 @@ window.fixInventoryTableStyles = fixInventoryTableStyles;
 window.forceRenderInventoryHistory = forceRenderInventoryHistory;
 window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
+
