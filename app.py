@@ -2325,14 +2325,26 @@ def diagnostic_database():
         }), 500
 
 # =============================================================================
-# ENDPOINTS DE DASHBOARD - AGREGADOS SOLICITADOS
+# ENDPOINTS DE DASHBOARD - AGREGADOS SOLICITADOS (VERSIÓN CON DEPARTMENT)
 # =============================================================================
+
+def is_general_admin():
+    """Verificar si el usuario actual tiene department = 'GeneralAdmin'"""
+    if not current_user or not current_user.is_authenticated:
+        return False
+    
+    # Obtener el department del usuario actual
+    user_department = get_user_department(current_user.id)
+    return user_department == 'GeneralAdmin'
 
 @app.route('/api/dashboard/current-user', methods=['GET'])
 @login_required
 def get_current_user():
     """Obtiene la información del usuario actual"""
     try:
+        # Obtener department del usuario
+        user_department = get_user_department(current_user.id)
+        
         user_data = {
             'id': current_user.id,
             'username': current_user.username,
@@ -2342,7 +2354,8 @@ def get_current_user():
             'client_id': getattr(current_user, 'client_id', None),
             'is_active': getattr(current_user, 'is_active', True),
             'is_blocked': getattr(current_user, 'is_blocked', False),
-            'department': getattr(current_user, 'department', '')
+            'department': user_department,
+            'is_general_admin': user_department == 'GeneralAdmin'
         }
         
         return jsonify({
@@ -2359,9 +2372,16 @@ def get_current_user():
 @app.route('/api/dashboard/clients/by-owner', methods=['GET'])
 @login_required
 def get_clients_by_owner():
-    """Obtiene clientes por owner_names"""
+    """Obtiene clientes por owner_names (solo para GeneralAdmin)"""
     try:
         from sqlalchemy import text
+        
+        # Verificar si el usuario es GeneralAdmin
+        if not is_general_admin():
+            return jsonify({
+                'success': False,
+                'message': 'No autorizado. Se requiere department = "GeneralAdmin"'
+            }), 403
         
         owner_names = request.args.get('owner_names', '')
         if not owner_names:
@@ -2369,13 +2389,6 @@ def get_clients_by_owner():
                 'success': False,
                 'message': 'Se requiere el parámetro owner_names'
             }), 400
-        
-        # Si el usuario es superadmin, puede ver todos los clientes
-        if current_user.role != 'superadmin':
-            return jsonify({
-                'success': False,
-                'message': 'No autorizado'
-            }), 403
         
         query = text("""
             SELECT id, business_name, ruc, email, phone, owner_names, 
@@ -2422,8 +2435,8 @@ def get_client_by_id(client_id):
     try:
         from sqlalchemy import text
         
-        # Verificar permisos
-        if current_user.role != 'superadmin' and current_user.client_id != client_id:
+        # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
+        if not is_general_admin() and current_user.client_id != client_id:
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver este cliente'
@@ -2481,8 +2494,8 @@ def get_client_metrics(client_id):
         from sqlalchemy import text
         from datetime import datetime, timedelta
         
-        # Verificar permisos
-        if current_user.role != 'superadmin' and current_user.client_id != client_id:
+        # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
+        if not is_general_admin() and current_user.client_id != client_id:
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver métricas de este cliente'
@@ -2565,8 +2578,8 @@ def get_client_products_count(client_id):
     try:
         from sqlalchemy import text
         
-        # Verificar permisos
-        if current_user.role != 'superadmin' and current_user.client_id != client_id:
+        # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
+        if not is_general_admin() and current_user.client_id != client_id:
             return jsonify({
                 'success': False,
                 'message': 'No autorizado'
@@ -2617,8 +2630,8 @@ def get_client_activity(client_id):
         from sqlalchemy import text
         from datetime import datetime, timedelta
         
-        # Verificar permisos
-        if current_user.role != 'superadmin' and current_user.client_id != client_id:
+        # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
+        if not is_general_admin() and current_user.client_id != client_id:
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver actividad de este cliente'
@@ -2733,16 +2746,16 @@ def get_client_activity(client_id):
 @app.route('/api/dashboard/analytics/consolidated', methods=['GET'])
 @login_required
 def get_consolidated_analytics():
-    """Obtiene análisis consolidado (solo para GeneralAdmin/superadmin)"""
+    """Obtiene análisis consolidado (solo para usuarios con department = 'GeneralAdmin')"""
     try:
         from sqlalchemy import text
         from datetime import datetime, timedelta
         
-        # Solo superadmin puede ver análisis consolidado
-        if current_user.role != 'superadmin':
+        # Solo usuarios con department = 'GeneralAdmin' pueden ver análisis consolidado
+        if not is_general_admin():
             return jsonify({
                 'success': False,
-                'message': 'No autorizado. Solo superadmin puede ver análisis consolidado'
+                'message': 'No autorizado. Se requiere department = "GeneralAdmin"'
             }), 403
         
         analytics = {
@@ -2844,8 +2857,8 @@ def get_client_analytics(client_id):
         from sqlalchemy import text
         from datetime import datetime, timedelta
         
-        # Verificar permisos
-        if current_user.role != 'superadmin' and current_user.client_id != client_id:
+        # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
+        if not is_general_admin() and current_user.client_id != client_id:
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver análisis de este cliente'
@@ -3006,8 +3019,8 @@ def get_sales_stats():
             'generated_at': datetime.now().isoformat()
         }
         
-        # Si es superadmin, ver todas las ventas del día
-        if current_user.role == 'superadmin':
+        # Si el usuario es GeneralAdmin, ver todas las ventas del día
+        if is_general_admin():
             # Total de ventas del día
             today_sales = db.session.execute(
                 text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :today AND status = 'completed'"),
@@ -3036,7 +3049,7 @@ def get_sales_stats():
             stats['active_clients_today'] = clients_with_orders or 0
             
         else:
-            # Usuario regular: solo ver sus propias ventas
+            # Usuario regular: solo ver las ventas de su cliente
             client_id = current_user.client_id
             
             # Ventas del cliente hoy
@@ -3082,7 +3095,7 @@ def get_sales_stats():
         # Comparación con ayer (si hay datos)
         yesterday = (datetime.now() - timedelta(days=1)).date()
         
-        if current_user.role == 'superadmin':
+        if is_general_admin():
             yesterday_sales = db.session.execute(
                 text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :yesterday AND status = 'completed'"),
                 {'yesterday': yesterday}
@@ -3131,8 +3144,8 @@ def get_critical_stock_products():
         # Umbral de stock crítico (puede ser parametrizado)
         critical_threshold = request.args.get('threshold', 10, type=int)
         
-        # Si es superadmin, ver productos de todos los clientes
-        if current_user.role == 'superadmin':
+        # Si el usuario es GeneralAdmin, ver productos de todos los clientes
+        if is_general_admin():
             query = text("""
                 SELECT p.id, p.name, p.code, p.stock, p.min_stock, p.price, 
                        c.business_name as client_name, c.id as client_id
@@ -3190,7 +3203,7 @@ def get_critical_stock_products():
             'success': False,
             'error': f'Error obteniendo productos: {str(e)}'
         }), 500
-    
+        
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
 @login_required
 def validar_produccion():
@@ -23977,6 +23990,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
