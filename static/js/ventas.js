@@ -342,6 +342,7 @@ async function loadSalesStats() {
 }
 
 // Calcular estadísticas locales
+// En la función calculateLocalStats, actualiza:
 function calculateLocalStats() {
     const orders = currentSalesState.orders;
     const today = new Date().toDateString();
@@ -354,7 +355,7 @@ function calculateLocalStats() {
     currentSalesState.stats = {
         totalSales: todayOrders.length,
         activeOrders: orders.filter(o => 
-            o.status && o.status !== 'delivered' && o.status !== 'cancelled'
+            o.status && o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'sold'
         ).length,
         todayRevenue: todayOrders.reduce((sum, order) => sum + (order.total || 0), 0),
         totalOrders: orders.length,
@@ -363,12 +364,13 @@ function calculateLocalStats() {
             orders.reduce((sum, order) => sum + (order.total || 0), 0) / orders.length : 0,
         pendingOrders: orders.filter(o => o.status === 'pending').length,
         preparingOrders: orders.filter(o => o.status === 'preparing').length,
-        readyOrders: orders.filter(o => o.status === 'ready').length,
-        deliveredOrders: orders.filter(o => o.status === 'delivered').length
+        soldOrders: orders.filter(o => o.status === 'sold').length, // Nueva métrica
+        deliveredOrders: orders.filter(o => o.status === 'delivered').length,
+        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
     };
 }
 
-// Actualizar display de estadísticas
+// También actualiza updateStatsDisplay para mostrar las órdenes vendidas:
 function updateStatsDisplay() {
     const stats = currentSalesState.stats;
     
@@ -380,10 +382,10 @@ function updateStatsDisplay() {
         'total-orders': stats.totalOrders,
         'total-revenue': `$${stats.totalRevenue.toFixed(2)}`,
         'avg-prep-time': `${Math.round(stats.avgOrderValue)} min`,
-        'satisfaction-rate': '94%', // Placeholder
+        'satisfaction-rate': '94%',
         'pending-orders': stats.pendingOrders,
         'preparing-orders': stats.preparingOrders,
-        'ready-orders': stats.readyOrders,
+        'ready-orders': stats.soldOrders, // Cambiado de readyOrders a soldOrders
         'delivered-orders': stats.deliveredOrders
     };
     
@@ -663,14 +665,16 @@ function renderOrderSummary() {
 }
 
 // Renderizar órdenes recientes
+// Busca la función renderRecentOrders y modifica la sección de acciones:
 function renderRecentOrders() {
     const ordersTable = document.getElementById('orders-table');
     if (!ordersTable) return;
     
     ordersTable.innerHTML = '';
     
+    // Modificar para excluir también 'sold' de los pedidos activos
     const activeOrders = currentSalesState.orders.filter(order => 
-        order.status && order.status !== 'delivered' && order.status !== 'cancelled'
+        order.status && order.status !== 'delivered' && order.status !== 'cancelled' && order.status !== 'sold'
     );
     
     if (activeOrders.length === 0) {
@@ -704,8 +708,11 @@ function renderRecentOrders() {
                     <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="En preparación">
                         <i class="fas fa-utensils"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Listo">
+                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'sold')" title="Marcar como Vendido">
                         <i class="fas fa-check"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline" onclick="printOrder(${order.id})" title="Imprimir Pedido">
+                        <i class="fas fa-print"></i>
                     </button>
                     <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
                         <i class="fas fa-times"></i>
@@ -716,7 +723,6 @@ function renderRecentOrders() {
         ordersTable.appendChild(row);
     });
 }
-
 // Actualizar contadores de órdenes
 function updateOrderCounters() {
     const stats = currentSalesState.stats;
@@ -1143,6 +1149,14 @@ function showOrderDetailsModal(order) {
                 <p><strong>Estado:</strong> <span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></p>
                 <p><strong>Creado por:</strong> ${order.created_by_name || 'Sistema'}</p>
                 <p><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleString()}</p>
+            </div>
+            <div class="detail-actions" style="margin-top: 20px; text-align: center;">
+                <button class="btn btn-primary" onclick="printOrder(${order.id})">
+                    <i class="fas fa-print"></i> Imprimir Pedido
+                </button>
+                <button class="btn btn-outline" onclick="closeModal('order-details-modal')">
+                    Cerrar
+                </button>
             </div>
         </div>
     `;
@@ -2087,6 +2101,7 @@ function getStatusText(status) {
         'pending': 'Pendiente',
         'preparing': 'En Preparación',
         'ready': 'Listo',
+        'sold': 'Vendido',
         'delivered': 'Entregado',
         'cancelled': 'Cancelado'
     };
@@ -2225,6 +2240,235 @@ function hideLoadingState() {
     const loading = document.querySelector('.loading-state');
     if (loading) loading.remove();
 }
+// =============================================
+// FUNCIÓN PARA IMPRIMIR PEDIDO
+// =============================================
+
+async function printOrder(orderId) {
+    try {
+        // Obtener los detalles del pedido
+        const result = await apiCall(`/api/orders/${orderId}`);
+        if (result.success) {
+            const order = result.order;
+            
+            // Crear una ventana de impresión
+            const printWindow = window.open('', '_blank');
+            
+            // Construir el contenido HTML para imprimir
+            const printContent = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Pedido #${order.id} - Restaurante</title>
+                    <style>
+                        body { 
+                            font-family: 'Courier New', monospace; 
+                            margin: 0; 
+                            padding: 20px; 
+                            max-width: 80mm;
+                        }
+                        .ticket {
+                            width: 100%;
+                        }
+                        .header {
+                            text-align: center;
+                            margin-bottom: 15px;
+                            border-bottom: 2px dashed #000;
+                            padding-bottom: 10px;
+                        }
+                        .header h1 {
+                            font-size: 24px;
+                            margin: 0;
+                            font-weight: bold;
+                        }
+                        .header h2 {
+                            font-size: 18px;
+                            margin: 5px 0;
+                        }
+                        .info-section {
+                            margin: 10px 0;
+                            padding: 10px 0;
+                            border-bottom: 1px dashed #ccc;
+                        }
+                        .info-row {
+                            display: flex;
+                            justify-content: space-between;
+                            margin: 3px 0;
+                            font-size: 14px;
+                        }
+                        .items-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            margin: 15px 0;
+                            font-size: 13px;
+                        }
+                        .items-table th {
+                            text-align: left;
+                            padding: 5px 0;
+                            border-bottom: 1px solid #000;
+                        }
+                        .items-table td {
+                            padding: 4px 0;
+                            border-bottom: 1px dashed #ccc;
+                        }
+                        .total-section {
+                            margin-top: 15px;
+                            padding-top: 10px;
+                            border-top: 2px dashed #000;
+                            text-align: right;
+                            font-weight: bold;
+                            font-size: 16px;
+                        }
+                        .footer {
+                            text-align: center;
+                            margin-top: 20px;
+                            font-size: 12px;
+                            color: #666;
+                        }
+                        .barcode {
+                            text-align: center;
+                            margin: 15px 0;
+                            font-family: 'Libre Barcode 128', cursive;
+                            font-size: 36px;
+                        }
+                        .separator {
+                            text-align: center;
+                            margin: 10px 0;
+                            font-size: 12px;
+                        }
+                        @media print {
+                            body { margin: 0; padding: 10px; }
+                            .no-print { display: none; }
+                            .print-btn { display: none; }
+                        }
+                    </style>
+                    <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+128&display=swap" rel="stylesheet">
+                </head>
+                <body>
+                    <div class="ticket">
+                        <div class="header">
+                            <h1>RESTAURANTE</h1>
+                            <h2>COMPROBANTE DE VENTA</h2>
+                            <div class="separator">═══════════════════════</div>
+                        </div>
+                        
+                        <div class="info-section">
+                            <div class="info-row">
+                                <span>Pedido #:</span>
+                                <span><strong>${order.id}</strong></span>
+                            </div>
+                            <div class="info-row">
+                                <span>Fecha:</span>
+                                <span>${new Date(order.created_at).toLocaleString('es-ES')}</span>
+                            </div>
+                            <div class="info-row">
+                                <span>Cliente:</span>
+                                <span>${order.customer_name}</span>
+                            </div>
+                            <div class="info-row">
+                                <span>Teléfono:</span>
+                                <span>${order.customer_phone}</span>
+                            </div>
+                            ${order.table_number ? `
+                            <div class="info-row">
+                                <span>Mesa:</span>
+                                <span>${order.table_number}</span>
+                            </div>
+                            ` : ''}
+                            <div class="info-row">
+                                <span>Tipo:</span>
+                                <span>${order.table_number ? 'Mesa' : order.delivery_address ? 'Delivery' : 'Takeaway'}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="separator">═══════════════════════</div>
+                        
+                        <table class="items-table">
+                            <thead>
+                                <tr>
+                                    <th>Cant</th>
+                                    <th>Producto</th>
+                                    <th style="text-align: right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${order.items.map(item => `
+                                    <tr>
+                                        <td>${item.quantity}</td>
+                                        <td>${item.product_name}</td>
+                                        <td style="text-align: right;">$${(item.quantity * item.price).toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                        
+                        <div class="separator">═══════════════════════</div>
+                        
+                        <div class="total-section">
+                            <div class="info-row">
+                                <span>SUBTOTAL:</span>
+                                <span>$${order.total.toFixed(2)}</span>
+                            </div>
+                            <div class="info-row">
+                                <span>IVA:</span>
+                                <span>$0.00</span>
+                            </div>
+                            <div class="info-row">
+                                <span>TOTAL:</span>
+                                <span><strong>$${order.total.toFixed(2)}</strong></span>
+                            </div>
+                            <div class="info-row">
+                                <span>PAGO:</span>
+                                <span>${order.payment_method}</span>
+                            </div>
+                        </div>
+                        
+                        <div class="barcode">
+                            *${order.id}*${order.total.toFixed(0)}*
+                        </div>
+                        
+                        <div class="footer">
+                            <p>¡Gracias por su preferencia!</p>
+                            <p>Pedido preparado: ________________</p>
+                            <p>Cliente recibido: ________________</p>
+                        </div>
+                        
+                        <div class="print-btn no-print" style="text-align: center; margin-top: 20px;">
+                            <button onclick="window.print()" style="padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                                <i class="fas fa-print"></i> Imprimir
+                            </button>
+                            <button onclick="window.close()" style="padding: 10px 20px; background: #6c757d; color: white; border: none; border-radius: 5px; cursor: pointer; margin-left: 10px;">
+                                Cerrar
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <script>
+                        // Auto-print cuando se cargue la ventana
+                        window.onload = function() {
+                            setTimeout(() => {
+                                window.print();
+                                // Cerrar después de imprimir (opcional)
+                                // setTimeout(() => window.close(), 1000);
+                            }, 500);
+                        };
+                    </script>
+                </body>
+                </html>
+            `;
+            
+            printWindow.document.open();
+            printWindow.document.write(printContent);
+            printWindow.document.close();
+            
+        } else {
+            throw new Error(result.message || 'Error al obtener los detalles del pedido');
+        }
+    } catch (error) {
+        console.error('❌ Error imprimiendo pedido:', error);
+        showNotification('Error al imprimir pedido: ' + error.message, 'error');
+    }
+}
 
 // =============================================
 // FUNCIONES GLOBALES
@@ -2232,6 +2476,7 @@ function hideLoadingState() {
 
 // Hacer funciones disponibles globalmente
 window.addProductToOrder = addProductToOrder;
+window.printOrder = printOrder;
 window.updateOrderItemQuantity = updateOrderItemQuantity;
 window.removeOrderItem = removeOrderItem;
 window.selectCategory = selectCategory;
@@ -2335,3 +2580,4 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
