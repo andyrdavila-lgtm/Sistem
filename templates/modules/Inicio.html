@@ -1,299 +1,299 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/inicio.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-</head>
-<body>
-    <!-- Overlay para móviles -->
-    <div class="sidebar-overlay" id="sidebarOverlay"></div>
-    
-    <!-- Botón toggle para móviles -->
-    <button class="sidebar-toggle-mobile" id="sidebarToggle">
-        <i class="fas fa-bars"></i>
-    </button>
+{% extends "base.html" %}
 
-    <div class="dashboard-container">
-        <!-- Sidebar izquierdo -->
-        <aside class="dashboard-sidebar" id="dashboardSidebar">
-            <button class="sidebar-close" id="sidebarClose">
-                <i class="fas fa-times"></i>
-            </button>
-            
-            <div class="sidebar-header">
-                <h2><i class="fas fa-chart-line"></i> Dashboard</h2>
-                <div class="user-info">
-                    <div class="user-avatar">
-                        <i class="fas fa-user"></i>
-                    </div>
-                    <div class="user-details">
-                        <div class="user-name">Administrador</div>
-                        <div class="user-position">Supervisor General</div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Clientes Asignados -->
-            <div class="sidebar-section">
-                <h3>Clientes Asignados</h3>
-                <div id="clientes-lista">
-                    <div class="cliente-item loading">
-                        <i class="fas fa-spinner fa-spin"></i> Cargando clientes...
-                    </div>
-                </div>
-            </div>
-        </aside>
+{% block title %}Dashboard Principal{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/inicio.css') }}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+{% endblock %}
+
+{% block content %}
+<!-- Overlay para móviles -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- Botón toggle para móviles -->
+<button class="sidebar-toggle-mobile" id="sidebarToggle">
+    <i class="fas fa-bars"></i>
+</button>
+
+<div class="dashboard-container">
+    <!-- Sidebar izquierdo -->
+    <aside class="dashboard-sidebar" id="dashboardSidebar">
+        <button class="sidebar-close" id="sidebarClose">
+            <i class="fas fa-times"></i>
+        </button>
         
-        <!-- Contenido principal -->
-        <main class="dashboard-main">
-            <!-- Top Bar -->
-            <header class="dashboard-topbar">
-                <div class="topbar-left">
-                    <div class="company-info">
-                        <span class="client-name">Panel Principal</span>
-                    </div>
+        <div class="sidebar-header">
+            <h2><i class="fas fa-chart-line"></i> Dashboard</h2>
+            <div class="user-info">
+                <div class="user-avatar">
+                    <i class="fas fa-user"></i>
                 </div>
-                
-                <div class="topbar-actions">
-                    <button class="logout-btn" onclick="logout()">
-                        <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Cerrar Sesión</span>
+                <div class="user-details">
+                    <div class="user-name">Administrador</div>
+                    <div class="user-position">Supervisor General</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Clientes Asignados -->
+        <div class="sidebar-section">
+            <h3>Clientes Asignados</h3>
+            <div id="clientes-lista">
+                <div class="cliente-item loading">
+                    <i class="fas fa-spinner fa-spin"></i> Cargando clientes...
+                </div>
+            </div>
+        </div>
+    </aside>
+    
+    <!-- Contenido principal -->
+    <main class="dashboard-main">
+        <!-- Top Bar -->
+        <header class="dashboard-topbar">
+            <div class="topbar-left">
+                <div class="company-info">
+                    <span class="client-name">Panel Principal</span>
+                </div>
+            </div>
+            
+            <div class="topbar-actions">
+                <button class="logout-btn" onclick="logout()">
+                    <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Cerrar Sesión</span>
+                </button>
+            </div>
+        </header>
+        
+        <!-- Contenido del Dashboard -->
+        <div class="dashboard-content">
+            <!-- Filtros de fecha -->
+            <div class="date-filters">
+                <div class="filters-row">
+                    <div class="filter-group">
+                        <label for="start-date">Fecha Inicio:</label>
+                        <input type="date" id="start-date" class="date-input">
+                    </div>
+                    <div class="filter-group">
+                        <label for="end-date">Fecha Fin:</label>
+                        <input type="date" id="end-date" class="date-input">
+                    </div>
+                    <button class="update-btn" onclick="actualizarDashboardCompleto()">
+                        <i class="fas fa-sync-alt"></i> <span class="btn-text">Actualizar Todo</span>
                     </button>
                 </div>
-            </header>
-            
-            <!-- Contenido del Dashboard -->
-            <div class="dashboard-content">
-                <!-- Filtros de fecha -->
-                <div class="date-filters">
-                    <div class="filters-row">
-                        <div class="filter-group">
-                            <label for="start-date">Fecha Inicio:</label>
-                            <input type="date" id="start-date" class="date-input">
-                        </div>
-                        <div class="filter-group">
-                            <label for="end-date">Fecha Fin:</label>
-                            <input type="date" id="end-date" class="date-input">
-                        </div>
-                        <button class="update-btn" onclick="actualizarDashboardCompleto()">
-                            <i class="fas fa-sync-alt"></i> <span class="btn-text">Actualizar Todo</span>
-                        </button>
-                    </div>
-                </div>
-                
-                <!-- Tarjetas de resumen MEJORADAS -->
-                <div class="summary-cards">
-                    <div class="summary-card highlight">
-                        <div class="card-icon">
-                            <i class="fas fa-dollar-sign"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Ingresos Totales</h3>
-                            <div class="value" id="ingresos-totales">$0</div>
-                            <div class="trend" id="trend-ingresos">Cargando...</div>
-                            <div class="sub-info" id="detalle-ingresos">Ventas: $0 | Servicios: $0</div>
-                        </div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="card-icon">
-                            <i class="fas fa-chart-bar"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Rendimiento Mensual</h3>
-                            <div class="value" id="rendimiento-mensual">0%</div>
-                            <div class="trend" id="trend-rendimiento">vs mes anterior</div>
-                            <div class="sub-info" id="detalle-rendimiento">Meta: $0 | Alcanzado: 0%</div>
-                        </div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="card-icon">
-                            <i class="fas fa-shopping-cart"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Ventas del Día</h3>
-                            <div class="value" id="ventas-hoy">0</div>
-                            <div class="trend" id="trend-ventas">Cargando...</div>
-                            <div class="sub-info" id="detalle-ventas">Online: 0 | Presencial: 0</div>
-                        </div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="card-icon">
-                            <i class="fas fa-utensils"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Menú Digital</h3>
-                            <div class="value" id="pedidos-activos">0</div>
-                            <div class="trend" id="trend-pedidos">pedidos activos</div>
-                            <div class="sub-info" id="detalle-pedidos">Preparación: 0 | Listos: 0</div>
-                        </div>
-                    </div>
-                    <div class="summary-card warning">
-                        <div class="card-icon">
-                            <i class="fas fa-exclamation-triangle"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Stock Crítico</h3>
-                            <div class="value" id="stock-critico">0</div>
-                            <div class="trend negative">productos</div>
-                            <div class="sub-info" id="detalle-stock">Necesitan atención inmediata</div>
-                        </div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="card-icon">
-                            <i class="fas fa-users"></i>
-                        </div>
-                        <div class="card-content">
-                            <h3>Satisfacción</h3>
-                            <div class="value" id="satisfaccion-clientes">0%</div>
-                            <div class="trend" id="trend-satisfaccion">Cargando...</div>
-                            <div class="sub-info" id="detalle-satisfaccion">Reseñas: 0 | Rating: 0/5</div>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Métricas Avanzadas -->
-                <div class="metricas-avanzadas">
-                    <div class="metrica-card">
-                        <div class="metrica-header">
-                            <div class="metrica-title">Flujo de Caja</div>
-                            <i class="fas fa-exchange-alt"></i>
-                        </div>
-                        <div class="metrica-value" id="flujo-caja">$0</div>
-                        <div class="metrica-trend" id="trend-flujo-caja">Cargando...</div>
-                        <div class="metrica-details" id="detalle-flujo-caja">Entradas: $0 | Salidas: $0</div>
-                    </div>
-                    
-                    <div class="metrica-card">
-                        <div class="metrica-header">
-                            <div class="metrica-title">Margen de Ganancia</div>
-                            <i class="fas fa-percentage"></i>
-                        </div>
-                        <div class="metrica-value" id="margen-ganancia">0%</div>
-                        <div class="metrica-trend" id="trend-margen">Cargando...</div>
-                        <div class="metrica-details" id="detalle-margen">Ingresos: $0 | Costos: $0</div>
-                    </div>
-                    
-                    <div class="metrica-card">
-                        <div class="metrica-header">
-                            <div class="metrica-title">Eficiencia Operativa</div>
-                            <i class="fas fa-tachometer-alt"></i>
-                        </div>
-                        <div class="metrica-value" id="eficiencia-operativa">0%</div>
-                        <div class="metrica-trend" id="trend-eficiencia">Cargando...</div>
-                        <div class="metrica-details" id="detalle-eficiencia">Tiempo promedio: 0 min</div>
-                    </div>
-                    
-                    <div class="metrica-card">
-                        <div class="metrica-header">
-                            <div class="metrica-title">Rotación de Inventario</div>
-                            <i class="fas fa-undo-alt"></i>
-                        </div>
-                        <div class="metrica-value" id="rotacion-inventario">0x</div>
-                        <div class="metrica-trend" id="trend-rotacion">Cargando...</div>
-                        <div class="metrica-details" id="detalle-rotacion">Ventas: 0 | Stock: 0</div>
-                    </div>
-                </div>
-
-                <!-- Rendimiento por Negocio -->
-                <section class="dashboard-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-chart-pie"></i> Rendimiento por Negocio</h2>
-                    </div>
-                    <div class="chart-container" id="negocios-chart">
-                        <div class="chart-placeholder">
-                            <i class="fas fa-chart-pie"></i>
-                            <p>Gráfico de Rendimiento</p>
-                            <small>Los datos se cargarán automáticamente</small>
-                        </div>
-                    </div>
-                </section>
-                
-                <!-- Análisis de Clientes -->
-                <section class="dashboard-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-user-chart"></i> Análisis de Clientes</h2>
-                    </div>
-                    <div class="performance-grid">
-                        <div class="performance-item">
-                            <div class="performance-label">Comportamiento de Compra</div>
-                            <div class="performance-value" id="frecuencia-compra">0</div>
-                            <div class="performance-trend">compras/cliente</div>
-                        </div>
-                        <div class="performance-item">
-                            <div class="performance-label">Valor de Transacción</div>
-                            <div class="performance-value" id="valor-transaccion">$0</div>
-                            <div class="performance-trend">promedio</div>
-                        </div>
-                        <div class="performance-item">
-                            <div class="performance-label">Segmentación</div>
-                            <div class="performance-value" id="segmentacion-clientes">0</div>
-                            <div class="performance-trend">segmentos activos</div>
-                        </div>
-                    </div>
-                </section>
-                
-                <!-- Actividad Reciente -->
-                <section class="dashboard-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-history"></i> Actividad Reciente</h2>
-                        <button class="update-btn small" onclick="cargarActividadReciente()">
-                            <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
-                        </button>
-                    </div>
-                    <div class="activity-list" id="actividad-reciente">
-                        <div class="activity-item loading">
-                            <i class="fas fa-spinner fa-spin"></i> Cargando actividad...
-                        </div>
-                    </div>
-                </section>
-                
-                <!-- Métricas Clave -->
-                <section class="dashboard-section">
-                    <div class="section-header">
-                        <h2><i class="fas fa-tachometer-alt"></i> Métricas Clave</h2>
-                    </div>
-                    <div class="status-summary">
-                        <div class="status-item">
-                            <div class="count" id="metric-clientes">0</div>
-                            <div class="label">Clientes Activos</div>
-                        </div>
-                        <div class="status-item">
-                            <div class="count" id="metric-productos">0</div>
-                            <div class="label">Productos</div>
-                        </div>
-                        <div class="status-item">
-                            <div class="count" id="metric-transacciones">0</div>
-                            <div class="label">Transacciones/Día</div>
-                        </div>
-                        <div class="status-item">
-                            <div class="count" id="metric-tickets">0</div>
-                            <div class="label">Tickets Abiertos</div>
-                        </div>
-                    </div>
-                </section>
-                
-                <!-- Alertas del Sistema MEJORADAS -->
-                <section class="dashboard-section full-width">
-                    <div class="section-header">
-                        <h2><i class="fas fa-bell"></i> Alertas y Notificaciones</h2>
-                        <button class="update-btn small" onclick="actualizarAlertas()">
-                            <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
-                        </button>
-                    </div>
-                    <div class="alert-list" id="system-alerts">
-                        <div class="alert-item info">
-                            <i class="fas fa-info-circle"></i>
-                            <span>Bienvenido al panel de control. Los datos se están cargando...</span>
-                        </div>
-                    </div>
-                </section>
             </div>
-        </main>
-    </div>
+            
+            <!-- Tarjetas de resumen MEJORADAS -->
+            <div class="summary-cards">
+                <div class="summary-card highlight">
+                    <div class="card-icon">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Ingresos Totales</h3>
+                        <div class="value" id="ingresos-totales">$0</div>
+                        <div class="trend" id="trend-ingresos">Cargando...</div>
+                        <div class="sub-info" id="detalle-ingresos">Ventas: $0 | Servicios: $0</div>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="card-icon">
+                        <i class="fas fa-chart-bar"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Rendimiento Mensual</h3>
+                        <div class="value" id="rendimiento-mensual">0%</div>
+                        <div class="trend" id="trend-rendimiento">vs mes anterior</div>
+                        <div class="sub-info" id="detalle-rendimiento">Meta: $0 | Alcanzado: 0%</div>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="card-icon">
+                        <i class="fas fa-shopping-cart"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Ventas del Día</h3>
+                        <div class="value" id="ventas-hoy">0</div>
+                        <div class="trend" id="trend-ventas">Cargando...</div>
+                        <div class="sub-info" id="detalle-ventas">Online: 0 | Presencial: 0</div>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="card-icon">
+                        <i class="fas fa-utensils"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Menú Digital</h3>
+                        <div class="value" id="pedidos-activos">0</div>
+                        <div class="trend" id="trend-pedidos">pedidos activos</div>
+                        <div class="sub-info" id="detalle-pedidos">Preparación: 0 | Listos: 0</div>
+                    </div>
+                </div>
+                <div class="summary-card warning">
+                    <div class="card-icon">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Stock Crítico</h3>
+                        <div class="value" id="stock-critico">0</div>
+                        <div class="trend negative">productos</div>
+                        <div class="sub-info" id="detalle-stock">Necesitan atención inmediata</div>
+                    </div>
+                </div>
+                <div class="summary-card">
+                    <div class="card-icon">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <div class="card-content">
+                        <h3>Satisfacción</h3>
+                        <div class="value" id="satisfaccion-clientes">0%</div>
+                        <div class="trend" id="trend-satisfaccion">Cargando...</div>
+                        <div class="sub-info" id="detalle-satisfaccion">Reseñas: 0 | Rating: 0/5</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Métricas Avanzadas -->
+            <div class="metricas-avanzadas">
+                <div class="metrica-card">
+                    <div class="metrica-header">
+                        <div class="metrica-title">Flujo de Caja</div>
+                        <i class="fas fa-exchange-alt"></i>
+                    </div>
+                    <div class="metrica-value" id="flujo-caja">$0</div>
+                    <div class="metrica-trend" id="trend-flujo-caja">Cargando...</div>
+                    <div class="metrica-details" id="detalle-flujo-caja">Entradas: $0 | Salidas: $0</div>
+                </div>
+                
+                <div class="metrica-card">
+                    <div class="metrica-header">
+                        <div class="metrica-title">Margen de Ganancia</div>
+                        <i class="fas fa-percentage"></i>
+                    </div>
+                    <div class="metrica-value" id="margen-ganancia">0%</div>
+                    <div class="metrica-trend" id="trend-margen">Cargando...</div>
+                    <div class="metrica-details" id="detalle-margen">Ingresos: $0 | Costos: $0</div>
+                </div>
+                
+                <div class="metrica-card">
+                    <div class="metrica-header">
+                        <div class="metrica-title">Eficiencia Operativa</div>
+                        <i class="fas fa-tachometer-alt"></i>
+                    </div>
+                    <div class="metrica-value" id="eficiencia-operativa">0%</div>
+                    <div class="metrica-trend" id="trend-eficiencia">Cargando...</div>
+                    <div class="metrica-details" id="detalle-eficiencia">Tiempo promedio: 0 min</div>
+                </div>
+                
+                <div class="metrica-card">
+                    <div class="metrica-header">
+                        <div class="metrica-title">Rotación de Inventario</div>
+                        <i class="fas fa-undo-alt"></i>
+                    </div>
+                    <div class="metrica-value" id="rotacion-inventario">0x</div>
+                    <div class="metrica-trend" id="trend-rotacion">Cargando...</div>
+                    <div class="metrica-details" id="detalle-rotacion">Ventas: 0 | Stock: 0</div>
+                </div>
+            </div>
 
-    <!-- Solo incluir el archivo JS principal -->
-    <script src="{{ url_for('static', filename='js/inicio.js') }}"></script>
-</body>
-</html>
+            <!-- Rendimiento por Negocio -->
+            <section class="dashboard-section">
+                <div class="section-header">
+                    <h2><i class="fas fa-chart-pie"></i> Rendimiento por Negocio</h2>
+                </div>
+                <div class="chart-container" id="negocios-chart">
+                    <div class="chart-placeholder">
+                        <i class="fas fa-chart-pie"></i>
+                        <p>Gráfico de Rendimiento</p>
+                        <small>Los datos se cargarán automáticamente</small>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Análisis de Clientes -->
+            <section class="dashboard-section">
+                <div class="section-header">
+                    <h2><i class="fas fa-user-chart"></i> Análisis de Clientes</h2>
+                </div>
+                <div class="performance-grid">
+                    <div class="performance-item">
+                        <div class="performance-label">Comportamiento de Compra</div>
+                        <div class="performance-value" id="frecuencia-compra">0</div>
+                        <div class="performance-trend">compras/cliente</div>
+                    </div>
+                    <div class="performance-item">
+                        <div class="performance-label">Valor de Transacción</div>
+                        <div class="performance-value" id="valor-transaccion">$0</div>
+                        <div class="performance-trend">promedio</div>
+                    </div>
+                    <div class="performance-item">
+                        <div class="performance-label">Segmentación</div>
+                        <div class="performance-value" id="segmentacion-clientes">0</div>
+                        <div class="performance-trend">segmentos activos</div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Actividad Reciente -->
+            <section class="dashboard-section">
+                <div class="section-header">
+                    <h2><i class="fas fa-history"></i> Actividad Reciente</h2>
+                    <button class="update-btn small" onclick="cargarActividadReciente()">
+                        <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
+                    </button>
+                </div>
+                <div class="activity-list" id="actividad-reciente">
+                    <div class="activity-item loading">
+                        <i class="fas fa-spinner fa-spin"></i> Cargando actividad...
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Métricas Clave -->
+            <section class="dashboard-section">
+                <div class="section-header">
+                    <h2><i class="fas fa-tachometer-alt"></i> Métricas Clave</h2>
+                </div>
+                <div class="status-summary">
+                    <div class="status-item">
+                        <div class="count" id="metric-clientes">0</div>
+                        <div class="label">Clientes Activos</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="count" id="metric-productos">0</div>
+                        <div class="label">Productos</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="count" id="metric-transacciones">0</div>
+                        <div class="label">Transacciones/Día</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="count" id="metric-tickets">0</div>
+                        <div class="label">Tickets Abiertos</div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Alertas del Sistema MEJORADAS -->
+            <section class="dashboard-section full-width">
+                <div class="section-header">
+                    <h2><i class="fas fa-bell"></i> Alertas y Notificaciones</h2>
+                    <button class="update-btn small" onclick="actualizarAlertas()">
+                        <i class="fas fa-sync"></i> <span class="btn-text">Actualizar</span>
+                    </button>
+                </div>
+                <div class="alert-list" id="system-alerts">
+                    <div class="alert-item info">
+                        <i class="fas fa-info-circle"></i>
+                        <span>Bienvenido al panel de control. Los datos se están cargando...</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/inicio.js') }}"></script>
+{% endblock %}
