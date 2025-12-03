@@ -1007,15 +1007,16 @@
     {% endblock %}
 
     {% block extra_js %}
-    <!-- Librerías externas -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
-    <!-- Scripts de la aplicación -->
-    <script src="{{ url_for('static', filename='js/menu-digital.js') }}"></script>
+    <!-- Librerías externas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <!-- Scripts de la aplicación - ORDEN CORRECTO -->
     <script src="{{ url_for('static', filename='js/pdf-generator.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/menu-digital.js') }}"></script>
     
     <script>
         // ==============================
@@ -1070,9 +1071,15 @@
             }
 
             // Event listeners
-            sidebarToggle.addEventListener('click', toggleSidebar);
-            sidebarOverlay.addEventListener('click', closeMobileSidebar);
-            sidebarClose.addEventListener('click', closeMobileSidebar);
+            if (sidebarToggle) {
+                sidebarToggle.addEventListener('click', toggleSidebar);
+            }
+            if (sidebarOverlay) {
+                sidebarOverlay.addEventListener('click', closeMobileSidebar);
+            }
+            if (sidebarClose) {
+                sidebarClose.addEventListener('click', closeMobileSidebar);
+            }
 
             // Cerrar con tecla Escape
             document.addEventListener('keydown', function(e) {
@@ -1092,14 +1099,25 @@
         // Sincronizar datos entre sidebar de escritorio y móvil
         function updateMobileSidebar() {
             // Sincronizar estadísticas
-            document.getElementById('mobile-total-productos').textContent = 
-                document.getElementById('total-productos').textContent;
-            document.getElementById('mobile-productos-populares').textContent = 
-                document.getElementById('productos-populares').textContent;
+            const totalProductos = document.getElementById('total-productos');
+            const productosPopulares = document.getElementById('productos-populares');
+            const mobileTotalProductos = document.getElementById('mobile-total-productos');
+            const mobileProductosPopulares = document.getElementById('mobile-productos-populares');
+            
+            if (totalProductos && mobileTotalProductos) {
+                mobileTotalProductos.textContent = totalProductos.textContent;
+            }
+            if (productosPopulares && mobileProductosPopulares) {
+                mobileProductosPopulares.textContent = productosPopulares.textContent;
+            }
             
             // Sincronizar categorías
-            const desktopCategories = document.getElementById('sidebar-categories').innerHTML;
-            document.getElementById('mobile-sidebar-categories').innerHTML = desktopCategories;
+            const desktopCategories = document.getElementById('sidebar-categories');
+            const mobileCategories = document.getElementById('mobile-sidebar-categories');
+            
+            if (desktopCategories && mobileCategories) {
+                mobileCategories.innerHTML = desktopCategories.innerHTML;
+            }
         }
 
         // ==============================
@@ -1119,7 +1137,7 @@
                 document.getElementById('categoryDescription').value = category.description || '';
             } else {
                 title.textContent = 'Nueva Categoría';
-                form.reset();
+                if (form) form.reset();
                 document.getElementById('categoryId').value = '';
             }
             
@@ -1132,20 +1150,28 @@
         }
 
         // Cerrar modal al hacer clic fuera
-        document.getElementById('categoryModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                closeCategoryModal();
-            }
-        });
+        const categoryModal = document.getElementById('categoryModal');
+        if (categoryModal) {
+            categoryModal.addEventListener('click', function(e) {
+                if (e.target === this) {
+                    closeCategoryModal();
+                }
+            });
+        }
 
         // Manejar envío del formulario
-        document.getElementById('categoryForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            await saveCategory();
-        });
+        const categoryForm = document.getElementById('categoryForm');
+        if (categoryForm) {
+            categoryForm.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                await saveCategory();
+            });
+        }
 
         async function saveCategory() {
             const saveBtn = document.getElementById('saveCategoryBtn');
+            if (!saveBtn) return;
+            
             const btnText = saveBtn.querySelector('.btn-text');
             const btnLoading = saveBtn.querySelector('.btn-loading');
             const categoryId = document.getElementById('categoryId').value;
@@ -1159,8 +1185,8 @@
 
             // Mostrar estado de carga
             saveBtn.disabled = true;
-            btnText.style.display = 'none';
-            btnLoading.style.display = 'inline';
+            if (btnText) btnText.style.display = 'none';
+            if (btnLoading) btnLoading.style.display = 'inline';
 
             try {
                 const url = categoryId ? `/api/products/categories/${categoryId}` : '/api/products/categories';
@@ -1185,7 +1211,11 @@
                         'success'
                     );
                     closeCategoryModal();
-                    loadCategories(); // Recargar la lista de categorías
+                    
+                    // Recargar categorías
+                    if (typeof loadCategoriesData === 'function') {
+                        loadCategoriesData();
+                    }
                 } else {
                     throw new Error(result.message);
                 }
@@ -1195,8 +1225,8 @@
             } finally {
                 // Restaurar estado del botón
                 saveBtn.disabled = false;
-                btnText.style.display = 'inline';
-                btnLoading.style.display = 'none';
+                if (btnText) btnText.style.display = 'inline';
+                if (btnLoading) btnLoading.style.display = 'none';
             }
         }
 
@@ -1216,7 +1246,10 @@
 
                 if (result.success) {
                     showNotification('Categoría eliminada exitosamente', 'success');
-                    loadCategories(); // Recargar la lista de categorías
+                    // Recargar categorías
+                    if (typeof loadCategoriesData === 'function') {
+                        loadCategoriesData();
+                    }
                 } else {
                     throw new Error(result.message);
                 }
@@ -1235,59 +1268,79 @@
             // Cerrar el modal de vista previa si está abierto
             closePreviewModal();
             
+            // Verificar que el generador de PDF esté disponible
+            if (typeof window.PDFGenerator === 'undefined') {
+                showNotification('El generador de PDF no está disponible. Cargando...', 'error');
+                setTimeout(() => location.reload(), 1000);
+                return;
+            }
+            
+            // Crear instancia si no existe
+            if (!window.pdfGenerator && window.PDFGenerator) {
+                window.pdfGenerator = new window.PDFGenerator();
+                console.log('✅ PDF Generator inicializado');
+            }
+            
             // Abrir el modal de selección de productos
             const pdfModal = new bootstrap.Modal(document.getElementById('pdfSelectionModal'));
             pdfModal.show();
             
-            // Inicializar el selector de productos
-            if (window.pdfGenerator) {
-                window.pdfGenerator.initializeProductSelector();
-            } else {
-                console.error('PDF Generator no está disponible');
-                showNotification('Error al inicializar el generador de PDF', 'error');
-            }
+            // Inicializar el selector de productos después de un breve retraso
+            setTimeout(() => {
+                if (window.pdfGenerator && typeof window.pdfGenerator.initializeProductSelector === 'function') {
+                    window.pdfGenerator.initializeProductSelector();
+                } else {
+                    showNotification('Error al inicializar el selector de productos', 'error');
+                }
+            }, 300);
         }
 
-        // Event listener para el botón "Siguiente: Configuración"
-        document.addEventListener('click', function(e) {
-            if (e.target.id === 'btnNextToConfig' || e.target.closest('#btnNextToConfig')) {
-                e.preventDefault();
-                if (window.pdfGenerator && typeof window.pdfGenerator.showPDFConfiguration === 'function') {
-                    window.pdfGenerator.showPDFConfiguration();
-                } else {
-                    console.error('pdfGenerator.showPDFConfiguration no es una función');
-                    showNotification('Error al cargar la configuración del PDF', 'error');
+        // Configurar event listeners para los botones de PDF
+        document.addEventListener('DOMContentLoaded', function() {
+            // Botón "Siguiente: Configuración"
+            document.addEventListener('click', function(e) {
+                if (e.target.id === 'btnNextToConfig' || e.target.closest('#btnNextToConfig')) {
+                    e.preventDefault();
+                    if (window.pdfGenerator && typeof window.pdfGenerator.showPDFConfiguration === 'function') {
+                        window.pdfGenerator.showPDFConfiguration();
+                    } else {
+                        showNotification('Error: No se puede cargar la configuración del PDF', 'error');
+                    }
                 }
-            }
+                
+                // Botón "Generar PDF" en el modal de configuración
+                if (e.target.id === 'btnGeneratePDF' || e.target.closest('#btnGeneratePDF')) {
+                    e.preventDefault();
+                    if (window.pdfGenerator && typeof window.pdfGenerator.generateCustomPDF === 'function') {
+                        window.pdfGenerator.generateCustomPDF();
+                    } else {
+                        showNotification('Error: No se puede generar el PDF', 'error');
+                    }
+                }
+            });
             
-            // Event listener para el botón "Generar PDF" en el modal de configuración
-            if (e.target.id === 'btnGeneratePDF' || e.target.closest('#btnGeneratePDF')) {
-                e.preventDefault();
-                if (window.pdfGenerator && typeof window.pdfGenerator.generateCustomPDF === 'function') {
-                    window.pdfGenerator.generateCustomPDF();
-                } else {
-                    console.error('pdfGenerator.generateCustomPDF no es una función');
-                    showNotification('Error al generar el PDF', 'error');
-                }
+            // Botón de confirmación de generación
+            const btnConfirmGenerate = document.getElementById('btnConfirmGenerate');
+            if (btnConfirmGenerate) {
+                btnConfirmGenerate.addEventListener('click', function() {
+                    if (window.pdfGenerator && typeof window.pdfGenerator.generateCustomPDF === 'function') {
+                        window.pdfGenerator.generateCustomPDF();
+                        const confirmModal = bootstrap.Modal.getInstance(document.getElementById('pdfConfirmModal'));
+                        if (confirmModal) confirmModal.hide();
+                    }
+                });
             }
         });
 
         // Función para abrir el modal de confirmación de PDF
         function openPDFConfirmModal(productCount) {
-            document.getElementById('pdfProductCount').textContent = productCount;
+            const productCountElement = document.getElementById('pdfProductCount');
+            if (productCountElement) {
+                productCountElement.textContent = productCount;
+            }
             const confirmModal = new bootstrap.Modal(document.getElementById('pdfConfirmModal'));
             confirmModal.show();
         }
-
-        // Event listener para el botón de confirmación de generación
-        document.getElementById('btnConfirmGenerate')?.addEventListener('click', function() {
-            if (window.pdfGenerator && typeof window.pdfGenerator.generateCustomPDF === 'function') {
-                window.pdfGenerator.generateCustomPDF();
-                // Cerrar el modal de confirmación
-                const confirmModal = bootstrap.Modal.getInstance(document.getElementById('pdfConfirmModal'));
-                confirmModal.hide();
-            }
-        });
 
         // ==============================
         // FUNCIONES PARA EL MODAL DE VISTA PREVIA
@@ -1295,29 +1348,43 @@
 
         function openPreviewModal() {
             const modal = document.getElementById('previewModal');
-            modal.classList.add('show');
-            resetPreviewSections();
+            if (modal) {
+                modal.classList.add('show');
+                resetPreviewSections();
+            }
         }
 
         function closePreviewModal() {
             const modal = document.getElementById('previewModal');
-            modal.classList.remove('show');
-            resetPreviewSections();
+            if (modal) {
+                modal.classList.remove('show');
+                resetPreviewSections();
+            }
         }
 
         function resetPreviewSections() {
-            document.getElementById('qrSection').style.display = 'none';
-            document.getElementById('pdfSection').style.display = 'none';
-            document.getElementById('previewLoading').style.display = 'none';
+            const qrSection = document.getElementById('qrSection');
+            const pdfSection = document.getElementById('pdfSection');
+            const previewLoading = document.getElementById('previewLoading');
+            
+            if (qrSection) qrSection.style.display = 'none';
+            if (pdfSection) pdfSection.style.display = 'none';
+            if (previewLoading) previewLoading.style.display = 'none';
         }
 
         function showLoadingPreview() {
             resetPreviewSections();
-            document.getElementById('previewLoading').style.display = 'block';
+            const previewLoading = document.getElementById('previewLoading');
+            if (previewLoading) {
+                previewLoading.style.display = 'block';
+            }
         }
 
         function hideLoadingPreview() {
-            document.getElementById('previewLoading').style.display = 'none';
+            const previewLoading = document.getElementById('previewLoading');
+            if (previewLoading) {
+                previewLoading.style.display = 'none';
+            }
         }
 
         // Función para generar código QR
@@ -1328,6 +1395,12 @@
                 const qrSection = document.getElementById('qrSection');
                 const qrcodeElement = document.getElementById('qrcode');
                 
+                if (!qrcodeElement) {
+                    hideLoadingPreview();
+                    showNotification('Error: Elemento QR no encontrado', 'error');
+                    return;
+                }
+                
                 // Limpiar QR anterior
                 qrcodeElement.innerHTML = '';
                 
@@ -1335,21 +1408,27 @@
                 const menuUrl = window.location.origin + '/menu-digital';
                 
                 // Generar QR
-                new QRCode(qrcodeElement, {
-                    text: menuUrl,
-                    width: 200,
-                    height: 200,
-                    colorDark: "#000000",
-                    colorLight: "#ffffff",
-                    correctLevel: QRCode.CorrectLevel.H
-                });
-                
-                hideLoadingPreview();
-                resetPreviewSections();
-                qrSection.style.display = 'block';
-                
-                // Guardar la URL para copiar
-                window.qrMenuUrl = menuUrl;
+                try {
+                    new QRCode(qrcodeElement, {
+                        text: menuUrl,
+                        width: 200,
+                        height: 200,
+                        colorDark: "#000000",
+                        colorLight: "#ffffff",
+                        correctLevel: QRCode.CorrectLevel.H
+                    });
+                    
+                    hideLoadingPreview();
+                    resetPreviewSections();
+                    if (qrSection) qrSection.style.display = 'block';
+                    
+                    // Guardar la URL para copiar
+                    window.qrMenuUrl = menuUrl;
+                    
+                } catch (error) {
+                    hideLoadingPreview();
+                    showNotification('Error generando QR: ' + error.message, 'error');
+                }
                 
             }, 500);
         }
@@ -1361,6 +1440,9 @@
                 link.download = 'menu-digital-qr.png';
                 link.href = qrCanvas.toDataURL('image/png');
                 link.click();
+                showNotification('QR descargado exitosamente', 'success');
+            } else {
+                showNotification('No se pudo generar el QR', 'error');
             }
         }
 
@@ -1390,12 +1472,18 @@
                 const pdfSection = document.getElementById('pdfSection');
                 const previewContent = document.getElementById('pdfPreviewContent');
                 
+                if (!previewContent) {
+                    hideLoadingPreview();
+                    showNotification('Error: No se encontró el contenedor de vista previa', 'error');
+                    return;
+                }
+                
                 // Generar contenido de vista previa
                 previewContent.innerHTML = generatePDFPreviewHTML();
                 
                 hideLoadingPreview();
                 resetPreviewSections();
-                pdfSection.style.display = 'block';
+                if (pdfSection) pdfSection.style.display = 'block';
                 
             }, 500);
         }
@@ -1476,6 +1564,13 @@
                 if (!window.currentProducts || window.currentProducts.length === 0) {
                     hideLoadingPreview();
                     showNotification('No hay productos para generar el PDF', 'error');
+                    return;
+                }
+
+                // Verificar que jsPDF esté disponible
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    hideLoadingPreview();
+                    showNotification('Error: Librería PDF no disponible', 'error');
                     return;
                 }
 
@@ -1591,16 +1686,20 @@
                 // Descargar PDF
                 doc.save('menu-digital.pdf');
                 hideLoadingPreview();
+                showNotification('PDF generado exitosamente', 'success');
                 
             }, 1000);
         }
 
         // Cerrar modal al hacer clic fuera
-        document.getElementById('previewModal').addEventListener('click', function(e) {
-            if (e.target === this) {
-                closePreviewModal();
-            }
-        });
+        const previewModal = document.getElementById('previewModal');
+        if (previewModal) {
+            previewModal.addEventListener('click', function(e) {
+                if (e.target === this) {
+                    closePreviewModal();
+                }
+            });
+        }
 
         // ==============================
         // FUNCIONES GLOBALES
@@ -1618,17 +1717,19 @@
         window.downloadPDFMenu = downloadPDFMenu;
         window.copyQRUrl = copyQRUrl;
         window.openPDFPersonalizadoModal = openPDFPersonalizadoModal;
+        window.openPDFConfirmModal = openPDFConfirmModal;
 
         // Función para mostrar notificaciones
         function showNotification(message, type = 'info') {
             // Usar Bootstrap toast si está disponible
-            if (typeof bootstrap !== 'undefined') {
-                const toastContainer = document.querySelector('.toast-container');
+            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+                // Crear contenedor si no existe
+                let toastContainer = document.querySelector('.toast-container');
                 if (!toastContainer) {
-                    const container = document.createElement('div');
-                    container.className = 'toast-container position-fixed top-0 end-0 p-3';
-                    container.style.zIndex = '9999';
-                    document.body.appendChild(container);
+                    toastContainer = document.createElement('div');
+                    toastContainer.className = 'toast-container position-fixed top-0 end-0 p-3';
+                    toastContainer.style.zIndex = '9999';
+                    document.body.appendChild(toastContainer);
                 }
                 
                 const toastId = 'toast-' + Date.now();
@@ -1644,7 +1745,7 @@
                     </div>
                 `;
                 
-                document.querySelector('.toast-container').innerHTML += toastHtml;
+                toastContainer.innerHTML += toastHtml;
                 const toastElement = document.getElementById(toastId);
                 const toast = new bootstrap.Toast(toastElement, { delay: 3000 });
                 toast.show();
@@ -1666,10 +1767,15 @@
         document.addEventListener('DOMContentLoaded', function() {
             console.log('DOM cargado, inicializando funciones...');
             
-            // Asegurar que pdfGenerator esté disponible
-            if (!window.pdfGenerator && window.PDFGenerator) {
+            // Inicializar módulo de menú digital primero
+            if (typeof initializeDigitalMenuModule !== 'undefined') {
+                initializeDigitalMenuModule();
+            }
+            
+            // Inicializar PDF Generator si está disponible
+            if (typeof window.PDFGenerator !== 'undefined' && !window.pdfGenerator) {
                 window.pdfGenerator = new window.PDFGenerator();
-                console.log('✅ PDF Generator inicializado');
+                console.log('✅ PDF Generator inicializado globalmente');
             }
         });
     </script>
