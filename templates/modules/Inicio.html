@@ -49,20 +49,6 @@
     
     <!-- Contenido principal -->
     <main class="dashboard-main">
-        <!-- Top Bar -->
-        <header class="dashboard-topbar">
-            <div class="topbar-left">
-                <div class="company-info">
-                    <span class="client-name">Panel Principal</span>
-                </div>
-            </div>
-            
-            <div class="topbar-actions">
-                <button class="logout-btn" onclick="logout()">
-                    <i class="fas fa-sign-out-alt"></i> <span class="logout-text">Cerrar Sesión</span>
-                </button>
-            </div>
-        </header>
         
         <!-- Contenido del Dashboard -->
         <div class="dashboard-content">
@@ -297,3 +283,4 @@
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/inicio.js') }}"></script>
 {% endblock %}
+
