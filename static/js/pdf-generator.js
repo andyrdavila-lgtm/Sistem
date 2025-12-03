@@ -529,16 +529,18 @@ class PDFGenerator {
     // GENERACIÓN DE PDF
     // =============================================
 
+    // EN pdf-generator.js, corregir la función generateCustomPDF:
+
     async generateCustomPDF() {
         // Validar selección
         if (this.selectedProducts.length === 0) {
             this.showNotification('Selecciona al menos un producto para generar el PDF', 'warning');
             return;
         }
-
+    
         // Mostrar estado de carga
         this.showLoadingState('Generando PDF personalizado...');
-
+    
         try {
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({
@@ -546,31 +548,33 @@ class PDFGenerator {
                 unit: 'mm',
                 format: 'a4'
             });
-
+    
             // Configurar márgenes y dimensiones
             const pageWidth = 210;
             const pageHeight = 297;
             const margin = 15;
-
+    
             // Agrupar productos por categoría
             const productsByCategory = this.groupSelectedProductsByCategory();
-
+    
             // Agregar fondo si existe
             if (this.backgroundImage) {
+                // Agregar la imagen de fondo
                 doc.addImage(this.backgroundImage, 'PNG', 0, 0, pageWidth, pageHeight);
                 
                 // Calcular posición del texto basada en porcentajes
-                const textX = (this.textPosition.x / 100) * (pageWidth - (2 * margin));
-                const textY = (this.textPosition.y / 100) * (pageHeight - (2 * margin));
+                const textX = margin + (this.textPosition.x / 100) * (pageWidth - (2 * margin));
+                const textY = margin + (this.textPosition.y / 100) * (pageHeight - (2 * margin));
                 
-                this.addTextToPDF(doc, productsByCategory, textX + margin, textY + margin, pageWidth - (2 * margin));
+                // Agregar texto en la posición especificada
+                this.addTextToPDF(doc, productsByCategory, textX, textY, pageWidth - (2 * margin));
             } else {
-                // Sin fondo - generar PDF normal con imágenes
+                // Sin fondo - generar PDF normal
                 let yPosition = margin;
                 
                 // Agregar encabezado
                 doc.setFontSize(20);
-                doc.setTextColor(231, 76, 60); // Rojo
+                doc.setTextColor(231, 76, 60);
                 doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
                 
                 yPosition += 15;
@@ -578,64 +582,41 @@ class PDFGenerator {
                 doc.setTextColor(102, 102, 102);
                 doc.text('Productos seleccionados', pageWidth / 2, yPosition, { align: 'center' });
                 yPosition += 20;
-
+    
                 // Agregar cada categoría
                 Object.keys(productsByCategory).forEach((category, categoryIndex) => {
+                    // Verificar si necesitamos nueva página
                     if (yPosition > pageHeight - margin - 30) {
                         doc.addPage();
                         yPosition = margin;
                     }
-
+    
                     // Encabezado de categoría
                     if (this.showCategoryHeaders) {
                         doc.setFontSize(16);
-                        doc.setTextColor(44, 62, 80); // Azul oscuro
-                        doc.setFillColor(236, 240, 241); // Gris claro
+                        doc.setTextColor(44, 62, 80);
+                        doc.setFillColor(236, 240, 241);
                         doc.rect(margin, yPosition - 5, pageWidth - (2 * margin), 10, 'F');
                         doc.text(category, margin + 5, yPosition + 2);
                         yPosition += 20;
                     }
-
+    
                     // Productos de la categoría
                     productsByCategory[category].forEach((product, productIndex) => {
+                        // Verificar si necesitamos nueva página
                         if (yPosition > pageHeight - margin - 50) {
                             doc.addPage();
                             yPosition = margin;
                         }
-
-                        // Imagen del producto
-                        if (this.showImages && product.image_url) {
-                            try {
-                                const img = new Image();
-                                img.src = product.image_url;
-                                img.crossOrigin = 'anonymous';
-                                
-                                // Esperar a que cargue la imagen
-                                await new Promise((resolve) => {
-                                    img.onload = () => {
-                                        const imgWidth = 20;
-                                        const imgHeight = 20;
-                                        doc.addImage(img, 'JPEG', margin, yPosition - 2, imgWidth, imgHeight);
-                                        resolve();
-                                    };
-                                    img.onerror = () => {
-                                        console.warn(`No se pudo cargar imagen para ${product.name}`);
-                                        resolve();
-                                    };
-                                });
-                            } catch (error) {
-                                console.warn('Error cargando imagen:', error);
-                            }
-                        }
-
+    
                         // Texto del producto
                         const productName = product.name;
                         const productPrice = this.includePrices ? `$${(product.price || 0).toFixed(2)}` : '';
                         
                         doc.setFontSize(this.fontSize);
-                        doc.setTextColor(this.hexToRgb(this.textColor));
+                        doc.setTextColor(0, 0, 0);
                         
-                        const textX = this.showImages ? margin + 25 : margin;
+                        const textX = margin;
                         doc.text(productName, textX, yPosition + 5);
                         
                         if (this.includePrices && productPrice) {
@@ -643,31 +624,18 @@ class PDFGenerator {
                             doc.text(productPrice, pageWidth - margin - priceWidth, yPosition + 5);
                         }
                         
-                        // Descripción (si está habilitada)
-                        if (product.description) {
-                            doc.setFontSize(this.fontSize - 2);
-                            doc.setTextColor(127, 140, 141); // Gris
-                            const descriptionLines = doc.splitTextToSize(product.description, pageWidth - (2 * margin) - 25);
-                            descriptionLines.forEach((line, lineIndex) => {
-                                if (yPosition + 10 + (lineIndex * 4) > pageHeight - margin) {
-                                    doc.addPage();
-                                    yPosition = margin;
-                                }
-                                doc.text(line, textX, yPosition + 10 + (lineIndex * 4));
-                            });
-                            yPosition += descriptionLines.length * 4;
-                        }
-                        
-                        yPosition += 15;
+                        yPosition += 10;
                     });
+                    
+                    yPosition += 10; // Espacio entre categorías
                 });
-
+    
                 // Pie de página
                 doc.setFontSize(10);
                 doc.setTextColor(102, 102, 102);
                 doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
             }
-
+    
             // Descargar PDF
             doc.save(`menu-personalizado-${new Date().toISOString().slice(0, 10)}.pdf`);
             this.hideLoadingState();
@@ -680,33 +648,82 @@ class PDFGenerator {
         }
     }
 
+    // EN pdf-generator.js, corregir la función addTextToPDF:
+
     addTextToPDF(doc, productsByCategory, startX, startY, maxWidth) {
         let yPosition = startY;
         
+        // Convertir color hexadecimal a RGB
+        const rgbColor = this.hexToRgb(this.textColor);
         doc.setFontSize(this.fontSize);
-        doc.setTextColor(this.hexToRgb(this.textColor));
-
+        doc.setTextColor(rgbColor.r, rgbColor.g, rgbColor.b);
+    
+        // Recorrer cada categoría
         Object.keys(productsByCategory).forEach((category, categoryIndex) => {
-            // Encabezado de categoría
+            // Encabezado de categoría si está habilitado
             if (this.showCategoryHeaders) {
                 doc.setFontSize(this.fontSize + 2);
                 doc.text(category, startX, yPosition);
                 yPosition += 8;
                 doc.setFontSize(this.fontSize);
             }
-
+    
             // Productos de la categoría
             productsByCategory[category].forEach((product, productIndex) => {
                 const productName = product.name;
                 const productPrice = this.includePrices ? `$${(product.price || 0).toFixed(2)}` : '';
                 const productText = productPrice ? `${productName} - ${productPrice}` : productName;
                 
-                doc.text(productText, startX, yPosition);
-                yPosition += 6;
+                // Asegurarse de que el texto no se salga del ancho máximo
+                const textWidth = doc.getTextWidth(productText);
+                if (textWidth > maxWidth) {
+                    // Si el texto es muy largo, dividirlo en líneas
+                    const maxCharsPerLine = Math.floor(maxWidth / (this.fontSize * 0.6));
+                    if (productName.length > maxCharsPerLine) {
+                        const lines = this.splitTextIntoLines(productName, maxCharsPerLine);
+                        lines.forEach((line, lineIndex) => {
+                            if (yPosition > 280) { // Si se acerca al final de la página
+                                doc.addPage();
+                                yPosition = startY;
+                            }
+                            doc.text(line, startX, yPosition);
+                            yPosition += 6;
+                        });
+                        if (productPrice) {
+                            doc.text(`$${(product.price || 0).toFixed(2)}`, startX, yPosition);
+                            yPosition += 6;
+                        }
+                    } else {
+                        doc.text(productText, startX, yPosition);
+                        yPosition += 6;
+                    }
+                } else {
+                    doc.text(productText, startX, yPosition);
+                    yPosition += 6;
+                }
             });
-
+    
             yPosition += 4; // Espacio entre categorías
         });
+    }
+    
+    // Agregar esta función auxiliar
+    splitTextIntoLines(text, maxChars) {
+        const words = text.split(' ');
+        const lines = [];
+        let currentLine = '';
+    
+        words.forEach(word => {
+            if ((currentLine + ' ' + word).length <= maxChars) {
+                currentLine += (currentLine ? ' ' : '') + word;
+            } else {
+                if (currentLine) lines.push(currentLine);
+                currentLine = word;
+            }
+        });
+    
+        if (currentLine) lines.push(currentLine);
+        return lines;
     }
 
     groupSelectedProductsByCategory() {
