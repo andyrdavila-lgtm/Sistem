@@ -1,5 +1,5 @@
 // static/js/pdf-generator.js - Generador de PDF profesional para menús digitales
-// Versión: 2.0 - Editor en ventana completa con vista previa en tiempo real
+// Versión: 2.0 - Editor en ventana completa
 
 (function() {
     'use strict';
@@ -32,6 +32,7 @@
             this.isResizing = false;
             this.resizeCorner = '';
             this.pageScale = 0.8;
+            this.isInitialized = false;
         }
 
         // =============================================
@@ -39,6 +40,11 @@
         // =============================================
 
         initializeProductSelector() {
+            if (this.isInitialized) {
+                console.log('⚠️ Selector ya inicializado');
+                return;
+            }
+            
             console.log('📋 Inicializando selector de productos...');
             
             const modalContent = document.getElementById('pdfSelectionModalContent');
@@ -54,6 +60,7 @@
                 }
 
                 this.renderProductSelector();
+                this.isInitialized = true;
             } catch (error) {
                 console.error('❌ Error:', error);
                 this.showError('Error al cargar productos');
@@ -202,21 +209,30 @@
         }
 
         setupSelectionEvents() {
-            document.getElementById('btnSelectAll')?.addEventListener('click', () => this.selectAllProducts());
-            document.getElementById('btnDeselectAll')?.addEventListener('click', () => this.deselectAllProducts());
+            // Limpiar event listeners anteriores
+            const btnSelectAll = document.getElementById('btnSelectAll');
+            const btnDeselectAll = document.getElementById('btnDeselectAll');
+            
+            if (btnSelectAll) {
+                btnSelectAll.onclick = () => this.selectAllProducts();
+            }
+            
+            if (btnDeselectAll) {
+                btnDeselectAll.onclick = () => this.deselectAllProducts();
+            }
             
             document.querySelectorAll('.product-checkbox').forEach(checkbox => {
-                checkbox.addEventListener('change', () => {
+                checkbox.onchange = () => {
                     this.updateSelectedProducts();
                     this.updateSelectionSummary();
-                });
+                };
             });
             
             document.querySelectorAll('.category-checkbox').forEach(checkbox => {
-                checkbox.addEventListener('change', (e) => {
+                checkbox.onchange = (e) => {
                     const category = e.target.dataset.category;
                     this.toggleCategory(category, e.target.checked);
-                });
+                };
             });
         }
 
@@ -1065,27 +1081,27 @@
                     
                     // Validar tipo de archivo
                     if (!file.type.match('image.*')) {
-                        this.showNotification('Selecciona una imagen válida (PNG, JPG, JPEG)', 'error');
+                        generator.showNotification('Selecciona una imagen válida (PNG, JPG, JPEG)', 'error');
                         return;
                     }
                     
                     // Validar tamaño (max 5MB)
                     if (file.size > 5 * 1024 * 1024) {
-                        this.showNotification('La imagen es demasiado grande. Máximo 5MB', 'error');
+                        generator.showNotification('La imagen es demasiado grande. Máximo 5MB', 'error');
                         return;
                     }
                     
                     const reader = new FileReader();
                     reader.onload = (event) => {
-                        this.backgroundImage = event.target.result;
+                        generator.backgroundImage = event.target.result;
                         if (backgroundImage) {
-                            backgroundImage.src = this.backgroundImage;
+                            backgroundImage.src = generator.backgroundImage;
                             backgroundImage.style.display = 'block';
                         }
-                        this.updateEditorPreview();
+                        generator.updateEditorPreview();
                     };
                     reader.onerror = () => {
-                        this.showNotification('Error al leer la imagen', 'error');
+                        generator.showNotification('Error al leer la imagen', 'error');
                     };
                     reader.readAsDataURL(file);
                 });
@@ -1093,7 +1109,7 @@
             
             if (btnClearBackground) {
                 btnClearBackground.addEventListener('click', () => {
-                    this.backgroundImage = null;
+                    generator.backgroundImage = null;
                     if (backgroundImage) {
                         backgroundImage.src = '';
                         backgroundImage.style.display = 'none';
@@ -1101,15 +1117,15 @@
                     if (backgroundUpload) {
                         backgroundUpload.value = '';
                     }
-                    this.updateEditorPreview();
+                    generator.updateEditorPreview();
                 });
             }
             
             if (btnTestTextArea) {
                 btnTestTextArea.addEventListener('click', () => {
                     // Ajustar el área de texto para que se vea mejor
-                    this.textArea = { x: 25, y: 25, width: 160, height: 247 };
-                    this.updateEditorPreview();
+                    generator.textArea = { x: 25, y: 25, width: 160, height: 247 };
+                    generator.updateEditorPreview();
                 });
             }
             
@@ -1121,22 +1137,22 @@
             
             if (btnZoomOut && pagePreviewContainer) {
                 btnZoomOut.addEventListener('click', () => {
-                    this.pageScale = Math.max(0.3, this.pageScale - 0.1);
-                    pagePreviewContainer.style.transform = \`scale(\${this.pageScale})\`;
+                    generator.pageScale = Math.max(0.3, generator.pageScale - 0.1);
+                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
                 });
             }
             
             if (btnZoomReset && pagePreviewContainer) {
                 btnZoomReset.addEventListener('click', () => {
-                    this.pageScale = 0.8;
-                    pagePreviewContainer.style.transform = \`scale(\${this.pageScale})\`;
+                    generator.pageScale = 0.8;
+                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
                 });
             }
             
             if (btnZoomIn && pagePreviewContainer) {
                 btnZoomIn.addEventListener('click', () => {
-                    this.pageScale = Math.min(1.5, this.pageScale + 0.1);
-                    pagePreviewContainer.style.transform = \`scale(\${this.pageScale})\`;
+                    generator.pageScale = Math.min(1.5, generator.pageScale + 0.1);
+                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
                 });
             }
             
@@ -1146,15 +1162,15 @@
             
             if (btnGeneratePDF) {
                 btnGeneratePDF.addEventListener('click', () => {
-                    this.generateCompactPDF();
+                    generator.generateCompactPDF();
                 });
             }
             
             if (btnCloseEditor) {
                 btnCloseEditor.addEventListener('click', () => {
-                    if (this.editorWindow && !this.editorWindow.closed) {
-                        this.editorWindow.close();
-                        this.editorWindow = null;
+                    if (generator.editorWindow && !generator.editorWindow.closed) {
+                        generator.editorWindow.close();
+                        generator.editorWindow = null;
                     }
                 });
             }
@@ -1162,7 +1178,7 @@
             // ==================== ACTUALIZAR CONTADOR ====================
             const previewProductCount = doc.getElementById('previewProductCount');
             if (previewProductCount) {
-                previewProductCount.textContent = this.selectedProducts.length;
+                previewProductCount.textContent = generator.selectedProducts.length;
             }
         }
 
