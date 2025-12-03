@@ -4,19 +4,26 @@ window.currentProducts = [];
 window.currentCategories = [];
 window.currentMenuStats = {};
 let eventListenersSetup = false;
+let moduleInitialized = false;
+
 
 // =============================================
 // FUNCIONES DE INICIALIZACIÓN
 // =============================================
 
 function initializeDigitalMenuModule() {
+    if (moduleInitialized) {
+        console.log('⚠️ Módulo ya inicializado, omitiendo...');
+        return;
+    }
+    
     console.log('🎬 Inicializando vista de menú digital...');
+    moduleInitialized = true;
     showMainContent();
     setupEventListeners();
     loadProductsData();
     loadCategoriesData();
 }
-
 function showMainContent() {
     const content = document.querySelector('.dashboard-content');
     if (!content) return;
@@ -1250,3 +1257,4 @@ document.addEventListener('DOMContentLoaded', function() {
         console.log('✅ PDF Generator inicializado globalmente');
     }
 });
+
