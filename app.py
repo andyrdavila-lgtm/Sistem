@@ -183,20 +183,6 @@ with app.app_context():
         print("✅ Base de datos validada y reparada exitosamente")
     else:
         print("⚠️  Hubo problemas al validar la base de datos")
-        
-class Product(db.Model):
-    __tablename__ = 'products'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-    description = db.Column(db.Text)
-    price = db.Column(db.Float, nullable=False, default=0.0)
-    stock = db.Column(db.Float, nullable=False, default=0.0)
-    category = db.Column(db.String(50), nullable=False)
-    unit = db.Column(db.String(20), default='unidad')
-    low_stock_threshold = db.Column(db.Float, default=5.0)
-    is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 class Recipe(db.Model):
     __tablename__ = 'recipes'
@@ -16198,9 +16184,6 @@ def adjust_inventory():
     
     return jsonify({'success': True, 'message': 'Inventario ajustado correctamente'})
 
-if __name__ == '__main__':
-    app.run(debug=True)
-        
 @app.route('/api/facturacion/verificar-metodos', methods=['GET'])
 def verificar_metodos_sri():
     """Verificar que todos los métodos estén disponibles"""
@@ -24433,6 +24416,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
