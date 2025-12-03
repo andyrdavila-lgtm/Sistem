@@ -17,27 +17,6 @@
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
-                
-                <div class="sidebar-section">
-                    <h3>Estadísticas de Hoy 
-                        <button class="refresh-btn" onclick="refreshTodayStats()" title="Actualizar">
-                            <i class="fas fa-sync-alt"></i>
-                        </button>
-                    </h3>
-                    <div class="stats-card">
-                        <div class="stats-number" id="total-ventas">0</div>
-                        <div class="stats-label">Ventas Hoy</div>
-                    </div>
-                    <div class="stats-card">
-                        <div class="stats-number" id="pedidos-activos">0</div>
-                        <div class="stats-label">Pedidos Activos</div>
-                    </div>
-                    <div class="stats-card">
-                        <div class="stats-number" id="ingresos-hoy">$0.00</div>
-                        <div class="stats-label">Ingresos Hoy</div>
-                    </div>
-                </div>
-                
                 <div class="sidebar-section">
                     <h3>Acciones Rápidas</h3>
                     <div class="reminder-item" onclick="showTab('new-order')">
@@ -699,3 +678,4 @@
     </script>
 
     {% endblock %}
+
