@@ -16022,7 +16022,9 @@ def test_conectividad_sri():
             'success': False,
             'message': f'Error en test de conectividad: {str(e)}'
         }), 500
+        
 @app.route('/api/recipes', methods=['GET'])
+@login_required
 def get_recipes():
     recipes = Recipe.query.all()
     result = []
@@ -16051,6 +16053,7 @@ def get_recipes():
     return jsonify({'success': True, 'recipes': result})
 
 @app.route('/api/recipes', methods=['POST'])
+@login_required
 def create_recipe():
     data = request.json
     
@@ -16077,6 +16080,67 @@ def create_recipe():
     db.session.commit()
     
     return jsonify({'success': True, 'recipe_id': recipe.id})
+    
+@app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
+@login_required
+def delete_recipe(recipe_id):
+    """Eliminar una receta"""
+    try:
+        client_id = current_user.client_id
+        
+        # Verificar que la receta pertenece al cliente
+        check_query = text("""
+            SELECT r.id 
+            FROM recipes r
+            LEFT JOIN products p ON r.product_id = p.id
+            WHERE r.id = :recipe_id 
+            AND (p.client_id = :client_id OR r.client_id = :client_id)
+        """)
+        
+        recipe = db.session.execute(
+            check_query, {'recipe_id': recipe_id, 'client_id': client_id}
+        ).fetchone()
+        
+        if not recipe:
+            return jsonify({
+                'success': False,
+                'message': 'Receta no encontrada o no autorizada'
+            }), 404
+        
+        # Eliminar ingredientes primero
+        delete_ingredients_query = text("""
+            DELETE FROM recipe_ingredients 
+            WHERE recipe_id = :recipe_id
+        """)
+        db.session.execute(delete_ingredients_query, {'recipe_id': recipe_id})
+        
+        # Eliminar receta
+        delete_recipe_query = text("""
+            DELETE FROM recipes 
+            WHERE id = :recipe_id
+        """)
+        result = db.session.execute(delete_recipe_query, {'recipe_id': recipe_id})
+        
+        db.session.commit()
+        
+        if result.rowcount > 0:
+            return jsonify({
+                'success': True,
+                'message': 'Receta eliminada exitosamente'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'message': 'No se pudo eliminar la receta'
+            }), 400
+            
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error eliminando receta: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al eliminar receta: {str(e)}'
+        }), 500
 
 @app.route('/api/sales/process-recipe', methods=['POST'])
 def process_recipe_sale():
@@ -16183,6 +16247,63 @@ def adjust_inventory():
     db.session.commit()
     
     return jsonify({'success': True, 'message': 'Inventario ajustado correctamente'})
+
+@app.route('/api/inventory/history', methods=['GET'])
+@login_required
+def get_inventory_history():
+    """Obtener historial de inventario"""
+    try:
+        client_id = current_user.client_id
+        
+        # Consulta para obtener el historial
+        query = text("""
+            SELECT 
+                h.id,
+                h.product_id,
+                p.name as product_name,
+                h.movement_type,
+                h.quantity,
+                h.previous_quantity,
+                h.new_quantity,
+                h.reason,
+                h.created_at,
+                u.username as user_name
+            FROM inventory_history h
+            LEFT JOIN products p ON h.product_id = p.id
+            LEFT JOIN users u ON h.user_id = u.id
+            WHERE p.client_id = :client_id
+            ORDER BY h.created_at DESC
+            LIMIT 100
+        """)
+        
+        result = db.session.execute(query, {'client_id': client_id}).fetchall()
+        
+        history_data = []
+        for row in result:
+            history_data.append({
+                'id': row.id,
+                'product_id': row.product_id,
+                'product_name': row.product_name,
+                'movement_type': row.movement_type,
+                'quantity': float(row.quantity) if row.quantity else 0,
+                'previous_quantity': float(row.previous_quantity) if row.previous_quantity else 0,
+                'new_quantity': float(row.new_quantity) if row.new_quantity else 0,
+                'reason': row.reason,
+                'user_name': row.user_name,
+                'created_at': row.created_at.isoformat() if row.created_at else None
+            })
+        
+        return jsonify({
+            'success': True,
+            'history': history_data
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo historial de inventario: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al obtener historial: {str(e)}'
+        }), 500
 
 @app.route('/api/facturacion/verificar-metodos', methods=['GET'])
 def verificar_metodos_sri():
@@ -21343,6 +21464,7 @@ def get_products():
             'success': False,
             'message': f'Error al obtener productos: {str(e)}'
         }), 500
+
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -24416,6 +24538,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
