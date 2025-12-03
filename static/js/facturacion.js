@@ -1169,29 +1169,31 @@ class FacturacionSRI {
 
     async cargarPedidosListos() {
         try {
-            console.log('📋 Cargando pedidos listos para facturar...');
+            console.log('📋 Cargando pedidos VENDIDOS para facturar...');
             
-            const response = await fetch('/api/orders?status=ready');
+            const response = await fetch('/api/orders?status=sold');
             if (!response.ok) {
                 throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
             }
             
             const result = await response.json();
-            console.log('📦 Respuesta de pedidos:', result);
+            console.log('📦 Respuesta de pedidos vendidos:', result);
             
             if (result.success) {
-                this.pedidosListos = result.orders || [];
-                console.log(`✅ ${this.pedidosListos.length} pedidos listos cargados desde API`);
+                // Filtrar solo pedidos que NO estén ya facturados
+                this.pedidosListos = (result.orders || []).filter(pedido => 
+                    pedido.status !== 'Facturado' && pedido.status !== 'FACTURADO'
+                );
+                console.log(`✅ ${this.pedidosListos.length} pedidos vendidos cargados (no facturados)`);
             } else {
                 throw new Error(result.message || 'Error en la respuesta del servidor');
             }
         } catch (error) {
-            console.error('❌ Error cargando pedidos listos:', error);
+            console.error('❌ Error cargando pedidos vendidos:', error);
             this.mostrarNotificacion(`Error al cargar pedidos: ${error.message}`, 'error');
             this.pedidosListos = [];
         }
     }
-
     mostrarModalSeleccionPedido() {
         const modalHTML = `
             <div class="modal-overlay active" id="modal-seleccion-pedido">
@@ -1211,8 +1213,9 @@ class FacturacionSRI {
                         ${this.pedidosListos.length === 0 ? `
                             <div class="empty-state">
                                 <i class="fas fa-receipt"></i>
-                                <p>No hay pedidos listos para facturar</p>
-                                <small>Los pedidos deben estar en estado "Listo" para aparecer aquí</small>
+                                <p>No hay pedidos vendidos para facturar</p>
+                                <small>Los pedidos deben estar en estado "Vendido" (sold) y no estar ya facturados</small>
+                                <small>Pedidos con estado "Facturado" no aparecerán aquí</small>
                             </div>
                         ` : `
                             <div class="search-section" style="margin-bottom: 20px;">
@@ -1228,6 +1231,7 @@ class FacturacionSRI {
                                             <th>Cliente</th>
                                             <th>Teléfono</th>
                                             <th>Dirección</th>
+                                            <th>Estado</th>
                                             <th>Items</th>
                                             <th>Total</th>
                                             <th>Fecha</th>
@@ -1244,15 +1248,14 @@ class FacturacionSRI {
                 </div>
             </div>
         `;
-
+    
         const modalExistente = document.getElementById('modal-seleccion-pedido');
         if (modalExistente) {
             modalExistente.remove();
         }
-
+    
         document.body.insertAdjacentHTML('beforeend', modalHTML);
     }
-
     cerrarModalSeleccionPedido() {
         const modal = document.getElementById('modal-seleccion-pedido');
         if (modal) {
@@ -1260,30 +1263,34 @@ class FacturacionSRI {
         }
     }
 
-    generarListaPedidosHTML(pedidos) {
-        if (!pedidos || pedidos.length === 0) {
-            return '<tr><td colspan="8" class="text-center">No hay pedidos disponibles</td></tr>';
-        }
-
-        return pedidos.map(pedido => `
-            <tr>
-                <td><strong>#${pedido.id}</strong></td>
-                <td>${pedido.customer_name || 'N/A'}</td>
-                <td>${pedido.customer_phone || 'N/A'}</td>
-                <td>${pedido.delivery_address || 'N/A'}</td>
-                <td>${pedido.items ? pedido.items.length : 0} items</td>
-                <td><strong>$${(pedido.total || 0).toFixed(2)}</strong></td>
-                <td>${pedido.created_at ? new Date(pedido.created_at).toLocaleDateString() : 'N/A'}</td>
-                <td>
-                    <button class="btn btn-primary btn-sm" 
-                            onclick="facturacionSRI.seleccionarPedidoParaFacturar(${pedido.id})">
-                        <i class="fas fa-file-invoice"></i> Facturar
-                    </button>
-                </td>
-            </tr>
-        `).join('');
+generarListaPedidosHTML(pedidos) {
+    if (!pedidos || pedidos.length === 0) {
+        return '<tr><td colspan="9" class="text-center">No hay pedidos disponibles</td></tr>';
     }
 
+    return pedidos.map(pedido => `
+        <tr>
+            <td><strong>#${pedido.id}</strong></td>
+            <td>${pedido.customer_name || 'N/A'}</td>
+            <td>${pedido.customer_phone || 'N/A'}</td>
+            <td>${pedido.delivery_address || 'N/A'}</td>
+            <td>
+                <span class="status-badge status-${pedido.status?.toLowerCase() || 'pendiente'}">
+                    ${pedido.status || 'N/A'}
+                </span>
+            </td>
+            <td>${pedido.items ? pedido.items.length : 0} items</td>
+            <td><strong>$${(pedido.total || 0).toFixed(2)}</strong></td>
+            <td>${pedido.created_at ? new Date(pedido.created_at).toLocaleDateString() : 'N/A'}</td>
+            <td>
+                <button class="btn btn-primary btn-sm" 
+                        onclick="facturacionSRI.seleccionarPedidoParaFacturar(${pedido.id})">
+                    <i class="fas fa-file-invoice"></i> Facturar
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
     filtrarPedidos(terminoBusqueda) {
         const listaPedidos = document.getElementById('lista-pedidos');
         if (!listaPedidos) return;
@@ -1309,6 +1316,7 @@ class FacturacionSRI {
         try {
             console.log(`🎯 Seleccionando pedido #${pedidoId} para facturar...`);
             
+            // Buscar pedido en la lista cargada
             this.pedidoSeleccionado = this.pedidosListos.find(p => p.id === pedidoId);
             
             if (!this.pedidoSeleccionado) {
@@ -1324,16 +1332,30 @@ class FacturacionSRI {
                     throw new Error(result.message || 'Error al cargar pedido');
                 }
             }
-
+    
+            // ✅ VERIFICAR que el pedido no esté ya FACTURADO
+            if (this.pedidoSeleccionado.status === 'Facturado' || 
+                this.pedidoSeleccionado.status === 'FACTURADO') {
+                this.mostrarNotificacion('❌ Este pedido ya está FACTURADO y no se puede editar', 'error');
+                return;
+            }
+    
+            // ✅ VERIFICAR que el pedido esté en estado VENDIDO (sold)
+            if (this.pedidoSeleccionado.status !== 'sold' && 
+                this.pedidoSeleccionado.status !== 'SOLD' &&
+                this.pedidoSeleccionado.status !== 'vendido') {
+                this.mostrarNotificacion('⚠️ Solo se pueden facturar pedidos en estado VENDIDO (sold)', 'warning');
+                return;
+            }
+    
             this.cerrarModalSeleccionPedido();
             this.mostrarFormularioFacturacionCompleto();
-
+    
         } catch (error) {
             console.error('Error seleccionando pedido:', error);
             this.mostrarNotificacion('Error al seleccionar pedido', 'error');
         }
     }
-
     mostrarFormularioFacturacionCompleto() {
         if (!this.pedidoSeleccionado) return;
 
@@ -1569,6 +1591,52 @@ class FacturacionSRI {
             console.error('❌ Error verificando estado real:', error);
             this.mostrarNotificacion(`❌ Error verificando estado REAL: ${error.message}`, 'error');
             return null;
+        }
+    }
+
+    async bloquearPedido(pedidoId) {
+        try {
+            console.log(`🔒 Bloqueando pedido #${pedidoId} en todos los módulos...`);
+            
+            // 1. Actualizar en sistema principal
+            const response1 = await fetch(`/api/orders/${pedidoId}/lock`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCSRFToken()
+                },
+                body: JSON.stringify({
+                    status: 'Facturado',
+                    editable: false,
+                    locked: true,
+                    motivo: 'Facturado electrónicamente con SRI'
+                })
+            });
+            
+            // 2. Actualizar en módulo de ventas
+            const response2 = await fetch(`/api/sales/orders/${pedidoId}/lock`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCSRFToken()
+                }
+            });
+            
+            // 3. Actualizar en módulo de inventario
+            const response3 = await fetch(`/api/inventory/orders/${pedidoId}/lock`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCSRFToken()
+                }
+            });
+            
+            console.log(`✅ Pedido #${pedidoId} bloqueado en todos los módulos`);
+            return true;
+            
+        } catch (error) {
+            console.error('Error bloqueando pedido:', error);
+            return false;
         }
     }
 
@@ -3494,7 +3562,7 @@ class FacturacionSRI {
 
     async actualizarPedidoFacturado(pedidoId) {
         try {
-            console.log(`🔄 Actualizando pedido ${pedidoId} a FACTURADO`);
+            console.log(`🔄 Actualizando pedido ${pedidoId} a estado FACTURADO (BLOQUEADO)`);
             
             const response = await fetch(`/api/orders/${pedidoId}/mark-invoiced`, {
                 method: 'PUT',
@@ -3503,32 +3571,38 @@ class FacturacionSRI {
                     'X-CSRFToken': this.getCSRFToken()
                 },
                 body: JSON.stringify({
-                    status: 'facturado',
+                    status: 'Facturado', // Nuevo estado: FACTURADO (BLOQUEADO)
                     facturado: true,
-                    fecha_facturacion: new Date().toISOString()
+                    fecha_facturacion: new Date().toISOString(),
+                    editable: false // Nuevo campo para indicar que NO se puede editar
                 })
             });
-
+    
             if (response.ok) {
                 const result = await response.json();
                 if (result.success) {
-                    console.log(`✅ Pedido ${pedidoId} marcado como FACTURADO`);
+                    console.log(`✅ Pedido ${pedidoId} marcado como FACTURADO (NO EDITABLE)`);
                     return true;
                 }
             }
             
-            // Intentar endpoint alternativo
+            // Intentar endpoint alternativo con el nuevo estado
             const responseAlt = await fetch(`/api/pedidos/${pedidoId}/facturar`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': this.getCSRFToken()
-                }
+                },
+                body: JSON.stringify({
+                    status: 'Facturado',
+                    facturado: true,
+                    editable: false
+                })
             });
-
+    
             return responseAlt.ok;
         } catch (error) {
-            console.error('Error actualizando pedido:', error);
+            console.error('Error actualizando pedido a FACTURADO:', error);
             return false;
         }
     }
@@ -5390,4 +5464,5 @@ document.addEventListener('DOMContentLoaded', function() {
         console.error('❌ Error inicializando sistema de facturación:', error);
         alert('Error crítico: ' + error.message + '\n\nConfigure la firma digital y datos del emisor primero.');
     }
+
 });
