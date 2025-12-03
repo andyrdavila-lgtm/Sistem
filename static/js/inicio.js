@@ -1,4 +1,4 @@
-// static/js/inicio.js - VERSIÓN DEFINITIVA CON DATOS REALES
+// static/js/inicio.js - VERSIÓN FINAL SOLO CON DATOS REALES
 
 // =============================================================================
 // CONFIGURACIÓN Y ESTADO
@@ -34,82 +34,6 @@ let dashboardState = {
     usuarioActual: null,
     esGeneralAdmin: false,
     datosGrafica: []
-};
-
-// =============================================================================
-// DATOS REALES DE PRUEBA BASADOS EN TU BASE DE DATOS
-// =============================================================================
-
-const datosReales = {
-    // Basado en tus registros de base de datos
-    clientes: [
-        {
-            id: 4,
-            nombre: "A COMER COMIDA TIPICA ECUATORIANA",
-            business_name: "A COMER COMIDA TIPICA ECUATORIANA",
-            owner_names: "Anita ACOMER",
-            estado: "Activo",
-            tipo: "Restaurante",
-            // Datos reales de órdenes
-            ordenes: [
-                { id: 3, fecha: '2025-12-02', total: 17.00, status: 'sold' },
-                { id: 4, fecha: '2025-12-03', total: 6.00, status: 'sold' }
-            ]
-        },
-        {
-            id: 5,
-            nombre: "A COMER COMIDA COSTEÑA ECUATORIANA",
-            business_name: "A COMER COMIDA COSTEÑA ECUATORIANA",
-            owner_names: "Anita ACOMER",
-            estado: "Activo",
-            tipo: "Restaurante",
-            ordenes: []
-        },
-        {
-            id: 6,
-            nombre: "A COMER COMIDA TIPICA ECUATORIANA",
-            business_name: "A COMER COMIDA TIPICA ECUATORIANA",
-            owner_names: "Anita ACOMER",
-            estado: "Inactivo",
-            tipo: "Restaurante",
-            ordenes: []
-        }
-    ],
-    
-    // Métricas calculadas de tus datos reales
-    calcularMetricasCliente: function(clienteId) {
-        const cliente = this.clientes.find(c => c.id === clienteId);
-        if (!cliente) return {};
-        
-        const hoy = new Date().toISOString().split('T')[0];
-        const fechaHoy = '2025-12-04'; // Fecha actual del sistema
-        
-        // Calcular métricas basadas en órdenes
-        let ingresosTotales = 0;
-        let ventasHoy = 0;
-        let transaccionesHoy = 0;
-        
-        cliente.ordenes.forEach(orden => {
-            ingresosTotales += orden.total;
-            
-            // Si la orden es de hoy (simulación)
-            if (orden.fecha === fechaHoy) {
-                ventasHoy += orden.total;
-                transaccionesHoy++;
-            }
-        });
-        
-        return {
-            ingresos: ingresosTotales,
-            ventasHoy: ventasHoy,
-            transaccionesDia: transaccionesHoy,
-            pedidosActivos: 0, // No hay pedidos pendientes en tus datos
-            stockCritico: 3,   // Basado en tus logs
-            totalProductos: 17, // Basado en tus logs
-            satisfaccion: 95,
-            rendimiento: 15.5
-        };
-    }
 };
 
 // =============================================================================
@@ -151,45 +75,28 @@ async function obtenerUsuarioActual() {
             }
         }
         
-        // Si no hay respuesta o falla, usar datos por defecto
         if (!dashboardState.usuarioActual) {
-            dashboardState.usuarioActual = {
-                id: 10,
-                username: 'andy_rdavila',
-                full_name: 'Anita ACOMER',
-                department: 'GeneralAdmin',
-                client_id: 4,
-                role: 'superadmin',
-                is_general_admin: true
-            };
-            dashboardState.esGeneralAdmin = true;
+            console.warn('⚠️ No se pudo cargar usuario desde API');
         }
         
         // Actualizar UI
         const userNameElement = document.querySelector('.user-name');
-        if (userNameElement) {
+        if (userNameElement && dashboardState.usuarioActual) {
             userNameElement.textContent = dashboardState.usuarioActual.full_name || dashboardState.usuarioActual.username;
         }
         
         const userPositionElement = document.querySelector('.user-position');
         if (userPositionElement) {
-            userPositionElement.textContent = dashboardState.esGeneralAdmin ? 'Administrador General' : dashboardState.usuarioActual.role || 'Usuario';
+            userPositionElement.textContent = dashboardState.esGeneralAdmin ? 'Administrador General' : 'Usuario';
         }
         
     } catch (error) {
         console.error('❌ Error obteniendo usuario:', error);
-        dashboardState.usuarioActual = {
-            id: 10,
-            full_name: 'Anita ACOMER',
-            client_id: 4,
-            is_general_admin: true
-        };
-        dashboardState.esGeneralAdmin = true;
     }
 }
 
 function configurarFechasPorDefecto() {
-    // Usar fechas actuales
+    // Usar fecha actual
     const hoy = new Date();
     const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
     
@@ -309,14 +216,27 @@ async function loadDashboardData() {
         
         showLoadingState();
         
-        // Siempre usar datos reales de prueba
-        await cargarClientesDesdeDatosReales();
-        await cargarMetricasDesdeDatosReales();
-        await cargarActividadDesdeDatosReales();
-        await cargarMetricasAvanzadasDesdeDatosReales();
-        await cargarMetricasClaveDesdeDatosReales();
-        await cargarAnalisisClientesDesdeDatosReales();
-        await actualizarAlertasDesdeDatosReales();
+        // Cargar clientes primero
+        if (dashboardState.esGeneralAdmin) {
+            await cargarClientesAPI();
+        } else {
+            await cargarClienteUsuarioAPI();
+        }
+        
+        // Cargar métricas desde APIs reales
+        if (dashboardState.esGeneralAdmin) {
+            await cargarMetricasAPI();
+        } else {
+            await cargarMetricasClienteAPI();
+        }
+        
+        // Cargar datos adicionales desde APIs
+        await cargarActividadAPI();
+        await cargarAnalisisClientesAPI();
+        await actualizarAlertasAPI();
+        
+        // Renderizar métricas clave basadas en datos reales
+        renderMetricasClaveBasicas();
         
         hideLoadingState();
         console.log('✅ Datos del dashboard cargados correctamente');
@@ -328,180 +248,457 @@ async function loadDashboardData() {
     }
 }
 
-async function cargarClientesDesdeDatosReales() {
-    console.log('👥 Cargando clientes desde datos reales...');
-    
-    // Usar los datos reales definidos arriba
-    dashboardState.clientes = datosReales.clientes;
-    
-    console.log(`📊 ${dashboardState.clientes.length} clientes cargados`);
-    
-    // Actualizar selector de clientes
-    actualizarSelectorClientes();
-    
-    // Establecer cliente seleccionado
-    if (dashboardState.clientes.length > 0) {
-        if (dashboardState.clienteFiltro === 'all') {
-            dashboardState.clienteSeleccionado = null;
-        } else {
-            const clienteId = parseInt(dashboardState.clienteFiltro);
-            dashboardState.clienteSeleccionado = dashboardState.clientes.find(c => c.id === clienteId) || null;
+async function cargarClientesAPI() {
+    try {
+        console.log('👥 Cargando clientes desde API...');
+        
+        if (!dashboardState.usuarioActual || !dashboardState.usuarioActual.full_name) {
+            console.warn('⚠️ No hay usuario para cargar clientes');
+            dashboardState.clientes = [];
+            renderClientesAsignados();
+            return;
         }
-    }
-    
-    renderClientesAsignados();
-}
-
-async function cargarMetricasDesdeDatosReales() {
-    console.log('📊 Cargando métricas desde datos reales...');
-    
-    let metricasTotales = {
-        ingresos: 0,
-        ventasHoy: 0,
-        pedidosActivos: 0,
-        stockCritico: 0,
-        satisfaccion: 0,
-        rendimiento: 0,
-        flujoCaja: 0,
-        margenGanancia: 0,
-        eficienciaOperativa: 0,
-        rotacionInventario: 0,
-        transaccionesDia: 0,
-        ticketsAbiertos: 0,
-        totalProductos: 0,
-        clientesActivos: 0
-    };
-    
-    if (dashboardState.clienteFiltro === 'all') {
-        // Calcular total para todos los clientes
-        datosReales.clientes.forEach(cliente => {
-            if (cliente.estado === 'Activo') {
-                const metricasCliente = datosReales.calcularMetricasCliente(cliente.id);
+        
+        const response = await fetch(`/api/dashboard/clients/by-owner?owner_names=${encodeURIComponent(dashboardState.usuarioActual.full_name)}`);
+        
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.clients) {
+                dashboardState.clientes = data.clients.map(cliente => ({
+                    id: cliente.id,
+                    nombre: cliente.business_name,
+                    business_name: cliente.business_name,
+                    owner_names: cliente.owner_names,
+                    estado: cliente.is_active ? 'Activo' : 'Inactivo',
+                    tipo: cliente.business_type || 'Negocio'
+                }));
                 
-                metricasTotales.ingresos += metricasCliente.ingresos || 0;
-                metricasTotales.ventasHoy += metricasCliente.ventasHoy || 0;
-                metricasTotales.transaccionesDia += metricasCliente.transaccionesDia || 0;
-                metricasTotales.stockCritico += metricasCliente.stockCritico || 0;
-                metricasTotales.totalProductos += metricasCliente.totalProductos || 0;
-                metricasTotales.rendimiento += metricasCliente.rendimiento || 0;
+                console.log(`✅ ${dashboardState.clientes.length} clientes cargados desde API`);
             }
-        });
+        }
         
-        metricasTotales.clientesActivos = datosReales.clientes.filter(c => c.estado === 'Activo').length;
+        // Si no hay clientes o error, usar array vacío
+        if (!dashboardState.clientes || dashboardState.clientes.length === 0) {
+            dashboardState.clientes = [];
+        }
         
-        // Promedio de rendimiento
-        metricasTotales.rendimiento = metricasTotales.clientesActivos > 0 ? 
-            metricasTotales.rendimiento / metricasTotales.clientesActivos : 0;
-            
-    } else {
-        // Calcular para un cliente específico
-        const clienteId = parseInt(dashboardState.clienteFiltro);
-        const metricasCliente = datosReales.calcularMetricasCliente(clienteId);
+        console.log(`📊 Total clientes reales: ${dashboardState.clientes.length}`);
         
-        metricasTotales = {
-            ...metricasTotales,
-            ...metricasCliente,
-            clientesActivos: 1,
-            // Mantener métricas avanzadas con valores por defecto
-            flujoCaja: metricasCliente.ingresos || 0,
-            margenGanancia: 30,
-            eficienciaOperativa: 75,
-            rotacionInventario: 2.5
-        };
+        actualizarSelectorClientes();
+        
+        if (dashboardState.clientes.length > 0) {
+            if (dashboardState.clienteFiltro === 'all') {
+                dashboardState.clienteSeleccionado = null;
+            } else {
+                const clienteId = parseInt(dashboardState.clienteFiltro);
+                dashboardState.clienteSeleccionado = dashboardState.clientes.find(c => c.id === clienteId) || null;
+            }
+        }
+        
+        renderClientesAsignados();
+        
+    } catch (error) {
+        console.error('❌ Error cargando clientes:', error);
+        dashboardState.clientes = [];
+        renderClientesAsignados();
     }
-    
-    // Asegurar valores mínimos para métricas avanzadas
-    metricasTotales.flujoCaja = metricasTotales.ingresos || 0;
-    metricasTotales.margenGanancia = 30;
-    metricasTotales.eficienciaOperativa = 75;
-    metricasTotales.rotacionInventario = 2.5;
-    metricasTotales.satisfaccion = 95;
-    
-    dashboardState.metricas = metricasTotales;
-    
-    console.log('📊 Métricas calculadas:', {
-        ingresos: metricasTotales.ingresos,
-        ventasHoy: metricasTotales.ventasHoy,
-        transacciones: metricasTotales.transaccionesDia,
-        stockCritico: metricasTotales.stockCritico,
-        totalProductos: metricasTotales.totalProductos
-    });
-    
-    renderMetricasPrincipales();
 }
 
-async function cargarActividadDesdeDatosReales() {
-    console.log('🔄 Cargando actividad desde datos reales...');
-    
-    // Crear actividad basada en órdenes reales
-    let actividades = [];
-    
-    if (dashboardState.clienteFiltro === 'all') {
-        // Actividad para todos los clientes
-        datosReales.clientes.forEach(cliente => {
-            if (cliente.ordenes && cliente.ordenes.length > 0) {
-                cliente.ordenes.forEach(orden => {
-                    actividades.push({
-                        type: "order",
-                        description: `Orden #${orden.id} completada`,
-                        customer_name: "Andres Ruales",
-                        total: orden.total,
-                        created_at: `${orden.fecha}T${orden.id === 3 ? '20:52:37' : '08:26:11'}Z`,
-                        cliente: cliente.nombre
-                    });
+async function cargarClienteUsuarioAPI() {
+    try {
+        console.log('👤 Cargando cliente del usuario desde API...');
+        
+        if (!dashboardState.usuarioActual || !dashboardState.usuarioActual.client_id) {
+            console.warn('⚠️ Usuario no tiene cliente asignado');
+            dashboardState.clientes = [];
+            renderClientesAsignados();
+            return;
+        }
+        
+        const response = await fetch(`/api/dashboard/clients/${dashboardState.usuarioActual.client_id}`);
+        
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.client) {
+                const cliente = data.client;
+                dashboardState.clientes = [{
+                    id: cliente.id,
+                    nombre: cliente.business_name,
+                    business_name: cliente.business_name,
+                    owner_names: cliente.owner_names,
+                    estado: cliente.is_active ? 'Activo' : 'Inactivo',
+                    tipo: cliente.business_type || 'Negocio'
+                }];
+                dashboardState.clienteSeleccionado = dashboardState.clientes[0];
+                
+                console.log('✅ Cliente cargado desde API:', {
+                    id: cliente.id,
+                    nombre: cliente.business_name
                 });
             }
-            
-            // Agregar actividad genérica para cada cliente
-            actividades.push({
-                type: "system",
-                description: "Sistema actualizado",
-                created_at: new Date().toISOString(),
-                cliente: cliente.nombre
-            });
-        });
-    } else {
-        // Actividad para cliente específico
-        const clienteId = parseInt(dashboardState.clienteFiltro);
-        const cliente = datosReales.clientes.find(c => c.id === clienteId);
+        }
         
-        if (cliente && cliente.ordenes) {
-            cliente.ordenes.forEach(orden => {
-                actividades.push({
-                    type: "order",
-                    description: `Orden #${orden.id} completada`,
-                    customer_name: "Andres Ruales",
-                    total: orden.total,
-                    created_at: `${orden.fecha}T${orden.id === 3 ? '20:52:37' : '08:26:11'}Z`,
-                    cliente: cliente.nombre
+        if (dashboardState.clientes.length === 0) {
+            dashboardState.clientes = [];
+        }
+        
+        renderClientesAsignados();
+        
+    } catch (error) {
+        console.error('❌ Error cargando cliente usuario:', error);
+        dashboardState.clientes = [];
+        renderClientesAsignados();
+    }
+}
+
+async function cargarMetricasAPI() {
+    try {
+        console.log('📊 Cargando métricas desde APIs reales...');
+        
+        let metricasTotales = {
+            ingresos: 0,
+            ventasHoy: 0,
+            pedidosActivos: 0,
+            stockCritico: 0,
+            satisfaccion: 0,
+            rendimiento: 0,
+            flujoCaja: 0,
+            margenGanancia: 0,
+            eficienciaOperativa: 0,
+            rotacionInventario: 0,
+            transaccionesDia: 0,
+            ticketsAbiertos: 0,
+            totalProductos: 0,
+            clientesActivos: 0
+        };
+        
+        let clientesAConsultar = [];
+        
+        if (dashboardState.clienteFiltro === 'all') {
+            clientesAConsultar = dashboardState.clientes.filter(c => c.estado === 'Activo');
+        } else {
+            const cliente = dashboardState.clientes.find(c => c.id == dashboardState.clienteFiltro);
+            if (cliente) {
+                clientesAConsultar = [cliente];
+            }
+        }
+        
+        console.log(`🔍 Consultando métricas para ${clientesAConsultar.length} cliente(s) activos`);
+        
+        if (clientesAConsultar.length === 0) {
+            console.warn('⚠️ No hay clientes activos para consultar');
+            dashboardState.metricas = metricasTotales;
+            renderMetricasPrincipales();
+            return;
+        }
+        
+        // Para cada cliente activo, obtener métricas desde API
+        for (const cliente of clientesAConsultar) {
+            try {
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/metrics/client/${cliente.id}?${params.toString()}`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success && data.metrics) {
+                        const metrics = data.metrics;
+                        
+                        // Sumar métricas reales
+                        metricasTotales.ingresos += metrics.total_sales || metrics.today_sales || 0;
+                        metricasTotales.ventasHoy += metrics.today_sales || 0;
+                        metricasTotales.transaccionesDia += metrics.today_orders || 0;
+                        metricasTotales.ticketsAbiertos += metrics.pending_orders || 0;
+                        metricasTotales.pedidosActivos += metrics.pending_orders || 0;
+                        metricasTotales.stockCritico += metrics.low_stock_products || 0;
+                        metricasTotales.totalProductos += metrics.total_products || 0;
+                    }
+                }
+            } catch (error) {
+                console.log(`⚠️ Error cargando métricas para cliente ${cliente.id}:`, error);
+            }
+        }
+        
+        // Calcular métricas adicionales
+        metricasTotales.clientesActivos = clientesAConsultar.length;
+        metricasTotales.satisfaccion = 0; // Por defecto 0 si no hay datos
+        metricasTotales.rendimiento = 0; // Por defecto 0 si no hay datos
+        
+        dashboardState.metricas = metricasTotales;
+        
+        console.log('📊 Métricas reales desde APIs:', {
+            ingresos: metricasTotales.ingresos,
+            ventasHoy: metricasTotales.ventasHoy,
+            transacciones: metricasTotales.transaccionesDia,
+            stockCritico: metricasTotales.stockCritico,
+            totalProductos: metricasTotales.totalProductos
+        });
+        
+        renderMetricasPrincipales();
+        
+    } catch (error) {
+        console.error('❌ Error cargando métricas:', error);
+        dashboardState.metricas = {
+            ingresos: 0,
+            ventasHoy: 0,
+            pedidosActivos: 0,
+            stockCritico: 0,
+            satisfaccion: 0,
+            rendimiento: 0,
+            flujoCaja: 0,
+            margenGanancia: 0,
+            eficienciaOperativa: 0,
+            rotacionInventario: 0,
+            transaccionesDia: 0,
+            ticketsAbiertos: 0,
+            totalProductos: 0,
+            clientesActivos: 0
+        };
+        renderMetricasPrincipales();
+    }
+}
+
+async function cargarMetricasClienteAPI() {
+    try {
+        console.log('📊 Cargando métricas del cliente desde API...');
+        
+        const clienteId = dashboardState.clienteSeleccionado?.id || dashboardState.usuarioActual?.client_id;
+        if (!clienteId) {
+            console.warn('⚠️ No hay ID de cliente disponible');
+            return;
+        }
+        
+        const params = new URLSearchParams();
+        if (dashboardState.fechaFiltros.inicio) {
+            params.append('start_date', dashboardState.fechaFiltros.inicio);
+        }
+        if (dashboardState.fechaFiltros.fin) {
+            params.append('end_date', dashboardState.fechaFiltros.fin);
+        }
+        
+        const response = await fetch(`/api/dashboard/metrics/client/${clienteId}?${params.toString()}`);
+        
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.metrics) {
+                const metrics = data.metrics;
+                
+                dashboardState.metricas.ingresos = metrics.total_sales || metrics.today_sales || 0;
+                dashboardState.metricas.ventasHoy = metrics.today_sales || 0;
+                dashboardState.metricas.transaccionesDia = metrics.today_orders || 0;
+                dashboardState.metricas.ticketsAbiertos = metrics.pending_orders || 0;
+                dashboardState.metricas.pedidosActivos = metrics.pending_orders || 0;
+                dashboardState.metricas.stockCritico = metrics.low_stock_products || 0;
+                dashboardState.metricas.totalProductos = metrics.total_products || 0;
+                dashboardState.metricas.clientesActivos = 1;
+                
+                console.log('📊 Métricas del cliente desde API:', {
+                    ingresos: dashboardState.metricas.ingresos,
+                    ventasHoy: dashboardState.metricas.ventasHoy,
+                    transacciones: dashboardState.metricas.transaccionesDia
                 });
+            }
+        }
+        
+        renderMetricasPrincipales();
+        
+    } catch (error) {
+        console.error('❌ Error cargando métricas del cliente:', error);
+        dashboardState.metricas = {
+            ingresos: 0,
+            ventasHoy: 0,
+            pedidosActivos: 0,
+            stockCritico: 0,
+            satisfaccion: 0,
+            rendimiento: 0,
+            flujoCaja: 0,
+            margenGanancia: 0,
+            eficienciaOperativa: 0,
+            rotacionInventario: 0,
+            transaccionesDia: 0,
+            ticketsAbiertos: 0,
+            totalProductos: 0,
+            clientesActivos: 0
+        };
+        renderMetricasPrincipales();
+    }
+}
+
+async function cargarActividadAPI() {
+    try {
+        console.log('🔄 Cargando actividad desde API...');
+        
+        let actividades = [];
+        
+        if (dashboardState.esGeneralAdmin) {
+            if (dashboardState.clienteFiltro === 'all') {
+                // Para todos los clientes activos
+                const clientesActivos = dashboardState.clientes.filter(c => c.estado === 'Activo');
+                for (const cliente of clientesActivos.slice(0, 2)) {
+                    try {
+                        const params = new URLSearchParams();
+                        if (dashboardState.fechaFiltros.inicio) {
+                            params.append('start_date', dashboardState.fechaFiltros.inicio);
+                        }
+                        if (dashboardState.fechaFiltros.fin) {
+                            params.append('end_date', dashboardState.fechaFiltros.fin);
+                        }
+                        
+                        const response = await fetch(`/api/dashboard/activity/client/${cliente.id}?${params.toString()}`);
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (data.success && data.activity) {
+                                const actividadesCliente = data.activity || [];
+                                actividades = actividades.concat(
+                                    actividadesCliente.map(act => ({
+                                        ...act,
+                                        cliente: cliente.nombre
+                                    }))
+                                );
+                            }
+                        }
+                    } catch (e) {
+                        console.log(`⚠️ Error cargando actividad para cliente ${cliente.id}`);
+                    }
+                }
+            } else {
+                // Para un cliente específico
+                const clienteId = parseInt(dashboardState.clienteFiltro);
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/activity/client/${clienteId}?${params.toString()}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success && data.activity) {
+                        actividades = data.activity || [];
+                    }
+                }
+            }
+        } else {
+            // Para usuario normal
+            const clienteId = dashboardState.clienteSeleccionado?.id || dashboardState.usuarioActual?.client_id;
+            if (clienteId) {
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/activity/client/${clienteId}?${params.toString()}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.success && data.activity) {
+                        actividades = data.activity || [];
+                    }
+                }
+            }
+        }
+        
+        // Ordenar por fecha y limitar
+        actividades.sort((a, b) => {
+            const dateA = a.created_at ? new Date(a.created_at) : new Date(0);
+            const dateB = b.created_at ? new Date(b.created_at) : new Date(0);
+            return dateB - dateA;
+        });
+        
+        dashboardState.actividadReciente = actividades.slice(0, 10);
+        console.log(`📋 ${actividades.length} actividades cargadas desde API`);
+        renderActividadReciente();
+        
+    } catch (error) {
+        console.error('❌ Error cargando actividad:', error);
+        dashboardState.actividadReciente = [];
+        renderActividadReciente();
+    }
+}
+
+async function cargarAnalisisClientesAPI() {
+    try {
+        console.log('👤 Cargando análisis de clientes desde API...');
+        
+        let datosAnalisis = {
+            frecuenciaCompra: 0,
+            valorTransaccion: 0,
+            segmentosActivos: 0
+        };
+        
+        // Solo calcular si hay datos
+        if (dashboardState.metricas.ingresos > 0 && dashboardState.metricas.transaccionesDia > 0 && dashboardState.metricas.clientesActivos > 0) {
+            datosAnalisis.frecuenciaCompra = (dashboardState.metricas.transaccionesDia / dashboardState.metricas.clientesActivos).toFixed(1);
+            datosAnalisis.valorTransaccion = (dashboardState.metricas.ingresos / dashboardState.metricas.transaccionesDia).toFixed(2);
+            datosAnalisis.segmentosActivos = Math.floor(dashboardState.metricas.totalProductos / 5); // Estimación
+        }
+        
+        console.log('👤 Análisis de clientes desde API:', datosAnalisis);
+        renderAnalisisClientes(datosAnalisis);
+        
+    } catch (error) {
+        console.error('❌ Error cargando análisis de clientes:', error);
+        renderAnalisisClientes({
+            frecuenciaCompra: 0,
+            valorTransaccion: 0,
+            segmentosActivos: 0
+        });
+    }
+}
+
+async function actualizarAlertasAPI() {
+    try {
+        console.log('🔔 Actualizando alertas desde datos reales...');
+        
+        const alertas = [];
+        
+        // Solo alertas basadas en datos reales
+        if (dashboardState.metricas.stockCritico > 0) {
+            alertas.push({
+                tipo: 'warning',
+                mensaje: `${dashboardState.metricas.stockCritico} productos con stock crítico`,
+                icono: 'fas fa-exclamation-triangle'
             });
         }
         
-        // Actividad adicional
-        actividades.push({
-            type: "inventory_adjustment",
-            description: "Revisión de inventario",
-            created_at: new Date(Date.now() - 3600000).toISOString(), // Hace 1 hora
-            cliente: cliente?.nombre || "Sistema"
+        if (dashboardState.metricas.ingresos === 0) {
+            alertas.push({
+                tipo: 'info',
+                mensaje: 'No hay ventas en el período seleccionado',
+                icono: 'fas fa-info-circle'
+            });
+        }
+        
+        // Alerta de sistema normal
+        alertas.push({
+            tipo: 'info',
+            mensaje: 'Sistema operativo normal',
+            icono: 'fas fa-check-circle'
         });
+        
+        dashboardState.alertas = alertas;
+        console.log('🔔 Alertas generadas desde datos reales:', alertas.length);
+        renderAlertas();
+        
+    } catch (error) {
+        console.error('❌ Error actualizando alertas:', error);
+        dashboardState.alertas = [];
+        renderAlertas();
     }
-    
-    // Ordenar por fecha
-    actividades.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    dashboardState.actividadReciente = actividades.slice(0, 10);
-    
-    console.log(`📋 ${actividades.length} actividades cargadas`);
-    renderActividadReciente();
 }
 
-async function cargarMetricasAvanzadasDesdeDatosReales() {
-    console.log('📈 Cargando métricas avanzadas desde datos reales...');
-    renderMetricasAvanzadas();
-}
-
-async function cargarMetricasClaveDesdeDatosReales() {
-    console.log('🔑 Cargando métricas clave desde datos reales...');
+function renderMetricasClaveBasicas() {
+    console.log('🔑 Renderizando métricas clave desde datos reales...');
     
     let metricasClave = {
         clientes: 0,
@@ -510,11 +707,18 @@ async function cargarMetricasClaveDesdeDatosReales() {
         tickets: 0
     };
     
-    if (dashboardState.clienteFiltro === 'all') {
-        metricasClave.clientes = dashboardState.clientes.filter(c => c.estado === 'Activo').length;
-        metricasClave.productos = dashboardState.metricas.totalProductos || 0;
-        metricasClave.transacciones = dashboardState.metricas.transaccionesDia || 0;
-        metricasClave.tickets = dashboardState.metricas.ticketsAbiertos || 0;
+    if (dashboardState.esGeneralAdmin) {
+        if (dashboardState.clienteFiltro === 'all') {
+            metricasClave.clientes = dashboardState.clientes.filter(c => c.estado === 'Activo').length;
+            metricasClave.productos = dashboardState.metricas.totalProductos || 0;
+            metricasClave.transacciones = dashboardState.metricas.transaccionesDia || 0;
+            metricasClave.tickets = dashboardState.metricas.ticketsAbiertos || 0;
+        } else {
+            metricasClave.clientes = 1;
+            metricasClave.productos = dashboardState.metricas.totalProductos || 0;
+            metricasClave.transacciones = dashboardState.metricas.transaccionesDia || 0;
+            metricasClave.tickets = dashboardState.metricas.ticketsAbiertos || 0;
+        }
     } else {
         metricasClave.clientes = 1;
         metricasClave.productos = dashboardState.metricas.totalProductos || 0;
@@ -522,75 +726,21 @@ async function cargarMetricasClaveDesdeDatosReales() {
         metricasClave.tickets = dashboardState.metricas.ticketsAbiertos || 0;
     }
     
-    console.log('🔑 Métricas clave:', metricasClave);
-    renderMetricasClave(metricasClave);
-}
-
-async function cargarAnalisisClientesDesdeDatosReales() {
-    console.log('👤 Cargando análisis de clientes desde datos reales...');
+    console.log('🔑 Métricas clave reales:', metricasClave);
     
-    let datosAnalisis = {
-        frecuenciaCompra: 0,
-        valorTransaccion: 0,
-        segmentosActivos: 0
+    const elementos = {
+        'metric-clientes': metricasClave.clientes,
+        'metric-productos': metricasClave.productos,
+        'metric-transacciones': metricasClave.transacciones,
+        'metric-tickets': metricasClave.tickets
     };
     
-    // Calcular basado en métricas reales
-    if (dashboardState.metricas.ingresos > 0 && dashboardState.metricas.transaccionesDia > 0) {
-        datosAnalisis.frecuenciaCompra = (dashboardState.metricas.transaccionesDia / 30).toFixed(1);
-        datosAnalisis.valorTransaccion = (dashboardState.metricas.ingresos / dashboardState.metricas.transaccionesDia).toFixed(2);
-        datosAnalisis.segmentosActivos = Math.min(Math.floor(dashboardState.metricas.totalProductos / 3), 10);
-    } else {
-        // Valores por defecto
-        datosAnalisis.frecuenciaCompra = "0.3";
-        datosAnalisis.valorTransaccion = "23.00";
-        datosAnalisis.segmentosActivos = 5;
-    }
-    
-    console.log('👤 Análisis de clientes:', datosAnalisis);
-    renderAnalisisClientes(datosAnalisis);
-}
-
-async function actualizarAlertasDesdeDatosReales() {
-    console.log('🔔 Actualizando alertas desde datos reales...');
-    
-    const alertas = [];
-    
-    // Alerta de stock crítico
-    if (dashboardState.metricas.stockCritico > 0) {
-        alertas.push({
-            tipo: 'warning',
-            mensaje: `${dashboardState.metricas.stockCritico} productos con stock crítico`,
-            icono: 'fas fa-exclamation-triangle'
-        });
-    }
-    
-    // Alerta informativa
-    alertas.push({
-        tipo: 'info',
-        mensaje: 'Sistema operando con datos reales de base de datos',
-        icono: 'fas fa-database'
+    Object.entries(elementos).forEach(([id, valor]) => {
+        const elemento = document.getElementById(id);
+        if (elemento) {
+            elemento.textContent = valor;
+        }
     });
-    
-    // Alerta de rendimiento
-    if (dashboardState.metricas.rendimiento > 0) {
-        alertas.push({
-            tipo: 'success',
-            mensaje: `Rendimiento positivo: +${dashboardState.metricas.rendimiento.toFixed(1)}%`,
-            icono: 'fas fa-chart-line'
-        });
-    }
-    
-    // Alerta de sistema
-    alertas.push({
-        tipo: 'info',
-        mensaje: 'Dashboard actualizado correctamente',
-        icono: 'fas fa-check-circle'
-    });
-    
-    dashboardState.alertas = alertas;
-    console.log('🔔 Alertas generadas:', alertas.length);
-    renderAlertas();
 }
 
 // =============================================================================
@@ -657,11 +807,12 @@ function renderClientesAsignados() {
 function renderMetricasPrincipales() {
     const m = dashboardState.metricas;
     
-    console.log('🎨 Renderizando métricas principales:', {
+    console.log('🎨 Renderizando métricas principales REALES:', {
         ingresos: m.ingresos,
         ventasHoy: m.ventasHoy,
         transacciones: m.transaccionesDia,
-        stockCritico: m.stockCritico
+        stockCritico: m.stockCritico,
+        totalProductos: m.totalProductos
     });
     
     // Actualizar título según filtro
@@ -669,7 +820,7 @@ function renderMetricasPrincipales() {
     if (clientNameElement) {
         if (dashboardState.esGeneralAdmin) {
             if (dashboardState.clienteFiltro === 'all') {
-                clientNameElement.textContent = `Panel General (${dashboardState.clientes.length} clientes)`;
+                clientNameElement.textContent = `Panel General (${dashboardState.clientes.filter(c => c.estado === 'Activo').length} clientes activos)`;
             } else if (dashboardState.clienteSeleccionado) {
                 clientNameElement.textContent = dashboardState.clienteSeleccionado.business_name;
             } else {
@@ -682,6 +833,30 @@ function renderMetricasPrincipales() {
         }
     }
     
+    // Métricas avanzadas (mantener como están si no hay datos específicos)
+    const elementosAvanzados = {
+        'flujo-caja': `$${m.flujoCaja.toFixed(2)}`,
+        'margen-ganancia': `${m.margenGanancia.toFixed(1)}%`,
+        'eficiencia-operativa': `${m.eficienciaOperativa.toFixed(1)}%`,
+        'rotacion-inventario': `${m.rotacionInventario.toFixed(2)}x`,
+        'trend-flujo-caja': m.flujoCaja > 0 ? `Flujo positivo` : 'Sin flujo',
+        'trend-margen': m.margenGanancia > 0 ? 'Margen positivo' : 'Sin margen',
+        'trend-eficiencia': m.eficienciaOperativa > 0 ? 'Eficiencia normal' : 'Eficiencia baja',
+        'trend-rotacion': m.rotacionInventario > 0 ? 'Rotación activa' : 'Sin rotación',
+        'detalle-flujo-caja': `Total ventas: $${m.ingresos.toFixed(2)}`,
+        'detalle-margen': `Ingresos: $${m.ingresos.toFixed(2)}`,
+        'detalle-eficiencia': 'Basado en tiempos de preparación',
+        'detalle-rotacion': `Ventas: $${m.ingresos.toFixed(2)}`
+    };
+    
+    Object.entries(elementosAvanzados).forEach(([id, valor]) => {
+        const elemento = document.getElementById(id);
+        if (elemento) {
+            elemento.textContent = valor;
+        }
+    });
+    
+    // Métricas principales
     const elementos = {
         'ingresos-totales': `$${m.ingresos.toFixed(2)}`,
         'ventas-hoy': `$${m.ventasHoy.toFixed(2)}`,
@@ -700,48 +875,6 @@ function renderMetricasPrincipales() {
         'detalle-rendimiento': `Crecimiento: ${m.rendimiento.toFixed(1)}%`,
         'detalle-satisfaccion': `Cancelados: ${(100 - m.satisfaccion).toFixed(1)}%`,
         'detalle-stock': `${m.stockCritico} productos necesitan atención`
-    };
-    
-    Object.entries(elementos).forEach(([id, valor]) => {
-        const elemento = document.getElementById(id);
-        if (elemento) {
-            elemento.textContent = valor;
-        }
-    });
-}
-
-function renderMetricasAvanzadas() {
-    const m = dashboardState.metricas;
-    
-    const elementos = {
-        'flujo-caja': `$${m.flujoCaja.toFixed(2)}`,
-        'margen-ganancia': `${m.margenGanancia.toFixed(1)}%`,
-        'eficiencia-operativa': `${m.eficienciaOperativa.toFixed(1)}%`,
-        'rotacion-inventario': `${m.rotacionInventario.toFixed(2)}x`,
-        'trend-flujo-caja': m.flujoCaja > 0 ? `Flujo positivo` : 'Sin flujo',
-        'trend-margen': m.margenGanancia > 0 ? 'Margen positivo' : 'Sin margen',
-        'trend-eficiencia': m.eficienciaOperativa > 0 ? 'Eficiencia normal' : 'Eficiencia baja',
-        'trend-rotacion': m.rotacionInventario > 0 ? 'Rotación activa' : 'Sin rotación',
-        'detalle-flujo-caja': `Total ventas: $${m.flujoCaja.toFixed(2)}`,
-        'detalle-margen': `Ingresos: $${m.ingresos.toFixed(2)}`,
-        'detalle-eficiencia': 'Basado en tiempos de preparación',
-        'detalle-rotacion': `Ventas: $${m.ingresos.toFixed(2)}`
-    };
-    
-    Object.entries(elementos).forEach(([id, valor]) => {
-        const elemento = document.getElementById(id);
-        if (elemento) {
-            elemento.textContent = valor;
-        }
-    });
-}
-
-function renderMetricasClave(metricas) {
-    const elementos = {
-        'metric-clientes': metricas.clientes,
-        'metric-productos': metricas.productos,
-        'metric-transacciones': metricas.transacciones,
-        'metric-tickets': metricas.tickets
     };
     
     Object.entries(elementos).forEach(([id, valor]) => {
@@ -774,11 +907,11 @@ function renderActividadReciente() {
         
         const icono = actividad.type === 'order' ? 'fas fa-shopping-cart' :
                      actividad.type === 'inventory_adjustment' ? 'fas fa-boxes' :
-                     actividad.type === 'system' ? 'fas fa-cog' : 'fas fa-info-circle';
+                     actividad.type === 'invoice' ? 'fas fa-file-invoice-dollar' : 'fas fa-info-circle';
         
         const color = actividad.type === 'order' ? 'success' :
                      actividad.type === 'inventory_adjustment' ? 'warning' :
-                     actividad.type === 'system' ? 'primary' : 'info';
+                     actividad.type === 'invoice' ? 'info' : 'primary';
         
         const tiempo = actividad.created_at ? formatTimeAgo(actividad.created_at) : 'Reciente';
         
@@ -1030,11 +1163,9 @@ window.addEventListener('resize', function() {
 // =============================================================================
 
 window.actualizarDashboardCompleto = actualizarDashboardCompleto;
-window.cargarActividadReciente = cargarActividadDesdeDatosReales;
-window.actualizarAlertas = actualizarAlertasDesdeDatosReales;
 window.seleccionarCliente = seleccionarCliente;
 window.logout = logout;
 window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
 
-console.log('✅ Módulo dashboard cargado completamente con datos reales');
+console.log('✅ Módulo dashboard cargado completamente - SOLO DATOS REALES');
