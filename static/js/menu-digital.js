@@ -1,4 +1,4 @@
-// static/js/menu-digital.js - VERSIÓN COMPLETA CON PDF PERSONALIZADO Y FUNCIONES GLOBALES
+// static/js/menu-digital.js - VERSIÓN CORREGIDA CON ERRORES SOLUCIONADOS
 
 window.currentProducts = [];
 window.currentCategories = [];
@@ -801,7 +801,12 @@ function generateBasicPDF() {
                 const isAvailable = product.stock > 0;
                 
                 doc.setFontSize(12);
-                doc.setTextColor(isAvailable ? 44 : 127, 62 : 140, 80 : 141);
+                // CORRECCIÓN: Usar operadores ternarios correctamente
+                doc.setTextColor(
+                    isAvailable ? 44 : 127,
+                    isAvailable ? 62 : 140, 
+                    isAvailable ? 80 : 141
+                );
                 let productName = product.name;
                 if (!isAvailable) productName += ' (Agotado)';
                 
@@ -881,7 +886,7 @@ function hideLoadingState() {
 }
 
 // =============================================
-// CLASE PDFGenerator PARA PDF PERSONALIZADO
+// CLASE PDFGenerator PARA PDF PERSONALIZADO (CORREGIDA)
 // =============================================
 
 class PDFGenerator {
@@ -1344,7 +1349,12 @@ class PDFGenerator {
                     
                     // Nombre del producto
                     doc.setFontSize(14);
-                    doc.setTextColor(isAvailable ? 44 : 127, 62 : 140, 80 : 141);
+                    // CORRECCIÓN: Usar operadores ternarios correctamente
+                    doc.setTextColor(
+                        isAvailable ? 44 : 127,
+                        isAvailable ? 62 : 140,
+                        isAvailable ? 80 : 141
+                    );
                     let productText = product.name;
                     if (!isAvailable) productText += ' (Agotado)';
                     
