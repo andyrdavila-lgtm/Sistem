@@ -12869,6 +12869,214 @@ def superadmin_required(f):
             return jsonify({'success': False, 'message': 'Se requiere rol de superadmin'}), 403
         return f(*args, **kwargs)
     return decorated_function
+@app.route('/api/orders', methods=['GET'])
+@login_required
+def get_orders_by_status():
+    """Obtener órdenes por estado"""
+    try:
+        client_id = current_user.client_id
+        status = request.args.get('status', None)
+        
+        from sqlalchemy import text
+        
+        if status:
+            # Filtrar por estado específico
+            query = text("""
+                SELECT 
+                    o.id, o.customer_name, o.customer_phone, o.delivery_address,
+                    o.table_number, o.payment_method, o.total, o.status,
+                    o.created_by, o.created_at, o.updated_at,
+                    o.payment_status, o.delivery_status, o.client_id,
+                    u.name as created_by_name,
+                    COUNT(oi.id) as item_count
+                FROM orders o
+                LEFT JOIN users u ON o.created_by = u.id
+                LEFT JOIN order_items oi ON o.id = oi.order_id
+                WHERE o.client_id = :client_id AND o.status = :status
+                GROUP BY o.id, u.name
+                ORDER BY o.created_at DESC
+            """)
+            params = {'client_id': client_id, 'status': status}
+        else:
+            # Obtener todas las órdenes
+            query = text("""
+                SELECT 
+                    o.id, o.customer_name, o.customer_phone, o.delivery_address,
+                    o.table_number, o.payment_method, o.total, o.status,
+                    o.created_by, o.created_at, o.updated_at,
+                    o.payment_status, o.delivery_status, o.client_id,
+                    u.name as created_by_name,
+                    COUNT(oi.id) as item_count
+                FROM orders o
+                LEFT JOIN users u ON o.created_by = u.id
+                LEFT JOIN order_items oi ON o.id = oi.order_id
+                WHERE o.client_id = :client_id
+                GROUP BY o.id, u.name
+                ORDER BY o.created_at DESC
+            """)
+            params = {'client_id': client_id}
+        
+        orders_result = db.session.execute(query, params).fetchall()
+        
+        orders = []
+        for order in orders_result:
+            # Obtener items de cada orden
+            items_query = text("""
+                SELECT oi.*, p.name as product_name, p.code as product_code,
+                       p.category, p.brand, p.sku
+                FROM order_items oi
+                LEFT JOIN products p ON oi.product_id = p.id
+                WHERE oi.order_id = :order_id
+            """)
+            items_result = db.session.execute(items_query, {'order_id': order.id}).fetchall()
+            
+            items = []
+            for item in items_result:
+                items.append({
+                    'id': item.id,
+                    'product_id': item.product_id,
+                    'product_name': item.product_name or f"Producto {item.product_id}",
+                    'product_code': item.product_code,
+                    'quantity': float(item.quantity) if item.quantity else 1.0,
+                    'price': float(item.price) if item.price else 0.0,
+                    'subtotal': float(item.price * item.quantity) if item.price else 0.0,
+                    'category': item.category,
+                    'brand': item.brand,
+                    'sku': item.sku
+                })
+            
+            order_data = {
+                'id': order.id,
+                'customer_name': order.customer_name,
+                'customer_phone': order.customer_phone,
+                'delivery_address': order.delivery_address or '',
+                'table_number': order.table_number or '',
+                'total': float(order.total) if order.total else 0.0,
+                'payment_method': order.payment_method,
+                'status': order.status or 'pending',
+                'created_by_name': order.created_by_name or 'Sistema',
+                'created_at': order.created_at.isoformat() if order.created_at else None,
+                'updated_at': order.updated_at.isoformat() if order.updated_at else None,
+                'item_count': order.item_count or 0,
+                'items': items,
+                'payment_status': order.payment_status or 'pending',
+                'delivery_status': order.delivery_status or 'pending'
+            }
+            orders.append(order_data)
+        
+        return jsonify({
+            'success': True,
+            'orders': orders,
+            'count': len(orders)
+        })
+        
+    except Exception as e:
+        print(f"❌ Error en get_orders_by_status: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+@app.route('/api/facturacion/historial-completo', methods=['GET'])
+@login_required
+def historial_facturas_completo():
+    """Obtener historial completo de facturas"""
+    try:
+        client_id = current_user.client_id
+        
+        from sqlalchemy import text
+        
+        # Verificar que la tabla existe
+        try:
+            check_table = text("""
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_name = 'facturas'
+                )
+            """)
+            table_exists = db.session.execute(check_table).scalar()
+            
+            if not table_exists:
+                return jsonify({
+                    'success': True,
+                    'facturas': [],
+                    'message': 'Tabla de facturas no existe aún'
+                })
+        except:
+            pass
+        
+        # Consultar facturas
+        query = text("""
+            SELECT 
+                f.*,
+                c.nombre as cliente_nombre,
+                c.identificacion as cliente_identificacion,
+                c.direccion as cliente_direccion
+            FROM facturas f
+            LEFT JOIN clientes c ON f.cliente_id = c.id
+            WHERE f.client_id = :client_id
+            ORDER BY f.fecha_emision DESC, f.created_at DESC
+        """)
+        
+        facturas_result = db.session.execute(query, {'client_id': client_id}).fetchall()
+        
+        facturas = []
+        for factura in facturas_result:
+            # Obtener detalles de la factura
+            detalles_query = text("""
+                SELECT * FROM factura_detalles 
+                WHERE factura_id = :factura_id
+            """)
+            detalles_result = db.session.execute(detalles_query, {'factura_id': factura.id}).fetchall()
+            
+            detalles = []
+            for detalle in detalles_result:
+                detalles.append({
+                    'id': detalle.id,
+                    'codigo_principal': detalle.codigo_principal,
+                    'descripcion': detalle.descripcion,
+                    'cantidad': float(detalle.cantidad) if detalle.cantidad else 0.0,
+                    'precio_unitario': float(detalle.precio_unitario) if detalle.precio_unitario else 0.0,
+                    'subtotal': float(detalle.subtotal) if detalle.subtotal else 0.0,
+                    'iva': float(detalle.iva) if detalle.iva else 0.0,
+                    'total': float(detalle.total) if detalle.total else 0.0
+                })
+            
+            factura_data = {
+                'id': factura.id,
+                'clave_acceso': factura.clave_acceso,
+                'numero_factura': factura.numero_factura,
+                'fecha_emision': factura.fecha_emision.isoformat() if factura.fecha_emision else None,
+                'cliente_razon_social': factura.cliente_razon_social or factura.cliente_nombre,
+                'cliente_identificacion': factura.cliente_identificacion,
+                'cliente_direccion': factura.cliente_direccion,
+                'subtotal': float(factura.subtotal) if factura.subtotal else 0.0,
+                'iva': float(factura.iva) if factura.iva else 0.0,
+                'total': float(factura.total) if factura.total else 0.0,
+                'estado_sri': factura.estado_sri or 'PENDIENTE',
+                'xml_firmado': factura.xml_firmado is not None,
+                'numero_autorizacion': factura.numero_autorizacion,
+                'fecha_autorizacion': factura.fecha_autorizacion.isoformat() if factura.fecha_autorizacion else None,
+                'created_at': factura.created_at.isoformat() if factura.created_at else None,
+                'detalles': detalles
+            }
+            facturas.append(factura_data)
+        
+        return jsonify({
+            'success': True,
+            'facturas': facturas,
+            'count': len(facturas)
+        })
+        
+    except Exception as e:
+        print(f"❌ Error en historial_facturas_completo: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
 
 @app.route('/api/superadmin/clients', methods=['POST'])
 @superadmin_required
@@ -23990,6 +24198,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
