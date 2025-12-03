@@ -183,6 +183,60 @@ with app.app_context():
         print("✅ Base de datos validada y reparada exitosamente")
     else:
         print("⚠️  Hubo problemas al validar la base de datos")
+        
+class Product(db.Model):
+    __tablename__ = 'products'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text)
+    price = db.Column(db.Float, nullable=False, default=0.0)
+    stock = db.Column(db.Float, nullable=False, default=0.0)
+    category = db.Column(db.String(50), nullable=False)
+    unit = db.Column(db.String(20), default='unidad')
+    low_stock_threshold = db.Column(db.Float, default=5.0)
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class Recipe(db.Model):
+    __tablename__ = 'recipes'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    cost_price = db.Column(db.Float, default=0.0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    product = db.relationship('Product', foreign_keys=[product_id])
+    ingredients = db.relationship('RecipeIngredient', backref='recipe', lazy=True)
+
+class RecipeIngredient(db.Model):
+    __tablename__ = 'recipe_ingredients'
+    id = db.Column(db.Integer, primary_key=True)
+    recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'), nullable=False)
+    ingredient_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    quantity = db.Column(db.Float, nullable=False)
+    unit = db.Column(db.String(20), default='gr')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    ingredient = db.relationship('Product', foreign_keys=[ingredient_id])
+
+class InventoryHistory(db.Model):
+    __tablename__ = 'inventory_history'
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    movement_type = db.Column(db.String(50), nullable=False)
+    quantity = db.Column(db.Float, nullable=False)
+    previous_quantity = db.Column(db.Float, nullable=False)
+    new_quantity = db.Column(db.Float, nullable=False)
+    reason = db.Column(db.String(255))
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.id'))
+    recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    product = db.relationship('Product', foreign_keys=[product_id])
 
 # =============================================================================
 # CLASES PARA COMUNICACIÓN CON EL SRI - AGREGAR ANTES DE LAS RUTAS
@@ -15982,6 +16036,170 @@ def test_conectividad_sri():
             'success': False,
             'message': f'Error en test de conectividad: {str(e)}'
         }), 500
+@app.route('/api/recipes', methods=['GET'])
+def get_recipes():
+    recipes = Recipe.query.all()
+    result = []
+    for recipe in recipes:
+        ingredients = []
+        for ing in recipe.ingredients:
+            ingredients.append({
+                'id': ing.id,
+                'ingredient_id': ing.ingredient_id,
+                'ingredient_name': ing.ingredient.name,
+                'quantity': ing.quantity,
+                'unit': ing.unit
+            })
+        
+        result.append({
+            'id': recipe.id,
+            'name': recipe.name,
+            'description': recipe.description,
+            'product_id': recipe.product_id,
+            'product_name': recipe.product.name,
+            'cost_price': recipe.cost_price,
+            'ingredients': ingredients,
+            'created_at': recipe.created_at.isoformat()
+        })
+    
+    return jsonify({'success': True, 'recipes': result})
+
+@app.route('/api/recipes', methods=['POST'])
+def create_recipe():
+    data = request.json
+    
+    # Crear receta
+    recipe = Recipe(
+        name=data.get('name'),
+        description=data.get('description'),
+        product_id=data.get('product_id'),
+        cost_price=data.get('cost_price', 0)
+    )
+    db.session.add(recipe)
+    db.session.commit()
+    
+    # Agregar ingredientes
+    for ingredient_data in data.get('ingredients', []):
+        ingredient = RecipeIngredient(
+            recipe_id=recipe.id,
+            ingredient_id=ingredient_data.get('ingredient_id'),
+            quantity=ingredient_data.get('quantity'),
+            unit=ingredient_data.get('unit', 'gr')
+        )
+        db.session.add(ingredient)
+    
+    db.session.commit()
+    
+    return jsonify({'success': True, 'recipe_id': recipe.id})
+
+@app.route('/api/sales/process-recipe', methods=['POST'])
+def process_recipe_sale():
+    data = request.json
+    product_id = data.get('product_id')
+    recipe_id = data.get('recipe_id')
+    quantity = data.get('quantity', 1)
+    
+    # Buscar receta
+    if recipe_id:
+        recipe = Recipe.query.get(recipe_id)
+    else:
+        # Buscar por producto
+        recipe = Recipe.query.filter_by(product_id=product_id).first()
+    
+    if not recipe:
+        return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
+    
+    discount_details = []
+    
+    # Verificar stock y descontar
+    for ingredient in recipe.ingredients:
+        product = Product.query.get(ingredient.ingredient_id)
+        required_quantity = ingredient.quantity * quantity
+        
+        if product.stock < required_quantity:
+            return jsonify({
+                'success': False,
+                'message': f'Stock insuficiente de {product.name}',
+                'product': product.name,
+                'current_stock': product.stock,
+                'required_stock': required_quantity
+            }), 400
+        
+        # Guardar cantidad anterior
+        previous_stock = product.stock
+        
+        # Descontar
+        product.stock -= required_quantity
+        
+        # Registrar movimiento
+        history = InventoryHistory(
+            product_id=product.id,
+            movement_type='sale',
+            quantity=-required_quantity,
+            previous_quantity=previous_stock,
+            new_quantity=product.stock,
+            reason=f'Venta de {recipe.name} - {quantity} unidades',
+            recipe_id=recipe.id,
+            user_id=data.get('user_id', 1)  # Obtener del usuario autenticado
+        )
+        db.session.add(history)
+        
+        discount_details.append({
+            'ingredient_name': product.name,
+            'discount_quantity': required_quantity,
+            'unit': ingredient.unit
+        })
+    
+    db.session.commit()
+    
+    return jsonify({
+        'success': True,
+        'message': 'Inventario actualizado correctamente',
+        'discount_details': discount_details
+    })
+
+@app.route('/api/inventory/adjust', methods=['POST'])
+def adjust_inventory():
+    data = request.json
+    product_id = data.get('product_id')
+    adjustment_type = data.get('adjustment_type')
+    quantity = data.get('quantity')
+    reason = data.get('reason')
+    
+    product = Product.query.get(product_id)
+    if not product:
+        return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
+    
+    previous_stock = product.stock
+    new_stock = previous_stock
+    
+    if adjustment_type == 'add':
+        new_stock += quantity
+    elif adjustment_type == 'remove':
+        new_stock -= quantity
+    elif adjustment_type == 'set':
+        new_stock = quantity
+    
+    product.stock = new_stock
+    
+    # Registrar movimiento
+    history = InventoryHistory(
+        product_id=product.id,
+        movement_type='adjustment',
+        quantity=quantity if adjustment_type == 'add' else -quantity,
+        previous_quantity=previous_stock,
+        new_quantity=new_stock,
+        reason=reason,
+        user_id=data.get('user_id', 1)
+    )
+    db.session.add(history)
+    
+    db.session.commit()
+    
+    return jsonify({'success': True, 'message': 'Inventario ajustado correctamente'})
+
+if __name__ == '__main__':
+    app.run(debug=True)
         
 @app.route('/api/facturacion/verificar-metodos', methods=['GET'])
 def verificar_metodos_sri():
@@ -24215,6 +24433,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
