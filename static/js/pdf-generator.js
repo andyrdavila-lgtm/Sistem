@@ -774,6 +774,226 @@
                         <input type="color" class="form-control form-control-color" id="headerColor" value="${this.headerColor}">
                     </div>
                     
+                    <div class="mb-3">
+                        <label class="form-label d-flex align-items-center justify-content-between">
+                            <span>Precios</span>
+                            <span class="color-preview" id="priceColorPreview" style="background: ${this.priceColor};"></span>
+                        </label>
+                        <input type="color" class="form-control form-control-color" id="priceColor" value="${this.priceColor}">
+                    </div>
+                </div>
+                
+                <!-- Separación texto-precio -->
+                <div class="config-section">
+                    <h5><i class="fas fa-arrows-alt-h"></i> Separación texto-precio</h5>
+                    
+                    <div class="form-range-container mb-3">
+                        <label class="form-label d-block mb-2">Distancia del precio</label>
+                        <input type="range" class="form-range" id="priceSpacing" min="20" max="100" value="${this.priceSpacing}">
+                        <span class="form-range-value" id="priceSpacingValue">${this.priceSpacing}mm</span>
+                    </div>
+                    <div class="form-text">
+                        Distancia desde el borde derecho del área de texto donde aparecen los precios
+                    </div>
+                </div>
+                
+                <!-- Opciones -->
+                <div class="config-section">
+                    <h5><i class="fas fa-cog"></i> Opciones</h5>
+                    
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="showCategoryHeaders" checked>
+                        <label class="form-check-label" for="showCategoryHeaders">
+                            Mostrar encabezados de categorías
+                        </label>
+                    </div>
+                    
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="includePrices" checked>
+                        <label class="form-check-label" for="includePrices">
+                            Mostrar precios
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- Fondo -->
+                <div class="config-section">
+                    <h5><i class="fas fa-image"></i> Fondo</h5>
+                    
+                    <div class="mb-3">
+                        <label class="form-label mb-2">Subir imagen de fondo:</label>
+                        <input type="file" class="form-control" id="backgroundUpload" accept="image/*">
+                        <div class="form-text mt-2">
+                            <i class="fas fa-info-circle me-1"></i>
+                            PNG o JPG. Tamaño recomendado: 210×297mm (A4)
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-danger btn-sm flex-grow-1" id="btnClearBackground">
+                            <i class="fas fa-trash-alt me-1"></i> Quitar fondo
+                        </button>
+                        <button class="btn btn-outline-info btn-sm" id="btnTestTextArea">
+                            <i class="fas fa-expand-alt me-1"></i> Ajustar área
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Botones de acción -->
+            <div class="action-buttons">
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary btn-full" id="btnGeneratePDF">
+                        <i class="fas fa-file-pdf me-2"></i> Generar PDF
+                    </button>
+                    <button class="btn btn-outline-secondary btn-full" id="btnCloseEditor">
+                        <i class="fas fa-times me-2"></i> Cerrar Editor
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Panel de vista previa derecho -->
+        <div class="preview-panel">
+            <div class="preview-header">
+                <h5><i class="fas fa-eye me-2"></i> Vista Previa</h5>
+                <div>
+                    <span class="badge bg-info">
+                        <i class="fas fa-box me-1"></i>
+                        <span id="previewProductCount">${this.selectedProducts.length}</span> productos
+                    </span>
+                </div>
+            </div>
+            
+            <div class="preview-content">
+                <!-- Contenedor principal de vista previa -->
+                <div class="page-preview-container" id="pagePreviewContainer">
+                    <div class="page-preview" id="pagePreview">
+                        <!-- Imagen de fondo -->
+                        <img id="backgroundImage" src="" alt="Fondo del menú">
+                        
+                        <!-- Área de texto (arrastrable y redimensionable) -->
+                        <div class="text-area-overlay" id="textAreaOverlay"
+                             style="left: ${this.textArea.x}mm; 
+                                    top: ${this.textArea.y}mm; 
+                                    width: ${this.textArea.width}mm; 
+                                    height: ${this.textArea.height}mm;">
+                            
+                            <!-- Manijas de redimensionamiento -->
+                            <div class="resize-handle resize-nw"></div>
+                            <div class="resize-handle resize-ne"></div>
+                            <div class="resize-handle resize-sw"></div>
+                            <div class="resize-handle resize-se"></div>
+                            
+                            <div class="text-area-label">
+                                <i class="fas fa-arrows-alt me-1"></i> Área de texto
+                            </div>
+                        </div>
+                        
+                        <!-- Vista previa del texto -->
+                        <div class="text-preview" id="textPreview"
+                             style="left: ${this.textArea.x + 5}mm; 
+                                    top: ${this.textArea.y + 5}mm;
+                                    width: ${this.textArea.width - 10}mm; 
+                                    height: ${this.textArea.height - 10}mm;">
+                            ${this.renderTextPreview()}
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Controles de zoom -->
+                <div class="zoom-controls">
+                    <button class="btn" id="btnZoomOut" title="Alejar">
+                        <i class="fas fa-search-minus"></i>
+                    </button>
+                    <button class="btn" id="btnZoomReset" title="Tamaño real">
+                        100%
+                    </button>
+                    <button class="btn" id="btnZoomIn" title="Acercar">
+                        <i class="fas fa-search-plus"></i>
+                    </button>
+                </div>
+                
+                <!-- Indicador de tamaño -->
+                <div class="page-size-indicator">
+                    <i class="fas fa-expand-alt me-1"></i>
+                    210 × 297 mm (A4)
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Scripts serán inyectados después
+    </script>
+</body>
+</html>
+            `;
+        }
+
+        setupFullscreenEditor() {
+            if (!this.editorWindow) return;
+
+            const doc = this.editorWindow.document;
+            const win = this.editorWindow;
+
+            // Guardar referencia al generador en la ventana
+            win.pdfGenerator = this;
+
+            // Inyectar scripts CORREGIDOS
+            const script = doc.createElement('script');
+            script.textContent = `
+                (function() {
+                    'use strict';
+                    
+                    const generator = window.pdfGenerator;
+                    if (!generator) {
+                        console.error('Generador no disponible');
+                        return;
+                    }
+                    
+                    // Función para convertir hex a RGB
+                    function hexToRgb(hex) {
+                        hex = hex.replace('#', '');
+                        
+                        if (hex.length === 3) {
+                            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+                        }
+                        
+                        const r = parseInt(hex.substring(0, 2), 16);
+                        const g = parseInt(hex.substring(2, 4), 16);
+                        const b = parseInt(hex.substring(4, 6), 16);
+                        
+                        return [r, g, b];
+                    }
+                    
+                    // Inicializar controles
+                    const fontSizeInput = document.getElementById('fontSize');
+                    const fontSizeValue = document.getElementById('fontSizeValue');
+                    
+                    if (fontSizeInput && fontSizeValue) {
+                        fontSizeInput.value = generator.fontSize;
+                        fontSizeValue.textContent = generator.fontSize;
+                        
+                        fontSizeInput.addEventListener('input', (e) => {
+                            generator.fontSize = parseFloat(e.target.value);
+                            fontSizeValue.textContent = generator.fontSize;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Familia de fuente
+                    const fontFamilySelect = document.getElementById('fontFamily');
+                    if (fontFamilySelect) {
+                        fontFamilySelect.value = generator.fontFamily;
+                        fontFamilySelect.addEventListener('change', (e) => {
+                            generator.fontFamily = e.target.value;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Espaciado entre líneas
+                    const lineHeightInput = document.getElementById('lineHeight');
                     const lineHeightValue = document.getElementById('lineHeightValue');
                     
                     if (lineHeightInput && lineHeightValue) {
@@ -1358,7 +1578,7 @@
                 height: '100%',
                 backgroundColor: 'rgba(0, 0, 0, 0.7)',
                 display: 'flex',
-                align-items: 'center',
+                alignItems: 'center',
                 justifyContent: 'center',
                 zIndex: '99999',
                 color: 'white'
