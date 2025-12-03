@@ -48,14 +48,6 @@ function showMainContent() {
                 <div class="stat-label">Stock Bajo</div>
                 <div class="stat-subtext">Próximo a agotarse</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-icon">
-                    <i class="fas fa-tags"></i>
-                </div>
-                <div class="stat-number" id="productos-destacados">0</div>
-                <div class="stat-label">Categorías</div>
-                <div class="stat-subtext">Total categorías</div>
-            </div>
         </div>
         
         <!-- Filtros y Acciones Mejorados -->
@@ -105,6 +97,21 @@ function showMainContent() {
             <div class="empty-state">
                 <i class="fas fa-spinner fa-spin"></i>
                 <h3>Cargando productos...</h3>
+            </div>
+        </div>
+
+        <!-- Gestión de Categorías -->
+        <div class="categories-section">
+            <div class="section-header">
+                <h2><i class="fas fa-tags"></i> Categorías de Productos</h2>
+                <div class="header-actions">
+                </div>
+            </div>
+            <div class="categories-grid">
+                <div class="empty-state">
+                    <i class="fas fa-tags"></i>
+                    <h3>Cargando categorías...</h3>
+                </div>
             </div>
         </div>
     `;
@@ -472,27 +479,29 @@ function updateStatsDisplay() {
     const lowStockProducts = currentProducts.filter(product => 
         product.stock > 0 && product.stock <= (product.min_stock || 5)
     ).length;
-    const totalCategories = currentCategories.length;
 
     // Actualizar estadísticas principales
     const productosEnMenu = document.getElementById('productos-en-menu');
     const vistasMenu = document.getElementById('vistas-menu');
     const productosStockBajo = document.getElementById('productos-stock-bajo');
-    const productosDestacados = document.getElementById('productos-destacados');
     
     if (productosEnMenu) productosEnMenu.textContent = totalProducts;
     if (vistasMenu) vistasMenu.textContent = availableProducts;
     if (productosStockBajo) productosStockBajo.textContent = lowStockProducts;
-    if (productosDestacados) productosDestacados.textContent = totalCategories;
 
     // Actualizar sidebar stats
     const totalProductosElem = document.getElementById('total-productos');
-    const categoriasActivasElem = document.getElementById('categorias-activas');
     const productosPopularesElem = document.getElementById('productos-populares');
     
     if (totalProductosElem) totalProductosElem.textContent = totalProducts;
-    if (categoriasActivasElem) categoriasActivasElem.textContent = totalCategories;
     if (productosPopularesElem) productosPopularesElem.textContent = availableProducts;
+
+    // Actualizar también para móvil
+    const mobileTotalProductos = document.getElementById('mobile-total-productos');
+    const mobileProductosPopulares = document.getElementById('mobile-productos-populares');
+    
+    if (mobileTotalProductos) mobileTotalProductos.textContent = totalProducts;
+    if (mobileProductosPopulares) mobileProductosPopulares.textContent = availableProducts;
 }
 
 function updateProductCounter(count = null) {
@@ -664,12 +673,10 @@ window.handleNewProduct = handleNewProduct;
 window.viewProductsInCategory = viewProductsInCategory;
 window.editProduct = editProduct;
 window.handlePreview = handlePreview;
-window.currentProducts = currentProducts;
 window.adjustStock = adjustStock;
 
 // Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de menú digital...');
     initializeDigitalMenuModule();
-
 });
