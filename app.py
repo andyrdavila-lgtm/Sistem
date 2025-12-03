@@ -2645,7 +2645,7 @@ def get_client_activity(client_id):
         # 1. Órdenes recientes
         try:
             recent_orders = db.session.execute(text("""
-                SELECT id, order_number, total, status, created_at, customer_name
+                SELECT id, total, status, created_at, customer_name
                 FROM orders 
                 WHERE client_id = :client_id AND DATE(created_at) >= :since_date
                 ORDER BY created_at DESC 
@@ -3147,7 +3147,7 @@ def get_critical_stock_products():
         # Si el usuario es GeneralAdmin, ver productos de todos los clientes
         if is_general_admin():
             query = text("""
-                SELECT p.id, p.name, p.code, p.stock, p.min_stock, p.price, 
+                SELECT p.id, p.name, p.stock, p.min_stock, p.price, 
                        c.business_name as client_name, c.id as client_id
                 FROM products p
                 JOIN clients c ON p.client_id = c.id
@@ -8798,6 +8798,7 @@ def debug_sri_setup():
             'error': str(e)
         }), 500
 # MANTENER SOLO ESTE ENDPOINT - ELIMINAR LOS DEMÁS
+
 @app.route('/api/orders/<int:order_id>/payment-status', methods=['PUT'])
 @login_required
 def update_order_payment_status(order_id):
@@ -12918,8 +12919,8 @@ def get_orders():
         for order in orders_result:
             # Obtener items de cada orden
             items_query = text("""
-                SELECT oi.*, p.name as product_name, p.code as product_code,
-                       p.category, p.brand, p.sku
+                SELECT oi.*, p.name as product_name,
+                       p.category, p.brand
                 FROM order_items oi
                 LEFT JOIN products p ON oi.product_id = p.id
                 WHERE oi.order_id = :order_id
@@ -24213,6 +24214,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
