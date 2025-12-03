@@ -1,9 +1,18 @@
 // static/js/pdf-generator.js - Generador de PDF personalizado para menú
 
-// Verificar si PDFGenerator ya existe
-if (typeof PDFGenerator === 'undefined') {
+// Usar una IIFE para evitar conflictos
+(function() {
+    'use strict';
+
+    // Verificar si PDFGenerator ya está definido
+    if (window.PDFGenerator && typeof window.PDFGenerator === 'function') {
+        console.warn('PDFGenerator ya está definido. Usando la instancia existente.');
+        return;
+    }
+
     class PDFGenerator {
         constructor() {
+            console.log('📄 Inicializando PDFGenerator...');
             this.selectedProducts = [];
             this.backgroundImage = null;
             this.textPosition = { x: 30, y: 50 };
@@ -12,6 +21,38 @@ if (typeof PDFGenerator === 'undefined') {
             this.showImages = true;
             this.includePrices = true;
             this.showCategoryHeaders = true;
+            
+            // Inicializar cuando el DOM esté listo
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => this.init());
+            } else {
+                this.init();
+            }
+        }
+
+        init() {
+            console.log('✅ PDFGenerator inicializado');
+            this.bindEvents();
+        }
+
+        bindEvents() {
+            // Usar event delegation para botones dinámicos
+            document.addEventListener('click', (e) => {
+                // Botón de siguiente en el modal de selección
+                if (e.target.id === 'btnNextToConfig' || 
+                    e.target.closest('#btnNextToConfig') || 
+                    (e.target.textContent && e.target.textContent.includes('Siguiente: Configuración'))) {
+                    e.preventDefault();
+                    this.showPDFConfiguration();
+                }
+                
+                // Botón de generar PDF
+                if (e.target.id === 'btnGeneratePDF' || 
+                    e.target.closest('#btnGeneratePDF')) {
+                    e.preventDefault();
+                    this.generateCustomPDF();
+                }
+            });
         }
 
         // =============================================
@@ -43,29 +84,64 @@ if (typeof PDFGenerator === 'undefined') {
                 if (result.success) {
                     window.currentProducts = result.products || [];
                     this.renderProductSelector();
+                } else {
+                    throw new Error(result.message || 'Error al cargar productos');
                 }
             } catch (error) {
                 console.error('❌ Error cargando productos:', error);
-                throw error;
+                this.showNotification('Error al cargar productos: ' + error.message, 'error');
+                // Intentar cargar productos locales como fallback
+                this.loadLocalProducts();
+            }
+        }
+
+        loadLocalProducts() {
+            // Intentar cargar productos del almacenamiento local
+            try {
+                const localProducts = localStorage.getItem('cachedProducts');
+                if (localProducts) {
+                    window.currentProducts = JSON.parse(localProducts);
+                    this.renderProductSelector();
+                    console.log('📦 Productos cargados desde caché local');
+                }
+            } catch (e) {
+                console.error('❌ Error cargando productos locales:', e);
             }
         }
 
         renderProductSelector() {
             const modalContent = document.getElementById('pdfSelectionModalContent');
-            if (!modalContent) return;
+            if (!modalContent) {
+                console.error('❌ No se encontró el contenedor del modal de selección');
+                return;
+            }
 
             // Agrupar productos por categoría
             const productsByCategory = this.groupProductsByCategory();
+            
+            if (Object.keys(productsByCategory).length === 0) {
+                modalContent.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-box-open fa-3x"></i>
+                        <h4>No hay productos disponibles</h4>
+                        <p>Agrega productos primero para generar un PDF.</p>
+                        <button class="btn" onclick="location.href='/productos'">
+                            <i class="fas fa-plus"></i> Ir a Productos
+                        </button>
+                    </div>
+                `;
+                return;
+            }
             
             let html = `
                 <div class="pdf-selection-container">
                     <div class="pdf-selection-header">
                         <h3><i class="fas fa-clipboard-check"></i> Seleccionar Productos para el PDF</h3>
                         <div class="selection-actions">
-                            <button class="btn small" onclick="pdfGenerator.selectAllProducts()">
+                            <button class="btn small" id="btnSelectAll">
                                 <i class="fas fa-check-square"></i> Seleccionar Todos
                             </button>
-                            <button class="btn small secondary" onclick="pdfGenerator.deselectAllProducts()">
+                            <button class="btn small secondary" id="btnDeselectAll">
                                 <i class="far fa-square"></i> Deseleccionar Todos
                             </button>
                         </div>
@@ -81,8 +157,7 @@ if (typeof PDFGenerator === 'undefined') {
                         <div class="category-header-selector">
                             <label class="category-select-all">
                                 <input type="checkbox" class="category-checkbox" 
-                                       data-category="${category}" 
-                                       onchange="pdfGenerator.toggleCategory('${category}', this.checked)">
+                                       data-category="${category}">
                                 <h4>${category}</h4>
                             </label>
                             <span class="product-count">${productsByCategory[category].length} productos</span>
@@ -145,12 +220,46 @@ if (typeof PDFGenerator === 'undefined') {
             `;
 
             modalContent.innerHTML = html;
+            this.setupSelectionEvents();
             this.updateSelectionSummary();
-            this.setupCheckboxListeners();
+        }
+
+        setupSelectionEvents() {
+            // Botón seleccionar todos
+            const btnSelectAll = document.getElementById('btnSelectAll');
+            if (btnSelectAll) {
+                btnSelectAll.addEventListener('click', () => this.selectAllProducts());
+            }
+            
+            // Botón deseleccionar todos
+            const btnDeselectAll = document.getElementById('btnDeselectAll');
+            if (btnDeselectAll) {
+                btnDeselectAll.addEventListener('click', () => this.deselectAllProducts());
+            }
+            
+            // Checkboxes de productos
+            document.querySelectorAll('.product-checkbox').forEach(checkbox => {
+                checkbox.addEventListener('change', () => {
+                    this.updateSelectedProducts();
+                    this.updateSelectionSummary();
+                });
+            });
+            
+            // Checkboxes de categorías
+            document.querySelectorAll('.category-checkbox').forEach(checkbox => {
+                checkbox.addEventListener('change', (e) => {
+                    const category = e.target.dataset.category;
+                    this.toggleCategory(category, e.target.checked);
+                });
+            });
         }
 
         groupProductsByCategory() {
             const grouped = {};
+            
+            if (!window.currentProducts || !Array.isArray(window.currentProducts)) {
+                return grouped;
+            }
             
             window.currentProducts.forEach(product => {
                 const category = product.category_name || product.category || 'Sin categoría';
@@ -166,23 +275,6 @@ if (typeof PDFGenerator === 'undefined') {
         // =============================================
         // SELECCIÓN DE PRODUCTOS
         // =============================================
-
-        setupCheckboxListeners() {
-            const checkboxes = document.querySelectorAll('.product-checkbox');
-            checkboxes.forEach(checkbox => {
-                checkbox.addEventListener('change', () => {
-                    this.updateSelectedProducts();
-                    this.updateSelectionSummary();
-                });
-            });
-
-            const categoryCheckboxes = document.querySelectorAll('.category-checkbox');
-            categoryCheckboxes.forEach(checkbox => {
-                checkbox.addEventListener('change', (e) => {
-                    this.toggleCategory(e.target.dataset.category, e.target.checked);
-                });
-            });
-        }
 
         updateSelectedProducts() {
             const selectedCheckboxes = document.querySelectorAll('.product-checkbox:checked:not(:disabled)');
@@ -256,8 +348,19 @@ if (typeof PDFGenerator === 'undefined') {
         // =============================================
 
         showPDFConfiguration() {
+            console.log('🎨 Mostrando configuración de PDF...');
+            
             const modalContent = document.getElementById('pdfConfigModalContent');
-            if (!modalContent) return;
+            if (!modalContent) {
+                console.error('❌ No se encontró el contenedor del modal de configuración');
+                return;
+            }
+
+            // Validar que hay productos seleccionados
+            if (this.selectedProducts.length === 0) {
+                this.showNotification('Debes seleccionar al menos un producto antes de configurar el PDF', 'warning');
+                return;
+            }
 
             modalContent.innerHTML = `
                 <div class="pdf-config-container">
@@ -297,8 +400,7 @@ if (typeof PDFGenerator === 'undefined') {
                         <div class="config-section">
                             <h4><i class="fas fa-image"></i> Subir Fondo</h4>
                             <div class="file-upload">
-                                <input type="file" id="backgroundUpload" accept="image/*" 
-                                       onchange="pdfGenerator.handleBackgroundUpload(event)">
+                                <input type="file" id="backgroundUpload" accept="image/*">
                                 <label for="backgroundUpload" class="upload-label">
                                     <i class="fas fa-cloud-upload-alt"></i>
                                     <span>Seleccionar imagen de fondo</span>
@@ -318,16 +420,16 @@ if (typeof PDFGenerator === 'undefined') {
                                     </div>
                                 </div>
                                 <div class="position-controls">
-                                    <button class="btn small" onclick="pdfGenerator.moveMarker('up')">
+                                    <button type="button" class="btn small" data-direction="up">
                                         <i class="fas fa-arrow-up"></i> Arriba
                                     </button>
-                                    <button class="btn small" onclick="pdfGenerator.moveMarker('down')">
+                                    <button type="button" class="btn small" data-direction="down">
                                         <i class="fas fa-arrow-down"></i> Abajo
                                     </button>
-                                    <button class="btn small" onclick="pdfGenerator.moveMarker('left')">
+                                    <button type="button" class="btn small" data-direction="left">
                                         <i class="fas fa-arrow-left"></i> Izquierda
                                     </button>
-                                    <button class="btn small" onclick="pdfGenerator.moveMarker('right')">
+                                    <button type="button" class="btn small" data-direction="right">
                                         <i class="fas fa-arrow-right"></i> Derecha
                                     </button>
                                 </div>
@@ -350,41 +452,38 @@ if (typeof PDFGenerator === 'undefined') {
                             <input type="color" id="textColor" value="${this.textColor}">
                         </div>
                     </div>
+                    
+                    <div class="config-actions">
+                        <button class="btn secondary" onclick="this.closeModal()">
+                            <i class="fas fa-arrow-left"></i> Atrás
+                        </button>
+                        <button class="btn" id="btnGeneratePDF">
+                            <i class="fas fa-file-pdf"></i> Generar PDF
+                        </button>
+                    </div>
                 </div>
             `;
 
-            this.setupConfigListeners();
-            this.setupMarkerDrag();
+            this.setupConfigEvents();
+            
+            // Cambiar al modal de configuración
+            const pdfModal = document.getElementById('pdfModal');
+            if (pdfModal) {
+                const modalInstance = bootstrap.Modal.getInstance(pdfModal);
+                if (modalInstance) {
+                    modalInstance.hide();
+                }
+            }
+            
+            const configModal = new bootstrap.Modal(document.getElementById('pdfConfigModal'));
+            configModal.show();
         }
 
-        setupConfigListeners() {
-            const showCategoryHeaders = document.getElementById('showCategoryHeaders');
-            const includePrices = document.getElementById('includePrices');
-            const showImages = document.getElementById('showImages');
+        setupConfigEvents() {
+            // Fondo personalizado
             const useCustomBackground = document.getElementById('useCustomBackground');
-            const fontSize = document.getElementById('fontSize');
-            const fontSizeValue = document.getElementById('fontSizeValue');
-            const textColor = document.getElementById('textColor');
-
-            // Escuchar cambios
-            if (showCategoryHeaders) {
-                showCategoryHeaders.addEventListener('change', (e) => {
-                    this.showCategoryHeaders = e.target.checked;
-                });
-            }
-
-            if (includePrices) {
-                includePrices.addEventListener('change', (e) => {
-                    this.includePrices = e.target.checked;
-                });
-            }
-
-            if (showImages) {
-                showImages.addEventListener('change', (e) => {
-                    this.showImages = e.target.checked;
-                });
-            }
-
+            const backgroundUpload = document.getElementById('backgroundUpload');
+            
             if (useCustomBackground) {
                 useCustomBackground.addEventListener('change', (e) => {
                     const backgroundSection = document.getElementById('backgroundUploadSection');
@@ -396,29 +495,88 @@ if (typeof PDFGenerator === 'undefined') {
                     }
                 });
             }
-
+            
+            if (backgroundUpload) {
+                backgroundUpload.addEventListener('change', (e) => this.handleBackgroundUpload(e));
+            }
+            
+            // Tamaño de fuente
+            const fontSize = document.getElementById('fontSize');
+            const fontSizeValue = document.getElementById('fontSizeValue');
+            
             if (fontSize && fontSizeValue) {
                 fontSize.addEventListener('input', (e) => {
                     this.fontSize = parseInt(e.target.value);
                     fontSizeValue.textContent = `${this.fontSize}px`;
                 });
             }
-
+            
+            // Color del texto
+            const textColor = document.getElementById('textColor');
             if (textColor) {
                 textColor.addEventListener('change', (e) => {
                     this.textColor = e.target.value;
                 });
             }
+            
+            // Opciones de configuración
+            const showCategoryHeaders = document.getElementById('showCategoryHeaders');
+            const includePrices = document.getElementById('includePrices');
+            const showImages = document.getElementById('showImages');
+            
+            if (showCategoryHeaders) {
+                showCategoryHeaders.addEventListener('change', (e) => {
+                    this.showCategoryHeaders = e.target.checked;
+                });
+            }
+            
+            if (includePrices) {
+                includePrices.addEventListener('change', (e) => {
+                    this.includePrices = e.target.checked;
+                });
+            }
+            
+            if (showImages) {
+                showImages.addEventListener('change', (e) => {
+                    this.showImages = e.target.checked;
+                });
+            }
+            
+            // Botones de movimiento del marcador
+            document.querySelectorAll('.position-controls button').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const direction = e.target.closest('button').dataset.direction;
+                    this.moveMarker(direction);
+                });
+            });
+            
+            // Configurar arrastre del marcador
+            this.setupMarkerDrag();
         }
 
         handleBackgroundUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
 
+            // Validar tipo de archivo
+            if (!file.type.match('image.*')) {
+                this.showNotification('Por favor, selecciona un archivo de imagen', 'error');
+                return;
+            }
+
+            // Validar tamaño (max 5MB)
+            if (file.size > 5 * 1024 * 1024) {
+                this.showNotification('La imagen es demasiado grande. Máximo 5MB', 'error');
+                return;
+            }
+
             const reader = new FileReader();
             reader.onload = (e) => {
                 this.backgroundImage = e.target.result;
                 this.showBackgroundPreview();
+            };
+            reader.onerror = () => {
+                this.showNotification('Error al leer el archivo', 'error');
             };
             reader.readAsDataURL(file);
         }
@@ -431,7 +589,7 @@ if (typeof PDFGenerator === 'undefined') {
                 previewImage.src = this.backgroundImage;
                 previewSection.style.display = 'block';
                 
-                // Si hay fondo, no mostrar imágenes de productos
+                // Si hay fondo, deshabilitar mostrar imágenes
                 const showImagesCheckbox = document.getElementById('showImages');
                 if (showImagesCheckbox) {
                     showImagesCheckbox.checked = false;
@@ -542,6 +700,11 @@ if (typeof PDFGenerator === 'undefined') {
             this.showLoadingState('Generando PDF personalizado...');
         
             try {
+                // Verificar que jsPDF está disponible
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    throw new Error('La biblioteca jsPDF no está cargada. Por favor, recarga la página.');
+                }
+                
                 const { jsPDF } = window.jspdf;
                 const doc = new jsPDF({
                     orientation: 'portrait',
@@ -637,9 +800,20 @@ if (typeof PDFGenerator === 'undefined') {
                 }
         
                 // Descargar PDF
-                doc.save(`menu-personalizado-${new Date().toISOString().slice(0, 10)}.pdf`);
+                const fileName = `menu-personalizado-${new Date().toISOString().slice(0, 10)}.pdf`;
+                doc.save(fileName);
+                
                 this.hideLoadingState();
                 this.showNotification('PDF generado exitosamente', 'success');
+                
+                // Cerrar modal
+                const configModal = document.getElementById('pdfConfigModal');
+                if (configModal) {
+                    const modalInstance = bootstrap.Modal.getInstance(configModal);
+                    if (modalInstance) {
+                        modalInstance.hide();
+                    }
+                }
                 
             } catch (error) {
                 console.error('❌ Error generando PDF:', error);
@@ -752,28 +926,37 @@ if (typeof PDFGenerator === 'undefined') {
         // =============================================
 
         showLoadingState(message = 'Procesando...') {
+            // Eliminar cualquier overlay existente
+            this.hideLoadingState();
+            
             const loadingDiv = document.createElement('div');
             loadingDiv.className = 'pdf-loading-overlay';
             loadingDiv.innerHTML = `
                 <div class="pdf-loading-content">
-                    <i class="fas fa-spinner fa-spin fa-2x"></i>
-                    <p>${message}</p>
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <p class="mt-3">${message}</p>
                 </div>
             `;
-            loadingDiv.style.cssText = `
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0, 0, 0, 0.7);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                z-index: 10000;
-                color: white;
-            `;
+            
+            // Aplicar estilos
+            Object.assign(loadingDiv.style, {
+                position: 'fixed',
+                top: '0',
+                left: '0',
+                width: '100%',
+                height: '100%',
+                backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: '99999',
+                color: 'white'
+            });
+            
             document.body.appendChild(loadingDiv);
+            document.body.style.overflow = 'hidden';
         }
 
         hideLoadingState() {
@@ -781,20 +964,44 @@ if (typeof PDFGenerator === 'undefined') {
             if (loadingOverlay) {
                 loadingOverlay.remove();
             }
+            document.body.style.overflow = '';
         }
 
-        showNotification(message, type) {
-            // Reutilizar función existente o crear una nueva
-            if (window.showNotification) {
-                window.showNotification(message, type);
+        showNotification(message, type = 'info') {
+            // Usar Toast de Bootstrap si está disponible
+            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+                const toastEl = document.createElement('div');
+                toastEl.className = `toast align-items-center text-bg-${type} border-0`;
+                toastEl.innerHTML = `
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            ${message}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                `;
+                
+                document.body.appendChild(toastEl);
+                const toast = new bootstrap.Toast(toastEl);
+                toast.show();
+                
+                // Remover después de que se oculte
+                toastEl.addEventListener('hidden.bs.toast', () => {
+                    toastEl.remove();
+                });
             } else {
+                // Fallback a alert
                 alert(`${type.toUpperCase()}: ${message}`);
             }
         }
     }
-}
 
-// Crear instancia global solo si no existe
-if (!window.pdfGenerator) {
-    window.pdfGenerator = new PDFGenerator();
-}
+    // Exportar la clase
+    window.PDFGenerator = PDFGenerator;
+    
+    // Crear instancia global
+    if (!window.pdfGenerator) {
+        window.pdfGenerator = new PDFGenerator();
+        console.log('✅ Instancia pdfGenerator creada globalmente');
+    }
+})();
