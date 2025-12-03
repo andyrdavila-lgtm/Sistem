@@ -1,10 +1,10 @@
-// static/js/pdf-generator.js - Generador de PDF personalizado para menú - VERSIÓN CORREGIDA
+// static/js/pdf-generator.js - Generador de PDF personalizado para menú - VERSIÓN COMPACTA Y MEJORADA
 
 // Usar una IIFE para evitar conflictos
 (function() {
     'use strict';
 
-    console.log('📄 Inicializando PDFGenerator...');
+    console.log('📄 Inicializando PDFGenerator Compacto...');
 
     // Verificar si PDFGenerator ya está definido
     if (window.PDFGenerator && typeof window.PDFGenerator === 'function') {
@@ -14,16 +14,20 @@
 
     class PDFGenerator {
         constructor() {
-            console.log('✅ PDFGenerator instanciado');
+            console.log('✅ PDFGenerator Compacto instanciado');
             this.selectedProducts = [];
             this.backgroundImage = null;
-            this.textPosition = { x: 30, y: 50 };
-            this.fontSize = 12;
+            this.textArea = { x: 0, y: 0, width: 210, height: 297 }; // Área de texto en mm (A4 por defecto)
+            this.fontSize = 10;
             this.textColor = '#000000';
-            this.showImages = true;
+            this.headerColor = '#26658C';
+            this.priceColor = '#28a745';
+            this.fontFamily = 'helvetica'; // helvetica, times, courier
+            this.lineHeight = 4; // mm entre líneas
             this.includePrices = true;
             this.showCategoryHeaders = true;
-            this.isInitialized = false;
+            this.isDragging = false;
+            this.dragStart = { x: 0, y: 0 };
         }
 
         // =============================================
@@ -31,7 +35,7 @@
         // =============================================
 
         initializeProductSelector() {
-            console.log('📋 Inicializando selector de productos...');
+            console.log('📋 Inicializando selector de productos compacto...');
             
             const modalContent = document.getElementById('pdfSelectionModalContent');
             if (!modalContent) {
@@ -41,64 +45,17 @@
             }
 
             try {
-                // Mostrar estado de carga
-                modalContent.innerHTML = `
-                    <div class="text-center p-5">
-                        <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">Cargando productos...</span>
-                        </div>
-                        <p class="mt-3">Cargando productos disponibles...</p>
-                    </div>
-                `;
-
                 // Verificar si hay productos disponibles
                 if (!window.currentProducts || window.currentProducts.length === 0) {
-                    this.loadProducts();
-                } else {
-                    this.renderProductSelector();
+                    modalContent.innerHTML = this.renderErrorState('No hay productos disponibles');
+                    return;
                 }
+
+                this.renderProductSelector();
+                
             } catch (error) {
                 console.error('❌ Error inicializando selector:', error);
                 this.showError('Error al cargar productos para PDF');
-            }
-        }
-
-        async loadProducts() {
-            try {
-                console.log('🔄 Cargando productos desde API...');
-                const response = await fetch('/api/products');
-                
-                if (!response.ok) {
-                    throw new Error(`Error HTTP: ${response.status}`);
-                }
-                
-                const result = await response.json();
-                
-                if (result.success) {
-                    window.currentProducts = result.products || [];
-                    console.log(`✅ ${window.currentProducts.length} productos cargados`);
-                    this.renderProductSelector();
-                } else {
-                    throw new Error(result.message || 'Error al cargar productos');
-                }
-            } catch (error) {
-                console.error('❌ Error cargando productos:', error);
-                this.showError('No se pudieron cargar los productos. Intenta de nuevo.');
-                
-                // Mostrar estado de error
-                const modalContent = document.getElementById('pdfSelectionModalContent');
-                if (modalContent) {
-                    modalContent.innerHTML = `
-                        <div class="alert alert-danger" role="alert">
-                            <h4 class="alert-heading"><i class="fas fa-exclamation-triangle"></i> Error</h4>
-                            <p>No se pudieron cargar los productos. Por favor, verifica tu conexión.</p>
-                            <hr>
-                            <button class="btn btn-primary" onclick="window.pdfGenerator.initializeProductSelector()">
-                                <i class="fas fa-redo"></i> Reintentar
-                            </button>
-                        </div>
-                    `;
-                }
             }
         }
 
@@ -106,146 +63,131 @@
             const modalContent = document.getElementById('pdfSelectionModalContent');
             if (!modalContent) return;
 
-            try {
-                // Verificar que hay productos
-                if (!window.currentProducts || window.currentProducts.length === 0) {
-                    modalContent.innerHTML = `
-                        <div class="alert alert-warning" role="alert">
-                            <h4 class="alert-heading"><i class="fas fa-box-open"></i> Sin productos</h4>
-                            <p>No hay productos disponibles para generar PDF.</p>
-                            <hr>
-                            <p class="mb-0">Por favor, agrega productos primero.</p>
+            // Agrupar productos por categoría
+            const productsByCategory = this.groupProductsByCategory();
+            
+            if (Object.keys(productsByCategory).length === 0) {
+                modalContent.innerHTML = this.renderErrorState('No hay productos para mostrar');
+                return;
+            }
+            
+            let html = `
+                <div class="pdf-selection-compact">
+                    <div class="selection-header mb-3">
+                        <h6 class="mb-2">Selecciona los productos que quieres incluir:</h6>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button class="btn btn-sm btn-outline-primary" id="btnSelectAll">
+                                <i class="fas fa-check-square me-1"></i> Todos
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" id="btnDeselectAll">
+                                <i class="far fa-square me-1"></i> Ninguno
+                            </button>
                         </div>
-                    `;
-                    return;
-                }
+                    </div>
 
-                // Agrupar productos por categoría
-                const productsByCategory = this.groupProductsByCategory();
+                    <div class="products-selection-compact" style="max-height: 400px; overflow-y: auto;">
+            `;
+
+            // Recorrer cada categoría
+            Object.keys(productsByCategory).forEach(category => {
+                const products = productsByCategory[category];
                 
-                let html = `
-                    <div class="pdf-selection-container">
-                        <div class="pdf-selection-header mb-4">
-                            <h5 class="mb-2"><i class="fas fa-clipboard-check me-2"></i>Seleccionar productos para el PDF</h5>
-                            <div class="d-flex gap-2 mb-3">
-                                <button class="btn btn-sm btn-outline-primary" id="btnSelectAll">
-                                    <i class="fas fa-check-square me-1"></i> Seleccionar Todos
-                                </button>
-                                <button class="btn btn-sm btn-outline-secondary" id="btnDeselectAll">
-                                    <i class="far fa-square me-1"></i> Deseleccionar Todos
-                                </button>
+                html += `
+                    <div class="category-section-compact mb-3">
+                        <div class="category-header-compact bg-light p-2 rounded mb-2">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input category-checkbox" 
+                                       type="checkbox" 
+                                       id="category-${category.replace(/\s+/g, '-')}"
+                                       data-category="${category}">
+                                <label class="form-check-label fw-bold" for="category-${category.replace(/\s+/g, '-')}">
+                                    ${category} <span class="badge bg-secondary ms-2">${products.length}</span>
+                                </label>
                             </div>
                         </div>
+                        <div class="row g-1">
                 `;
 
-                // Recorrer cada categoría
-                Object.keys(productsByCategory).forEach(category => {
-                    const products = productsByCategory[category];
+                // Mostrar productos de esta categoría
+                products.forEach(product => {
+                    const productId = product.id;
+                    const isAvailable = product.stock > 0;
                     
                     html += `
-                        <div class="category-section mb-4">
-                            <div class="category-header-selector p-3 bg-light rounded mb-2">
-                                <div class="form-check">
-                                    <input class="form-check-input category-checkbox" 
+                        <div class="col-6 col-md-4">
+                            <div class="product-item-compact border rounded p-2 h-100 ${!isAvailable ? 'opacity-50' : ''}">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input product-checkbox" 
                                            type="checkbox" 
-                                           id="category-${category.replace(/\s+/g, '-')}"
-                                           data-category="${category}">
-                                    <label class="form-check-label fw-bold" for="category-${category.replace(/\s+/g, '-')}">
-                                        ${category}
-                                    </label>
-                                    <span class="badge bg-secondary float-end">${products.length} productos</span>
-                                </div>
-                            </div>
-                            <div class="row g-2">
-                    `;
-
-                    // Mostrar productos de esta categoría
-                    products.forEach(product => {
-                        const productId = product.id;
-                        const isAvailable = product.stock > 0;
-                        
-                        html += `
-                            <div class="col-md-6">
-                                <div class="product-select-item border rounded p-3 h-100 ${!isAvailable ? 'opacity-50' : ''}">
-                                    <div class="form-check">
-                                        <input class="form-check-input product-checkbox" 
-                                               type="checkbox" 
-                                               value="${productId}"
-                                               id="product-${productId}"
-                                               data-category="${category}"
-                                               ${isAvailable ? '' : 'disabled'}>
-                                        <label class="form-check-label w-100" for="product-${productId}">
-                                            <div class="d-flex justify-content-between align-items-start">
-                                                <div class="product-info">
-                                                    <h6 class="mb-1">${product.name}</h6>
-                                                    ${product.description ? 
-                                                        `<p class="small text-muted mb-1">${product.description.substring(0, 60)}${product.description.length > 60 ? '...' : ''}</p>` : ''}
-                                                    <div class="d-flex gap-2">
-                                                        <span class="badge ${isAvailable ? 'bg-success' : 'bg-danger'}">
-                                                            ${isAvailable ? 'Disponible' : 'Agotado'}
-                                                        </span>
-                                                        <span class="text-success fw-bold">
-                                                            $${(product.price || 0).toFixed(2)}
-                                                        </span>
-                                                    </div>
-                                                </div>
+                                           value="${productId}"
+                                           id="product-${productId}"
+                                           data-category="${category}"
+                                           ${isAvailable ? '' : 'disabled'}>
+                                    <label class="form-check-label w-100" for="product-${productId}">
+                                        <div class="product-info-compact">
+                                            <div class="product-name small fw-bold mb-1">${product.name}</div>
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <span class="product-price small text-success fw-bold">
+                                                    $${(product.price || 0).toFixed(2)}
+                                                </span>
+                                                <span class="product-stock small ${isAvailable ? 'text-success' : 'text-danger'}">
+                                                    ${isAvailable ? '✓' : '✗'}
+                                                </span>
                                             </div>
-                                        </label>
-                                    </div>
+                                        </div>
+                                    </label>
                                 </div>
-                            </div>
-                        `;
-                    });
-
-                    html += `
                             </div>
                         </div>
                     `;
                 });
 
                 html += `
-                        <div class="selection-summary mt-4 p-3 bg-light rounded">
-                            <div class="row text-center">
-                                <div class="col-md-4">
-                                    <div class="summary-item">
-                                        <i class="fas fa-box fa-2x text-primary mb-2"></i>
-                                        <div>
-                                            <h5 id="selectedCount">0</h5>
-                                            <small>Productos seleccionados</small>
-                                        </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+
+                    <div class="selection-summary-compact mt-3 p-2 bg-light rounded">
+                        <div class="row text-center">
+                            <div class="col-4">
+                                <div class="summary-item">
+                                    <i class="fas fa-box text-primary"></i>
+                                    <div class="mt-1">
+                                        <h6 class="mb-0" id="selectedCount">0</h6>
+                                        <small>Productos</small>
                                     </div>
                                 </div>
-                                <div class="col-md-4">
-                                    <div class="summary-item">
-                                        <i class="fas fa-layer-group fa-2x text-primary mb-2"></i>
-                                        <div>
-                                            <h5 id="selectedCategories">0</h5>
-                                            <small>Categorías</small>
-                                        </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="summary-item">
+                                    <i class="fas fa-layer-group text-primary"></i>
+                                    <div class="mt-1">
+                                        <h6 class="mb-0" id="selectedCategories">0</h6>
+                                        <small>Categorías</small>
                                     </div>
                                 </div>
-                                <div class="col-md-4">
-                                    <div class="summary-item">
-                                        <i class="fas fa-dollar-sign fa-2x text-primary mb-2"></i>
-                                        <div>
-                                            <h5 id="totalPrice">$0.00</h5>
-                                            <small>Precio total</small>
-                                        </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="summary-item">
+                                    <i class="fas fa-dollar-sign text-primary"></i>
+                                    <div class="mt-1">
+                                        <h6 class="mb-0" id="totalPrice">$0.00</h6>
+                                        <small>Total</small>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                `;
+                </div>
+            `;
 
-                modalContent.innerHTML = html;
-                this.setupSelectionEvents();
-                this.updateSelectionSummary();
-                
-            } catch (error) {
-                console.error('❌ Error renderizando selector:', error);
-                this.showError('Error al mostrar los productos');
-            }
+            modalContent.innerHTML = html;
+            this.setupSelectionEvents();
+            this.updateSelectionSummary();
         }
 
         groupProductsByCategory() {
@@ -368,11 +310,11 @@
         }
 
         // =============================================
-        // CONFIGURACIÓN DE PDF - Método principal
+        // CONFIGURACIÓN DE PDF - Pantalla completa
         // =============================================
 
         showPDFConfiguration() {
-            console.log('🎨 Mostrando configuración de PDF...');
+            console.log('🎨 Mostrando configuración de PDF en pantalla completa...');
             
             // Validar que hay productos seleccionados
             if (this.selectedProducts.length === 0) {
@@ -389,101 +331,242 @@
                 }
             }
 
-            // Mostrar modal de configuración
+            // Mostrar modal de configuración en pantalla completa
             const configModal = document.getElementById('pdfConfigModal');
             if (configModal) {
+                // Hacer pantalla completa
+                configModal.classList.add('modal-fullscreen');
+                
                 const modalInstance = new bootstrap.Modal(configModal);
-                
-                // Configurar el contenido del modal
-                this.renderConfigurationModal();
-                
-                // Mostrar el modal
+                this.renderFullscreenConfiguration();
                 modalInstance.show();
-            } else {
-                console.error('❌ No se encontró el modal de configuración');
-                this.showNotification('Error: No se pudo cargar la configuración', 'error');
             }
         }
 
-        renderConfigurationModal() {
+        renderFullscreenConfiguration() {
             const modalContent = document.getElementById('pdfConfigModalContent');
             if (!modalContent) return;
 
             modalContent.innerHTML = `
-                <div class="pdf-config-container">
-                    <div class="config-section mb-4">
-                        <h5 class="mb-3"><i class="fas fa-paint-brush me-2"></i> Personalización del PDF</h5>
-                        
-                        <div class="mb-3">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="showCategoryHeaders" checked>
-                                <label class="form-check-label" for="showCategoryHeaders">
-                                    Mostrar encabezados de categorías
-                                </label>
+                <div class="pdf-config-fullscreen">
+                    <div class="row g-0 h-100">
+                        <!-- Panel izquierdo: Configuración -->
+                        <div class="col-md-4 border-end" style="height: 100vh; overflow-y: auto;">
+                            <div class="p-3">
+                                <h4 class="mb-4">
+                                    <i class="fas fa-cogs me-2"></i>Configuración del PDF
+                                </h4>
+                                
+                                <!-- Opciones de texto -->
+                                <div class="config-group mb-4">
+                                    <h6 class="mb-3">Texto y Fuente</h6>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">Fuente:</label>
+                                        <select class="form-select" id="fontFamily">
+                                            <option value="helvetica">Helvetica</option>
+                                            <option value="times">Times New Roman</option>
+                                            <option value="courier">Courier</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">Tamaño de fuente: <span id="fontSizeValue">10</span>px</label>
+                                        <input type="range" class="form-range" id="fontSize" min="8" max="16" value="10">
+                                    </div>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">Espaciado entre líneas: <span id="lineHeightValue">4</span>mm</label>
+                                        <input type="range" class="form-range" id="lineHeight" min="2" max="8" value="4">
+                                    </div>
+                                </div>
+                                
+                                <!-- Colores -->
+                                <div class="config-group mb-4">
+                                    <h6 class="mb-3">Colores</h6>
+                                    
+                                    <div class="row g-2">
+                                        <div class="col-6">
+                                            <label class="form-label small">Texto normal</label>
+                                            <input type="color" class="form-control form-control-color" id="textColor" value="#000000">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small">Encabezados</label>
+                                            <input type="color" class="form-control form-control-color" id="headerColor" value="#26658C">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small">Precios</label>
+                                            <input type="color" class="form-control form-control-color" id="priceColor" value="#28a745">
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Opciones -->
+                                <div class="config-group mb-4">
+                                    <h6 class="mb-3">Opciones</h6>
+                                    
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" id="showCategoryHeaders" checked>
+                                        <label class="form-check-label" for="showCategoryHeaders">
+                                            Mostrar categorías
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" id="includePrices" checked>
+                                        <label class="form-check-label" for="includePrices">
+                                            Mostrar precios
+                                        </label>
+                                    </div>
+                                </div>
+                                
+                                <!-- Fondo -->
+                                <div class="config-group mb-4">
+                                    <h6 class="mb-3">Fondo</h6>
+                                    
+                                    <div class="mb-3">
+                                        <label class="form-label">Subir imagen de fondo:</label>
+                                        <input type="file" class="form-control" id="backgroundUpload" accept="image/*">
+                                        <div class="form-text small">PNG o JPG. Tamaño recomendado: A4 (210×297mm)</div>
+                                    </div>
+                                    
+                                    <div id="backgroundControls" style="display: none;">
+                                        <div class="mb-3">
+                                            <label class="form-label">Posición del área de texto:</label>
+                                            <div class="d-flex gap-2 flex-wrap">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" data-position="top-left">
+                                                    <i class="fas fa-arrow-up-left"></i> Superior Izquierda
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" data-position="top-center">
+                                                    <i class="fas fa-arrow-up"></i> Superior Centro
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" data-position="top-right">
+                                                    <i class="fas fa-arrow-up-right"></i> Superior Derecha
+                                                </button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" data-position="center">
+                                                    <i class="fas fa-dot-circle"></i> Centro
+                                                </button>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="alert alert-info small">
+                                            <i class="fas fa-info-circle"></i> Arrastra el rectángulo azul en la vista previa para ajustar el área de texto
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Resumen -->
+                                <div class="config-group">
+                                    <div class="alert alert-light">
+                                        <h6 class="mb-2">Resumen</h6>
+                                        <p class="mb-1 small">Productos seleccionados: <strong>${this.selectedProducts.length}</strong></p>
+                                        <p class="mb-0 small">Vista previa actualizada en tiempo real</p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         
-                        <div class="mb-3">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="includePrices" checked>
-                                <label class="form-check-label" for="includePrices">
-                                    Incluir precios
-                                </label>
-                            </div>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="showImages">
-                                <label class="form-check-label" for="showImages">
-                                    Mostrar imágenes de productos
-                                </label>
+                        <!-- Panel derecho: Vista previa del fondo -->
+                        <div class="col-md-8 bg-dark" style="height: 100vh; overflow: hidden;">
+                            <div class="position-relative h-100">
+                                <!-- Vista previa de fondo -->
+                                <div id="backgroundPreviewContainer" class="position-relative w-100 h-100 overflow-auto">
+                                    <div class="position-absolute top-50 start-50 translate-middle bg-white shadow-lg" 
+                                         style="width: 210mm; height: 297mm; max-width: 90%; max-height: 90%;">
+                                        
+                                        <!-- Imagen de fondo -->
+                                        <div id="backgroundImageContainer" class="w-100 h-100 position-relative">
+                                            <img id="backgroundPreviewImage" src="" alt="Vista previa" 
+                                                 class="w-100 h-100 object-fit-contain" style="background: #f8f9fa;">
+                                            
+                                            <!-- Área de texto (rectángulo arrastrable) -->
+                                            <div id="textAreaOverlay" 
+                                                 class="position-absolute border-2 border-primary"
+                                                 style="
+                                                    left: 20mm; 
+                                                    top: 20mm; 
+                                                    width: 170mm; 
+                                                    height: 257mm;
+                                                    cursor: move;
+                                                    border-style: dashed !important;
+                                                    opacity: 0.7;
+                                                    background: rgba(38, 101, 140, 0.1);
+                                                 ">
+                                                <div class="position-absolute top-0 start-100 translate-middle mt-1 ms-1">
+                                                    <span class="badge bg-primary">
+                                                        <i class="fas fa-arrows-alt"></i> Área de texto
+                                                    </span>
+                                                </div>
+                                                
+                                                <!-- Manijas para redimensionar -->
+                                                <div class="position-absolute top-0 start-0 translate-middle" style="cursor: nw-resize;">
+                                                    <div class="bg-primary rounded-circle" style="width: 12px; height: 12px;"></div>
+                                                </div>
+                                                <div class="position-absolute top-0 end-0 translate-middle" style="cursor: ne-resize;">
+                                                    <div class="bg-primary rounded-circle" style="width: 12px; height: 12px;"></div>
+                                                </div>
+                                                <div class="position-absolute bottom-0 start-0 translate-middle" style="cursor: sw-resize;">
+                                                    <div class="bg-primary rounded-circle" style="width: 12px; height: 12px;"></div>
+                                                </div>
+                                                <div class="position-absolute bottom-0 end-0 translate-middle" style="cursor: se-resize;">
+                                                    <div class="bg-primary rounded-circle" style="width: 12px; height: 12px;"></div>
+                                                </div>
+                                            </div>
+                                            
+                                            <!-- Vista previa del texto -->
+                                            <div id="textPreview" class="position-absolute"
+                                                 style="
+                                                    left: 25mm; 
+                                                    top: 25mm; 
+                                                    width: 160mm; 
+                                                    height: 247mm;
+                                                    pointer-events: none;
+                                                    font-family: 'Helvetica', sans-serif;
+                                                    font-size: 10px;
+                                                    color: #000000;
+                                                    line-height: 1.2;
+                                                    overflow: hidden;
+                                                 ">
+                                                ${this.renderTextPreview()}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Controles de zoom -->
+                                <div class="position-absolute bottom-0 end-0 m-3">
+                                    <div class="btn-group shadow">
+                                        <button type="button" class="btn btn-light" id="zoomOut">
+                                            <i class="fas fa-search-minus"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-light" id="zoomReset">
+                                            100%
+                                        </button>
+                                        <button type="button" class="btn btn-light" id="zoomIn">
+                                            <i class="fas fa-search-plus"></i>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-
-                    <div class="config-section mb-4">
-                        <h5 class="mb-3"><i class="fas fa-font me-2"></i> Configuración de Texto</h5>
-                        
-                        <div class="mb-3">
-                            <label for="fontSize" class="form-label">Tamaño de fuente:</label>
-                            <input type="range" class="form-range" id="fontSize" min="8" max="24" value="12">
-                            <div class="d-flex justify-content-between">
-                                <small>Pequeño</small>
-                                <span id="fontSizeValue" class="fw-bold">12px</span>
-                                <small>Grande</small>
-                            </div>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="textColor" class="form-label">Color del texto:</label>
-                            <input type="color" class="form-control form-control-color" id="textColor" value="#000000">
-                        </div>
-                    </div>
-
-                    <div class="config-section mb-4">
-                        <h5 class="mb-3"><i class="fas fa-image me-2"></i> Fondo Personalizado (Opcional)</h5>
-                        
-                        <div class="mb-3">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="useCustomBackground">
-                                <label class="form-check-label" for="useCustomBackground">
-                                    Usar imagen de fondo personalizada
-                                </label>
-                            </div>
-                        </div>
-                        
-                        <div id="backgroundUploadSection" style="display: none;">
-                            <div class="mb-3">
-                                <label for="backgroundUpload" class="form-label">Subir imagen:</label>
-                                <input type="file" class="form-control" id="backgroundUpload" accept="image/*">
-                                <div class="form-text">Formatos recomendados: PNG, JPG. Tamaño máximo: 5MB</div>
-                            </div>
-                            
-                            <div id="backgroundPreview" style="display: none;" class="mt-3">
-                                <h6>Vista previa del fondo:</h6>
-                                <div class="border rounded p-2 bg-light" style="max-height: 200px; overflow: hidden;">
-                                    <img id="backgroundPreviewImage" src="" alt="Vista previa" class="img-fluid">
+                    
+                    <!-- Barra inferior fija -->
+                    <div class="position-fixed bottom-0 start-0 end-0 bg-white border-top p-3">
+                        <div class="container-fluid">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="window.history.back()">
+                                        <i class="fas fa-arrow-left me-1"></i> Atrás
+                                    </button>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-secondary" id="btnPreviewPDF">
+                                        <i class="fas fa-eye me-1"></i> Vista Previa
+                                    </button>
+                                    <button type="button" class="btn btn-primary" id="btnGeneratePDF">
+                                        <i class="fas fa-file-pdf me-1"></i> Generar PDF
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -491,84 +574,186 @@
                 </div>
             `;
 
-            this.setupConfigEvents();
+            this.setupFullscreenConfigEvents();
+            this.setupTextAreaDrag();
+            this.updateTextPreview();
         }
 
-        setupConfigEvents() {
-            // Fondo personalizado toggle
-            const useCustomBackground = document.getElementById('useCustomBackground');
-            const backgroundUploadSection = document.getElementById('backgroundUploadSection');
-            
-            if (useCustomBackground && backgroundUploadSection) {
-                useCustomBackground.addEventListener('change', (e) => {
-                    backgroundUploadSection.style.display = e.target.checked ? 'block' : 'none';
-                    if (!e.target.checked) {
-                        this.backgroundImage = null;
-                        const preview = document.getElementById('backgroundPreview');
-                        if (preview) preview.style.display = 'none';
-                    }
-                });
+        renderTextPreview() {
+            if (this.selectedProducts.length === 0) {
+                return '<div class="text-center text-muted p-4">No hay productos seleccionados</div>';
             }
-            
-            // Subida de imagen de fondo
-            const backgroundUpload = document.getElementById('backgroundUpload');
-            if (backgroundUpload) {
-                backgroundUpload.addEventListener('change', (e) => this.handleBackgroundUpload(e));
+
+            // Agrupar productos por categoría
+            const productsByCategory = this.groupSelectedProductsByCategory();
+            let html = '';
+
+            Object.keys(productsByCategory).forEach(category => {
+                if (this.showCategoryHeaders) {
+                    html += `<div style="color: #26658C; font-weight: bold; margin-bottom: 2px; font-size: 11px;">${category}</div>`;
+                }
+                
+                productsByCategory[category].forEach(product => {
+                    html += `<div style="margin-bottom: 1px;">`;
+                    html += `<span>${product.name}</span>`;
+                    
+                    if (this.includePrices) {
+                        html += `<span style="float: right; color: #28a745; font-weight: bold;">$${(product.price || 0).toFixed(2)}</span>`;
+                    }
+                    
+                    html += `</div>`;
+                });
+                
+                html += `<div style="margin-bottom: 3px;"></div>`; // Espacio entre categorías
+            });
+
+            return html;
+        }
+
+        setupFullscreenConfigEvents() {
+            // Fuente
+            const fontFamily = document.getElementById('fontFamily');
+            if (fontFamily) {
+                fontFamily.value = this.fontFamily;
+                fontFamily.addEventListener('change', (e) => {
+                    this.fontFamily = e.target.value;
+                    this.updateTextPreview();
+                });
             }
             
             // Tamaño de fuente
             const fontSize = document.getElementById('fontSize');
             const fontSizeValue = document.getElementById('fontSizeValue');
-            
             if (fontSize && fontSizeValue) {
+                fontSize.value = this.fontSize;
+                fontSizeValue.textContent = this.fontSize;
                 fontSize.addEventListener('input', (e) => {
                     this.fontSize = parseInt(e.target.value);
-                    fontSizeValue.textContent = `${this.fontSize}px`;
+                    fontSizeValue.textContent = this.fontSize;
+                    this.updateTextPreview();
                 });
             }
             
-            // Color del texto
+            // Espaciado entre líneas
+            const lineHeight = document.getElementById('lineHeight');
+            const lineHeightValue = document.getElementById('lineHeightValue');
+            if (lineHeight && lineHeightValue) {
+                lineHeight.value = this.lineHeight;
+                lineHeightValue.textContent = this.lineHeight;
+                lineHeight.addEventListener('input', (e) => {
+                    this.lineHeight = parseInt(e.target.value);
+                    lineHeightValue.textContent = this.lineHeight;
+                    this.updateTextPreview();
+                });
+            }
+            
+            // Colores
             const textColor = document.getElementById('textColor');
+            const headerColor = document.getElementById('headerColor');
+            const priceColor = document.getElementById('priceColor');
+            
             if (textColor) {
+                textColor.value = this.textColor;
                 textColor.addEventListener('change', (e) => {
                     this.textColor = e.target.value;
+                    this.updateTextPreview();
                 });
             }
             
-            // Opciones de configuración
+            if (headerColor) {
+                headerColor.value = this.headerColor;
+                headerColor.addEventListener('change', (e) => {
+                    this.headerColor = e.target.value;
+                    this.updateTextPreview();
+                });
+            }
+            
+            if (priceColor) {
+                priceColor.value = this.priceColor;
+                priceColor.addEventListener('change', (e) => {
+                    this.priceColor = e.target.value;
+                    this.updateTextPreview();
+                });
+            }
+            
+            // Opciones
             const showCategoryHeaders = document.getElementById('showCategoryHeaders');
             const includePrices = document.getElementById('includePrices');
-            const showImages = document.getElementById('showImages');
             
             if (showCategoryHeaders) {
+                showCategoryHeaders.checked = this.showCategoryHeaders;
                 showCategoryHeaders.addEventListener('change', (e) => {
                     this.showCategoryHeaders = e.target.checked;
+                    this.updateTextPreview();
                 });
             }
             
             if (includePrices) {
+                includePrices.checked = this.includePrices;
                 includePrices.addEventListener('change', (e) => {
                     this.includePrices = e.target.checked;
+                    this.updateTextPreview();
                 });
             }
             
-            if (showImages) {
-                showImages.addEventListener('change', (e) => {
-                    this.showImages = e.target.checked;
+            // Subida de fondo
+            const backgroundUpload = document.getElementById('backgroundUpload');
+            if (backgroundUpload) {
+                backgroundUpload.addEventListener('change', (e) => this.handleBackgroundUpload(e));
+            }
+            
+            // Botones de posición
+            document.querySelectorAll('[data-position]').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const position = e.target.closest('button').dataset.position;
+                    this.setTextAreaPosition(position);
+                });
+            });
+            
+            // Botones de zoom
+            const zoomOut = document.getElementById('zoomOut');
+            const zoomReset = document.getElementById('zoomReset');
+            const zoomIn = document.getElementById('zoomIn');
+            const previewContainer = document.getElementById('backgroundPreviewContainer');
+            
+            let zoomLevel = 1;
+            
+            if (zoomOut && previewContainer) {
+                zoomOut.addEventListener('click', () => {
+                    zoomLevel = Math.max(0.5, zoomLevel - 0.1);
+                    previewContainer.style.transform = `scale(${zoomLevel})`;
                 });
             }
             
-            // Botón Generar PDF - CORREGIDO
+            if (zoomReset && previewContainer) {
+                zoomReset.addEventListener('click', () => {
+                    zoomLevel = 1;
+                    previewContainer.style.transform = 'scale(1)';
+                });
+            }
+            
+            if (zoomIn && previewContainer) {
+                zoomIn.addEventListener('click', () => {
+                    zoomLevel = Math.min(2, zoomLevel + 0.1);
+                    previewContainer.style.transform = `scale(${zoomLevel})`;
+                });
+            }
+            
+            // Botón Generar PDF
             const generateBtn = document.getElementById('btnGeneratePDF');
             if (generateBtn) {
-                // Remover event listeners anteriores
-                const newGenerateBtn = generateBtn.cloneNode(true);
-                generateBtn.parentNode.replaceChild(newGenerateBtn, generateBtn);
-                
-                // Agregar nuevo event listener
-                document.getElementById('btnGeneratePDF').addEventListener('click', (e) => {
+                generateBtn.addEventListener('click', (e) => {
                     e.preventDefault();
-                    this.generateCustomPDF();
+                    this.generateCompactPDF();
+                });
+            }
+            
+            // Botón Vista Previa
+            const previewBtn = document.getElementById('btnPreviewPDF');
+            if (previewBtn) {
+                previewBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.previewPDF();
                 });
             }
         }
@@ -593,6 +778,12 @@
             reader.onload = (e) => {
                 this.backgroundImage = e.target.result;
                 this.showBackgroundPreview(e.target.result);
+                
+                // Mostrar controles de fondo
+                const backgroundControls = document.getElementById('backgroundControls');
+                if (backgroundControls) {
+                    backgroundControls.style.display = 'block';
+                }
             };
             reader.onerror = () => {
                 this.showNotification('Error al leer el archivo', 'error');
@@ -601,21 +792,219 @@
         }
 
         showBackgroundPreview(imageData) {
-            const previewSection = document.getElementById('backgroundPreview');
             const previewImage = document.getElementById('backgroundPreviewImage');
-            
-            if (previewSection && previewImage) {
+            if (previewImage) {
                 previewImage.src = imageData;
-                previewSection.style.display = 'block';
             }
         }
 
+        setupTextAreaDrag() {
+            const textAreaOverlay = document.getElementById('textAreaOverlay');
+            if (!textAreaOverlay) return;
+
+            // Coordenadas iniciales
+            let startX, startY, startLeft, startTop, startWidth, startHeight;
+            let isResizing = false;
+            let resizeCorner = '';
+
+            textAreaOverlay.addEventListener('mousedown', (e) => {
+                const rect = textAreaOverlay.getBoundingClientRect();
+                startX = e.clientX;
+                startY = e.clientY;
+                startLeft = parseFloat(textAreaOverlay.style.left);
+                startTop = parseFloat(textAreaOverlay.style.top);
+                startWidth = parseFloat(textAreaOverlay.style.width);
+                startHeight = parseFloat(textAreaOverlay.style.height);
+                
+                // Verificar si se hizo clic en una esquina para redimensionar
+                const corners = {
+                    'nw': { x: 0, y: 0 },
+                    'ne': { x: rect.width, y: 0 },
+                    'sw': { x: 0, y: rect.height },
+                    'se': { x: rect.width, y: rect.height }
+                };
+                
+                for (const [corner, pos] of Object.entries(corners)) {
+                    const cornerX = rect.left + pos.x;
+                    const cornerY = rect.top + pos.y;
+                    if (Math.abs(e.clientX - cornerX) < 10 && Math.abs(e.clientY - cornerY) < 10) {
+                        isResizing = true;
+                        resizeCorner = corner;
+                        break;
+                    }
+                }
+                
+                if (!isResizing) {
+                    this.isDragging = true;
+                }
+                
+                e.preventDefault();
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!this.isDragging && !isResizing) return;
+                
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                
+                if (this.isDragging) {
+                    // Arrastrar
+                    const newLeft = Math.max(0, Math.min(210 - startWidth, startLeft + dx));
+                    const newTop = Math.max(0, Math.min(297 - startHeight, startTop + dy));
+                    
+                    textAreaOverlay.style.left = `${newLeft}mm`;
+                    textAreaOverlay.style.top = `${newTop}mm`;
+                    
+                    // Actualizar área de texto
+                    this.textArea.x = newLeft;
+                    this.textArea.y = newTop;
+                } else if (isResizing) {
+                    // Redimensionar
+                    let newWidth = startWidth;
+                    let newHeight = startHeight;
+                    let newLeft = startLeft;
+                    let newTop = startTop;
+                    
+                    switch(resizeCorner) {
+                        case 'se':
+                            newWidth = Math.max(50, Math.min(210 - startLeft, startWidth + dx));
+                            newHeight = Math.max(50, Math.min(297 - startTop, startHeight + dy));
+                            break;
+                        case 'sw':
+                            newWidth = Math.max(50, Math.min(startWidth - dx + startLeft, startWidth - dx));
+                            newHeight = Math.max(50, Math.min(297 - startTop, startHeight + dy));
+                            newLeft = Math.max(0, Math.min(startLeft + dx, startLeft + startWidth - 50));
+                            break;
+                        case 'ne':
+                            newWidth = Math.max(50, Math.min(210 - startLeft, startWidth + dx));
+                            newHeight = Math.max(50, Math.min(startHeight - dy + startTop, startHeight - dy));
+                            newTop = Math.max(0, Math.min(startTop + dy, startTop + startHeight - 50));
+                            break;
+                        case 'nw':
+                            newWidth = Math.max(50, Math.min(startWidth - dx + startLeft, startWidth - dx));
+                            newHeight = Math.max(50, Math.min(startHeight - dy + startTop, startHeight - dy));
+                            newLeft = Math.max(0, Math.min(startLeft + dx, startLeft + startWidth - 50));
+                            newTop = Math.max(0, Math.min(startTop + dy, startTop + startHeight - 50));
+                            break;
+                    }
+                    
+                    textAreaOverlay.style.left = `${newLeft}mm`;
+                    textAreaOverlay.style.top = `${newTop}mm`;
+                    textAreaOverlay.style.width = `${newWidth}mm`;
+                    textAreaOverlay.style.height = `${newHeight}mm`;
+                    
+                    // Actualizar área de texto
+                    this.textArea.x = newLeft;
+                    this.textArea.y = newTop;
+                    this.textArea.width = newWidth;
+                    this.textArea.height = newHeight;
+                }
+                
+                this.updateTextPreview();
+            });
+
+            document.addEventListener('mouseup', () => {
+                this.isDragging = false;
+                isResizing = false;
+                resizeCorner = '';
+            });
+        }
+
+        setTextAreaPosition(position) {
+            const textAreaOverlay = document.getElementById('textAreaOverlay');
+            if (!textAreaOverlay) return;
+
+            const containerWidth = 210; // mm
+            const containerHeight = 297; // mm
+            const textAreaWidth = 170; // mm
+            const textAreaHeight = 257; // mm
+
+            let left, top;
+
+            switch(position) {
+                case 'top-left':
+                    left = 20;
+                    top = 20;
+                    break;
+                case 'top-center':
+                    left = (containerWidth - textAreaWidth) / 2;
+                    top = 20;
+                    break;
+                case 'top-right':
+                    left = containerWidth - textAreaWidth - 20;
+                    top = 20;
+                    break;
+                case 'center':
+                    left = (containerWidth - textAreaWidth) / 2;
+                    top = (containerHeight - textAreaHeight) / 2;
+                    break;
+                default:
+                    left = 20;
+                    top = 20;
+            }
+
+            textAreaOverlay.style.left = `${left}mm`;
+            textAreaOverlay.style.top = `${top}mm`;
+            
+            // Actualizar área de texto
+            this.textArea.x = left;
+            this.textArea.y = top;
+            this.textArea.width = textAreaWidth;
+            this.textArea.height = textAreaHeight;
+            
+            this.updateTextPreview();
+        }
+
+        updateTextPreview() {
+            const textPreview = document.getElementById('textPreview');
+            if (!textPreview) return;
+
+            // Actualizar posición y tamaño
+            textPreview.style.left = `${this.textArea.x + 5}mm`;
+            textPreview.style.top = `${this.textArea.y + 5}mm`;
+            textPreview.style.width = `${this.textArea.width - 10}mm`;
+            textPreview.style.height = `${this.textArea.height - 10}mm`;
+
+            // Actualizar estilos de texto
+            textPreview.style.fontFamily = this.getFontFamily(this.fontFamily);
+            textPreview.style.fontSize = `${this.fontSize}px`;
+            textPreview.style.color = this.textColor;
+            textPreview.style.lineHeight = `${this.lineHeight}mm`;
+
+            // Actualizar contenido
+            textPreview.innerHTML = this.renderTextPreview();
+            
+            // Aplicar colores específicos
+            setTimeout(() => {
+                // Aplicar color a los encabezados
+                const headers = textPreview.querySelectorAll('div[style*="color: #26658C"]');
+                headers.forEach(header => {
+                    header.style.color = this.headerColor;
+                });
+                
+                // Aplicar color a los precios
+                const prices = textPreview.querySelectorAll('span[style*="color: #28a745"]');
+                prices.forEach(price => {
+                    price.style.color = this.priceColor;
+                });
+            }, 10);
+        }
+
+        getFontFamily(font) {
+            const fontMap = {
+                'helvetica': 'Helvetica, Arial, sans-serif',
+                'times': 'Times New Roman, Times, serif',
+                'courier': 'Courier New, monospace'
+            };
+            return fontMap[font] || 'Helvetica, Arial, sans-serif';
+        }
+
         // =============================================
-        // GENERACIÓN DE PDF - CORREGIDO
+        // GENERACIÓN DE PDF COMPACTO
         // =============================================
 
-        async generateCustomPDF() {
-            console.log('🔄 Generando PDF personalizado...');
+        async generateCompactPDF() {
+            console.log('🔄 Generando PDF compacto...');
             
             // Validar selección
             if (this.selectedProducts.length === 0) {
@@ -633,7 +1022,7 @@
             }
 
             // Mostrar estado de carga
-            this.showLoadingState('Generando PDF personalizado...');
+            this.showLoadingState('Generando PDF...');
 
             try {
                 // Verificar que jsPDF está disponible
@@ -648,134 +1037,81 @@
                     format: 'a4'
                 });
 
-                // Configurar dimensiones
-                const pageWidth = doc.internal.pageSize.width;
-                const pageHeight = doc.internal.pageSize.height;
-                const margin = 20;
-                let yPosition = margin;
+                // Configurar fuente
+                doc.setFont(this.fontFamily);
 
                 // Agregar fondo si existe
                 if (this.backgroundImage) {
                     try {
-                        // Intentar agregar la imagen de fondo
-                        doc.addImage(this.backgroundImage, 'PNG', 0, 0, pageWidth, pageHeight);
-                        console.log('✅ Imagen de fondo agregada');
+                        doc.addImage(this.backgroundImage, 'PNG', 0, 0, 210, 297);
                     } catch (error) {
                         console.warn('⚠️ No se pudo agregar la imagen de fondo:', error);
-                        // Continuar sin fondo
                     }
                 }
 
                 // Agrupar productos por categoría
                 const productsByCategory = this.groupSelectedProductsByCategory();
 
-                // Convertir color hexadecimal a RGB
-                const textColorRGB = this.hexToRgb(this.textColor);
-                const blueColorRGB = this.hexToRgb('#26658C');
-                const greenColorRGB = this.hexToRgb('#28a745');
-                const redColorRGB = this.hexToRgb('#dc3545');
-                const grayColorRGB = this.hexToRgb('#6c757d');
+                // Configurar área de texto
+                let y = this.textArea.y + 5; // Margen interior de 5mm
+                const x = this.textArea.x + 5;
+                const maxWidth = this.textArea.width - 10;
+                const maxHeight = this.textArea.height - 10;
 
-                // Título del PDF
-                doc.setFontSize(20);
-                doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
-                doc.text('MENÚ PERSONALIZADO', pageWidth / 2, yPosition, { align: 'center' });
-                yPosition += 15;
-
-                doc.setFontSize(12);
-                doc.text(`${this.selectedProducts.length} productos seleccionados`, pageWidth / 2, yPosition, { align: 'center' });
-                yPosition += 20;
+                // Convertir colores a RGB
+                const textRGB = this.hexToRgb(this.textColor);
+                const headerRGB = this.hexToRgb(this.headerColor);
+                const priceRGB = this.hexToRgb(this.priceColor);
 
                 // Agregar cada categoría
                 Object.keys(productsByCategory).forEach((category) => {
-                    // Verificar si necesitamos nueva página
-                    if (yPosition > pageHeight - margin - 30) {
-                        doc.addPage();
-                        yPosition = margin;
+                    // Verificar si hay espacio suficiente
+                    if (y > this.textArea.y + maxHeight - 10) {
+                        // Podríamos agregar una nueva página aquí si fuera necesario
+                        return;
                     }
 
-                    // Encabezado de categoría si está habilitado
+                    // Encabezado de categoría
                     if (this.showCategoryHeaders) {
-                        doc.setFontSize(16);
-                        doc.setTextColor(blueColorRGB[0], blueColorRGB[1], blueColorRGB[2]);
-                        doc.text(category, margin, yPosition);
-                        yPosition += 10;
-                        
-                        // Línea decorativa
-                        doc.setDrawColor(blueColorRGB[0], blueColorRGB[1], blueColorRGB[2]);
-                        doc.setLineWidth(0.5);
-                        doc.line(margin, yPosition, pageWidth - margin, yPosition);
-                        yPosition += 10;
+                        doc.setFontSize(this.fontSize + 1);
+                        doc.setTextColor(headerRGB[0], headerRGB[1], headerRGB[2]);
+                        doc.text(category, x, y);
+                        y += this.lineHeight + 1;
                     }
 
                     // Productos de la categoría
-                    productsByCategory[category].forEach((product, index) => {
-                        // Verificar si necesitamos nueva página
-                        if (yPosition > pageHeight - margin - 40) {
-                            doc.addPage();
-                            yPosition = margin;
+                    productsByCategory[category].forEach((product) => {
+                        // Verificar espacio
+                        if (y > this.textArea.y + maxHeight - 5) {
+                            return;
                         }
 
-                        // Nombre del producto
+                        // Texto del producto
                         doc.setFontSize(this.fontSize);
-                        doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
+                        doc.setTextColor(textRGB[0], textRGB[1], textRGB[2]);
                         
                         const productName = product.name;
-                        doc.text(productName, margin, yPosition);
+                        const productPrice = this.includePrices ? `$${(product.price || 0).toFixed(2)}` : '';
                         
-                        // Precio si está habilitado
-                        if (this.includePrices) {
-                            const price = `$${(product.price || 0).toFixed(2)}`;
-                            const priceWidth = doc.getTextWidth(price);
-                            doc.setTextColor(greenColorRGB[0], greenColorRGB[1], greenColorRGB[2]);
-                            doc.text(price, pageWidth - margin - priceWidth, yPosition);
-                            doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
+                        // Dibujar nombre
+                        doc.text(productName, x, y);
+                        
+                        // Dibujar precio si está habilitado
+                        if (this.includePrices && productPrice) {
+                            const priceWidth = doc.getTextWidth(productPrice);
+                            doc.setTextColor(priceRGB[0], priceRGB[1], priceRGB[2]);
+                            doc.text(productPrice, x + maxWidth - priceWidth, y);
+                            doc.setTextColor(textRGB[0], textRGB[1], textRGB[2]);
                         }
                         
-                        yPosition += 8;
-
-                        // Descripción si existe
-                        if (product.description) {
-                            doc.setFontSize(this.fontSize - 2);
-                            const descriptionLines = doc.splitTextToSize(
-                                product.description, 
-                                pageWidth - (2 * margin) - 10
-                            );
-                            
-                            descriptionLines.forEach(line => {
-                                if (yPosition > pageHeight - margin - 10) {
-                                    doc.addPage();
-                                    yPosition = margin;
-                                }
-                                doc.text(line, margin + 5, yPosition);
-                                yPosition += 5;
-                            });
-                            doc.setFontSize(this.fontSize);
-                        }
-
-                        // Indicador de stock
-                        if (product.stock === 0) {
-                            doc.setFontSize(this.fontSize - 2);
-                            doc.setTextColor(redColorRGB[0], redColorRGB[1], redColorRGB[2]);
-                            doc.text('(Agotado)', margin + 5, yPosition);
-                            doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
-                            doc.setFontSize(this.fontSize);
-                            yPosition += 5;
-                        }
-
-                        yPosition += 8;
+                        y += this.lineHeight;
                     });
 
-                    yPosition += 5;
+                    y += 2; // Espacio extra entre categorías
                 });
 
-                // Pie de página
-                doc.setFontSize(10);
-                doc.setTextColor(grayColorRGB[0], grayColorRGB[1], grayColorRGB[2]);
-                doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-
                 // Descargar PDF
-                const fileName = `menu-personalizado-${new Date().toISOString().slice(0, 10)}.pdf`;
+                const fileName = `menu-${new Date().toISOString().slice(0, 10)}.pdf`;
                 doc.save(fileName);
 
                 this.hideLoadingState();
@@ -786,6 +1122,89 @@
                 this.hideLoadingState();
                 this.showNotification('Error al generar PDF: ' + error.message, 'error');
             }
+        }
+
+        previewPDF() {
+            // Mostrar una vista previa en una nueva ventana
+            const previewWindow = window.open('', '_blank');
+            if (!previewWindow) {
+                this.showNotification('Por favor, permite las ventanas emergentes para ver la vista previa', 'warning');
+                return;
+            }
+
+            const previewHTML = `
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Vista Previa del Menú</title>
+                    <style>
+                        body {
+                            font-family: ${this.getFontFamily(this.fontFamily)};
+                            font-size: ${this.fontSize}px;
+                            line-height: ${this.lineHeight}mm;
+                            margin: 0;
+                            padding: ${this.textArea.y}mm ${210 - this.textArea.x - this.textArea.width}mm ${297 - this.textArea.y - this.textArea.height}mm ${this.textArea.x}mm;
+                            background-color: white;
+                            ${this.backgroundImage ? `background-image: url('${this.backgroundImage}'); background-size: 210mm 297mm; background-repeat: no-repeat;` : ''}
+                        }
+                        .category-header {
+                            color: ${this.headerColor};
+                            font-size: ${this.fontSize + 1}px;
+                            font-weight: bold;
+                            margin-bottom: 2mm;
+                        }
+                        .product-item {
+                            margin-bottom: 1mm;
+                        }
+                        .product-name {
+                            display: inline-block;
+                            color: ${this.textColor};
+                        }
+                        .product-price {
+                            float: right;
+                            color: ${this.priceColor};
+                            font-weight: bold;
+                        }
+                        .clearfix::after {
+                            content: "";
+                            clear: both;
+                            display: table;
+                        }
+                    </style>
+                </head>
+                <body>
+                    ${this.renderHTMLPreview()}
+                </body>
+                </html>
+            `;
+
+            previewWindow.document.write(previewHTML);
+            previewWindow.document.close();
+        }
+
+        renderHTMLPreview() {
+            const productsByCategory = this.groupSelectedProductsByCategory();
+            let html = '';
+
+            Object.keys(productsByCategory).forEach(category => {
+                if (this.showCategoryHeaders) {
+                    html += `<div class="category-header">${category}</div>`;
+                }
+                
+                productsByCategory[category].forEach(product => {
+                    html += `
+                        <div class="product-item clearfix">
+                            <span class="product-name">${product.name}</span>
+                            ${this.includePrices ? 
+                                `<span class="product-price">$${(product.price || 0).toFixed(2)}</span>` : ''}
+                        </div>
+                    `;
+                });
+                
+                html += `<div style="margin-bottom: 2mm;"></div>`;
+            });
+
+            return html;
         }
 
         groupSelectedProductsByCategory() {
@@ -803,7 +1222,6 @@
         }
 
         hexToRgb(hex) {
-            // Convertir color hexadecimal a componentes RGB
             hex = hex.replace('#', '');
             
             if (hex.length === 3) {
@@ -817,26 +1235,30 @@
             return [r, g, b];
         }
 
-        // =============================================
-        // UTILIDADES
-        // =============================================
+        renderErrorState(message) {
+            return `
+                <div class="text-center p-5">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle fa-2x mb-3"></i>
+                        <h5>${message}</h5>
+                        <p class="mb-0">Por favor, agrega productos primero.</p>
+                    </div>
+                </div>
+            `;
+        }
 
         showLoadingState(message = 'Procesando...') {
-            // Eliminar cualquier overlay existente
             this.hideLoadingState();
             
             const loadingDiv = document.createElement('div');
             loadingDiv.className = 'pdf-loading-overlay';
             loadingDiv.innerHTML = `
                 <div class="pdf-loading-content">
-                    <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-                        <span class="visually-hidden">Cargando...</span>
-                    </div>
+                    <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;"></div>
                     <p class="mt-3 fs-5">${message}</p>
                 </div>
             `;
             
-            // Aplicar estilos
             Object.assign(loadingDiv.style, {
                 position: 'fixed',
                 top: '0',
@@ -857,54 +1279,18 @@
 
         hideLoadingState() {
             const loadingOverlay = document.querySelector('.pdf-loading-overlay');
-            if (loadingOverlay) {
-                loadingOverlay.remove();
-            }
+            if (loadingOverlay) loadingOverlay.remove();
             document.body.style.overflow = '';
         }
 
         showNotification(message, type = 'info') {
-            // Usar la función global showNotification si existe
             if (typeof window.showNotification === 'function') {
                 window.showNotification(message, type);
                 return;
             }
 
-            // Fallback: usar Bootstrap toast
-            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
-                const toastContainer = document.querySelector('.toast-container');
-                if (!toastContainer) {
-                    const container = document.createElement('div');
-                    container.className = 'toast-container position-fixed top-0 end-0 p-3';
-                    container.style.zIndex = '9999';
-                    document.body.appendChild(container);
-                }
-                
-                const toastId = 'toast-' + Date.now();
-                const toastEl = document.createElement('div');
-                toastEl.id = toastId;
-                toastEl.className = `toast align-items-center text-bg-${type} border-0`;
-                toastEl.innerHTML = `
-                    <div class="d-flex">
-                        <div class="toast-body">
-                            ${message}
-                        </div>
-                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-                    </div>
-                `;
-                
-                document.querySelector('.toast-container').appendChild(toastEl);
-                const toast = new bootstrap.Toast(toastEl);
-                toast.show();
-                
-                // Remover después de que se oculte
-                toastEl.addEventListener('hidden.bs.toast', () => {
-                    toastEl.remove();
-                });
-            } else {
-                // Fallback final
-                alert(`${type.toUpperCase()}: ${message}`);
-            }
+            // Fallback simple
+            alert(`${type.toUpperCase()}: ${message}`);
         }
 
         showError(message) {
@@ -914,9 +1300,6 @@
 
     // Exportar la clase
     window.PDFGenerator = PDFGenerator;
-    console.log('✅ Clase PDFGenerator registrada globalmente');
-
-    // NO crear instancia automáticamente - se creará cuando se necesite
-    // Esto evita conflictos con otras inicializaciones
+    console.log('✅ Clase PDFGenerator Compacto registrada globalmente');
 
 })();
