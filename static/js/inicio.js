@@ -104,8 +104,9 @@ async function obtenerUsuarioActual() {
 }
 
 function configurarFechasPorDefecto() {
-    const hoy = new Date();
-    const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    // Para testing con datos de diciembre 2025
+    const hoy = new Date(2025, 11, 4); // 4 de diciembre de 2025
+    const primerDiaMes = new Date(2025, 11, 1); // 1 de diciembre de 2025
     
     const startDate = document.getElementById('start-date');
     const endDate = document.getElementById('end-date');
@@ -118,6 +119,8 @@ function configurarFechasPorDefecto() {
         endDate.value = hoy.toISOString().split('T')[0];
         dashboardState.fechaFiltros.fin = endDate.value;
     }
+    
+    console.log('📅 Fechas configuradas (Diciembre 2025):', dashboardState.fechaFiltros);
 }
 
 function setupDashboardEventListeners() {
@@ -197,6 +200,7 @@ function updateDateFilters() {
             fin: endDate.value
         };
         
+        console.log('📅 Filtros de fecha actualizados:', dashboardState.fechaFiltros);
         loadDashboardData();
     }
 }
@@ -208,6 +212,13 @@ function updateDateFilters() {
 async function loadDashboardData() {
     try {
         console.log('📥 Cargando datos del dashboard...');
+        console.log('🔍 Estado actual:', {
+            esGeneralAdmin: dashboardState.esGeneralAdmin,
+            clienteFiltro: dashboardState.clienteFiltro,
+            fechaFiltros: dashboardState.fechaFiltros,
+            usuario: dashboardState.usuarioActual
+        });
+        
         showLoadingState();
         
         if (dashboardState.esGeneralAdmin) {
@@ -256,7 +267,7 @@ async function cargarClientesGeneralAdmin() {
                     estado: cliente.is_active ? 'Activo' : 'Inactivo',
                     tipo: 'Negocio'
                 }));
-                console.log(`✅ Encontrados ${dashboardState.clientes.length} clientes`);
+                console.log(`✅ Encontrados ${dashboardState.clientes.length} clientes:`, dashboardState.clientes);
             }
         }
         
@@ -301,7 +312,7 @@ async function cargarClienteUsuario() {
                     tipo: cliente.business_type || 'Negocio'
                 }];
                 dashboardState.clienteSeleccionado = dashboardState.clientes[0];
-                console.log('✅ Cliente cargado:', cliente.business_name);
+                console.log('✅ Cliente cargado:', cliente.business_name, 'ID:', cliente.id);
             }
         }
         
@@ -352,18 +363,31 @@ async function cargarMetricasConsolidadas() {
             return;
         }
         
+        console.log(`🔍 Consultando métricas para ${clientesAConsultar.length} cliente(s)`);
+        
         // Para cada cliente, obtener métricas
         for (const cliente of clientesAConsultar) {
             try {
+                // Construir URL con parámetros de fecha
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
                 // Obtener métricas del cliente
-                const responseMetrics = await fetch(`/api/dashboard/metrics/client/${cliente.id}`);
+                const responseMetrics = await fetch(`/api/dashboard/metrics/client/${cliente.id}?${params.toString()}`);
                 if (responseMetrics.ok) {
                     const data = await responseMetrics.json();
+                    console.log(`📈 Métricas para cliente ${cliente.id}:`, data);
+                    
                     if (data.success) {
                         const metrics = data.metrics;
                         
                         // Sumar métricas
-                        metricasTotales.ingresos += metrics.today_sales || 0;
+                        metricasTotales.ingresos += metrics.total_sales || metrics.today_sales || 0;
                         metricasTotales.ventasHoy += metrics.today_sales || 0;
                         metricasTotales.transaccionesDia += metrics.today_orders || 0;
                         metricasTotales.ticketsAbiertos += metrics.pending_orders || 0;
@@ -374,7 +398,7 @@ async function cargarMetricasConsolidadas() {
                 }
                 
                 // Obtener análisis del cliente para rendimiento
-                const responseAnalytics = await fetch(`/api/dashboard/analytics/client/${cliente.id}`);
+                const responseAnalytics = await fetch(`/api/dashboard/analytics/client/${cliente.id}?${params.toString()}`);
                 if (responseAnalytics.ok) {
                     const data = await responseAnalytics.json();
                     if (data.success && data.analytics) {
@@ -395,7 +419,7 @@ async function cargarMetricasConsolidadas() {
         // Usar datos de contabilidad para métricas avanzadas
         try {
             const datosContabilidad = await window.obtenerDatosParaGrafica?.() || {};
-            metricasTotales.flujoCaja = datosContabilidad.caja || 0;
+            metricasTotales.flujoCaja = datosContabilidad.caja || metricasTotales.ingresos || 0;
             metricasTotales.margenGanancia = 30; // Valor por defecto, debería calcularse
             metricasTotales.eficienciaOperativa = 75; // Valor por defecto
             metricasTotales.rotacionInventario = datosContabilidad.rotacion || 0;
@@ -403,7 +427,11 @@ async function cargarMetricasConsolidadas() {
             console.log('⚠️ No se pudieron obtener datos de contabilidad');
         }
         
+        // Calcular satisfacción (esto sería mejor calcularlo desde las órdenes)
+        metricasTotales.satisfaccion = 95; // Valor por defecto
+        
         dashboardState.metricas = metricasTotales;
+        console.log('📊 Métricas totales calculadas:', metricasTotales);
         renderMetricasPrincipales();
         
     } catch (error) {
@@ -416,19 +444,42 @@ async function cargarMetricasCliente() {
         console.log('📊 Cargando métricas del cliente...');
         
         if (!dashboardState.clienteSeleccionado && !dashboardState.usuarioActual.client_id) {
+            console.log('⚠️ No hay cliente seleccionado ni client_id en usuario');
             return;
         }
         
         const clienteId = dashboardState.clienteSeleccionado?.id || dashboardState.usuarioActual.client_id;
+        console.log(`🔍 Consultando métricas para cliente ID: ${clienteId}`);
+        
+        // Construir URL con parámetros de fecha
+        const params = new URLSearchParams();
+        if (dashboardState.fechaFiltros.inicio) {
+            params.append('start_date', dashboardState.fechaFiltros.inicio);
+        }
+        if (dashboardState.fechaFiltros.fin) {
+            params.append('end_date', dashboardState.fechaFiltros.fin);
+        }
+        
+        console.log(`🌐 URL: /api/dashboard/metrics/client/${clienteId}?${params.toString()}`);
         
         // Obtener métricas del cliente
-        const responseMetrics = await fetch(`/api/dashboard/metrics/client/${clienteId}`);
+        const responseMetrics = await fetch(`/api/dashboard/metrics/client/${clienteId}?${params.toString()}`);
         if (responseMetrics.ok) {
             const data = await responseMetrics.json();
+            console.log('📈 Datos de métricas recibidos:', data);
+            
             if (data.success) {
                 const metrics = data.metrics;
+                console.log('📊 Métricas del API:', {
+                    today_sales: metrics.today_sales,
+                    total_sales: metrics.total_sales,
+                    today_orders: metrics.today_orders,
+                    pending_orders: metrics.pending_orders,
+                    low_stock_products: metrics.low_stock_products,
+                    total_products: metrics.total_products
+                });
                 
-                dashboardState.metricas.ingresos = metrics.today_sales || 0;
+                dashboardState.metricas.ingresos = metrics.total_sales || metrics.today_sales || 0;
                 dashboardState.metricas.ventasHoy = metrics.today_sales || 0;
                 dashboardState.metricas.transaccionesDia = metrics.today_orders || 0;
                 dashboardState.metricas.ticketsAbiertos = metrics.pending_orders || 0;
@@ -436,10 +487,12 @@ async function cargarMetricasCliente() {
                 dashboardState.metricas.stockCritico = metrics.low_stock_products || 0;
                 dashboardState.metricas.totalProductos = metrics.total_products || 0;
             }
+        } else {
+            console.error('❌ Error en la respuesta de métricas:', responseMetrics.status);
         }
         
         // Obtener análisis del cliente para rendimiento
-        const responseAnalytics = await fetch(`/api/dashboard/analytics/client/${clienteId}`);
+        const responseAnalytics = await fetch(`/api/dashboard/analytics/client/${clienteId}?${params.toString()}`);
         if (responseAnalytics.ok) {
             const data = await responseAnalytics.json();
             if (data.success && data.analytics) {
@@ -447,13 +500,13 @@ async function cargarMetricasCliente() {
             }
         }
         
-        // Obtener satisfacción (esto sería mejor calcularlo desde las órdenes)
+        // Calcular satisfacción (esto sería mejor calcularlo desde las órdenes)
         dashboardState.metricas.satisfaccion = 95; // Valor por defecto
         
         // Usar datos de contabilidad para métricas avanzadas
         try {
             const datosContabilidad = await window.obtenerDatosParaGrafica?.() || {};
-            dashboardState.metricas.flujoCaja = datosContabilidad.caja || 0;
+            dashboardState.metricas.flujoCaja = datosContabilidad.caja || dashboardState.metricas.ingresos || 0;
             dashboardState.metricas.margenGanancia = 30;
             dashboardState.metricas.eficienciaOperativa = 75;
             dashboardState.metricas.rotacionInventario = datosContabilidad.rotacion || 0;
@@ -461,6 +514,7 @@ async function cargarMetricasCliente() {
             console.log('⚠️ No se pudieron obtener datos de contabilidad');
         }
         
+        console.log('📊 Métricas finales:', dashboardState.metricas);
         renderMetricasPrincipales();
         
     } catch (error) {
@@ -470,6 +524,7 @@ async function cargarMetricasCliente() {
 
 async function cargarMetricasAvanzadas() {
     try {
+        console.log('📈 Cargando métricas avanzadas...');
         renderMetricasAvanzadas();
     } catch (error) {
         console.error('❌ Error cargando métricas avanzadas:', error);
@@ -524,7 +579,16 @@ async function cargarActividadReciente() {
                 // Para General Admin viendo todos los clientes, obtener actividad de cada uno
                 for (const cliente of dashboardState.clientes.slice(0, 3)) { // Limitar a 3 clientes para no sobrecargar
                     try {
-                        const response = await fetch(`/api/dashboard/activity/client/${cliente.id}`);
+                        // Construir URL con parámetros de fecha
+                        const params = new URLSearchParams();
+                        if (dashboardState.fechaFiltros.inicio) {
+                            params.append('start_date', dashboardState.fechaFiltros.inicio);
+                        }
+                        if (dashboardState.fechaFiltros.fin) {
+                            params.append('end_date', dashboardState.fechaFiltros.fin);
+                        }
+                        
+                        const response = await fetch(`/api/dashboard/activity/client/${cliente.id}?${params.toString()}`);
                         if (response.ok) {
                             const data = await response.json();
                             if (data.success) {
@@ -544,7 +608,15 @@ async function cargarActividadReciente() {
             } else {
                 // Para General Admin viendo un cliente específico
                 const clienteId = parseInt(dashboardState.clienteFiltro);
-                const response = await fetch(`/api/dashboard/activity/client/${clienteId}`);
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/activity/client/${clienteId}?${params.toString()}`);
                 if (response.ok) {
                     const data = await response.json();
                     if (data.success) {
@@ -556,7 +628,15 @@ async function cargarActividadReciente() {
             // Para usuario normal
             const clienteId = dashboardState.usuarioActual.client_id;
             if (clienteId) {
-                const response = await fetch(`/api/dashboard/activity/client/${clienteId}`);
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/activity/client/${clienteId}?${params.toString()}`);
                 if (response.ok) {
                     const data = await response.json();
                     if (data.success) {
@@ -574,6 +654,7 @@ async function cargarActividadReciente() {
         });
         
         dashboardState.actividadReciente = actividades.slice(0, 10);
+        console.log(`📋 ${actividades.length} actividades encontradas`);
         renderActividadReciente();
         
     } catch (error) {
@@ -596,7 +677,15 @@ async function cargarAnalisisClientes() {
         if (dashboardState.esGeneralAdmin && dashboardState.clienteFiltro !== 'all') {
             // Para General Admin viendo un cliente específico
             const clienteId = parseInt(dashboardState.clienteFiltro);
-            const response = await fetch(`/api/dashboard/analytics/client/${clienteId}`);
+            const params = new URLSearchParams();
+            if (dashboardState.fechaFiltros.inicio) {
+                params.append('start_date', dashboardState.fechaFiltros.inicio);
+            }
+            if (dashboardState.fechaFiltros.fin) {
+                params.append('end_date', dashboardState.fechaFiltros.fin);
+            }
+            
+            const response = await fetch(`/api/dashboard/analytics/client/${clienteId}?${params.toString()}`);
             if (response.ok) {
                 const data = await response.json();
                 if (data.success && data.analytics) {
@@ -616,7 +705,15 @@ async function cargarAnalisisClientes() {
             // Para usuario normal
             const clienteId = dashboardState.usuarioActual.client_id;
             if (clienteId) {
-                const response = await fetch(`/api/dashboard/analytics/client/${clienteId}`);
+                const params = new URLSearchParams();
+                if (dashboardState.fechaFiltros.inicio) {
+                    params.append('start_date', dashboardState.fechaFiltros.inicio);
+                }
+                if (dashboardState.fechaFiltros.fin) {
+                    params.append('end_date', dashboardState.fechaFiltros.fin);
+                }
+                
+                const response = await fetch(`/api/dashboard/analytics/client/${clienteId}?${params.toString()}`);
                 if (response.ok) {
                     const data = await response.json();
                     if (data.success && data.analytics) {
