@@ -1,7 +1,14 @@
-// static/js/inicio.js - VERSIÓN FINAL DEFINITIVA CON DATOS REALES
+// =============================================================================
+// DASHBOARD COMPLETO - INTEGRACIÓN TOTAL
+// =============================================================================
+// Este archivo combina:
+// 1. Dashboard principal (inicio.js)
+// 2. Módulo de contabilidad (contabilidad.js)
+// 3. Módulo de reportes Excel (reportes_excel.js)
+// =============================================================================
 
 // =============================================================================
-// CONFIGURACIÓN Y ESTADO
+// CONFIGURACIÓN GLOBAL
 // =============================================================================
 
 let dashboardState = {
@@ -193,7 +200,7 @@ const datosRealesBD = {
 };
 
 // =============================================================================
-// FUNCIONES DE INICIALIZACIÓN
+// FUNCIONES DE INICIALIZACIÓN DEL DASHBOARD
 // =============================================================================
 
 async function initializeDashboard() {
@@ -204,6 +211,10 @@ async function initializeDashboard() {
         setupDashboardEventListeners();
         configurarFechasPorDefecto();
         await loadDashboardData();
+        
+        // Inicializar módulo de reportes Excel
+        inicializarReportesExcel();
+        
         console.log('✅ Dashboard inicializado correctamente');
     } catch (error) {
         console.error('❌ Error inicializando dashboard:', error);
@@ -372,7 +383,7 @@ function updateDateFilters() {
 }
 
 // =============================================================================
-// FUNCIONES PRINCIPALES DE CARGA DE DATOS
+// FUNCIONES PRINCIPALES DE CARGA DE DATOS DEL DASHBOARD
 // =============================================================================
 
 async function loadDashboardData() {
@@ -935,7 +946,7 @@ function formatearFecha(fechaStr) {
 }
 
 // =============================================================================
-// FUNCIONES DE RENDERIZADO
+// FUNCIONES DE RENDERIZADO DEL DASHBOARD
 // =============================================================================
 
 function actualizarSelectorClientes() {
@@ -1155,7 +1166,7 @@ function renderAlertas() {
 }
 
 // =============================================================================
-// FUNCIONES DE UTILIDAD
+// FUNCIONES DE UTILIDAD DEL DASHBOARD
 // =============================================================================
 
 function formatTimeAgo(timestamp) {
@@ -1317,11 +1328,1106 @@ function getNotificationIcon(type) {
 }
 
 // =============================================================================
-// INICIALIZACIÓN
+// MÓDULO DE CONTABILIDAD - FUNCIONES GLOBALES
 // =============================================================================
 
+/**
+ * Obtener valor real del inventario desde API de productos
+ */
+window.obtenerValorInventarioReal = async function() {
+    try {
+        console.log('📦 Calculando valor real del inventario...');
+        const response = await fetch('/api/products');
+        
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const productos = data.products || data || [];
+        
+        let valorTotal = 0;
+        productos.forEach(producto => {
+            const stock = parseInt(producto.stock) || 0;
+            const precio = parseFloat(producto.price) || 0;
+            valorTotal += stock * precio;
+        });
+
+        console.log(`💰 Valor total del inventario: $${valorTotal}`);
+        return valorTotal;
+        
+    } catch (error) {
+        console.error('Error calculando valor inventario:', error);
+        return 0;
+    }
+};
+
+/**
+ * Obtener datos reales de caja, bancos y cuentas por pagar desde compras
+ */
+window.obtenerDatosCajaBancos = async function() {
+    try {
+        console.log('🏦 Cargando datos de caja, bancos y cuentas por pagar...');
+        
+        let caja = 0;
+        let banco = 0;
+        let cuentasPorCobrar = 0;
+        let cuentasPorPagar = 0;
+        let egresosMes = 0;
+
+        // Obtener órdenes de compra para calcular cuentas por pagar y egresos
+        try {
+            const responseCompras = await fetch('/api/compras/ordenes');
+            if (responseCompras.ok) {
+                const dataCompras = await responseCompras.json();
+                const ordenes = dataCompras.ordenes || [];
+                
+                // Calcular cuentas por pagar (estado diferente a 'pagado')
+                const ordenesPorPagar = ordenes.filter(orden => 
+                    orden.estado !== 'pagado' && 
+                    orden.estado !== 'cancelado'
+                );
+                cuentasPorPagar = ordenesPorPagar.reduce((total, orden) => 
+                    total + parseFloat(orden.total || 0), 0
+                );
+
+                // Calcular egresos del mes (estado 'pagado' en el mes actual)
+                const mesActual = new Date().getMonth();
+                const añoActual = new Date().getFullYear();
+                
+                const ordenesPagadasMes = ordenes.filter(orden => {
+                    if (orden.estado !== 'pagado') return false;
+                    
+                    if (orden.fecha) {
+                        const fechaOrden = new Date(orden.fecha);
+                        return fechaOrden.getMonth() === mesActual && 
+                               fechaOrden.getFullYear() === añoActual;
+                    }
+                    return false;
+                });
+                
+                egresosMes = ordenesPagadasMes.reduce((total, orden) => 
+                    total + parseFloat(orden.total || 0), 0
+                );
+
+                console.log(`📊 Cuentas por pagar: $${cuentasPorPagar}, Egresos mes: $${egresosMes}`);
+            }
+        } catch (comprasError) {
+            console.log('⚠️ No se pudieron cargar datos de compras:', comprasError.message);
+        }
+
+        // Obtener movimientos de caja y bancos (si existen)
+        try {
+            const response = await fetch('/api/contabilidad/movimientos?cuenta=110101');
+            if (response.ok) {
+                const data = await response.json();
+                const movimientos = data.movimientos || [];
+                
+                // Calcular saldos
+                movimientos.forEach(mov => {
+                    const monto = parseFloat(mov.monto) || 0;
+                    if (mov.cuenta_debito === '110101') {
+                        caja += monto;
+                    }
+                    if (mov.cuenta_credito === '110101') {
+                        caja -= monto;
+                    }
+                    if (mov.cuenta_debito === '110102') {
+                        banco += monto;
+                    }
+                    if (mov.cuenta_credito === '110102') {
+                        banco -= monto;
+                    }
+                    if (mov.cuenta_debito === '1102') {
+                        cuentasPorCobrar += monto;
+                    }
+                });
+            }
+        } catch (error) {
+            console.log('⚠️ No se pudieron cargar movimientos contables');
+        }
+
+        return {
+            caja: caja,
+            banco: banco,
+            cuentasPorCobrar: cuentasPorCobrar,
+            cuentasPorPagar: cuentasPorPagar,
+            egresosMes: egresosMes
+        };
+        
+    } catch (error) {
+        console.error('Error cargando datos caja/bancos:', error);
+        return { 
+            caja: 0, 
+            banco: 0, 
+            cuentasPorCobrar: 0, 
+            cuentasPorPagar: 0,
+            egresosMes: 0 
+        };
+    }
+};
+
+/**
+ * Obtener órdenes vendidas desde la API
+ */
+window.obtenerOrdenesVendidas = async function() {
+    try {
+        console.log('📋 Obteniendo órdenes vendidas...');
+        
+        let response = await fetch('/api/orders?status=sold');
+        
+        if (!response.ok) {
+            response = await fetch('/api/orders');
+        }
+        
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const ordenes = data.orders || data || [];
+        
+        // Filtrar solo órdenes vendidas con total > 0
+        const ordenesVendidas = ordenes.filter(orden => 
+            orden.status === 'sold' && 
+            parseFloat(orden.total) > 0
+        );
+
+        console.log(`📊 Encontradas ${ordenesVendidas.length} órdenes vendidas`);
+        return ordenesVendidas;
+        
+    } catch (error) {
+        console.error('Error obteniendo órdenes vendidas:', error);
+        return [];
+    }
+};
+
+/**
+ * Obtener total real de ventas
+ */
+window.obtenerTotalVentasReal = async function() {
+    try {
+        console.log('🛒 Calculando total real de ventas...');
+        
+        // Opción 1: Desde órdenes vendidas
+        const ordenes = await window.obtenerOrdenesVendidas();
+        const totalVentas = ordenes.reduce((sum, orden) => sum + parseFloat(orden.total || 0), 0);
+        
+        // Opción 2: Desde movimientos contables de ventas
+        let totalDesdeContabilidad = 0;
+        try {
+            const response = await fetch('/api/contabilidad/movimientos?tipo=ingreso_venta');
+            if (response.ok) {
+                const data = await response.json();
+                const movimientosVentas = data.movimientos || [];
+                totalDesdeContabilidad = movimientosVentas.reduce((sum, mov) => sum + parseFloat(mov.monto || 0), 0);
+            }
+        } catch (e) {
+            console.log('No se pudieron obtener ventas desde contabilidad');
+        }
+
+        // Usar el mayor de los dos valores
+        const total = Math.max(totalVentas, totalDesdeContabilidad);
+        console.log(`💰 Total ventas: $${total} (Desde órdenes: $${totalVentas}, Desde contabilidad: $${totalDesdeContabilidad})`);
+        
+        return {
+            total: total,
+            desdeOrdenes: totalVentas,
+            desdeContabilidad: totalDesdeContabilidad
+        };
+        
+    } catch (error) {
+        console.error('Error calculando total ventas:', error);
+        return { total: 0, desdeOrdenes: 0, desdeContabilidad: 0 };
+    }
+};
+
+/**
+ * Obtener total real de servicios
+ */
+window.obtenerTotalServiciosReal = async function() {
+    try {
+        console.log('🔧 Calculando total real de servicios...');
+        
+        let totalServicios = 0;
+        
+        // Intentar obtener desde contabilidad
+        try {
+            const response = await fetch('/api/contabilidad/movimientos?cuenta_credito=410102');
+            if (response.ok) {
+                const data = await response.json();
+                const movimientosServicios = data.movimientos || [];
+                totalServicios = movimientosServicios.reduce((sum, mov) => sum + parseFloat(mov.monto || 0), 0);
+            }
+        } catch (e) {
+            console.log('No se pudieron obtener servicios desde contabilidad');
+        }
+
+        // Si no hay datos en contabilidad, buscar en órdenes con categoría de servicios
+        if (totalServicios === 0) {
+            const ordenes = await window.obtenerOrdenesVendidas();
+            const ordenesServicios = ordenes.filter(orden => 
+                orden.categoria === 'servicio' || 
+                orden.items?.some(item => item.categoria === 'servicio')
+            );
+            totalServicios = ordenesServicios.reduce((sum, orden) => sum + parseFloat(orden.total || 0), 0);
+        }
+
+        console.log(`💰 Total servicios: $${totalServicios}`);
+        return { total: totalServicios };
+        
+    } catch (error) {
+        console.error('Error calculando total servicios:', error);
+        return { total: 0 };
+    }
+};
+
+/**
+ * Obtener datos para la gráfica
+ */
+window.obtenerDatosParaGrafica = async function() {
+    try {
+        console.log('📊 Obteniendo datos para gráfica...');
+        
+        const [valorInventario, datosVentas, datosServicios, datosCaja] = await Promise.all([
+            window.obtenerValorInventarioReal(),
+            window.obtenerTotalVentasReal(),
+            window.obtenerTotalServiciosReal(),
+            window.obtenerDatosCajaBancos()
+        ]);
+
+        return {
+            ventas: datosVentas.total || 0,
+            servicios: datosServicios.total || 0,
+            inventario: valorInventario || 0,
+            caja: datosCaja.caja || 0,
+            banco: datosCaja.banco || 0,
+            cuentasPorPagar: datosCaja.cuentasPorPagar || 0,
+            egresosMes: datosCaja.egresosMes || 0
+        };
+        
+    } catch (error) {
+        console.error('Error obteniendo datos para gráfica:', error);
+        return { 
+            ventas: 0, 
+            servicios: 0, 
+            inventario: 0, 
+            caja: 0, 
+            banco: 0,
+            cuentasPorPagar: 0,
+            egresosMes: 0
+        };
+    }
+};
+
+/**
+ * Obtener stock total de productos
+ */
+window.obtenerStockTotal = async function() {
+    try {
+        console.log('📦 Calculando stock total...');
+        const response = await fetch('/api/products');
+        
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const productos = data.products || data || [];
+        
+        let totalStock = 0;
+        productos.forEach(producto => {
+            const stock = parseInt(producto.stock) || 0;
+            totalStock += stock;
+        });
+
+        console.log(`📊 Total stock: ${totalStock} productos`);
+        return totalStock;
+        
+    } catch (error) {
+        console.error('Error calculando stock total:', error);
+        return 0;
+    }
+};
+
+// =============================================================================
+// MÓDULO DE REPORTES EXCEL
+// =============================================================================
+
+const REPORTE_CONFIG = {
+    nombreArchivo: 'Reporte_Semanal.xlsx',
+    hojaPrincipal: 'Reporte Semanal',
+    formato: {
+        titulo: 'SEMANA DEL DD - MMM - AAAA',
+        columnas: {
+            ventas: ['FECHA', 'DIA', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL'],
+            categoria1: ['EFECTIVO', 'TRANSFERENCIA', 'TOTAL'],
+            categoria2: ['EFECTIVO', 'TRANSFERENCIA', 'TOTAL'],
+            compras: ['PRODUCTO', 'TOTAL', 'CANTIDAD'],
+            proveedores: ['PROVEEDOR', 'TOTAL', 'Cuentas por Pagar']
+        }
+    }
+};
+
+/**
+ * Inicializar el módulo de reportes Excel
+ */
+function inicializarReportesExcel() {
+    console.log('📊 Inicializando módulo de reportes Excel...');
+    
+    // Crear botón en el dashboard si no existe
+    const botonExistente = document.getElementById('btn-generar-reporte-excel');
+    if (!botonExistente) {
+        crearBotonGenerarReporte();
+    }
+    
+    // Agregar botón en contabilidad si existe
+    agregarBotonEnContabilidad();
+    
+    console.log('✅ Módulo de reportes Excel inicializado');
+}
+
+/**
+ * Crear botón para generar reporte en el dashboard
+ */
+function crearBotonGenerarReporte() {
+    // Buscar contenedor de botones en el dashboard
+    const contenedorBotones = document.querySelector('.filters-row') || 
+                              document.querySelector('.date-filters') ||
+                              document.querySelector('.dashboard-header');
+    
+    if (contenedorBotones) {
+        const boton = document.createElement('button');
+        boton.id = 'btn-generar-reporte-excel';
+        boton.className = 'btn btn-excel update-btn';
+        boton.innerHTML = '<i class="fas fa-file-excel"></i> Generar Reporte Excel';
+        boton.addEventListener('click', generarReporteExcelCompleto);
+        
+        contenedorBotones.appendChild(boton);
+        console.log('✅ Botón de reporte Excel agregado al dashboard');
+    }
+}
+
+/**
+ * Agregar botón en la página de contabilidad
+ */
+function agregarBotonEnContabilidad() {
+    const contenedorContabilidad = document.querySelector('.accounting-header') ||
+                                   document.querySelector('.filters-section') ||
+                                   document.querySelector('.content-header');
+    
+    if (contenedorContabilidad && !document.getElementById('btn-generar-reporte-contabilidad')) {
+        const boton = document.createElement('button');
+        boton.id = 'btn-generar-reporte-contabilidad';
+        boton.className = 'btn btn-excel';
+        boton.innerHTML = '<i class="fas fa-file-excel"></i> Generar Reporte Excel';
+        boton.addEventListener('click', generarReporteExcelCompleto);
+        
+        contenedorContabilidad.appendChild(boton);
+        console.log('✅ Botón de reporte Excel agregado a contabilidad');
+    }
+}
+
+/**
+ * Función principal para generar el reporte Excel
+ */
+async function generarReporteExcelCompleto() {
+    try {
+        console.log('🚀 Iniciando generación de reporte Excel...');
+        
+        // Mostrar estado de carga
+        const boton = event?.currentTarget || document.getElementById('btn-generar-reporte-excel');
+        const textoOriginal = boton?.innerHTML || '';
+        
+        if (boton) {
+            boton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando reporte...';
+            boton.disabled = true;
+        }
+        
+        showNotification('⏳ Generando reporte Excel...', 'info');
+        
+        // Obtener datos de diferentes fuentes
+        const datosReporte = await obtenerDatosParaReporte();
+        
+        if (!datosReporte || !datosReporte.ventas || !datosReporte.compras) {
+            throw new Error('No se pudieron obtener los datos para el reporte');
+        }
+        
+        // Generar el archivo Excel
+        await generarArchivoExcel(datosReporte);
+        
+        showNotification('✅ Reporte Excel generado correctamente', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error generando reporte Excel:', error);
+        showNotification(`❌ Error: ${error.message}`, 'error');
+    } finally {
+        // Restaurar botón
+        const boton = event?.currentTarget || document.getElementById('btn-generar-reporte-excel');
+        if (boton) {
+            boton.innerHTML = '<i class="fas fa-file-excel"></i> Generar Reporte Excel';
+            boton.disabled = false;
+        }
+    }
+}
+
+/**
+ * Obtener todos los datos necesarios para el reporte
+ */
+async function obtenerDatosParaReporte() {
+    console.log('📊 Obteniendo datos para el reporte...');
+    
+    try {
+        // Obtener ventas de la semana (últimos 7 días por defecto)
+        const fechaFin = new Date();
+        const fechaInicio = new Date();
+        fechaInicio.setDate(fechaInicio.getDate() - 6); // Últimos 7 días
+        
+        const ventas = await obtenerVentasPorDia(fechaInicio, fechaFin);
+        const compras = await obtenerComprasDelPeriodo(fechaInicio, fechaFin);
+        const cuentasPorPagar = await obtenerCuentasPorPagar();
+        const datosContabilidad = await window.obtenerDatosParaGrafica?.();
+        
+        // Obtener categorías reales de productos
+        const categorias = await obtenerCategoriasReales();
+        
+        console.log('📊 Datos obtenidos para reporte:', {
+            ventas: ventas.length,
+            compras: compras.length,
+            cuentasPorPagar: cuentasPorPagar.length,
+            categorias: categorias.length
+        });
+        
+        return {
+            ventas: ventas,
+            compras: compras,
+            cuentasPorPagar: cuentasPorPagar,
+            categorias: categorias.slice(0, 2), // Tomar solo 2 categorías para el formato
+            datosContabilidad: datosContabilidad || {},
+            fechas: {
+                inicio: fechaInicio,
+                fin: fechaFin
+            }
+        };
+        
+    } catch (error) {
+        console.error('Error obteniendo datos para reporte:', error);
+        throw error;
+    }
+}
+
+/**
+ * Obtener ventas agrupadas por día
+ */
+async function obtenerVentasPorDia(fechaInicio, fechaFin) {
+    try {
+        console.log('🛍️ Obteniendo ventas por día...');
+        
+        const ordenes = await window.obtenerOrdenesVendidas?.() || [];
+        
+        if (!ordenes || ordenes.length === 0) {
+            console.warn('⚠️ No se encontraron órdenes vendidas');
+            return [];
+        }
+        
+        // Filtrar por fecha
+        const ordenesFiltradas = ordenes.filter(orden => {
+            if (!orden.created_at && !orden.fecha) return false;
+            
+            const fechaOrden = orden.created_at ? new Date(orden.created_at) : new Date(orden.fecha);
+            return fechaOrden >= fechaInicio && fechaOrden <= fechaFin;
+        });
+        
+        // Agrupar por día
+        const ventasPorDia = {};
+        
+        ordenesFiltradas.forEach(orden => {
+            const fecha = orden.created_at ? new Date(orden.created_at) : new Date(orden.fecha);
+            const fechaStr = fecha.toISOString().split('T')[0];
+            const diaSemana = obtenerNombreDia(fecha.getDay());
+            const metodoPago = determinarMetodoPago(orden);
+            const categoria = determinarCategoria(orden);
+            
+            if (!ventasPorDia[fechaStr]) {
+                ventasPorDia[fechaStr] = {
+                    fecha: fechaStr,
+                    dia: diaSemana,
+                    efectivo: 0,
+                    transferencia: 0,
+                    total: 0,
+                    categorias: {}
+                };
+            }
+            
+            const monto = parseFloat(orden.total) || 0;
+            
+            // Agregar por método de pago
+            if (metodoPago === 'efectivo') {
+                ventasPorDia[fechaStr].efectivo += monto;
+            } else if (metodoPago === 'transferencia') {
+                ventasPorDia[fechaStr].transferencia += monto;
+            }
+            
+            ventasPorDia[fechaStr].total += monto;
+            
+            // Agregar por categoría
+            if (!ventasPorDia[fechaStr].categorias[categoria]) {
+                ventasPorDia[fechaStr].categorias[categoria] = {
+                    efectivo: 0,
+                    transferencia: 0,
+                    total: 0
+                };
+            }
+            
+            if (metodoPago === 'efectivo') {
+                ventasPorDia[fechaStr].categorias[categoria].efectivo += monto;
+            } else {
+                ventasPorDia[fechaStr].categorias[categoria].transferencia += monto;
+            }
+            
+            ventasPorDia[fechaStr].categorias[categoria].total += monto;
+        });
+        
+        // Convertir a array y ordenar por fecha
+        const resultado = Object.values(ventasPorDia).sort((a, b) => 
+            new Date(a.fecha) - new Date(b.fecha)
+        );
+        
+        console.log(`📊 Ventas por día obtenidas: ${resultado.length} días`);
+        return resultado;
+        
+    } catch (error) {
+        console.error('Error obteniendo ventas por día:', error);
+        return [];
+    }
+}
+
+/**
+ * Obtener compras del período
+ */
+async function obtenerComprasDelPeriodo(fechaInicio, fechaFin) {
+    try {
+        console.log('📦 Obteniendo compras del período...');
+        
+        // Usar API de compras si existe, sino usar datos de contabilidad
+        let compras = [];
+        
+        try {
+            const response = await fetch('/api/compras/ordenes');
+            if (response.ok) {
+                const data = await response.json();
+                compras = data.ordenes || [];
+                
+                // Filtrar por fecha
+                compras = compras.filter(compra => {
+                    if (!compra.fecha) return false;
+                    const fechaCompra = new Date(compra.fecha);
+                    return fechaCompra >= fechaInicio && fechaCompra <= fechaFin;
+                });
+            }
+        } catch (apiError) {
+            console.log('⚠️ No se pudo obtener compras desde API, usando datos de contabilidad');
+            // Usar datos de egresos como compras
+            const datosCaja = await window.obtenerDatosCajaBancos?.();
+            if (datosCaja && datosCaja.egresosMes > 0) {
+                compras = [{
+                    proveedor: 'Proveedor General',
+                    total: datosCaja.egresosMes,
+                    fecha: fechaFin.toISOString().split('T')[0],
+                    items: [{
+                        nombre: 'Compras Varias',
+                        cantidad: 1,
+                        precio: datosCaja.egresosMes
+                    }]
+                }];
+            }
+        }
+        
+        // Procesar items de compras
+        const comprasProcesadas = [];
+        
+        compras.forEach(compra => {
+            if (compra.items && Array.isArray(compra.items)) {
+                compra.items.forEach(item => {
+                    comprasProcesadas.push({
+                        producto: item.nombre || item.product_name || 'Producto sin nombre',
+                        total: parseFloat(item.precio || item.price || 0) * parseInt(item.cantidad || item.quantity || 1),
+                        cantidad: parseInt(item.cantidad || item.quantity || 1),
+                        proveedor: compra.proveedor || 'Sin proveedor'
+                    });
+                });
+            } else {
+                comprasProcesadas.push({
+                    producto: compra.descripcion || 'Compra General',
+                    total: parseFloat(compra.total || 0),
+                    cantidad: 1,
+                    proveedor: compra.proveedor || 'Sin proveedor'
+                });
+            }
+        });
+        
+        console.log(`📦 Compras obtenidas: ${comprasProcesadas.length} items`);
+        return comprasProcesadas;
+        
+    } catch (error) {
+        console.error('Error obteniendo compras:', error);
+        return [];
+    }
+}
+
+/**
+ * Obtener cuentas por pagar
+ */
+async function obtenerCuentasPorPagar() {
+    try {
+        console.log('💰 Obteniendo cuentas por pagar...');
+        
+        const datosCaja = await window.obtenerDatosCajaBancos?.();
+        
+        if (!datosCaja || datosCaja.cuentasPorPagar === 0) {
+            return [];
+        }
+        
+        // Intentar obtener detalles desde API de compras
+        try {
+            const response = await fetch('/api/compras/ordenes?estado=pagado');
+            if (response.ok) {
+                const data = await response.json();
+                const ordenesPorPagar = data.ordenes?.filter(orden => 
+                    orden.estado !== 'pagado' && orden.estado !== 'cancelado'
+                ) || [];
+                
+                return ordenesPorPagar.map(orden => ({
+                    proveedor: orden.proveedor || 'Proveedor General',
+                    total: parseFloat(orden.total || 0),
+                    estado: orden.estado || 'pendiente'
+                }));
+            }
+        } catch (apiError) {
+            console.log('⚠️ No se pudieron obtener detalles de cuentas por pagar');
+        }
+        
+        // Si no hay API, crear datos básicos
+        return [{
+            proveedor: 'Proveedor General',
+            total: datosCaja.cuentasPorPagar,
+            estado: 'pendiente'
+        }];
+        
+    } catch (error) {
+        console.error('Error obteniendo cuentas por pagar:', error);
+        return [];
+    }
+}
+
+/**
+ * Obtener categorías reales de productos
+ */
+async function obtenerCategoriasReales() {
+    try {
+        console.log('🏷️ Obteniendo categorías reales...');
+        
+        const response = await fetch('/api/products/categories');
+        if (response.ok) {
+            const data = await response.json();
+            return data.categories || data || [];
+        }
+        
+        // Si no hay API, usar categorías por defecto
+        return ['Productos', 'Servicios', 'Otros'];
+        
+    } catch (error) {
+        console.log('⚠️ No se pudieron obtener categorías, usando valores por defecto');
+        return ['Productos', 'Servicios'];
+    }
+}
+
+/**
+ * Determinar método de pago de una orden
+ */
+function determinarMetodoPago(orden) {
+    if (!orden) return 'efectivo';
+    
+    const metodo = (orden.payment_method || '').toLowerCase();
+    
+    if (metodo.includes('transfer') || metodo.includes('banco') || metodo.includes('digital')) {
+        return 'transferencia';
+    }
+    
+    return 'efectivo';
+}
+
+/**
+ * Determinar categoría de una orden
+ */
+function determinarCategoria(orden) {
+    if (!orden) return 'General';
+    
+    // Verificar si tiene items con categoría
+    if (orden.items && Array.isArray(orden.items)) {
+        for (const item of orden.items) {
+            if (item.categoria) {
+                return item.categoria;
+            }
+        }
+    }
+    
+    // Verificar si la orden tiene categoría
+    if (orden.categoria) {
+        return orden.categoria;
+    }
+    
+    // Determinar por nombre del producto
+    if (orden.items && orden.items.length > 0) {
+        const primerItem = orden.items[0];
+        if (primerItem.name) {
+            const nombre = primerItem.name.toLowerCase();
+            if (nombre.includes('servicio') || nombre.includes('mantenimiento') || nombre.includes('reparación')) {
+                return 'Servicios';
+            }
+        }
+    }
+    
+    return 'Productos';
+}
+
+/**
+ * Obtener nombre del día en español
+ */
+function obtenerNombreDia(numeroDia) {
+    const dias = [
+        'DOMINGO', 'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'
+    ];
+    return dias[numeroDia] || 'DESCONOCIDO';
+}
+
+/**
+ * Obtener nombre del mes en español
+ */
+function obtenerNombreMes(numeroMes) {
+    const meses = [
+        'ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN',
+        'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'
+    ];
+    return meses[numeroMes] || 'DESC';
+}
+
+/**
+ * Generar archivo Excel usando SheetJS (xlsx)
+ */
+async function generarArchivoExcel(datos) {
+    return new Promise((resolve, reject) => {
+        try {
+            console.log('📄 Generando archivo Excel...');
+            
+            // Verificar que SheetJS esté disponible
+            if (typeof XLSX === 'undefined') {
+                throw new Error('La biblioteca SheetJS no está cargada. Incluye <script src="https://cdn.sheetjs.com/xlsx-0.19.3/package/dist/xlsx.full.min.js"></script>');
+            }
+            
+            // Crear libro de trabajo
+            const wb = XLSX.utils.book_new();
+            
+            // Preparar datos para la hoja según el formato
+            const datosHoja = prepararDatosParaExcel(datos);
+            
+            // Crear hoja de trabajo
+            const ws = XLSX.utils.aoa_to_sheet(datosHoja);
+            
+            // Agregar estilo básico (ancho de columnas)
+            const wscols = [
+                { wch: 12 }, // FECHA
+                { wch: 10 }, // DIA
+                { wch: 12 }, // EFECTIVO
+                { wch: 15 }, // TRANSFERENCIA
+                { wch: 12 }, // TOTAL
+                { wch: 12 }, // CAT1 EFECTIVO
+                { wch: 15 }, // CAT1 TRANSFERENCIA
+                { wch: 12 }, // CAT1 TOTAL
+                { wch: 12 }, // CAT2 EFECTIVO
+                { wch: 15 }, // CAT2 TRANSFERENCIA
+                { wch: 12 }, // CAT2 TOTAL
+            ];
+            
+            ws['!cols'] = wscols;
+            
+            // Agregar hoja al libro
+            XLSX.utils.book_append_sheet(wb, ws, REPORTE_CONFIG.hojaPrincipal);
+            
+            // Generar archivo
+            const fechaActual = new Date();
+            const nombreArchivo = `Reporte_${fechaActual.getFullYear()}_${fechaActual.getMonth() + 1}_${fechaActual.getDate()}.xlsx`;
+            
+            XLSX.writeFile(wb, nombreArchivo);
+            
+            console.log('✅ Archivo Excel generado:', nombreArchivo);
+            resolve(true);
+            
+        } catch (error) {
+            console.error('❌ Error generando archivo Excel:', error);
+            
+            // Fallback: Generar archivo CSV si XLSX no está disponible
+            try {
+                generarArchivoCSV(datos);
+                resolve(true);
+            } catch (csvError) {
+                reject(csvError);
+            }
+        }
+    });
+}
+
+/**
+ * Preparar datos en formato para Excel según plantilla
+ */
+function prepararDatosParaExcel(datos) {
+    const { ventas, compras, cuentasPorPagar, categorias, fechas } = datos;
+    
+    // Formatear título
+    const fechaInicio = fechas.inicio;
+    const fechaFin = fechas.fin;
+    const titulo = `SEMANA DEL ${fechaInicio.getDate()} - ${obtenerNombreMes(fechaInicio.getMonth())} - ${fechaInicio.getFullYear()} AL ${fechaFin.getDate()} - ${obtenerNombreMes(fechaFin.getMonth())} - ${fechaFin.getFullYear()}`;
+    
+    const filas = [];
+    
+    // ===== SECCIÓN DE VENTAS =====
+    filas.push([titulo]);
+    filas.push([]); // Fila vacía
+    filas.push(['', '', 'VENTAS', '', '', `CATEGORIA 1 (${categorias[0] || 'General'})`, '', '', `CATEGORIA 2 (${categorias[1] || 'Servicios'})`, '', '']);
+    filas.push(['FECHA', 'DIA', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL']);
+    
+    // Agregar filas de ventas por día
+    ventas.forEach(dia => {
+        const cat1 = dia.categorias[categorias[0]] || { efectivo: 0, transferencia: 0, total: 0 };
+        const cat2 = dia.categorias[categorias[1]] || { efectivo: 0, transferencia: 0, total: 0 };
+        
+        filas.push([
+            formatoFechaExcel(dia.fecha),
+            dia.dia,
+            dia.efectivo.toFixed(2),
+            dia.transferencia.toFixed(2),
+            dia.total.toFixed(2),
+            cat1.efectivo.toFixed(2),
+            cat1.transferencia.toFixed(2),
+            cat1.total.toFixed(2),
+            cat2.efectivo.toFixed(2),
+            cat2.transferencia.toFixed(2),
+            cat2.total.toFixed(2)
+        ]);
+    });
+    
+    // Calcular totales
+    const totales = calcularTotalesVentas(ventas, categorias);
+    filas.push([
+        '', 'TOTALES',
+        totales.efectivo.toFixed(2),
+        totales.transferencia.toFixed(2),
+        totales.total.toFixed(2),
+        totales.cat1.efectivo.toFixed(2),
+        totales.cat1.transferencia.toFixed(2),
+        totales.cat1.total.toFixed(2),
+        totales.cat2.efectivo.toFixed(2),
+        totales.cat2.transferencia.toFixed(2),
+        totales.cat2.total.toFixed(2)
+    ]);
+    
+    // Espacio
+    filas.push([]);
+    filas.push([]);
+    
+    // ===== SECCIÓN DE COMPRAS =====
+    filas.push(['DINERO COMPRAS', '', '', '', '', 'PROVEEDORES', 'TOTAL', '', 'CUENTAS POR PAGAR']);
+    filas.push(['PRODUCTO', 'TOTAL', 'CANTIDAD', '', '', 'PROVEEDOR', 'TOTAL', '', 'PROVEEDOR', 'TOTAL']);
+    
+    // Agregar compras
+    compras.forEach((compra, index) => {
+        const proveedorCuenta = cuentasPorPagar[index] || {};
+        
+        filas.push([
+            compra.producto,
+            compra.total.toFixed(2),
+            compra.cantidad,
+            '', '', // Espacio
+            compra.proveedor,
+            compra.total.toFixed(2),
+            '', // Espacio
+            proveedorCuenta.proveedor || '---',
+            proveedorCuenta.total ? proveedorCuenta.total.toFixed(2) : '0.00'
+        ]);
+    });
+    
+    // Total de compras
+    const totalCompras = compras.reduce((sum, c) => sum + c.total, 0);
+    const totalCuentasPorPagar = cuentasPorPagar.reduce((sum, c) => sum + (c.total || 0), 0);
+    
+    filas.push([
+        'TOTAL COMPRAS',
+        totalCompras.toFixed(2),
+        compras.reduce((sum, c) => sum + c.cantidad, 0),
+        '', '', // Espacio
+        'TOTAL PROVEEDORES',
+        totalCompras.toFixed(2),
+        '', // Espacio
+        'TOTAL POR PAGAR',
+        totalCuentasPorPagar.toFixed(2)
+    ]);
+    
+    // Espacio y metadatos
+    filas.push([]);
+    filas.push([]);
+    filas.push(['INFORMACIÓN DEL REPORTE', '', '', '', '', '', '', '', '', '']);
+    filas.push(['Generado el:', new Date().toLocaleString(), '', '', '', '', '', '', '', '']);
+    filas.push(['Total días reportados:', ventas.length, '', '', '', '', '', '', '', '']);
+    filas.push(['Total compras reportadas:', compras.length, '', '', '', '', '', '', '', '']);
+    filas.push(['Total cuentas por pagar:', cuentasPorPagar.length, '', '', '', '', '', '', '', '']);
+    
+    return filas;
+}
+
+/**
+ * Calcular totales de ventas
+ */
+function calcularTotalesVentas(ventas, categorias) {
+    const totales = {
+        efectivo: 0,
+        transferencia: 0,
+        total: 0,
+        cat1: { efectivo: 0, transferencia: 0, total: 0 },
+        cat2: { efectivo: 0, transferencia: 0, total: 0 }
+    };
+    
+    ventas.forEach(dia => {
+        totales.efectivo += dia.efectivo;
+        totales.transferencia += dia.transferencia;
+        totales.total += dia.total;
+        
+        const cat1 = dia.categorias[categorias[0]] || { efectivo: 0, transferencia: 0, total: 0 };
+        const cat2 = dia.categorias[categorias[1]] || { efectivo: 0, transferencia: 0, total: 0 };
+        
+        totales.cat1.efectivo += cat1.efectivo;
+        totales.cat1.transferencia += cat1.transferencia;
+        totales.cat1.total += cat1.total;
+        
+        totales.cat2.efectivo += cat2.efectivo;
+        totales.cat2.transferencia += cat2.transferencia;
+        totales.cat2.total += cat2.total;
+    });
+    
+    return totales;
+}
+
+/**
+ * Formatear fecha para Excel
+ */
+function formatoFechaExcel(fechaStr) {
+    try {
+        const fecha = new Date(fechaStr);
+        return fecha.toLocaleDateString('es-EC');
+    } catch (error) {
+        return fechaStr;
+    }
+}
+
+/**
+ * Fallback: Generar archivo CSV si no hay SheetJS
+ */
+function generarArchivoCSV(datos) {
+    try {
+        console.log('📄 Generando archivo CSV como fallback...');
+        
+        const { ventas } = datos;
+        let contenidoCSV = 'FECHA,DIA,EFECTIVO,TRANSFERENCIA,TOTAL\n';
+        
+        ventas.forEach(dia => {
+            contenidoCSV += `${dia.fecha},${dia.dia},${dia.efectivo.toFixed(2)},${dia.transferencia.toFixed(2)},${dia.total.toFixed(2)}\n`;
+        });
+        
+        // Crear enlace de descarga
+        const blob = new Blob([contenidoCSV], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        
+        link.setAttribute('href', url);
+        link.setAttribute('download', 'Reporte_Ventas.csv');
+        link.style.visibility = 'hidden';
+        
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        console.log('✅ Archivo CSV generado como fallback');
+        return true;
+        
+    } catch (error) {
+        console.error('Error generando CSV:', error);
+        throw error;
+    }
+}
+
+// =============================================================================
+// FUNCIONES GLOBALES Y EVENTOS
+// =============================================================================
+
+// Función para formatear moneda
+function formatearMoneda(monto) {
+    return new Intl.NumberFormat('es-EC', {
+        style: 'currency',
+        currency: 'USD'
+    }).format(monto || 0);
+}
+
+// Agregar estilos CSS para el botón de Excel
+const estilosExcel = document.createElement('style');
+estilosExcel.textContent = `
+    .btn-excel {
+        background: linear-gradient(135deg, #217346 0%, #1e9e5f 100%);
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 4px rgba(33, 115, 70, 0.2);
+    }
+    
+    .btn-excel:hover {
+        background: linear-gradient(135deg, #1b5e3a 0%, #18794a 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(33, 115, 70, 0.3);
+    }
+    
+    .btn-excel:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
+    .btn-excel i {
+        font-size: 18px;
+    }
+    
+    /* Asegurar que el botón se vea bien en diferentes contenedores */
+    .filters-row .btn-excel,
+    .date-filters .btn-excel,
+    .dashboard-header .btn-excel {
+        margin-left: 10px;
+        height: 40px;
+    }
+`;
+
+document.head.appendChild(estilosExcel);
+
+// =============================================================================
+// INICIALIZACIÓN COMPLETA
+// =============================================================================
+
+// Inicializar cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('📄 DOM cargado, inicializando dashboard...');
+    console.log('📄 DOM cargado, inicializando dashboard completo...');
     
     setTimeout(() => {
         initializeDashboard();
@@ -1338,7 +2444,7 @@ window.addEventListener('resize', function() {
 });
 
 // =============================================================================
-// FUNCIONES GLOBALES
+// FUNCIONES GLOBALES PARA ACCESO DESDE HTML
 // =============================================================================
 
 window.actualizarDashboardCompleto = actualizarDashboardCompleto;
@@ -1346,5 +2452,7 @@ window.seleccionarCliente = seleccionarCliente;
 window.logout = logout;
 window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
+window.generarReporteExcelCompleto = generarReporteExcelCompleto;
+window.inicializarReportesExcel = inicializarReportesExcel;
 
-console.log('✅ Módulo dashboard FINAL cargado - DATOS REALES DE BASE DE DATOS');
+console.log('✅ Dashboard completo cargado - Integración de módulos terminada');
