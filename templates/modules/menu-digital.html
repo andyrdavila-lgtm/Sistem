@@ -306,9 +306,18 @@
                 </div>
                 <div class="stats-card">
                     <div class="stats-number" id="mobile-productos-populares">0</div>
-                    <div class="stats-label">Populares</div>
+                    <div class="stats-label">Disponibles</div>
                 </div>
             </div>
+            
+            <div class="sidebar-section">
+                <h3>Categorías</h3>
+                <!-- Se cargarán dinámicamente -->
+                <div id="mobile-sidebar-categories">
+                    <div class="empty-categories">
+                        <small>No hay categorías</small>
+                    </div>
+                </div>
             </div>
             
             <div class="sidebar-section">
@@ -342,7 +351,17 @@
                 </div>
                 <div class="stats-card">
                     <div class="stats-number" id="productos-populares">0</div>
-                    <div class="stats-label">Populares</div>
+                    <div class="stats-label">Disponibles</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Categorías</h3>
+                <!-- Se cargarán dinámicamente -->
+                <div id="sidebar-categories">
+                    <div class="empty-categories">
+                        <small>No hay categorías</small>
+                    </div>
                 </div>
             </div>
             
@@ -557,8 +576,6 @@
             // Sincronizar estadísticas
             document.getElementById('mobile-total-productos').textContent = 
                 document.getElementById('total-productos').textContent;
-            document.getElementById('mobile-categorias-activas').textContent = 
-                document.getElementById('categorias-activas').textContent;
             document.getElementById('mobile-productos-populares').textContent = 
                 document.getElementById('productos-populares').textContent;
             
@@ -1013,5 +1030,4 @@
         window.downloadPDFMenu = downloadPDFMenu;
         window.copyQRUrl = copyQRUrl;
     </script>
-
 {% endblock %}
