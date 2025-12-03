@@ -322,81 +322,174 @@ async function loadOrdersFromBackend() {
 async function loadSalesStats() {
     try {
         console.log('📊 Cargando estadísticas de ventas...');
+        
+        // Primero intentar cargar desde el backend
         const result = await apiCall('/api/sales/stats');
         
         if (result.success && result.stats) {
-            currentSalesState.stats = { ...currentSalesState.stats, ...result.stats };
-            console.log('✅ Estadísticas cargadas desde API');
+            // Combinar con estadísticas locales para asegurar todas las métricas
+            const localStats = calculateLocalStats();
+            currentSalesState.stats = { 
+                ...localStats, 
+                ...result.stats 
+            };
+            console.log('✅ Estadísticas cargadas desde API y combinadas con locales');
         } else {
-            // Calcular estadísticas básicas desde los datos locales
+            // Si no hay datos del backend, calcular solo locales
             calculateLocalStats();
             console.log('ℹ️ Usando estadísticas calculadas localmente');
         }
         
+        // Actualizar display
         updateStatsDisplay();
+        
     } catch (error) {
-        console.log('⚠️ No se pudieron cargar estadísticas, calculando localmente');
+        console.log('⚠️ No se pudieron cargar estadísticas del API, calculando localmente');
         calculateLocalStats();
         updateStatsDisplay();
     }
 }
 
-// Calcular estadísticas locales
-// En la función calculateLocalStats, actualiza:
-function calculateLocalStats() {
-    const orders = currentSalesState.orders;
-    const today = new Date().toDateString();
+// Función para actualizar rápidamente las estadísticas de hoy
+function updateTodayStats() {
+    console.log('🔄 Actualizando estadísticas de hoy...');
     
+    const today = new Date().toDateString();
+    const orders = currentSalesState.orders;
+    
+    // Filtrar órdenes de hoy
     const todayOrders = orders.filter(order => {
-        const orderDate = new Date(order.created_at).toDateString();
-        return orderDate === today;
+        try {
+            if (!order.created_at) return false;
+            const orderDate = new Date(order.created_at).toDateString();
+            return orderDate === today;
+        } catch (error) {
+            return false;
+        }
     });
     
-    currentSalesState.stats = {
+    // Calcular estadísticas de hoy
+    const todayStats = {
         totalSales: todayOrders.length,
-        activeOrders: orders.filter(o => 
-            o.status && o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'sold'
-        ).length,
-        todayRevenue: todayOrders.reduce((sum, order) => sum + (order.total || 0), 0),
-        totalOrders: orders.length,
-        totalRevenue: orders.reduce((sum, order) => sum + (order.total || 0), 0),
-        avgOrderValue: orders.length > 0 ? 
-            orders.reduce((sum, order) => sum + (order.total || 0), 0) / orders.length : 0,
-        pendingOrders: orders.filter(o => o.status === 'pending').length,
-        preparingOrders: orders.filter(o => o.status === 'preparing').length,
-        soldOrders: orders.filter(o => o.status === 'sold').length, // Nueva métrica
-        deliveredOrders: orders.filter(o => o.status === 'delivered').length,
-        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
-    };
-}
-
-// También actualiza updateStatsDisplay para mostrar las órdenes vendidas:
-function updateStatsDisplay() {
-    const stats = currentSalesState.stats;
-    
-    // Actualizar elementos del DOM
-    const statElements = {
-        'total-ventas': stats.totalSales,
-        'pedidos-activos': stats.activeOrders,
-        'ingresos-hoy': `$${stats.todayRevenue.toFixed(2)}`,
-        'total-orders': stats.totalOrders,
-        'total-revenue': `$${stats.totalRevenue.toFixed(2)}`,
-        'avg-prep-time': `${Math.round(stats.avgOrderValue)} min`,
-        'satisfaction-rate': '94%',
-        'pending-orders': stats.pendingOrders,
-        'preparing-orders': stats.preparingOrders,
-        'ready-orders': stats.soldOrders, // Cambiado de readyOrders a soldOrders
-        'delivered-orders': stats.deliveredOrders
+        todayRevenue: todayOrders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0)
     };
     
-    Object.entries(statElements).forEach(([id, value]) => {
+    // Actualizar estado
+    currentSalesState.stats.totalSales = todayStats.totalSales;
+    currentSalesState.stats.todayRevenue = todayStats.todayRevenue;
+    
+    // Actualizar solo elementos de hoy en el sidebar
+    const todayElements = {
+        'total-ventas': todayStats.totalSales || 0,
+        'ingresos-hoy': todayStats.todayRevenue ? `$${todayStats.todayRevenue.toFixed(2)}` : '$0.00'
+    };
+    
+    Object.entries(todayElements).forEach(([id, value]) => {
         const element = document.getElementById(id);
         if (element) {
             element.textContent = value;
         }
     });
+    
+    console.log('✅ Estadísticas de hoy actualizadas:', todayStats);
 }
-
+// Calcular estadísticas locales
+function calculateLocalStats() {
+    const orders = currentSalesState.orders;
+    const today = new Date().toDateString();
+    
+    console.log('📈 Calculando estadísticas locales...');
+    console.log('📋 Total de órdenes:', orders.length);
+    
+    // Filtrar órdenes de hoy
+    const todayOrders = orders.filter(order => {
+        try {
+            if (!order.created_at) return false;
+            const orderDate = new Date(order.created_at).toDateString();
+            return orderDate === today;
+        } catch (error) {
+            console.warn('Error procesando fecha de orden:', order);
+            return false;
+        }
+    });
+    
+    console.log('📅 Órdenes hoy:', todayOrders.length);
+    
+    // Calcular todas las métricas
+    const stats = {
+        // Estadísticas de hoy (sidebar)
+        totalSales: todayOrders.length,
+        activeOrders: orders.filter(o => 
+            o.status && 
+            o.status !== 'delivered' && 
+            o.status !== 'cancelled' && 
+            o.status !== 'sold'
+        ).length,
+        todayRevenue: todayOrders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0),
+        
+        // Estadísticas totales (tarjetas principales)
+        totalOrders: orders.length,
+        totalRevenue: orders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0),
+        avgOrderValue: orders.length > 0 ? 
+            orders.reduce((sum, order) => sum + (parseFloat(order.total) || 0), 0) / orders.length : 0,
+        
+        // Desglose por estado
+        pendingOrders: orders.filter(o => o.status === 'pending').length,
+        preparingOrders: orders.filter(o => o.status === 'preparing').length,
+        soldOrders: orders.filter(o => o.status === 'sold').length,
+        deliveredOrders: orders.filter(o => o.status === 'delivered').length,
+        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
+    };
+    
+    console.log('📊 Estadísticas calculadas:', stats);
+    currentSalesState.stats = stats;
+    
+    return stats;
+}
+// También actualiza updateStatsDisplay para mostrar las órdenes vendidas:
+function updateStatsDisplay() {
+    const stats = currentSalesState.stats;
+    
+    console.log('📊 Actualizando display de estadísticas:', stats);
+    
+    // Actualizar elementos del sidebar izquierdo (Estadísticas de Hoy)
+    const sidebarElements = {
+        'total-ventas': stats.totalSales || 0,
+        'pedidos-activos': stats.activeOrders || 0,
+        'ingresos-hoy': stats.todayRevenue ? `$${stats.todayRevenue.toFixed(2)}` : '$0.00'
+    };
+    
+    // Actualizar tarjetas del módulo principal
+    const moduleElements = {
+        'total-orders': stats.totalOrders || 0,
+        'total-revenue': stats.totalRevenue ? `$${stats.totalRevenue.toFixed(2)}` : '$0.00',
+        'avg-prep-time': stats.avgOrderValue ? `${Math.round(stats.avgOrderValue)} min` : '0 min',
+        'satisfaction-rate': '94%', // Placeholder
+        'pending-orders': stats.pendingOrders || 0,
+        'preparing-orders': stats.preparingOrders || 0,
+        'ready-orders': stats.soldOrders || 0, // Cambiado de readyOrders a soldOrders
+        'delivered-orders': stats.deliveredOrders || 0
+    };
+    
+    // Combinar todos los elementos
+    const allElements = { ...sidebarElements, ...moduleElements };
+    
+    Object.entries(allElements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+            console.log(`✅ Actualizado ${id}: ${value}`);
+        } else {
+            console.warn(`⚠️ Elemento no encontrado: ${id}`);
+        }
+    });
+}
 // =============================================
 // FUNCIÓN HANDLE ORDER SUBMIT CORREGIDA
 // =============================================
@@ -455,6 +548,7 @@ async function handleOrderSubmit(e) {
             body: JSON.stringify(orderData)
         });
 
+        // En handleOrderSubmit, después de crear el pedido exitosamente:
         if (result.success) {
             showNotification('✅ Pedido creado exitosamente', 'success');
             resetOrderForm();
@@ -465,9 +559,14 @@ async function handleOrderSubmit(e) {
                 loadSalesStats()
             ]);
             
+            // Actualizar estadísticas de hoy específicamente
+            updateTodayStats();
+            
             renderRecentOrders();
             updateOrderCounters();
             
+            // Actualizar estadísticas generales
+            updateStatsDisplay();
         } else {
             throw new Error(result.message || 'Error desconocido al crear pedido');
         }
@@ -2580,4 +2679,5 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
