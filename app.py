@@ -12869,13 +12869,16 @@ def superadmin_required(f):
             return jsonify({'success': False, 'message': 'Se requiere rol de superadmin'}), 403
         return f(*args, **kwargs)
     return decorated_function
+    
 @app.route('/api/orders', methods=['GET'])
 @login_required
-def get_orders_by_status():
-    """Obtener órdenes por estado"""
+def get_orders():
+    """Obtener todas las órdenes o filtrar por estado"""
     try:
         client_id = current_user.client_id
         status = request.args.get('status', None)
+        
+        print(f"📋 Obteniendo órdenes para cliente {client_id}, filtro: {status}")
         
         from sqlalchemy import text
         
@@ -12883,40 +12886,33 @@ def get_orders_by_status():
             # Filtrar por estado específico
             query = text("""
                 SELECT 
-                    o.id, o.customer_name, o.customer_phone, o.delivery_address,
-                    o.table_number, o.payment_method, o.total, o.status,
-                    o.created_by, o.created_at, o.updated_at,
-                    o.payment_status, o.delivery_status, o.client_id,
-                    u.name as created_by_name,
-                    COUNT(oi.id) as item_count
-                FROM orders o
-                LEFT JOIN users u ON o.created_by = u.id
-                LEFT JOIN order_items oi ON o.id = oi.order_id
-                WHERE o.client_id = :client_id AND o.status = :status
-                GROUP BY o.id, u.name
-                ORDER BY o.created_at DESC
+                    id, customer_name, customer_phone, delivery_address,
+                    table_number, payment_method, total, status,
+                    created_by, created_at, updated_at,
+                    payment_status, delivery_status, client_id
+                FROM orders 
+                WHERE client_id = :client_id 
+                AND LOWER(status) = LOWER(:status)
+                ORDER BY created_at DESC
             """)
             params = {'client_id': client_id, 'status': status}
         else:
             # Obtener todas las órdenes
             query = text("""
                 SELECT 
-                    o.id, o.customer_name, o.customer_phone, o.delivery_address,
-                    o.table_number, o.payment_method, o.total, o.status,
-                    o.created_by, o.created_at, o.updated_at,
-                    o.payment_status, o.delivery_status, o.client_id,
-                    u.name as created_by_name,
-                    COUNT(oi.id) as item_count
-                FROM orders o
-                LEFT JOIN users u ON o.created_by = u.id
-                LEFT JOIN order_items oi ON o.id = oi.order_id
-                WHERE o.client_id = :client_id
-                GROUP BY o.id, u.name
-                ORDER BY o.created_at DESC
+                    id, customer_name, customer_phone, delivery_address,
+                    table_number, payment_method, total, status,
+                    created_by, created_at, updated_at,
+                    payment_status, delivery_status, client_id
+                FROM orders 
+                WHERE client_id = :client_id
+                ORDER BY created_at DESC
             """)
             params = {'client_id': client_id}
         
         orders_result = db.session.execute(query, params).fetchall()
+        
+        print(f"✅ Encontradas {len(orders_result)} órdenes")
         
         orders = []
         for order in orders_result:
@@ -12954,10 +12950,8 @@ def get_orders_by_status():
                 'total': float(order.total) if order.total else 0.0,
                 'payment_method': order.payment_method,
                 'status': order.status or 'pending',
-                'created_by_name': order.created_by_name or 'Sistema',
                 'created_at': order.created_at.isoformat() if order.created_at else None,
                 'updated_at': order.updated_at.isoformat() if order.updated_at else None,
-                'item_count': order.item_count or 0,
                 'items': items,
                 'payment_status': order.payment_status or 'pending',
                 'delivery_status': order.delivery_status or 'pending'
@@ -12971,13 +12965,14 @@ def get_orders_by_status():
         })
         
     except Exception as e:
-        print(f"❌ Error en get_orders_by_status: {str(e)}")
+        print(f"❌ Error en get_orders: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+        
 @app.route('/api/facturacion/historial-completo', methods=['GET'])
 @login_required
 def historial_facturas_completo():
@@ -24198,6 +24193,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
