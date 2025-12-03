@@ -524,7 +524,16 @@ async function handleOrderSubmit(e) {
             return;
         }
 
-        // Preparar datos para enviar
+        // OBTENER EL USER_ID/CLEINT_ID DEL USUARIO AUTENTICADO
+        // Buscar el userId en diferentes ubicaciones posibles
+        const userId = getAuthenticatedUserId();
+        
+        if (!userId) {
+            showNotification('Error: No se pudo identificar al usuario. Vuelve a iniciar sesión.', 'error');
+            return;
+        }
+
+        // Preparar datos para enviar - INCLUIR USER_ID
         const orderData = {
             customer_name: customerName.value.trim(),
             customer_phone: customerPhone.value.trim(),
@@ -532,6 +541,7 @@ async function handleOrderSubmit(e) {
             table_number: tableNumber ? tableNumber.value : null,
             payment_method: paymentMethod.value,
             total: currentSalesState.currentOrder.total,
+            user_id: userId, // AGREGAR ESTA LÍNEA
             items: currentSalesState.currentOrder.items.map(item => ({
                 product_id: item.product.id,
                 quantity: item.quantity,
@@ -541,6 +551,7 @@ async function handleOrderSubmit(e) {
         };
 
         console.log('📤 Enviando pedido al servidor:', orderData);
+        console.log('👤 User ID enviado:', userId);
 
         // Enviar pedido al backend
         const result = await apiCall('/api/orders', {
@@ -548,7 +559,6 @@ async function handleOrderSubmit(e) {
             body: JSON.stringify(orderData)
         });
 
-        // En handleOrderSubmit, después de crear el pedido exitosamente:
         if (result.success) {
             showNotification('✅ Pedido creado exitosamente', 'success');
             resetOrderForm();
@@ -577,6 +587,70 @@ async function handleOrderSubmit(e) {
     }
 }
 
+// FUNCIÓN PARA OBTENER EL USER_ID DEL USUARIO AUTENTICADO
+function getAuthenticatedUserId() {
+    try {
+        // Buscar el userId en diferentes ubicaciones posibles
+        let userId = null;
+        
+        // 1. Buscar en atributos data del body o contenedor principal
+        const body = document.body;
+        if (body && body.dataset && body.dataset.userId) {
+            userId = parseInt(body.dataset.userId);
+            console.log('✅ User ID encontrado en body data:', userId);
+        }
+        
+        // 2. Buscar en meta tags
+        if (!userId) {
+            const metaUserId = document.querySelector('meta[name="user-id"]');
+            if (metaUserId && metaUserId.content) {
+                userId = parseInt(metaUserId.content);
+                console.log('✅ User ID encontrado en meta tag:', userId);
+            }
+        }
+        
+        // 3. Buscar en input hidden
+        if (!userId) {
+            const hiddenUserId = document.getElementById('user-id');
+            if (hiddenUserId && hiddenUserId.value) {
+                userId = parseInt(hiddenUserId.value);
+                console.log('✅ User ID encontrado en input hidden:', userId);
+            }
+        }
+        
+        // 4. Buscar en variable global (si el backend la inyecta)
+        if (!userId && window.currentUser && window.currentUser.id) {
+            userId = parseInt(window.currentUser.id);
+            console.log('✅ User ID encontrado en window.currentUser:', userId);
+        }
+        
+        // 5. Buscar en localStorage o sessionStorage (como último recurso)
+        if (!userId) {
+            const storedUserId = localStorage.getItem('user_id') || sessionStorage.getItem('user_id');
+            if (storedUserId) {
+                userId = parseInt(storedUserId);
+                console.log('✅ User ID encontrado en storage:', userId);
+            }
+        }
+        
+        if (userId) {
+            return userId;
+        } else {
+            console.error('❌ No se pudo encontrar el user_id en ninguna ubicación');
+            
+            // Para desarrollo/debug, podrías usar un valor por defecto
+            // SOLO PARA DESARROLLO - COMENTAR EN PRODUCCIÓN
+            // console.warn('⚠️ Usando user_id por defecto para desarrollo');
+            // return 4; // El ID del usuario actual según tu descripción
+            
+            return null;
+        }
+        
+    } catch (error) {
+        console.error('❌ Error obteniendo user_id:', error);
+        return null;
+    }
+}
 // =============================================
 // FUNCIONES DE RENDERIZADO
 // =============================================
@@ -2602,6 +2676,7 @@ window.filterOrders = filterOrders;
 window.exportOrderHistory = exportOrderHistory;
 window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
+window.getAuthenticatedUserId = getAuthenticatedUserId;
 
 // Función para reinicialización
 window.reinitializeSalesModule = function() {
@@ -2679,5 +2754,6 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
 
