@@ -60,34 +60,6 @@
         
         <!-- Contenido principal -->
         <main class="dashboard-main">
-            <!-- Top Bar -->
-            <header class="dashboard-topbar">
-                <div class="company-info">
-                    <h1>A&D Empresa</h1>
-                    <p>Gestión de Cocina - <span id="user-name">Usuario</span></p>
-                </div>
-                
-                <div class="search-bar">
-                    <input type="text" placeholder="Buscar recetas, productos...">
-                </div>
-                
-                <nav class="dashboard-tabs">
-                    <button class="tab" onclick="showSection('recetas')">Recetas</button>
-                    <button class="tab" onclick="showSection('inventario')">Inventario</button>
-                    <button class="tab">Reportes</button>
-                </nav>
-                
-                <div class="topbar-actions">
-                    <button class="notification-bell">
-                        <i class="fas fa-bell"></i>
-                        <span class="notification-badge">3</span>
-                    </button>
-                    <button class="logout-btn" onclick="logout()">
-                        <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
-                    </button>
-                </div>
-            </header>
-            
             <!-- Contenido del Módulo -->
             <div class="dashboard-content">
                 <!-- Sección de Recetas -->
@@ -425,4 +397,5 @@
 
 {% block extra_js %}
     <script src="{{ url_for('static', filename='js/recetas_inventario.js') }}"></script>
+
 {% endblock %}
