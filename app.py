@@ -19500,6 +19500,26 @@ def client_admin_user_module_status(user_id, module_id):
             'success': False, 
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+                
+@app.route('/api/facturacion/debug/user', methods=['GET'])
+@login_required
+def debug_current_user():
+    """Depurar información del usuario actual"""
+    try:
+        return jsonify({
+            'success': True,
+            'user': {
+                'id': current_user.id,
+                'username': current_user.username,
+                'client_id': current_user.client_id,
+                'email': current_user.email
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': str(e)
+        }), 500
         
 @app.route('/api/client-admin/user-modules/<int:user_id>/assign-modules', methods=['POST'])
 @login_required
@@ -24193,6 +24213,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
