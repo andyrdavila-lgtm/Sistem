@@ -19,17 +19,21 @@
                 </div>
                 
                 <div class="sidebar-section">
-                    <h3>Estadísticas de Hoy</h3>
+                    <h3>Estadísticas de Hoy 
+                        <button class="refresh-btn" onclick="refreshTodayStats()" title="Actualizar">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </h3>
                     <div class="stats-card">
-                        <div class="stats-number" id="total-ventas">8</div>
+                        <div class="stats-number" id="total-ventas">0</div>
                         <div class="stats-label">Ventas Hoy</div>
                     </div>
                     <div class="stats-card">
-                        <div class="stats-number" id="pedidos-activos">3</div>
+                        <div class="stats-number" id="pedidos-activos">0</div>
                         <div class="stats-label">Pedidos Activos</div>
                     </div>
                     <div class="stats-card">
-                        <div class="stats-number" id="ingresos-hoy">$245.50</div>
+                        <div class="stats-number" id="ingresos-hoy">$0.00</div>
                         <div class="stats-label">Ingresos Hoy</div>
                     </div>
                 </div>
@@ -103,13 +107,6 @@
                             </div>
                             <div class="stat-number" id="avg-prep-time">18 min</div>
                             <div class="stat-label">Tiempo Promedio</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-icon">
-                                <i class="fas fa-star"></i>
-                            </div>
-                            <div class="stat-number" id="satisfaction-rate">94%</div>
-                            <div class="stat-label">Satisfacción</div>
                         </div>
                     </div>
                     
@@ -700,4 +697,5 @@
             }
         }
     </script>
+
     {% endblock %}
