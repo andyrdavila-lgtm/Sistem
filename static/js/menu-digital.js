@@ -1,4 +1,4 @@
-// static/js/menu-digital.js - VERSIÓN CORREGIDA CON ERRORES SOLUCIONADOS
+// static/js/menu-digital.js - VERSIÓN CORREGIDA SIN PDFGenerator DUPLICADO
 
 window.currentProducts = [];
 window.currentCategories = [];
@@ -573,8 +573,6 @@ function handleNewProduct() {
     window.location.href = '/productos?action=create';
 }
 
-// EN menu-digital.js, reemplazar la función handlePreview():
-
 function handlePreview() {
     if (!window.currentProducts || window.currentProducts.length === 0) {
         showNotification('No hay productos para mostrar en la vista previa', 'warning');
@@ -633,7 +631,7 @@ function handlePreview() {
                     gap: 15px;
                     margin-bottom: 20px;
                 ">
-                    <div class="preview-option" onclick="openPreviewModal(); document.getElementById('previewOptionsModal').remove()" style="
+                    <div class="preview-option" onclick="generateQRCode(); document.getElementById('previewOptionsModal').remove()" style="
                         background: #f8f9fa;
                         border-radius: 8px;
                         padding: 20px;
@@ -698,322 +696,6 @@ function handlePreview() {
     document.body.appendChild(modalDiv);
 }
 
-// EN menu-digital.js, agregar al final:
-
-// Funciones globales para el sidebar
-window.handleNewProduct = function() {
-    window.location.href = '/productos?action=create';
-};
-
-window.handleNewCategory = function() {
-    // Verificar si existe el modal de categorías
-    const categoryModal = document.getElementById('categoryModal');
-    if (categoryModal) {
-        // Resetear el formulario
-        const form = document.getElementById('categoryForm');
-        if (form) form.reset();
-        
-        // Establecer título
-        const title = document.getElementById('categoryModalTitle');
-        if (title) title.textContent = 'Nueva Categoría';
-        
-        // Mostrar modal
-        categoryModal.classList.add('show');
-    } else {
-        // Si no hay modal, mostrar notificación
-        showNotification('Función de categorías no disponible', 'info');
-    }
-};
-
-// Función para abrir el generador de PDF personalizado
-window.openPDFGenerator = function() {
-    // Verificar que hay productos
-    if (!window.currentProducts || window.currentProducts.length === 0) {
-        showNotification('No hay productos disponibles para generar PDF', 'warning');
-        return;
-    }
-    
-    // Verificar que el generador de PDF esté disponible
-    if (!window.pdfGenerator || typeof window.pdfGenerator.initializeProductSelector !== 'function') {
-        showNotification('El generador de PDF no está disponible', 'error');
-        return;
-    }
-    
-    // Crear modal para selección de productos
-    const modalHTML = `
-        <div id="pdfSelectionModal" class="pdf-modal" style="
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0,0,0,0.5);
-            z-index: 2000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        ">
-            <div class="modal-content" style="
-                background: white;
-                border-radius: 12px;
-                width: 90%;
-                max-width: 900px;
-                max-height: 80vh;
-                display: flex;
-                flex-direction: column;
-                box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-            ">
-                <div class="modal-header" style="
-                    padding: 20px;
-                    border-bottom: 1px solid #eee;
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    background: linear-gradient(135deg, #26658C 0%, #023859 100%);
-                    color: white;
-                    border-radius: 12px 12px 0 0;
-                ">
-                    <h3 style="margin: 0; font-size: 1.3rem;">
-                        <i class="fas fa-file-pdf"></i> Generar PDF Personalizado
-                    </h3>
-                    <button class="close-modal" onclick="document.getElementById('pdfSelectionModal').remove()" style="
-                        background: none;
-                        border: none;
-                        color: white;
-                        font-size: 1.5rem;
-                        cursor: pointer;
-                    ">
-                        &times;
-                    </button>
-                </div>
-                
-                <div class="modal-body" id="pdfSelectionModalContent" style="
-                    padding: 20px;
-                    overflow-y: auto;
-                    flex: 1;
-                ">
-                    <div style="text-align: center; padding: 40px;">
-                        <i class="fas fa-spinner fa-spin fa-2x" style="color: #26658C;"></i>
-                        <p>Cargando productos...</p>
-                    </div>
-                </div>
-                
-                <div class="modal-footer" style="
-                    padding: 15px 20px;
-                    border-top: 1px solid #eee;
-                    display: flex;
-                    justify-content: space-between;
-                    background: #f8f9fa;
-                    border-radius: 0 0 12px 12px;
-                ">
-                    <button class="btn secondary" onclick="document.getElementById('pdfSelectionModal').remove()" style="
-                        background: #6c757d;
-                        color: white;
-                        border: none;
-                        padding: 10px 20px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                    ">
-                        Cancelar
-                    </button>
-                    <button class="btn" onclick="pdfGenerator.showPDFConfiguration()" style="
-                        background: #26658C;
-                        color: white;
-                        border: none;
-                        padding: 10px 20px;
-                        border-radius: 6px;
-                        cursor: pointer;
-                    ">
-                        Siguiente: Configuración
-                    </button>
-                </div>
-            </div>
-        </div>
-    `;
-    
-    // Crear y agregar el modal
-    const modalDiv = document.createElement('div');
-    modalDiv.innerHTML = modalHTML;
-    document.body.appendChild(modalDiv);
-    
-    // Inicializar el selector de productos
-    setTimeout(() => {
-        if (window.pdfGenerator) {
-            window.pdfGenerator.initializeProductSelector();
-        }
-    }, 100);
-};
-
-// Función para cerrar el modal de selección de PDF
-window.closePDFSelectionModal = function() {
-    const modal = document.getElementById('pdfSelectionModal');
-    if (modal) {
-        modal.remove();
-    }
-};
-
-// Función para generar PDF básico
-window.generateBasicPDF = function() {
-    if (!window.currentProducts || window.currentProducts.length === 0) {
-        showNotification('No hay productos para generar PDF', 'error');
-        return;
-    }
-    
-    showLoadingState('Generando PDF básico...');
-    
-    setTimeout(() => {
-        try {
-            const { jsPDF } = window.jspdf;
-            const doc = new jsPDF();
-            
-            // Agrupar productos por categoría
-            const productsByCategory = {};
-            window.currentProducts.forEach(product => {
-                const category = product.category_name || product.category || 'Sin categoría';
-                if (!productsByCategory[category]) {
-                    productsByCategory[category] = [];
-                }
-                productsByCategory[category].push(product);
-            });
-            
-            let yPosition = 20;
-            const pageWidth = doc.internal.pageSize.width;
-            const margin = 15;
-            
-            // Título
-            doc.setFontSize(20);
-            doc.setTextColor(231, 76, 60);
-            doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
-            yPosition += 10;
-            
-            doc.setFontSize(12);
-            doc.setTextColor(102, 102, 102);
-            doc.text('Menú completo', pageWidth / 2, yPosition, { align: 'center' });
-            yPosition += 15;
-            
-            // Categorías y productos
-            Object.keys(productsByCategory).forEach(category => {
-                if (yPosition > 250) {
-                    doc.addPage();
-                    yPosition = 20;
-                }
-                
-                // Encabezado de categoría
-                doc.setFontSize(16);
-                doc.setTextColor(44, 62, 80);
-                doc.setFillColor(236, 240, 241);
-                doc.rect(margin, yPosition - 5, pageWidth - (2 * margin), 10, 'F');
-                doc.text(category, margin + 5, yPosition + 2);
-                yPosition += 15;
-                
-                // Productos
-                productsByCategory[category].forEach(product => {
-                    if (yPosition > 270) {
-                        doc.addPage();
-                        yPosition = 20;
-                    }
-                    
-                    const price = (product.price || 0).toFixed(2);
-                    const isAvailable = product.stock > 0;
-                    
-                    doc.setFontSize(12);
-                    if (isAvailable) {
-                        doc.setTextColor(44, 62, 80);
-                    } else {
-                        doc.setTextColor(127, 140, 141);
-                    }
-                    
-                    let productName = product.name;
-                    if (!isAvailable) {
-                        productName += ' (Agotado)';
-                    }
-                    
-                    doc.text(productName, margin, yPosition);
-                    
-                    // Precio solo si está disponible
-                    if (isAvailable) {
-                        doc.setTextColor(39, 174, 96);
-                        const priceWidth = doc.getTextWidth('$' + price);
-                        doc.text('$' + price, pageWidth - margin - priceWidth, yPosition);
-                    }
-                    
-                    yPosition += 8;
-                    
-                    // Descripción (si existe)
-                    if (product.description) {
-                        doc.setFontSize(9);
-                        doc.setTextColor(127, 140, 141);
-                        const descLines = doc.splitTextToSize(product.description, pageWidth - (2 * margin) - 10);
-                        descLines.forEach(line => {
-                            if (yPosition > 270) {
-                                doc.addPage();
-                                yPosition = 20;
-                            }
-                            doc.text(line, margin + 5, yPosition);
-                            yPosition += 4;
-                        });
-                        yPosition += 4;
-                    }
-                    
-                    yPosition += 5;
-                });
-                
-                yPosition += 10;
-            });
-            
-            // Pie de página
-            doc.setFontSize(8);
-            doc.setTextColor(127, 140, 141);
-            doc.text('Generado el ' + new Date().toLocaleDateString(), pageWidth / 2, 285, { align: 'center' });
-            
-            doc.save('menu-completo.pdf');
-            hideLoadingState();
-            showNotification('PDF básico generado exitosamente', 'success');
-            
-        } catch (error) {
-            console.error('Error generando PDF básico:', error);
-            hideLoadingState();
-            showNotification('Error al generar PDF: ' + error.message, 'error');
-        }
-    }, 500);
-};
-
-// Función para mostrar estado de carga
-function showLoadingState(message) {
-    const loading = document.createElement('div');
-    loading.className = 'loading-overlay';
-    loading.innerHTML = `
-        <div class="loading-content" style="
-            background: white;
-            padding: 30px;
-            border-radius: 10px;
-            text-align: center;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
-        ">
-            <i class="fas fa-spinner fa-spin fa-2x" style="color: #26658C; margin-bottom: 15px;"></i>
-            <p style="margin: 0; color: #333;">${message}</p>
-        </div>
-    `;
-    loading.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0,0,0,0.5);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 10000;
-    `;
-    document.body.appendChild(loading);
-}
-
-// Función para ocultar estado de carga
-function hideLoadingState() {
-    const loading = document.querySelector('.loading-overlay');
-    if (loading) loading.remove();
-}
 function handleSalesTab() {
     window.location.href = '/ventas';
 }
@@ -1100,40 +782,89 @@ function getNotificationIcon(type) {
 // FUNCIONES PARA PDF PERSONALIZADO
 // =============================================
 
-function openPDFGenerator() {
+// Función para abrir el generador de PDF personalizado
+window.openPDFGenerator = function() {
     // Verificar que hay productos
     if (!window.currentProducts || window.currentProducts.length === 0) {
         showNotification('No hay productos disponibles para generar PDF', 'warning');
         return;
     }
     
-    // Mostrar modal de selección
-    const modal = document.getElementById('pdfSelectionModal');
-    if (modal) {
-        modal.classList.add('show');
-        // Inicializar selector
-        if (window.pdfGenerator) {
+    // Verificar que Bootstrap esté disponible
+    if (typeof bootstrap === 'undefined') {
+        showNotification('Bootstrap no está cargado correctamente', 'error');
+        return;
+    }
+    
+    // Crear modal para selección de productos
+    const modalHTML = `
+        <div class="modal fade" id="pdfSelectionModal" tabindex="-1" aria-labelledby="pdfSelectionModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-xl">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="pdfSelectionModalLabel">
+                            <i class="fas fa-clipboard-check"></i> Seleccionar Productos para PDF
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="pdfSelectionModalContent">
+                            <div class="text-center p-5">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Cargando productos...</span>
+                                </div>
+                                <p class="mt-3">Cargando productos...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" id="btnNextToConfig">
+                            <i class="fas fa-arrow-right"></i> Siguiente: Configuración
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    // Crear y agregar el modal
+    const modalDiv = document.createElement('div');
+    modalDiv.innerHTML = modalHTML;
+    document.body.appendChild(modalDiv);
+    
+    // Mostrar el modal
+    const pdfModal = new bootstrap.Modal(document.getElementById('pdfSelectionModal'));
+    pdfModal.show();
+    
+    // Inicializar el selector de productos
+    setTimeout(() => {
+        if (window.pdfGenerator && typeof window.pdfGenerator.initializeProductSelector === 'function') {
             window.pdfGenerator.initializeProductSelector();
+        } else if (window.PDFGenerator) {
+            // Crear instancia si no existe
+            window.pdfGenerator = new window.PDFGenerator();
+            window.pdfGenerator.initializeProductSelector();
+        } else {
+            showNotification('El generador de PDF no está disponible', 'error');
         }
-    }
-}
+    }, 100);
+};
 
-function closePDFSelectionModal() {
+// Función para cerrar el modal de selección de PDF
+window.closePDFSelectionModal = function() {
     const modal = document.getElementById('pdfSelectionModal');
     if (modal) {
-        modal.classList.remove('show');
+        const modalInstance = bootstrap.Modal.getInstance(modal);
+        if (modalInstance) {
+            modalInstance.hide();
+        }
+        modal.remove();
     }
-}
+};
 
-function closePDFConfigModal() {
-    const modal = document.getElementById('pdfConfigModal');
-    if (modal) {
-        modal.classList.remove('show');
-    }
-}
-
-// Función para PDF básico rápido
-function generateBasicPDF() {
+// Función para generar PDF básico
+window.generateBasicPDF = function() {
     if (!window.currentProducts || window.currentProducts.length === 0) {
         showNotification('No hay productos para generar PDF', 'error');
         return;
@@ -1142,121 +873,133 @@ function generateBasicPDF() {
     showLoadingState('Generando PDF básico...');
     
     setTimeout(() => {
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF();
-        
-        // Agrupar productos por categoría
-        const productsByCategory = {};
-        window.currentProducts.forEach(product => {
-            const category = product.category_name || product.category || 'Sin categoría';
-            if (!productsByCategory[category]) {
-                productsByCategory[category] = [];
-            }
-            productsByCategory[category].push(product);
-        });
-        
-        let yPosition = 20;
-        const pageWidth = doc.internal.pageSize.width;
-        const margin = 15;
-        
-        // Título
-        doc.setFontSize(20);
-        doc.setTextColor(231, 76, 60);
-        doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
-        yPosition += 10;
-        
-        doc.setFontSize(12);
-        doc.setTextColor(102, 102, 102);
-        doc.text('Menú completo', pageWidth / 2, yPosition, { align: 'center' });
-        yPosition += 15;
-        
-        // Categorías y productos
-        Object.keys(productsByCategory).forEach(category => {
-            if (yPosition > 250) {
-                doc.addPage();
-                yPosition = 20;
-            }
+        try {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
             
-            // Encabezado de categoría
-            doc.setFontSize(16);
-            doc.setTextColor(44, 62, 80);
-            doc.setFillColor(236, 240, 241);
-            doc.rect(margin, yPosition - 5, pageWidth - (2 * margin), 10, 'F');
-            doc.text(category, margin + 5, yPosition + 2);
+            // Agrupar productos por categoría
+            const productsByCategory = {};
+            window.currentProducts.forEach(product => {
+                const category = product.category_name || product.category || 'Sin categoría';
+                if (!productsByCategory[category]) {
+                    productsByCategory[category] = [];
+                }
+                productsByCategory[category].push(product);
+            });
+            
+            let yPosition = 20;
+            const pageWidth = doc.internal.pageSize.width;
+            const margin = 15;
+            
+            // Título
+            doc.setFontSize(20);
+            doc.setTextColor(231, 76, 60);
+            doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
+            yPosition += 10;
+            
+            doc.setFontSize(12);
+            doc.setTextColor(102, 102, 102);
+            doc.text('Menú completo', pageWidth / 2, yPosition, { align: 'center' });
             yPosition += 15;
             
-            // Productos
-            productsByCategory[category].forEach(product => {
-                if (yPosition > 270) {
+            // Categorías y productos
+            Object.keys(productsByCategory).forEach(category => {
+                if (yPosition > 250) {
                     doc.addPage();
                     yPosition = 20;
                 }
                 
-                const price = (product.price || 0).toFixed(2);
-                const isAvailable = product.stock > 0;
+                // Encabezado de categoría
+                doc.setFontSize(16);
+                doc.setTextColor(44, 62, 80);
+                doc.setFillColor(236, 240, 241);
+                doc.rect(margin, yPosition - 5, pageWidth - (2 * margin), 10, 'F');
+                doc.text(category, margin + 5, yPosition + 2);
+                yPosition += 15;
                 
-                doc.setFontSize(12);
-                // CORRECCIÓN: Usar operadores ternarios correctamente
-                doc.setTextColor(
-                    isAvailable ? 44 : 127,
-                    isAvailable ? 62 : 140, 
-                    isAvailable ? 80 : 141
-                );
-                let productName = product.name;
-                if (!isAvailable) productName += ' (Agotado)';
-                
-                doc.text(productName, margin, yPosition);
-                
-                // Precio
-                if (isAvailable) {
-                    doc.setTextColor(39, 174, 96);
-                    const priceWidth = doc.getTextWidth(`$${price}`);
-                    doc.text(`$${price}`, pageWidth - margin - priceWidth, yPosition);
-                }
-                
-                yPosition += 8;
-                
-                // Descripción
-                if (product.description) {
-                    doc.setFontSize(9);
-                    doc.setTextColor(127, 140, 141);
-                    const descLines = doc.splitTextToSize(product.description, pageWidth - (2 * margin) - 10);
-                    descLines.forEach(line => {
-                        if (yPosition > 270) {
-                            doc.addPage();
-                            yPosition = 20;
-                        }
-                        doc.text(line, margin + 5, yPosition);
+                // Productos
+                productsByCategory[category].forEach(product => {
+                    if (yPosition > 270) {
+                        doc.addPage();
+                        yPosition = 20;
+                    }
+                    
+                    const price = (product.price || 0).toFixed(2);
+                    const isAvailable = product.stock > 0;
+                    
+                    doc.setFontSize(12);
+                    doc.setTextColor(
+                        isAvailable ? 44 : 127,
+                        isAvailable ? 62 : 140,
+                        isAvailable ? 80 : 141
+                    );
+                    let productName = product.name;
+                    if (!isAvailable) productName += ' (Agotado)';
+                    
+                    doc.text(productName, margin, yPosition);
+                    
+                    // Precio
+                    if (isAvailable) {
+                        doc.setTextColor(39, 174, 96);
+                        const priceWidth = doc.getTextWidth(`$${price}`);
+                        doc.text(`$${price}`, pageWidth - margin - priceWidth, yPosition);
+                    }
+                    
+                    yPosition += 8;
+                    
+                    // Descripción
+                    if (product.description) {
+                        doc.setFontSize(9);
+                        doc.setTextColor(127, 140, 141);
+                        const descLines = doc.splitTextToSize(product.description, pageWidth - (2 * margin) - 10);
+                        descLines.forEach(line => {
+                            if (yPosition > 270) {
+                                doc.addPage();
+                                yPosition = 20;
+                            }
+                            doc.text(line, margin + 5, yPosition);
+                            yPosition += 4;
+                        });
                         yPosition += 4;
-                    });
-                    yPosition += 4;
-                }
+                    }
+                    
+                    yPosition += 5;
+                });
                 
-                yPosition += 5;
+                yPosition += 10;
             });
             
-            yPosition += 10;
-        });
-        
-        // Pie de página
-        doc.setFontSize(8);
-        doc.setTextColor(127, 140, 141);
-        doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, 285, { align: 'center' });
-        
-        doc.save('menu-completo.pdf');
-        hideLoadingState();
-        showNotification('PDF básico generado exitosamente', 'success');
-        
+            // Pie de página
+            doc.setFontSize(8);
+            doc.setTextColor(127, 140, 141);
+            doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, 285, { align: 'center' });
+            
+            doc.save('menu-completo.pdf');
+            hideLoadingState();
+            showNotification('PDF básico generado exitosamente', 'success');
+            
+        } catch (error) {
+            console.error('Error generando PDF básico:', error);
+            hideLoadingState();
+            showNotification('Error al generar PDF: ' + error.message, 'error');
+        }
     }, 500);
-}
+};
 
+// Función para mostrar estado de carga
 function showLoadingState(message) {
     const loading = document.createElement('div');
     loading.className = 'loading-overlay';
     loading.innerHTML = `
-        <div class="loading-content">
-            <i class="fas fa-spinner fa-spin fa-2x"></i>
-            <p>${message}</p>
+        <div class="loading-content" style="
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        ">
+            <i class="fas fa-spinner fa-spin fa-2x" style="color: #26658C; margin-bottom: 15px;"></i>
+            <p style="margin: 0; color: #333;">${message}</p>
         </div>
     `;
     loading.style.cssText = `
@@ -1265,16 +1008,16 @@ function showLoadingState(message) {
         left: 0;
         width: 100%;
         height: 100%;
-        background: rgba(0,0,0,0.7);
+        background: rgba(0,0,0,0.5);
         display: flex;
         align-items: center;
         justify-content: center;
         z-index: 10000;
-        color: white;
     `;
     document.body.appendChild(loading);
 }
 
+// Función para ocultar estado de carga
 function hideLoadingState() {
     const loading = document.querySelector('.loading-overlay');
     if (loading) loading.remove();
@@ -1340,6 +1083,122 @@ window.closeCategoryModal = function() {
     }
 };
 
+// Función para generar código QR
+window.generateQRCode = function() {
+    showLoadingState('Generando código QR...');
+    
+    setTimeout(() => {
+        try {
+            // URL del menú público
+            const menuUrl = window.location.origin + '/menu-publico';
+            
+            // Crear elemento para el QR
+            const qrContainer = document.createElement('div');
+            qrContainer.id = 'qr-code-container';
+            qrContainer.style.cssText = `
+                text-align: center;
+                padding: 20px;
+                background: white;
+                border-radius: 10px;
+                margin: 20px auto;
+                max-width: 400px;
+            `;
+            
+            qrContainer.innerHTML = `
+                <h3 style="color: #26658C; margin-bottom: 20px;">
+                    <i class="fas fa-qrcode"></i> Código QR del Menú
+                </h3>
+                <div id="qrcode"></div>
+                <p style="margin-top: 20px; color: #666;">
+                    Los clientes pueden escanear este código para ver el menú completo
+                </p>
+                <div style="margin-top: 20px;">
+                    <button class="btn" onclick="downloadQRCode()" style="
+                        background: #26658C;
+                        color: white;
+                        border: none;
+                        padding: 10px 20px;
+                        border-radius: 6px;
+                        cursor: pointer;
+                        margin-right: 10px;
+                    ">
+                        <i class="fas fa-download"></i> Descargar QR
+                    </button>
+                    <button class="btn secondary" onclick="copyQRUrl()" style="
+                        background: #6c757d;
+                        color: white;
+                        border: none;
+                        padding: 10px 20px;
+                        border-radius: 6px;
+                        cursor: pointer;
+                    ">
+                        <i class="fas fa-copy"></i> Copiar URL
+                    </button>
+                </div>
+            `;
+            
+            // Agregar al body
+            document.body.appendChild(qrContainer);
+            
+            // Generar QR usando la librería
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(document.getElementById("qrcode"), {
+                    text: menuUrl,
+                    width: 200,
+                    height: 200,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            } else {
+                qrContainer.querySelector('#qrcode').innerHTML = `
+                    <div style="padding: 40px; background: #f8f9fa; border-radius: 8px;">
+                        <p>URL del menú:</p>
+                        <p><strong>${menuUrl}</strong></p>
+                        <p><small>La librería QRCode no está disponible</small></p>
+                    </div>
+                `;
+            }
+            
+            hideLoadingState();
+            
+            // Guardar URL para copiar
+            window.qrMenuUrl = menuUrl;
+            
+            showNotification('Código QR generado exitosamente', 'success');
+            
+        } catch (error) {
+            console.error('Error generando QR:', error);
+            hideLoadingState();
+            showNotification('Error al generar código QR: ' + error.message, 'error');
+        }
+    }, 500);
+};
+
+// Función para descargar código QR
+window.downloadQRCode = function() {
+    const qrCanvas = document.querySelector('#qrcode canvas');
+    if (qrCanvas) {
+        const link = document.createElement('a');
+        link.download = 'menu-digital-qr.png';
+        link.href = qrCanvas.toDataURL('image/png');
+        link.click();
+        showNotification('QR descargado exitosamente', 'success');
+    }
+};
+
+// Función para copiar URL del menú
+window.copyQRUrl = function() {
+    if (window.qrMenuUrl) {
+        navigator.clipboard.writeText(window.qrMenuUrl).then(() => {
+            showNotification('URL copiada al portapapeles', 'success');
+        }).catch(err => {
+            console.error('Error al copiar URL: ', err);
+            showNotification('Error al copiar URL', 'error');
+        });
+    }
+};
+
 // Asegurar que las funciones del sidebar estén disponibles
 window.viewProductsInCategory = viewProductsInCategory;
 window.editProduct = editProduct;
@@ -1355,7 +1214,6 @@ window.handleInventoryTab = handleInventoryTab;
 window.initializeDigitalMenuModule = initializeDigitalMenuModule;
 window.openPDFGenerator = openPDFGenerator;
 window.closePDFSelectionModal = closePDFSelectionModal;
-window.closePDFConfigModal = closePDFConfigModal;
 window.generateBasicPDF = generateBasicPDF;
 window.getPlaceholderImage = getPlaceholderImage;
 window.showNotification = showNotification;
@@ -1373,9 +1231,6 @@ window.deleteCategory = function(id, name) {
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de menú digital...');
     
-    // Inicializar generador de PDF
-    window.pdfGenerator = new PDFGenerator();
-    
     // Inicializar módulo
     initializeDigitalMenuModule();
     
@@ -1388,6 +1243,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+    
+    // Asegurar que pdfGenerator esté disponible globalmente
+    if (window.PDFGenerator && !window.pdfGenerator) {
+        window.pdfGenerator = new window.PDFGenerator();
+        console.log('✅ PDF Generator inicializado globalmente');
+    }
 });
-
-
