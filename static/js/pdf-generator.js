@@ -1,5 +1,5 @@
 // static/js/pdf-generator.js - Generador de PDF profesional para menús digitales
-// Versión: 2.0 - Editor en ventana completa
+// Versión: 2.1 - Corregido superposición texto-precio
 
 (function() {
     'use strict';
@@ -774,226 +774,6 @@
                         <input type="color" class="form-control form-control-color" id="headerColor" value="${this.headerColor}">
                     </div>
                     
-                    <div class="mb-3">
-                        <label class="form-label d-flex align-items-center justify-content-between">
-                            <span>Precios</span>
-                            <span class="color-preview" id="priceColorPreview" style="background: ${this.priceColor};"></span>
-                        </label>
-                        <input type="color" class="form-control form-control-color" id="priceColor" value="${this.priceColor}">
-                    </div>
-                </div>
-                
-                <!-- Separación texto-precio -->
-                <div class="config-section">
-                    <h5><i class="fas fa-arrows-alt-h"></i> Separación texto-precio</h5>
-                    
-                    <div class="form-range-container mb-3">
-                        <label class="form-label d-block mb-2">Distancia del precio</label>
-                        <input type="range" class="form-range" id="priceSpacing" min="20" max="100" value="${this.priceSpacing}">
-                        <span class="form-range-value" id="priceSpacingValue">${this.priceSpacing}mm</span>
-                    </div>
-                    <div class="form-text">
-                        Distancia desde el borde derecho del área de texto donde aparecen los precios
-                    </div>
-                </div>
-                
-                <!-- Opciones -->
-                <div class="config-section">
-                    <h5><i class="fas fa-cog"></i> Opciones</h5>
-                    
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="showCategoryHeaders" checked>
-                        <label class="form-check-label" for="showCategoryHeaders">
-                            Mostrar encabezados de categorías
-                        </label>
-                    </div>
-                    
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="includePrices" checked>
-                        <label class="form-check-label" for="includePrices">
-                            Mostrar precios
-                        </label>
-                    </div>
-                </div>
-                
-                <!-- Fondo -->
-                <div class="config-section">
-                    <h5><i class="fas fa-image"></i> Fondo</h5>
-                    
-                    <div class="mb-3">
-                        <label class="form-label mb-2">Subir imagen de fondo:</label>
-                        <input type="file" class="form-control" id="backgroundUpload" accept="image/*">
-                        <div class="form-text mt-2">
-                            <i class="fas fa-info-circle me-1"></i>
-                            PNG o JPG. Tamaño recomendado: 210×297mm (A4)
-                        </div>
-                    </div>
-                    
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-outline-danger btn-sm flex-grow-1" id="btnClearBackground">
-                            <i class="fas fa-trash-alt me-1"></i> Quitar fondo
-                        </button>
-                        <button class="btn btn-outline-info btn-sm" id="btnTestTextArea">
-                            <i class="fas fa-expand-alt me-1"></i> Ajustar área
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Botones de acción -->
-            <div class="action-buttons">
-                <div class="d-grid gap-2">
-                    <button class="btn btn-primary btn-full" id="btnGeneratePDF">
-                        <i class="fas fa-file-pdf me-2"></i> Generar PDF
-                    </button>
-                    <button class="btn btn-outline-secondary btn-full" id="btnCloseEditor">
-                        <i class="fas fa-times me-2"></i> Cerrar Editor
-                    </button>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Panel de vista previa derecho -->
-        <div class="preview-panel">
-            <div class="preview-header">
-                <h5><i class="fas fa-eye me-2"></i> Vista Previa</h5>
-                <div>
-                    <span class="badge bg-info">
-                        <i class="fas fa-box me-1"></i>
-                        <span id="previewProductCount">${this.selectedProducts.length}</span> productos
-                    </span>
-                </div>
-            </div>
-            
-            <div class="preview-content">
-                <!-- Contenedor principal de vista previa -->
-                <div class="page-preview-container" id="pagePreviewContainer">
-                    <div class="page-preview" id="pagePreview">
-                        <!-- Imagen de fondo -->
-                        <img id="backgroundImage" src="" alt="Fondo del menú">
-                        
-                        <!-- Área de texto (arrastrable y redimensionable) -->
-                        <div class="text-area-overlay" id="textAreaOverlay"
-                             style="left: ${this.textArea.x}mm; 
-                                    top: ${this.textArea.y}mm; 
-                                    width: ${this.textArea.width}mm; 
-                                    height: ${this.textArea.height}mm;">
-                            
-                            <!-- Manijas de redimensionamiento -->
-                            <div class="resize-handle resize-nw"></div>
-                            <div class="resize-handle resize-ne"></div>
-                            <div class="resize-handle resize-sw"></div>
-                            <div class="resize-handle resize-se"></div>
-                            
-                            <div class="text-area-label">
-                                <i class="fas fa-arrows-alt me-1"></i> Área de texto
-                            </div>
-                        </div>
-                        
-                        <!-- Vista previa del texto -->
-                        <div class="text-preview" id="textPreview"
-                             style="left: ${this.textArea.x + 5}mm; 
-                                    top: ${this.textArea.y + 5}mm;
-                                    width: ${this.textArea.width - 10}mm; 
-                                    height: ${this.textArea.height - 10}mm;">
-                            ${this.renderTextPreview()}
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Controles de zoom -->
-                <div class="zoom-controls">
-                    <button class="btn" id="btnZoomOut" title="Alejar">
-                        <i class="fas fa-search-minus"></i>
-                    </button>
-                    <button class="btn" id="btnZoomReset" title="Tamaño real">
-                        100%
-                    </button>
-                    <button class="btn" id="btnZoomIn" title="Acercar">
-                        <i class="fas fa-search-plus"></i>
-                    </button>
-                </div>
-                
-                <!-- Indicador de tamaño -->
-                <div class="page-size-indicator">
-                    <i class="fas fa-expand-alt me-1"></i>
-                    210 × 297 mm (A4)
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        // Scripts serán inyectados después
-    </script>
-</body>
-</html>
-            `;
-        }
-
-        setupFullscreenEditor() {
-            if (!this.editorWindow) return;
-
-            const doc = this.editorWindow.document;
-            const win = this.editorWindow;
-
-            // Guardar referencia al generador en la ventana
-            win.pdfGenerator = this;
-
-            // Inyectar scripts CORREGIDOS
-            const script = doc.createElement('script');
-            script.textContent = `
-                (function() {
-                    'use strict';
-                    
-                    const generator = window.pdfGenerator;
-                    if (!generator) {
-                        console.error('Generador no disponible');
-                        return;
-                    }
-                    
-                    // Función para convertir hex a RGB
-                    function hexToRgb(hex) {
-                        hex = hex.replace('#', '');
-                        
-                        if (hex.length === 3) {
-                            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-                        }
-                        
-                        const r = parseInt(hex.substring(0, 2), 16);
-                        const g = parseInt(hex.substring(2, 4), 16);
-                        const b = parseInt(hex.substring(4, 6), 16);
-                        
-                        return [r, g, b];
-                    }
-                    
-                    // Inicializar controles
-                    const fontSizeInput = document.getElementById('fontSize');
-                    const fontSizeValue = document.getElementById('fontSizeValue');
-                    
-                    if (fontSizeInput && fontSizeValue) {
-                        fontSizeInput.value = generator.fontSize;
-                        fontSizeValue.textContent = generator.fontSize;
-                        
-                        fontSizeInput.addEventListener('input', (e) => {
-                            generator.fontSize = parseFloat(e.target.value);
-                            fontSizeValue.textContent = generator.fontSize;
-                            generator.updateEditorPreview();
-                        });
-                    }
-                    
-                    // Familia de fuente
-                    const fontFamilySelect = document.getElementById('fontFamily');
-                    if (fontFamilySelect) {
-                        fontFamilySelect.value = generator.fontFamily;
-                        fontFamilySelect.addEventListener('change', (e) => {
-                            generator.fontFamily = e.target.value;
-                            generator.updateEditorPreview();
-                        });
-                    }
-                    
-                    // Espaciado entre líneas
-                    const lineHeightInput = document.getElementById('lineHeight');
                     const lineHeightValue = document.getElementById('lineHeightValue');
                     
                     if (lineHeightInput && lineHeightValue) {
@@ -1320,7 +1100,7 @@
             textPreview.style.width = (this.textArea.width - (padding * 2)) + 'mm';
             textPreview.style.height = (this.textArea.height - (padding * 2)) + 'mm';
             
-            // Actualizar estilos de texto
+            // Actualizar estilos de texto base
             textPreview.style.fontFamily = this.getFontFamily(this.fontFamily);
             textPreview.style.fontSize = this.fontSize + 'px';
             textPreview.style.color = this.textColor;
@@ -1328,20 +1108,6 @@
             
             // Actualizar contenido
             textPreview.innerHTML = this.renderTextPreview();
-            
-            // Aplicar colores específicos
-            setTimeout(() => {
-                const categoryHeaders = textPreview.querySelectorAll('.category-header-preview');
-                categoryHeaders.forEach(header => {
-                    header.style.color = this.headerColor;
-                });
-                
-                const productPrices = textPreview.querySelectorAll('.product-price-preview');
-                productPrices.forEach(price => {
-                    price.style.color = this.priceColor;
-                    price.style.right = this.priceSpacing + 'mm';
-                });
-            }, 10);
         }
 
         renderTextPreview() {
@@ -1354,19 +1120,22 @@
 
             Object.keys(productsByCategory).forEach(category => {
                 if (this.showCategoryHeaders) {
-                    html += `<div class="category-header-preview" style="margin-bottom: ${this.lineHeight}mm;">${category}</div>`;
+                    html += `<div class="category-header-preview" style="margin-bottom: ${this.lineHeight}mm; color: ${this.headerColor}; font-weight: bold; font-size: ${parseFloat(this.fontSize) + 1}px;">${category}</div>`;
                 }
                 
                 productsByCategory[category].forEach(product => {
                     const price = (product.price || 0).toFixed(2);
+                    const maxNameWidth = `calc(100% - ${this.priceSpacing}mm - 10px)`;
                     
                     html += `
-                        <div class="product-item-preview" style="height: ${this.lineHeight}mm; margin-bottom: 1px;">
-                            <span class="product-name-preview">${product.name}</span>
+                        <div class="product-item-preview" style="position: relative; min-height: ${this.lineHeight}mm; margin-bottom: 1px;">
+                            <div class="product-name-preview" style="position: absolute; left: 0; width: ${maxNameWidth}; word-wrap: break-word; font-size: ${this.fontSize}px; line-height: ${this.lineHeight}mm;">
+                                ${product.name}
+                            </div>
                     `;
                     
                     if (this.includePrices) {
-                        html += `<span class="product-price-preview">$${price}</span>`;
+                        html += `<div class="product-price-preview" style="position: absolute; right: 0; width: ${this.priceSpacing}mm; text-align: right; font-weight: bold; font-size: ${this.fontSize}px; line-height: ${this.lineHeight}mm; color: ${this.priceColor};">$${price}</div>`;
                     }
                     
                     html += `</div>`;
@@ -1388,14 +1157,14 @@
         }
 
         // =============================================
-        // GENERACIÓN DE PDF
+        // GENERACIÓN DE PDF - CORREGIDA
         // =============================================
 
         async generateCompactPDF() {
             console.log('🔄 Generando PDF compacto...');
             
             if (this.selectedProducts.length === 0) {
-                this.showNotification('Selecciona al menos un producto', 'warning');
+                this.showNotification('Debes seleccionar al menos un producto', 'warning');
                 return;
             }
 
@@ -1450,7 +1219,6 @@
                 Object.keys(productsByCategory).forEach((category) => {
                     // Verificar si hay espacio suficiente en la página
                     if (y > this.textArea.y + this.textArea.height - 15) {
-                        // Podríamos agregar una nueva página aquí si fuera necesario
                         return;
                     }
 
@@ -1459,7 +1227,7 @@
                         doc.setFontSize(this.fontSize + 1);
                         doc.setTextColor(headerRGB[0], headerRGB[1], headerRGB[2]);
                         doc.text(category, x, y);
-                        y += this.lineHeight + 1;
+                        y += this.lineHeight + 2;
                     }
 
                     // Productos de la categoría
@@ -1476,22 +1244,40 @@
                         const productName = product.name;
                         const productPrice = this.includePrices ? `$${(product.price || 0).toFixed(2)}` : '';
                         
-                        // Dibujar nombre del producto
-                        doc.text(productName, x, y);
+                        // Calcular ancho disponible para el nombre del producto
+                        // Restamos el espacio para el precio más un margen de 5mm
+                        const priceWidth = this.includePrices ? doc.getTextWidth(productPrice) : 0;
+                        const availableWidth = maxWidth - this.priceSpacing - 5;
                         
-                        // Dibujar precio si está habilitado
+                        // Dividir el nombre en líneas si es muy largo
+                        const nameLines = doc.splitTextToSize(productName, availableWidth);
+                        
+                        // Dibujar primera línea del nombre
+                        doc.text(nameLines[0], x, y);
+                        
+                        // Dibujar precio (alineado a la derecha)
                         if (this.includePrices && productPrice) {
-                            const priceWidth = doc.getTextWidth(productPrice);
-                            const priceX = x + maxWidth - this.priceSpacing;
                             doc.setTextColor(priceRGB[0], priceRGB[1], priceRGB[2]);
+                            const priceX = x + maxWidth - priceWidth;
                             doc.text(productPrice, priceX, y);
                             doc.setTextColor(textRGB[0], textRGB[1], textRGB[2]);
                         }
                         
-                        y += this.lineHeight;
+                        // Si hay más líneas, dibujarlas debajo (sin precio)
+                        if (nameLines.length > 1) {
+                            for (let i = 1; i < nameLines.length; i++) {
+                                y += this.lineHeight;
+                                if (y > this.textArea.y + this.textArea.height - 10) {
+                                    break;
+                                }
+                                doc.text(nameLines[i], x, y);
+                            }
+                        }
+                        
+                        y += this.lineHeight + 1; // Espacio entre productos
                     });
 
-                    y += 2; // Espacio extra entre categorías
+                    y += 3; // Espacio extra entre categorías
                 });
 
                 // Descargar PDF
@@ -1572,7 +1358,7 @@
                 height: '100%',
                 backgroundColor: 'rgba(0, 0, 0, 0.7)',
                 display: 'flex',
-                alignItems: 'center',
+                align-items: 'center',
                 justifyContent: 'center',
                 zIndex: '99999',
                 color: 'white'
