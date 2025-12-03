@@ -1454,6 +1454,19 @@ generarListaPedidosHTML(pedidos) {
                                         <label>Email</label>
                                         <input type="email" class="form-control" id="email-cliente" placeholder="cliente@ejemplo.com">
                                     </div>
+                                    <div class="form-group">
+                                        <label>Forma de Pago *</label>
+                                        <select class="form-control" id="forma-pago" required>
+                                            <option value="01">Sin utilización del sistema financiero</option>
+                                            <option value="15">Compensación de deudas</option>
+                                            <option value="16">Tarjeta de débito</option>
+                                            <option value="17">Dinero electrónico</option>
+                                            <option value="18">Tarjeta prepago</option>
+                                            <option value="19">Tarjeta de crédito</option>
+                                            <option value="20" selected>Otros con utilización del sistema financiero</option>
+                                            <option value="21">Endoso de títulos</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
 
@@ -1911,6 +1924,7 @@ generarListaPedidosHTML(pedidos) {
 
             // **CONFIGURAR PAGO**
             const pago = new this.Pago();
+            pago.formaPago = document.getElementById('forma-pago').value;
             pago.total = total.toFixed(2);
             facturaSRI.infoFactura.pagos.pago.push(pago);
 
@@ -3533,6 +3547,7 @@ generarListaPedidosHTML(pedidos) {
 
             // **CONFIGURAR PAGO**
             const pago = new this.Pago();
+            pago.formaPago = document.getElementById('forma-pago').value;
             pago.total = total.toFixed(2);
             facturaSRI.infoFactura.pagos.pago.push(pago);
 
@@ -5505,4 +5520,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
 });
+
 
