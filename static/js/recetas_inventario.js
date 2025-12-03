@@ -70,11 +70,21 @@ async function apiCall(url, options = {}) {
         
     } catch (error) {
         console.error(`❌ Error en API call ${url}:`, error);
-        // No mostrar notificación para endpoints que no existen
-        // Solo mostrar para errores de productos que son esenciales
+        
+        // Manejo específico para diferentes endpoints
         if (url.includes('/api/products')) {
             showNotification('Error de comunicación: ' + error.message, 'error');
         }
+        
+        // Para endpoints que pueden no existir, retornar estructura vacía
+        if (url.includes('/api/recipes') && !options.method) {
+            return { success: true, recipes: [] };
+        }
+        
+        if (url.includes('/api/inventory/history')) {
+            return { success: true, history: [] };
+        }
+        
         throw error;
     }
 }
@@ -90,36 +100,24 @@ async function loadProducts() {
         
         products = result.products || [];
         
-        // Filtrar materias primas de forma más flexible
+        // Filtrar materias primas basado en categoría
         rawMaterials = products.filter(p => {
             if (!p.category) return false;
             
-            // Convertir a minúsculas y eliminar espacios
             const category = p.category.toLowerCase().trim();
             
-            // Buscar coincidencias para materias primas
             return category.includes('materia') || 
                    category.includes('prima') ||
                    category.includes('ingrediente') ||
                    category.includes('raw') ||
                    category.includes('material') ||
-                   // Si tienes un campo específico para identificar materias primas
-                   (p.is_raw_material === true) ||
-                   // Si el precio es muy bajo (posible materia prima)
-                   (p.price && p.price < 2.00) ||
-                   // Categorías específicas que puedas tener
                    category === 'insumo' ||
                    category === 'mp' ||
-                   category === 'materiaprima';
+                   (p.price && p.price < 2.00);
         });
         
         console.log(`✅ Productos cargados: ${products.length}`);
         console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
-        
-        // Si no hay materias primas, mostrar advertencia
-        if (rawMaterials.length === 0) {
-            console.warn('⚠️ No se encontraron materias primas según los filtros');
-        }
         
         updateProductSelectors();
         updateInventoryTable();
@@ -130,7 +128,6 @@ async function loadProducts() {
         console.error('❌ Error al cargar productos:', error);
         showNotification('Error al cargar productos. Revisa tu conexión.', 'error');
         
-        // Sin datos de respaldo - array vacío
         products = [];
         rawMaterials = [];
         
@@ -1185,7 +1182,7 @@ function updateHistoryTable() {
     const tbody = document.getElementById('history-body');
     
     if (!tbody) {
-        console.error('❌ No se encontró el tbody de historial');
+        console.log('ℹ️ No se encontró tabla de historial en el HTML');
         return;
     }
     
@@ -1207,7 +1204,7 @@ function updateHistoryTable() {
     // Ordenar por fecha (más reciente primero)
     const sortedHistory = [...inventoryHistory].sort((a, b) => 
         new Date(b.created_at) - new Date(a.created_at)
-    ).slice(0, 50); // Mostrar solo los últimos 50
+    ).slice(0, 50);
     
     sortedHistory.forEach(movement => {
         const row = document.createElement('tr');
