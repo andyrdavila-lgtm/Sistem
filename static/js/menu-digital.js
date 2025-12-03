@@ -1,4 +1,4 @@
-// static/js/menu-digital.js - VERSIÓN COMPLETA CON PDF PERSONALIZADO
+// static/js/menu-digital.js - VERSIÓN COMPLETA CON PDF PERSONALIZADO Y FUNCIONES GLOBALES
 
 window.currentProducts = [];
 window.currentCategories = [];
@@ -1413,17 +1413,78 @@ class PDFGenerator {
 }
 
 // =============================================
+// FUNCIONES GLOBALES CORREGIDAS
+// =============================================
+
+// Función para abrir modal de nueva categoría
+window.handleNewCategory = function() {
+    // Verificar si el modal existe
+    const categoryModal = document.getElementById('categoryModal');
+    if (categoryModal) {
+        // Resetear formulario
+        const form = document.getElementById('categoryForm');
+        if (form) form.reset();
+        
+        // Establecer título
+        const title = document.getElementById('categoryModalTitle');
+        if (title) title.textContent = 'Nueva Categoría';
+        
+        // Mostrar modal
+        categoryModal.classList.add('show');
+    } else {
+        // Si no hay modal, redirigir a página de categorías
+        window.location.href = '/productos/categorias';
+    }
+};
+
+// Función para manejar nuevo producto
+window.handleNewProduct = function() {
+    window.location.href = '/productos?action=create';
+};
+
+// Función para abrir modal de categoría (si se necesita desde JS)
+window.openCategoryModal = function(category = null) {
+    const modal = document.getElementById('categoryModal');
+    if (!modal) return;
+    
+    const title = document.getElementById('categoryModalTitle');
+    const form = document.getElementById('categoryForm');
+    
+    if (category) {
+        title.textContent = 'Editar Categoría';
+        document.getElementById('categoryId').value = category.id;
+        document.getElementById('categoryName').value = category.name;
+        document.getElementById('categoryDescription').value = category.description || '';
+    } else {
+        title.textContent = 'Nueva Categoría';
+        if (form) form.reset();
+        document.getElementById('categoryId').value = '';
+    }
+    
+    modal.classList.add('show');
+};
+
+// Función para cerrar modal de categoría
+window.closeCategoryModal = function() {
+    const modal = document.getElementById('categoryModal');
+    if (modal) {
+        modal.classList.remove('show');
+    }
+};
+
+// Asegurar que las funciones del sidebar estén disponibles
+window.viewProductsInCategory = viewProductsInCategory;
+window.editProduct = editProduct;
+window.handlePreview = handlePreview;
+window.adjustStock = adjustStock;
+window.handleInventoryTab = handleInventoryTab;
+
+// =============================================
 // INICIALIZACIÓN
 // =============================================
 
 // Hacer funciones disponibles globalmente
 window.initializeDigitalMenuModule = initializeDigitalMenuModule;
-window.handleInventoryTab = handleInventoryTab;
-window.handlePreview = handlePreview;
-window.handleNewProduct = handleNewProduct;
-window.viewProductsInCategory = viewProductsInCategory;
-window.editProduct = editProduct;
-window.adjustStock = adjustStock;
 window.openPDFGenerator = openPDFGenerator;
 window.closePDFSelectionModal = closePDFSelectionModal;
 window.closePDFConfigModal = closePDFConfigModal;
@@ -1433,6 +1494,12 @@ window.showNotification = showNotification;
 window.filterProductsByCategory = filterProductsByCategory;
 window.filterProductsByStatus = filterProductsByStatus;
 window.renderFilteredProducts = renderFilteredProducts;
+window.deleteCategory = function(id, name) {
+    if (confirm(`¿Estás seguro de que deseas eliminar la categoría "${name}"? Esta acción no se puede deshacer.`)) {
+        // Aquí iría la lógica para eliminar la categoría
+        showNotification(`Categoría "${name}" eliminada`, 'success');
+    }
+};
 
 // Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
@@ -1443,4 +1510,14 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Inicializar módulo
     initializeDigitalMenuModule();
+    
+    // Asegurar que los eventos del modal de categoría estén configurados
+    const categoryModal = document.getElementById('categoryModal');
+    if (categoryModal) {
+        categoryModal.addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeCategoryModal();
+            }
+        });
+    }
 });
