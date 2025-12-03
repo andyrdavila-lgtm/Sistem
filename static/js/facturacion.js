@@ -1171,6 +1171,7 @@ class FacturacionSRI {
         try {
             console.log('📋 Cargando pedidos VENDIDOS para facturar...');
             
+            // ✅ CAMBIAR: Usar status=sold en lugar de status=sold
             const response = await fetch('/api/orders?status=sold');
             if (!response.ok) {
                 throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
@@ -1182,7 +1183,9 @@ class FacturacionSRI {
             if (result.success) {
                 // Filtrar solo pedidos que NO estén ya facturados
                 this.pedidosListos = (result.orders || []).filter(pedido => 
-                    pedido.status !== 'Facturado' && pedido.status !== 'FACTURADO'
+                    pedido.status !== 'Facturado' && 
+                    pedido.status !== 'FACTURADO' &&
+                    pedido.status !== 'facturado'
                 );
                 console.log(`✅ ${this.pedidosListos.length} pedidos vendidos cargados (no facturados)`);
             } else {
@@ -1320,6 +1323,7 @@ generarListaPedidosHTML(pedidos) {
             this.pedidoSeleccionado = this.pedidosListos.find(p => p.id === pedidoId);
             
             if (!this.pedidoSeleccionado) {
+                // Si no está en la lista, cargar desde el servidor
                 const response = await fetch(`/api/orders/${pedidoId}`);
                 if (!response.ok) {
                     throw new Error('Error al cargar detalles del pedido');
@@ -1333,18 +1337,53 @@ generarListaPedidosHTML(pedidos) {
                 }
             }
     
-            // ✅ VERIFICAR que el pedido no esté ya FACTURADO
-            if (this.pedidoSeleccionado.status === 'Facturado' || 
-                this.pedidoSeleccionado.status === 'FACTURADO') {
-                this.mostrarNotificacion('❌ Este pedido ya está FACTURADO y no se puede editar', 'error');
+            // ✅ VERIFICAR que el pedido esté en estado VENDIDO (sold)
+            const estadoPedido = this.pedidoSeleccionado.status?.toLowerCase();
+            if (estadoPedido !== 'sold' && estadoPedido !== 'vendido') {
+                this.mostrarNotificacion(
+                    '⚠️ Solo se pueden facturar pedidos en estado VENDIDO (sold)', 
+                    'warning'
+                );
                 return;
             }
     
-            // ✅ VERIFICAR que el pedido esté en estado VENDIDO (sold)
-            if (this.pedidoSeleccionado.status !== 'sold' && 
-                this.pedidoSeleccionado.status !== 'SOLD' &&
-                this.pedidoSeleccionado.status !== 'vendido') {
-                this.mostrarNotificacion('⚠️ Solo se pueden facturar pedidos en estado VENDIDO (sold)', 'warning');
+            // ✅ VERIFICAR que el pedido no esté ya FACTURADO
+            if (estadoPedido === 'facturado' || 
+                this.pedidoSeleccionado.status === 'Facturado' || 
+                this.pedidoSeleccionado.status === 'FACTURADO') {
+                this.mostrarNotificacion(
+                    '❌ Este pedido ya está FACTURADO y no se puede editar', 
+                    'error'
+                );
+                return;
+            }
+    
+            // ✅ VERIFICAR que tenga items
+            if (!this.pedidoSeleccionado.items || this.pedidoSeleccionado.items.length === 0) {
+                this.mostrarNotificacion(
+                    '⚠️ Este pedido no tiene productos. No se puede facturar.', 
+                    'warning'
+                );
+                return;
+            }
+    
+            // ✅ VERIFICAR que tenga un total mayor a 0
+            if (!this.pedidoSeleccionado.total || this.pedidoSeleccionado.total <= 0) {
+                this.mostrarNotificacion(
+                    '⚠️ Este pedido tiene un total inválido (0 o negativo).', 
+                    'warning'
+                );
+                return;
+            }
+    
+            // ✅ VERIFICAR datos del cliente
+            if (!this.pedidoSeleccionado.customer_name || 
+                !this.pedidoSeleccionado.customer_phone ||
+                !this.pedidoSeleccionado.delivery_address) {
+                this.mostrarNotificacion(
+                    '⚠️ Este pedido tiene información del cliente incompleta.', 
+                    'warning'
+                );
                 return;
             }
     
@@ -1353,7 +1392,7 @@ generarListaPedidosHTML(pedidos) {
     
         } catch (error) {
             console.error('Error seleccionando pedido:', error);
-            this.mostrarNotificacion('Error al seleccionar pedido', 'error');
+            this.mostrarNotificacion(`Error al seleccionar pedido: ${error.message}`, 'error');
         }
     }
     mostrarFormularioFacturacionCompleto() {
@@ -5466,3 +5505,4 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
 });
+
