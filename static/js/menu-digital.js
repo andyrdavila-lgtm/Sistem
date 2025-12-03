@@ -107,21 +107,6 @@ function showMainContent() {
                 <h3>Cargando productos...</h3>
             </div>
         </div>
-
-        <!-- Gestión de Categorías -->
-        <div class="categories-section">
-            <div class="section-header">
-                <h2><i class="fas fa-tags"></i> Categorías de Productos</h2>
-                <div class="header-actions">
-                </div>
-            </div>
-            <div class="categories-grid">
-                <div class="empty-state">
-                    <i class="fas fa-tags"></i>
-                    <h3>Cargando categorías...</h3>
-                </div>
-            </div>
-        </div>
     `;
     
     // Re-configurar event listeners
@@ -686,4 +671,5 @@ window.adjustStock = adjustStock;
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de menú digital...');
     initializeDigitalMenuModule();
+
 });
