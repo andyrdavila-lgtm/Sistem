@@ -12939,7 +12939,7 @@ def get_orders():
                     'price': float(item.price) if item.price else 0.0,
                     'subtotal': float(item.price * item.quantity) if item.price else 0.0,
                     'category': getattr(item, 'category', None),
-                    'brand': getattr(item, 'brand', None) 
+                    'brand': getattr(item, 'brand', None),
                     'sku': item.sku
                 })
             
@@ -24215,6 +24215,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
