@@ -637,12 +637,6 @@ function getAuthenticatedUserId() {
             return userId;
         } else {
             console.error('❌ No se pudo encontrar el user_id en ninguna ubicación');
-            
-            // Para desarrollo/debug, podrías usar un valor por defecto
-            // SOLO PARA DESARROLLO - COMENTAR EN PRODUCCIÓN
-            // console.warn('⚠️ Usando user_id por defecto para desarrollo');
-            // return 4; // El ID del usuario actual según tu descripción
-            
             return null;
         }
         
@@ -950,8 +944,20 @@ async function loadOrderHistory() {
     } catch (error) {
         console.error('❌ Error cargando historial de pedidos:', error);
         showNotification('Error al cargar historial de pedidos', 'error');
-        // Mostrar datos de ejemplo para desarrollo
-        renderOrderHistoryWithSampleData();
+        
+        // Mostrar estado vacío en lugar de datos de ejemplo
+        const orderHistoryTable = document.getElementById('order-history-table');
+        if (orderHistoryTable) {
+            orderHistoryTable.innerHTML = `
+                <tr>
+                    <td colspan="8" class="empty-state">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <p>Error al cargar el historial</p>
+                        <small>Por favor, intenta nuevamente</small>
+                    </td>
+                </tr>
+            `;
+        }
     }
 }
 
@@ -1066,46 +1072,6 @@ function exportOrderHistory() {
         console.error('❌ Error exportando historial:', error);
         showNotification('Error al exportar historial', 'error');
     }
-}
-
-// Datos de ejemplo para desarrollo
-function renderOrderHistoryWithSampleData() {
-    const orderHistoryTable = document.getElementById('order-history-table');
-    if (!orderHistoryTable) return;
-    
-    const sampleOrders = [
-        {
-            id: 1001,
-            customer_name: 'Juan Pérez',
-            table_number: 'Mesa 1',
-            items: [{}, {}, {}],
-            total: 45.50,
-            status: 'delivered',
-            created_at: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-            id: 1002,
-            customer_name: 'María García',
-            table_number: 'Mesa 3',
-            items: [{}, {}],
-            total: 32.75,
-            status: 'delivered',
-            created_at: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString()
-        },
-        {
-            id: 1003,
-            customer_name: 'Carlos López',
-            table_number: 'Barra',
-            items: [{}],
-            total: 18.00,
-            status: 'cancelled',
-            created_at: new Date().toISOString()
-        }
-    ];
-    
-    currentSalesState.orders = sampleOrders;
-    renderOrderHistory();
-    showNotification('Mostrando datos de ejemplo para desarrollo', 'info');
 }
 
 // Reimprimir pedido
@@ -2754,6 +2720,3 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
-
-
-
