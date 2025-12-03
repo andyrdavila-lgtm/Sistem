@@ -940,7 +940,7 @@
             // Guardar referencia al generador en la ventana
             win.pdfGenerator = this;
 
-            // Inyectar scripts
+            // Inyectar scripts CORREGIDOS
             const script = doc.createElement('script');
             script.textContent = `
                 (function() {
@@ -952,364 +952,350 @@
                         return;
                     }
                     
-                    // Inicializar controles
-                    generator.initializeEditorControls();
+                    // Función para convertir hex a RGB
+                    function hexToRgb(hex) {
+                        hex = hex.replace('#', '');
+                        
+                        if (hex.length === 3) {
+                            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+                        }
+                        
+                        const r = parseInt(hex.substring(0, 2), 16);
+                        const g = parseInt(hex.substring(2, 4), 16);
+                        const b = parseInt(hex.substring(4, 6), 16);
+                        
+                        return [r, g, b];
+                    }
                     
-                    // Configurar eventos del área de texto
-                    generator.setupTextAreaInteraction();
+                    // Inicializar controles
+                    const fontSizeInput = document.getElementById('fontSize');
+                    const fontSizeValue = document.getElementById('fontSizeValue');
+                    
+                    if (fontSizeInput && fontSizeValue) {
+                        fontSizeInput.value = generator.fontSize;
+                        fontSizeValue.textContent = generator.fontSize;
+                        
+                        fontSizeInput.addEventListener('input', (e) => {
+                            generator.fontSize = parseFloat(e.target.value);
+                            fontSizeValue.textContent = generator.fontSize;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Familia de fuente
+                    const fontFamilySelect = document.getElementById('fontFamily');
+                    if (fontFamilySelect) {
+                        fontFamilySelect.value = generator.fontFamily;
+                        fontFamilySelect.addEventListener('change', (e) => {
+                            generator.fontFamily = e.target.value;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Espaciado entre líneas
+                    const lineHeightInput = document.getElementById('lineHeight');
+                    const lineHeightValue = document.getElementById('lineHeightValue');
+                    
+                    if (lineHeightInput && lineHeightValue) {
+                        lineHeightInput.value = generator.lineHeight;
+                        lineHeightValue.textContent = generator.lineHeight;
+                        
+                        lineHeightInput.addEventListener('input', (e) => {
+                            generator.lineHeight = parseFloat(e.target.value);
+                            lineHeightValue.textContent = generator.lineHeight;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Configurar controles de color
+                    const setupColorControl = (inputId, previewId, propertyName) => {
+                        const input = document.getElementById(inputId);
+                        const preview = document.getElementById(previewId);
+                        
+                        if (input && preview) {
+                            input.value = generator[propertyName];
+                            preview.style.backgroundColor = generator[propertyName];
+                            
+                            input.addEventListener('input', (e) => {
+                                generator[propertyName] = e.target.value;
+                                preview.style.backgroundColor = e.target.value;
+                                generator.updateEditorPreview();
+                            });
+                        }
+                    };
+                    
+                    setupColorControl('textColor', 'textColorPreview', 'textColor');
+                    setupColorControl('headerColor', 'headerColorPreview', 'headerColor');
+                    setupColorControl('priceColor', 'priceColorPreview', 'priceColor');
+                    
+                    // Separación texto-precio
+                    const priceSpacingInput = document.getElementById('priceSpacing');
+                    const priceSpacingValue = document.getElementById('priceSpacingValue');
+                    
+                    if (priceSpacingInput && priceSpacingValue) {
+                        priceSpacingInput.value = generator.priceSpacing;
+                        priceSpacingValue.textContent = generator.priceSpacing + 'mm';
+                        
+                        priceSpacingInput.addEventListener('input', (e) => {
+                            generator.priceSpacing = parseInt(e.target.value);
+                            priceSpacingValue.textContent = generator.priceSpacing + 'mm';
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Opciones
+                    const showCategoryHeaders = document.getElementById('showCategoryHeaders');
+                    const includePrices = document.getElementById('includePrices');
+                    
+                    if (showCategoryHeaders) {
+                        showCategoryHeaders.checked = generator.showCategoryHeaders;
+                        showCategoryHeaders.addEventListener('change', (e) => {
+                            generator.showCategoryHeaders = e.target.checked;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    if (includePrices) {
+                        includePrices.checked = generator.includePrices;
+                        includePrices.addEventListener('change', (e) => {
+                            generator.includePrices = e.target.checked;
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Fondo
+                    const backgroundUpload = document.getElementById('backgroundUpload');
+                    const btnClearBackground = document.getElementById('btnClearBackground');
+                    const btnTestTextArea = document.getElementById('btnTestTextArea');
+                    const backgroundImage = document.getElementById('backgroundImage');
+                    
+                    if (backgroundUpload) {
+                        backgroundUpload.addEventListener('change', (e) => {
+                            const file = e.target.files[0];
+                            if (!file) return;
+                            
+                            if (!file.type.match('image.*')) {
+                                alert('Selecciona una imagen válida (PNG, JPG, JPEG)');
+                                return;
+                            }
+                            
+                            if (file.size > 5 * 1024 * 1024) {
+                                alert('La imagen es demasiado grande. Máximo 5MB');
+                                return;
+                            }
+                            
+                            const reader = new FileReader();
+                            reader.onload = (event) => {
+                                generator.backgroundImage = event.target.result;
+                                if (backgroundImage) {
+                                    backgroundImage.src = generator.backgroundImage;
+                                    backgroundImage.style.display = 'block';
+                                }
+                                generator.updateEditorPreview();
+                            };
+                            reader.onerror = () => {
+                                alert('Error al leer la imagen');
+                            };
+                            reader.readAsDataURL(file);
+                        });
+                    }
+                    
+                    if (btnClearBackground) {
+                        btnClearBackground.addEventListener('click', () => {
+                            generator.backgroundImage = null;
+                            if (backgroundImage) {
+                                backgroundImage.src = '';
+                                backgroundImage.style.display = 'none';
+                            }
+                            if (backgroundUpload) {
+                                backgroundUpload.value = '';
+                            }
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    if (btnTestTextArea) {
+                        btnTestTextArea.addEventListener('click', () => {
+                            generator.textArea = { x: 25, y: 25, width: 160, height: 247 };
+                            generator.updateEditorPreview();
+                        });
+                    }
+                    
+                    // Zoom
+                    const btnZoomOut = document.getElementById('btnZoomOut');
+                    const btnZoomReset = document.getElementById('btnZoomReset');
+                    const btnZoomIn = document.getElementById('btnZoomIn');
+                    const pagePreviewContainer = document.getElementById('pagePreviewContainer');
+                    
+                    if (btnZoomOut && pagePreviewContainer) {
+                        btnZoomOut.addEventListener('click', () => {
+                            generator.pageScale = Math.max(0.3, generator.pageScale - 0.1);
+                            pagePreviewContainer.style.transform = 'scale(' + generator.pageScale + ')';
+                        });
+                    }
+                    
+                    if (btnZoomReset && pagePreviewContainer) {
+                        btnZoomReset.addEventListener('click', () => {
+                            generator.pageScale = 0.8;
+                            pagePreviewContainer.style.transform = 'scale(' + generator.pageScale + ')';
+                        });
+                    }
+                    
+                    if (btnZoomIn && pagePreviewContainer) {
+                        btnZoomIn.addEventListener('click', () => {
+                            generator.pageScale = Math.min(1.5, generator.pageScale + 0.1);
+                            pagePreviewContainer.style.transform = 'scale(' + generator.pageScale + ')';
+                        });
+                    }
+                    
+                    // Botones de acción
+                    const btnGeneratePDF = document.getElementById('btnGeneratePDF');
+                    const btnCloseEditor = document.getElementById('btnCloseEditor');
+                    
+                    if (btnGeneratePDF) {
+                        btnGeneratePDF.addEventListener('click', () => {
+                            generator.generateCompactPDF();
+                        });
+                    }
+                    
+                    if (btnCloseEditor) {
+                        btnCloseEditor.addEventListener('click', () => {
+                            if (generator.editorWindow && !generator.editorWindow.closed) {
+                                generator.editorWindow.close();
+                                generator.editorWindow = null;
+                            }
+                        });
+                    }
+                    
+                    // Actualizar contador
+                    const previewProductCount = document.getElementById('previewProductCount');
+                    if (previewProductCount) {
+                        previewProductCount.textContent = generator.selectedProducts.length;
+                    }
+                    
+                    // Configurar interacción del área de texto
+                    const textAreaOverlay = document.getElementById('textAreaOverlay');
+                    if (textAreaOverlay) {
+                        let startX, startY, startLeft, startTop, startWidth, startHeight;
+                        let isResizing = false;
+                        let resizeCorner = '';
+                        
+                        const getStyleValue = (element, property) => {
+                            const value = element.style[property];
+                            return parseFloat(value) || 0;
+                        };
+                        
+                        const updateTextAreaPosition = (left, top, width, height) => {
+                            const minWidth = 30;
+                            const minHeight = 30;
+                            const maxWidth = 200;
+                            const maxHeight = 287;
+                            
+                            left = Math.max(0, Math.min(210 - minWidth, left));
+                            top = Math.max(0, Math.min(297 - minHeight, top));
+                            width = Math.max(minWidth, Math.min(maxWidth, width));
+                            height = Math.max(minHeight, Math.min(maxHeight, height));
+                            
+                            textAreaOverlay.style.left = left + 'mm';
+                            textAreaOverlay.style.top = top + 'mm';
+                            textAreaOverlay.style.width = width + 'mm';
+                            textAreaOverlay.style.height = height + 'mm';
+                            
+                            generator.textArea.x = left;
+                            generator.textArea.y = top;
+                            generator.textArea.width = width;
+                            generator.textArea.height = height;
+                            
+                            generator.updateEditorPreview();
+                        };
+                        
+                        textAreaOverlay.addEventListener('mousedown', (e) => {
+                            const rect = textAreaOverlay.getBoundingClientRect();
+                            startX = e.clientX;
+                            startY = e.clientY;
+                            startLeft = getStyleValue(textAreaOverlay, 'left');
+                            startTop = getStyleValue(textAreaOverlay, 'top');
+                            startWidth = getStyleValue(textAreaOverlay, 'width');
+                            startHeight = getStyleValue(textAreaOverlay, 'height');
+                            
+                            const handle = e.target.closest('.resize-handle');
+                            if (handle) {
+                                isResizing = true;
+                                resizeCorner = handle.className.split(' ')[1].replace('resize-', '');
+                            } else {
+                                generator.isDragging = true;
+                            }
+                            
+                            e.preventDefault();
+                            e.stopPropagation();
+                        });
+                        
+                        document.addEventListener('mousemove', (e) => {
+                            if (!generator.isDragging && !isResizing) return;
+                            
+                            const dx = e.clientX - startX;
+                            const dy = e.clientY - startY;
+                            const scaleFactor = 1 / generator.pageScale;
+                            
+                            if (generator.isDragging) {
+                                const newLeft = startLeft + (dx / scaleFactor);
+                                const newTop = startTop + (dy / scaleFactor);
+                                updateTextAreaPosition(newLeft, newTop, startWidth, startHeight);
+                            } else if (isResizing) {
+                                let newLeft = startLeft;
+                                let newTop = startTop;
+                                let newWidth = startWidth;
+                                let newHeight = startHeight;
+                                
+                                const scaledDx = dx / scaleFactor;
+                                const scaledDy = dy / scaleFactor;
+                                
+                                switch(resizeCorner) {
+                                    case 'se':
+                                        newWidth = startWidth + scaledDx;
+                                        newHeight = startHeight + scaledDy;
+                                        break;
+                                    case 'sw':
+                                        newLeft = startLeft + scaledDx;
+                                        newWidth = startWidth - scaledDx;
+                                        newHeight = startHeight + scaledDy;
+                                        break;
+                                    case 'ne':
+                                        newTop = startTop + scaledDy;
+                                        newWidth = startWidth + scaledDx;
+                                        newHeight = startHeight - scaledDy;
+                                        break;
+                                    case 'nw':
+                                        newLeft = startLeft + scaledDx;
+                                        newTop = startTop + scaledDy;
+                                        newWidth = startWidth - scaledDx;
+                                        newHeight = startHeight - scaledDy;
+                                        break;
+                                }
+                                
+                                updateTextAreaPosition(newLeft, newTop, newWidth, newHeight);
+                            }
+                        });
+                        
+                        document.addEventListener('mouseup', () => {
+                            generator.isDragging = false;
+                            isResizing = false;
+                            resizeCorner = '';
+                        });
+                        
+                        textAreaOverlay.addEventListener('dragstart', (e) => {
+                            e.preventDefault();
+                        });
+                    }
                     
                     // Actualizar vista previa inicial
-                    generator.updateEditorPreview();
-                    
-                    console.log('✅ Editor inicializado correctamente');
+                    setTimeout(() => {
+                        generator.updateEditorPreview();
+                        console.log('✅ Editor inicializado correctamente');
+                    }, 100);
                 })();
             `;
             doc.body.appendChild(script);
-        }
-
-        initializeEditorControls() {
-            if (!this.editorWindow) return;
-            
-            const doc = this.editorWindow.document;
-
-            // ==================== TAMAÑO DE FUENTE ====================
-            const fontSizeInput = doc.getElementById('fontSize');
-            const fontSizeValue = doc.getElementById('fontSizeValue');
-            
-            if (fontSizeInput && fontSizeValue) {
-                fontSizeInput.value = this.fontSize;
-                fontSizeValue.textContent = this.fontSize;
-                
-                fontSizeInput.addEventListener('input', (e) => {
-                    this.fontSize = parseFloat(e.target.value);
-                    fontSizeValue.textContent = this.fontSize;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            // ==================== FAMILIA DE FUENTE ====================
-            const fontFamilySelect = doc.getElementById('fontFamily');
-            if (fontFamilySelect) {
-                fontFamilySelect.value = this.fontFamily;
-                fontFamilySelect.addEventListener('change', (e) => {
-                    this.fontFamily = e.target.value;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            // ==================== ESPACIADO ENTRE LÍNEAS ====================
-            const lineHeightInput = doc.getElementById('lineHeight');
-            const lineHeightValue = doc.getElementById('lineHeightValue');
-            
-            if (lineHeightInput && lineHeightValue) {
-                lineHeightInput.value = this.lineHeight;
-                lineHeightValue.textContent = this.lineHeight;
-                
-                lineHeightInput.addEventListener('input', (e) => {
-                    this.lineHeight = parseFloat(e.target.value);
-                    lineHeightValue.textContent = this.lineHeight;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            // ==================== COLORES ====================
-            const setupColorControl = (inputId, previewId, propertyName) => {
-                const input = doc.getElementById(inputId);
-                const preview = doc.getElementById(previewId);
-                
-                if (input && preview) {
-                    input.value = this[propertyName];
-                    preview.style.backgroundColor = this[propertyName];
-                    
-                    input.addEventListener('input', (e) => {
-                        this[propertyName] = e.target.value;
-                        preview.style.backgroundColor = e.target.value;
-                        this.updateEditorPreview();
-                    });
-                }
-            };
-            
-            setupColorControl('textColor', 'textColorPreview', 'textColor');
-            setupColorControl('headerColor', 'headerColorPreview', 'headerColor');
-            setupColorControl('priceColor', 'priceColorPreview', 'priceColor');
-            
-            // ==================== SEPARACIÓN TEXTO-PRECIO ====================
-            const priceSpacingInput = doc.getElementById('priceSpacing');
-            const priceSpacingValue = doc.getElementById('priceSpacingValue');
-            
-            if (priceSpacingInput && priceSpacingValue) {
-                priceSpacingInput.value = this.priceSpacing;
-                priceSpacingValue.textContent = \`\${this.priceSpacing}mm\`;
-                
-                priceSpacingInput.addEventListener('input', (e) => {
-                    this.priceSpacing = parseInt(e.target.value);
-                    priceSpacingValue.textContent = \`\${this.priceSpacing}mm\`;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            // ==================== OPCIONES ====================
-            const showCategoryHeaders = doc.getElementById('showCategoryHeaders');
-            const includePrices = doc.getElementById('includePrices');
-            
-            if (showCategoryHeaders) {
-                showCategoryHeaders.checked = this.showCategoryHeaders;
-                showCategoryHeaders.addEventListener('change', (e) => {
-                    this.showCategoryHeaders = e.target.checked;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            if (includePrices) {
-                includePrices.checked = this.includePrices;
-                includePrices.addEventListener('change', (e) => {
-                    this.includePrices = e.target.checked;
-                    this.updateEditorPreview();
-                });
-            }
-            
-            // ==================== FONDO ====================
-            const backgroundUpload = doc.getElementById('backgroundUpload');
-            const btnClearBackground = doc.getElementById('btnClearBackground');
-            const btnTestTextArea = doc.getElementById('btnTestTextArea');
-            const backgroundImage = doc.getElementById('backgroundImage');
-            
-            if (backgroundUpload) {
-                backgroundUpload.addEventListener('change', (e) => {
-                    const file = e.target.files[0];
-                    if (!file) return;
-                    
-                    // Validar tipo de archivo
-                    if (!file.type.match('image.*')) {
-                        generator.showNotification('Selecciona una imagen válida (PNG, JPG, JPEG)', 'error');
-                        return;
-                    }
-                    
-                    // Validar tamaño (max 5MB)
-                    if (file.size > 5 * 1024 * 1024) {
-                        generator.showNotification('La imagen es demasiado grande. Máximo 5MB', 'error');
-                        return;
-                    }
-                    
-                    const reader = new FileReader();
-                    reader.onload = (event) => {
-                        generator.backgroundImage = event.target.result;
-                        if (backgroundImage) {
-                            backgroundImage.src = generator.backgroundImage;
-                            backgroundImage.style.display = 'block';
-                        }
-                        generator.updateEditorPreview();
-                    };
-                    reader.onerror = () => {
-                        generator.showNotification('Error al leer la imagen', 'error');
-                    };
-                    reader.readAsDataURL(file);
-                });
-            }
-            
-            if (btnClearBackground) {
-                btnClearBackground.addEventListener('click', () => {
-                    generator.backgroundImage = null;
-                    if (backgroundImage) {
-                        backgroundImage.src = '';
-                        backgroundImage.style.display = 'none';
-                    }
-                    if (backgroundUpload) {
-                        backgroundUpload.value = '';
-                    }
-                    generator.updateEditorPreview();
-                });
-            }
-            
-            if (btnTestTextArea) {
-                btnTestTextArea.addEventListener('click', () => {
-                    // Ajustar el área de texto para que se vea mejor
-                    generator.textArea = { x: 25, y: 25, width: 160, height: 247 };
-                    generator.updateEditorPreview();
-                });
-            }
-            
-            // ==================== ZOOM ====================
-            const btnZoomOut = doc.getElementById('btnZoomOut');
-            const btnZoomReset = doc.getElementById('btnZoomReset');
-            const btnZoomIn = doc.getElementById('btnZoomIn');
-            const pagePreviewContainer = doc.getElementById('pagePreviewContainer');
-            
-            if (btnZoomOut && pagePreviewContainer) {
-                btnZoomOut.addEventListener('click', () => {
-                    generator.pageScale = Math.max(0.3, generator.pageScale - 0.1);
-                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
-                });
-            }
-            
-            if (btnZoomReset && pagePreviewContainer) {
-                btnZoomReset.addEventListener('click', () => {
-                    generator.pageScale = 0.8;
-                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
-                });
-            }
-            
-            if (btnZoomIn && pagePreviewContainer) {
-                btnZoomIn.addEventListener('click', () => {
-                    generator.pageScale = Math.min(1.5, generator.pageScale + 0.1);
-                    pagePreviewContainer.style.transform = \`scale(\${generator.pageScale})\`;
-                });
-            }
-            
-            // ==================== BOTONES DE ACCIÓN ====================
-            const btnGeneratePDF = doc.getElementById('btnGeneratePDF');
-            const btnCloseEditor = doc.getElementById('btnCloseEditor');
-            
-            if (btnGeneratePDF) {
-                btnGeneratePDF.addEventListener('click', () => {
-                    generator.generateCompactPDF();
-                });
-            }
-            
-            if (btnCloseEditor) {
-                btnCloseEditor.addEventListener('click', () => {
-                    if (generator.editorWindow && !generator.editorWindow.closed) {
-                        generator.editorWindow.close();
-                        generator.editorWindow = null;
-                    }
-                });
-            }
-            
-            // ==================== ACTUALIZAR CONTADOR ====================
-            const previewProductCount = doc.getElementById('previewProductCount');
-            if (previewProductCount) {
-                previewProductCount.textContent = generator.selectedProducts.length;
-            }
-        }
-
-        setupTextAreaInteraction() {
-            if (!this.editorWindow) return;
-            
-            const doc = this.editorWindow.document;
-            const textAreaOverlay = doc.getElementById('textAreaOverlay');
-            if (!textAreaOverlay) return;
-            
-            let startX, startY, startLeft, startTop, startWidth, startHeight;
-            let isResizing = false;
-            let resizeCorner = '';
-            
-            const getStyleValue = (element, property) => {
-                const value = element.style[property];
-                return parseFloat(value) || 0;
-            };
-            
-            const updateTextAreaPosition = (left, top, width, height) => {
-                // Aplicar límites
-                const minWidth = 30;
-                const minHeight = 30;
-                const maxWidth = 200;
-                const maxHeight = 287;
-                
-                left = Math.max(0, Math.min(210 - minWidth, left));
-                top = Math.max(0, Math.min(297 - minHeight, top));
-                width = Math.max(minWidth, Math.min(maxWidth, width));
-                height = Math.max(minHeight, Math.min(maxHeight, height));
-                
-                // Actualizar CSS
-                textAreaOverlay.style.left = \`\${left}mm\`;
-                textAreaOverlay.style.top = \`\${top}mm\`;
-                textAreaOverlay.style.width = \`\${width}mm\`;
-                textAreaOverlay.style.height = \`\${height}mm\`;
-                
-                // Actualizar propiedades
-                this.textArea.x = left;
-                this.textArea.y = top;
-                this.textArea.width = width;
-                this.textArea.height = height;
-                
-                // Actualizar vista previa
-                this.updateEditorPreview();
-            };
-            
-            // Evento para iniciar interacción
-            textAreaOverlay.addEventListener('mousedown', (e) => {
-                const rect = textAreaOverlay.getBoundingClientRect();
-                startX = e.clientX;
-                startY = e.clientY;
-                startLeft = getStyleValue(textAreaOverlay, 'left');
-                startTop = getStyleValue(textAreaOverlay, 'top');
-                startWidth = getStyleValue(textAreaOverlay, 'width');
-                startHeight = getStyleValue(textAreaOverlay, 'height');
-                
-                // Verificar si se hizo clic en una manija
-                const handle = e.target.closest('.resize-handle');
-                if (handle) {
-                    isResizing = true;
-                    resizeCorner = handle.className.split(' ')[1].replace('resize-', '');
-                } else {
-                    this.isDragging = true;
-                }
-                
-                e.preventDefault();
-                e.stopPropagation();
-            });
-            
-            // Evento para mover
-            doc.addEventListener('mousemove', (e) => {
-                if (!this.isDragging && !isResizing) return;
-                
-                const dx = e.clientX - startX;
-                const dy = e.clientY - startY;
-                const scaleFactor = 1 / this.pageScale;
-                
-                if (this.isDragging) {
-                    // Arrastrar
-                    const newLeft = startLeft + (dx / scaleFactor);
-                    const newTop = startTop + (dy / scaleFactor);
-                    updateTextAreaPosition(newLeft, newTop, startWidth, startHeight);
-                } else if (isResizing) {
-                    // Redimensionar
-                    let newLeft = startLeft;
-                    let newTop = startTop;
-                    let newWidth = startWidth;
-                    let newHeight = startHeight;
-                    
-                    const scaledDx = dx / scaleFactor;
-                    const scaledDy = dy / scaleFactor;
-                    
-                    switch(resizeCorner) {
-                        case 'se': // Esquina inferior derecha
-                            newWidth = startWidth + scaledDx;
-                            newHeight = startHeight + scaledDy;
-                            break;
-                        case 'sw': // Esquina inferior izquierda
-                            newLeft = startLeft + scaledDx;
-                            newWidth = startWidth - scaledDx;
-                            newHeight = startHeight + scaledDy;
-                            break;
-                        case 'ne': // Esquina superior derecha
-                            newTop = startTop + scaledDy;
-                            newWidth = startWidth + scaledDx;
-                            newHeight = startHeight - scaledDy;
-                            break;
-                        case 'nw': // Esquina superior izquierda
-                            newLeft = startLeft + scaledDx;
-                            newTop = startTop + scaledDy;
-                            newWidth = startWidth - scaledDx;
-                            newHeight = startHeight - scaledDy;
-                            break;
-                    }
-                    
-                    updateTextAreaPosition(newLeft, newTop, newWidth, newHeight);
-                }
-            });
-            
-            // Evento para finalizar
-            doc.addEventListener('mouseup', () => {
-                this.isDragging = false;
-                isResizing = false;
-                resizeCorner = '';
-            });
-            
-            // Permitir arrastre desde cualquier parte del área
-            textAreaOverlay.addEventListener('dragstart', (e) => {
-                e.preventDefault();
-            });
         }
 
         updateEditorPreview() {
@@ -1322,23 +1308,23 @@
             if (!textPreview || !textAreaOverlay) return;
             
             // Actualizar posición del área de texto
-            textAreaOverlay.style.left = \`\${this.textArea.x}mm\`;
-            textAreaOverlay.style.top = \`\${this.textArea.y}mm\`;
-            textAreaOverlay.style.width = \`\${this.textArea.width}mm\`;
-            textAreaOverlay.style.height = \`\${this.textArea.height}mm\`;
+            textAreaOverlay.style.left = this.textArea.x + 'mm';
+            textAreaOverlay.style.top = this.textArea.y + 'mm';
+            textAreaOverlay.style.width = this.textArea.width + 'mm';
+            textAreaOverlay.style.height = this.textArea.height + 'mm';
             
             // Actualizar posición y tamaño del texto
             const padding = 5;
-            textPreview.style.left = \`\${this.textArea.x + padding}mm\`;
-            textPreview.style.top = \`\${this.textArea.y + padding}mm\`;
-            textPreview.style.width = \`\${this.textArea.width - (padding * 2)}mm\`;
-            textPreview.style.height = \`\${this.textArea.height - (padding * 2)}mm\`;
+            textPreview.style.left = (this.textArea.x + padding) + 'mm';
+            textPreview.style.top = (this.textArea.y + padding) + 'mm';
+            textPreview.style.width = (this.textArea.width - (padding * 2)) + 'mm';
+            textPreview.style.height = (this.textArea.height - (padding * 2)) + 'mm';
             
             // Actualizar estilos de texto
             textPreview.style.fontFamily = this.getFontFamily(this.fontFamily);
-            textPreview.style.fontSize = \`\${this.fontSize}px\`;
+            textPreview.style.fontSize = this.fontSize + 'px';
             textPreview.style.color = this.textColor;
-            textPreview.style.lineHeight = \`\${this.lineHeight}mm\`;
+            textPreview.style.lineHeight = this.lineHeight + 'mm';
             
             // Actualizar contenido
             textPreview.innerHTML = this.renderTextPreview();
@@ -1353,7 +1339,7 @@
                 const productPrices = textPreview.querySelectorAll('.product-price-preview');
                 productPrices.forEach(price => {
                     price.style.color = this.priceColor;
-                    price.style.right = \`\${this.priceSpacing}mm\`;
+                    price.style.right = this.priceSpacing + 'mm';
                 });
             }, 10);
         }
@@ -1368,25 +1354,25 @@
 
             Object.keys(productsByCategory).forEach(category => {
                 if (this.showCategoryHeaders) {
-                    html += \`<div class="category-header-preview" style="margin-bottom: \${this.lineHeight}mm;">\${category}</div>\`;
+                    html += `<div class="category-header-preview" style="margin-bottom: ${this.lineHeight}mm;">${category}</div>`;
                 }
                 
                 productsByCategory[category].forEach(product => {
                     const price = (product.price || 0).toFixed(2);
                     
-                    html += \`
-                        <div class="product-item-preview" style="height: \${this.lineHeight}mm; margin-bottom: 1px;">
-                            <span class="product-name-preview">\${product.name}</span>
-                    \`;
+                    html += `
+                        <div class="product-item-preview" style="height: ${this.lineHeight}mm; margin-bottom: 1px;">
+                            <span class="product-name-preview">${product.name}</span>
+                    `;
                     
                     if (this.includePrices) {
-                        html += \`<span class="product-price-preview">\$\${price}</span>\`;
+                        html += `<span class="product-price-preview">$${price}</span>`;
                     }
                     
-                    html += \`</div>\`;
+                    html += `</div>`;
                 });
                 
-                html += \`<div style="margin-bottom: \${this.lineHeight/2}mm;"></div>\`;
+                html += `<div style="margin-bottom: ${this.lineHeight/2}mm;"></div>`;
             });
 
             return html;
