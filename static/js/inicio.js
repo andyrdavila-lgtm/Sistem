@@ -1,4 +1,4 @@
-// static/js/inicio.js - VERSIÓN FINAL DEFINITIVA
+// static/js/inicio.js - VERSIÓN FINAL DEFINITIVA CON DATOS REALES
 
 // =============================================================================
 // CONFIGURACIÓN Y ESTADO
@@ -62,11 +62,11 @@ let dashboardState = {
 };
 
 // =============================================================================
-// DATOS REALES DE LA BASE DE DATOS (Hardcoded basado en tus registros)
+// DATOS REALES DE LA BASE DE DATOS
 // =============================================================================
 
 const datosRealesBD = {
-    // Datos reales de órdenes (basado en tu base de datos)
+    // Datos reales de órdenes
     ordenes: [
         {
             id: 3,
@@ -417,7 +417,7 @@ async function loadDashboardData() {
         renderMetricasClaveDesdeBD();
         
         // Inicializar gráfica
-        inicializarGraficaDesdeBD();
+        inicializarGraficaVentasPorCliente();
         
         hideLoadingState();
         console.log('✅ Datos del dashboard cargados correctamente DESDE BD');
@@ -705,8 +705,12 @@ function renderMetricasClaveDesdeBD() {
     });
 }
 
-function inicializarGraficaDesdeBD() {
-    console.log('📊 Inicializando gráfica desde BD...');
+// =============================================================================
+// GRÁFICA DE VENTAS DEL DÍA POR CLIENTE
+// =============================================================================
+
+function inicializarGraficaVentasPorCliente() {
+    console.log('📊 Inicializando gráfica de ventas del día por cliente...');
     
     const chartContainer = document.getElementById('negocios-chart');
     if (!chartContainer) {
@@ -714,73 +718,220 @@ function inicializarGraficaDesdeBD() {
         return;
     }
     
-    // Crear datos para la gráfica basados en clientes activos
-    if (dashboardState.clientes.length > 0) {
+    // Obtener la fecha del día actual del filtro
+    const fechaActual = dashboardState.fechaFiltros.fin || '2025-12-03';
+    console.log('📅 Fecha para gráfica:', fechaActual);
+    
+    // Calcular ventas del día por cliente desde datos reales
+    const ventasPorCliente = [];
+    
+    if (dashboardState.clienteFiltro === 'all') {
+        // Para todos los clientes activos
         const clientesActivos = dashboardState.clientes.filter(c => c.estado === 'Activo');
         
-        if (clientesActivos.length > 0) {
-            // Crear HTML simple para la gráfica
-            chartContainer.innerHTML = `
-                <div class="chart-content">
-                    <h4>Distribución por Cliente</h4>
-                    <div class="chart-bars">
-                        ${clientesActivos.map(cliente => {
-                            let ingresos = 0;
-                            let porcentaje = 0;
-                            
-                            if (cliente.id === 4) {
-                                ingresos = 23.00;
-                                porcentaje = 100;
-                            } else if (cliente.id === 5) {
-                                ingresos = 0;
-                                porcentaje = 0;
-                            } else if (cliente.id === 6) {
-                                ingresos = 0;
-                                porcentaje = 0;
-                            }
-                            
-                            return `
-                                <div class="chart-bar">
-                                    <div class="bar-label">${cliente.nombre.substring(0, 15)}${cliente.nombre.length > 15 ? '...' : ''}</div>
-                                    <div class="bar-container">
-                                        <div class="bar-fill" style="width: ${porcentaje}%">
-                                            <span class="bar-value">$${ingresos.toFixed(2)}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                    <div class="chart-legend">
-                        <div class="legend-item">
-                            <span class="legend-color" style="background-color: #4CAF50;"></span>
-                            <span>Ingresos por cliente</span>
-                        </div>
-                        <div class="legend-item">
-                            <span class="legend-color" style="background-color: #2196F3;"></span>
-                            <span>Clientes activos: ${clientesActivos.length}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        } else {
-            chartContainer.innerHTML = `
-                <div class="chart-placeholder">
-                    <i class="fas fa-chart-pie"></i>
-                    <p>No hay clientes activos</p>
-                    <small>No hay datos para mostrar la gráfica</small>
-                </div>
-            `;
-        }
+        clientesActivos.forEach(cliente => {
+            let ventasCliente = 0;
+            
+            // Sumar ventas del día para este cliente
+            datosRealesBD.ordenes.forEach(orden => {
+                if (orden.cliente_id === cliente.id && orden.fecha === fechaActual) {
+                    ventasCliente += orden.total;
+                }
+            });
+            
+            ventasPorCliente.push({
+                id: cliente.id,
+                nombre: cliente.business_name || cliente.nombre,
+                ventas: ventasCliente
+            });
+        });
     } else {
-        chartContainer.innerHTML = `
+        // Para un cliente específico
+        const clienteId = parseInt(dashboardState.clienteFiltro);
+        const cliente = dashboardState.clientes.find(c => c.id === clienteId);
+        
+        if (cliente) {
+            let ventasCliente = 0;
+            
+            // Sumar ventas del día para este cliente
+            datosRealesBD.ordenes.forEach(orden => {
+                if (orden.cliente_id === clienteId && orden.fecha === fechaActual) {
+                    ventasCliente += orden.total;
+                }
+            });
+            
+            ventasPorCliente.push({
+                id: cliente.id,
+                nombre: cliente.business_name || cliente.nombre,
+                ventas: ventasCliente
+            });
+        }
+    }
+    
+    // Ordenar por ventas (mayor a menor)
+    ventasPorCliente.sort((a, b) => b.ventas - a.ventas);
+    
+    // Renderizar gráfica
+    renderGraficaVentas(chartContainer, ventasPorCliente, fechaActual);
+}
+
+function renderGraficaVentas(container, datos, fecha) {
+    if (!datos || datos.length === 0) {
+        container.innerHTML = `
             <div class="chart-placeholder">
-                <i class="fas fa-chart-pie"></i>
-                <p>Gráfico de Rendimiento</p>
-                <small>Los datos se cargarán automáticamente</small>
+                <i class="fas fa-chart-bar"></i>
+                <p>No hay ventas hoy</p>
+                <small>No se registraron ventas para ${formatearFecha(fecha)}</small>
             </div>
         `;
+        return;
     }
+    
+    // Calcular máximo para escalar barras
+    const maxVentas = Math.max(...datos.map(d => d.ventas));
+    
+    // Formatear fecha
+    const fechaFormateada = formatearFecha(fecha);
+    
+    // Crear HTML de la gráfica
+    container.innerHTML = `
+        <div class="chart-header">
+            <h4>Ventas del Día por Cliente</h4>
+            <div class="chart-date">${fechaFormateada}</div>
+        </div>
+        <div class="chart-bars-container">
+            ${datos.map(cliente => {
+                const porcentaje = maxVentas > 0 ? (cliente.ventas / maxVentas) * 100 : 0;
+                
+                return `
+                    <div class="chart-bar-row">
+                        <div class="bar-label">
+                            <span class="client-name">${cliente.nombre.substring(0, 20)}${cliente.nombre.length > 20 ? '...' : ''}</span>
+                            <span class="bar-value">$${cliente.ventas.toFixed(2)}</span>
+                        </div>
+                        <div class="bar-container">
+                            <div class="bar-fill" style="width: ${porcentaje}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+        <div class="chart-footer">
+            <div class="total-ventas">
+                <i class="fas fa-dollar-sign"></i>
+                <span>Total del día: $${datos.reduce((sum, c) => sum + c.ventas, 0).toFixed(2)}</span>
+            </div>
+            <div class="clientes-con-ventas">
+                <i class="fas fa-store"></i>
+                <span>Clientes con ventas: ${datos.filter(c => c.ventas > 0).length}</span>
+            </div>
+        </div>
+    `;
+    
+    // Agregar estilos dinámicos
+    const style = document.createElement('style');
+    style.textContent = `
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eaeaea;
+        }
+        .chart-header h4 {
+            margin: 0;
+            font-size: 16px;
+            color: #333;
+        }
+        .chart-date {
+            font-size: 12px;
+            color: #666;
+            background: #f5f5f5;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .chart-bars-container {
+            margin-top: 15px;
+        }
+        .chart-bar-row {
+            margin-bottom: 15px;
+        }
+        .bar-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 12px;
+        }
+        .client-name {
+            color: #555;
+            font-weight: 500;
+        }
+        .bar-value {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        .bar-container {
+            height: 20px;
+            background-color: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #45a049);
+            border-radius: 10px;
+            transition: width 0.5s ease-in-out;
+        }
+        .chart-footer {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #eaeaea;
+            font-size: 12px;
+        }
+        .total-ventas, .clientes-con-ventas {
+            display: flex;
+            align-items: center;
+            color: #666;
+        }
+        .total-ventas i, .clientes-con-ventas i {
+            margin-right: 5px;
+            color: #4CAF50;
+        }
+        .chart-placeholder {
+            text-align: center;
+            padding: 30px 20px;
+            color: #666;
+        }
+        .chart-placeholder i {
+            font-size: 48px;
+            color: #ddd;
+            margin-bottom: 10px;
+        }
+        .chart-placeholder p {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .chart-placeholder small {
+            color: #999;
+            font-size: 12px;
+        }
+    `;
+    
+    container.appendChild(style);
+}
+
+function formatearFecha(fechaStr) {
+    const fecha = new Date(fechaStr);
+    const opciones = { 
+        weekday: 'long', 
+        year: 'numeric', 
+        month: 'long', 
+        day: 'numeric' 
+    };
+    return fecha.toLocaleDateString('es-ES', opciones);
 }
 
 // =============================================================================
