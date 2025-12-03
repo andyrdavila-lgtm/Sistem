@@ -1,4 +1,4 @@
-// static/js/pdf-generator.js - Generador de PDF personalizado para menú
+// static/js/pdf-generator.js - Generador de PDF personalizado para menú - VERSIÓN CORREGIDA
 
 // Usar una IIFE para evitar conflictos
 (function() {
@@ -558,11 +558,12 @@
                 });
             }
             
-            // Botón Generar PDF
+            // Botón Generar PDF - CORREGIDO
             const generateBtn = document.getElementById('btnGeneratePDF');
             if (generateBtn) {
                 // Remover event listeners anteriores
-                generateBtn.replaceWith(generateBtn.cloneNode(true));
+                const newGenerateBtn = generateBtn.cloneNode(true);
+                generateBtn.parentNode.replaceChild(newGenerateBtn, generateBtn);
                 
                 // Agregar nuevo event listener
                 document.getElementById('btnGeneratePDF').addEventListener('click', (e) => {
@@ -610,7 +611,7 @@
         }
 
         // =============================================
-        // GENERACIÓN DE PDF
+        // GENERACIÓN DE PDF - CORREGIDO
         // =============================================
 
         async generateCustomPDF() {
@@ -668,9 +669,16 @@
                 // Agrupar productos por categoría
                 const productsByCategory = this.groupSelectedProductsByCategory();
 
+                // Convertir color hexadecimal a RGB
+                const textColorRGB = this.hexToRgb(this.textColor);
+                const blueColorRGB = this.hexToRgb('#26658C');
+                const greenColorRGB = this.hexToRgb('#28a745');
+                const redColorRGB = this.hexToRgb('#dc3545');
+                const grayColorRGB = this.hexToRgb('#6c757d');
+
                 // Título del PDF
                 doc.setFontSize(20);
-                doc.setTextColor(this.hexToRgb(this.textColor));
+                doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
                 doc.text('MENÚ PERSONALIZADO', pageWidth / 2, yPosition, { align: 'center' });
                 yPosition += 15;
 
@@ -689,12 +697,12 @@
                     // Encabezado de categoría si está habilitado
                     if (this.showCategoryHeaders) {
                         doc.setFontSize(16);
-                        doc.setTextColor(this.hexToRgb('#26658C')); // Color azul para encabezados
+                        doc.setTextColor(blueColorRGB[0], blueColorRGB[1], blueColorRGB[2]);
                         doc.text(category, margin, yPosition);
                         yPosition += 10;
                         
                         // Línea decorativa
-                        doc.setDrawColor(38, 101, 140);
+                        doc.setDrawColor(blueColorRGB[0], blueColorRGB[1], blueColorRGB[2]);
                         doc.setLineWidth(0.5);
                         doc.line(margin, yPosition, pageWidth - margin, yPosition);
                         yPosition += 10;
@@ -710,7 +718,7 @@
 
                         // Nombre del producto
                         doc.setFontSize(this.fontSize);
-                        doc.setTextColor(this.hexToRgb(this.textColor));
+                        doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
                         
                         const productName = product.name;
                         doc.text(productName, margin, yPosition);
@@ -719,9 +727,9 @@
                         if (this.includePrices) {
                             const price = `$${(product.price || 0).toFixed(2)}`;
                             const priceWidth = doc.getTextWidth(price);
-                            doc.setTextColor(this.hexToRgb('#28a745')); // Color verde para precios
+                            doc.setTextColor(greenColorRGB[0], greenColorRGB[1], greenColorRGB[2]);
                             doc.text(price, pageWidth - margin - priceWidth, yPosition);
-                            doc.setTextColor(this.hexToRgb(this.textColor)); // Restaurar color
+                            doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
                         }
                         
                         yPosition += 8;
@@ -748,9 +756,9 @@
                         // Indicador de stock
                         if (product.stock === 0) {
                             doc.setFontSize(this.fontSize - 2);
-                            doc.setTextColor(this.hexToRgb('#dc3545')); // Color rojo para agotado
+                            doc.setTextColor(redColorRGB[0], redColorRGB[1], redColorRGB[2]);
                             doc.text('(Agotado)', margin + 5, yPosition);
-                            doc.setTextColor(this.hexToRgb(this.textColor)); // Restaurar color
+                            doc.setTextColor(textColorRGB[0], textColorRGB[1], textColorRGB[2]);
                             doc.setFontSize(this.fontSize);
                             yPosition += 5;
                         }
@@ -763,7 +771,7 @@
 
                 // Pie de página
                 doc.setFontSize(10);
-                doc.setTextColor(this.hexToRgb('#6c757d')); // Color gris
+                doc.setTextColor(grayColorRGB[0], grayColorRGB[1], grayColorRGB[2]);
                 doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
 
                 // Descargar PDF
@@ -795,7 +803,7 @@
         }
 
         hexToRgb(hex) {
-            // Convertir color hex a RGB
+            // Convertir color hexadecimal a componentes RGB
             hex = hex.replace('#', '');
             
             if (hex.length === 3) {
