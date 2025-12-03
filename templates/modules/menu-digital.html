@@ -1,10 +1,21 @@
-{% extends "base.html" %}
-
-{% block title %}Menu - A&D{% endblock %}
-
-{% block extra_css %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Menu - A&D{% endblock %}</title>
+    
+    <!-- CSS del tema/base -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    
+    {% block extra_css %}
+    <!-- CSS específico del menú digital -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/menu-digital.css') }}">
+    <!-- CSS para el generador de PDF -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-generator.css') }}">
+    <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
     <style>
         /* ============================== */
         /* VARIABLES - Línea Gráfica Principal */
@@ -279,10 +290,192 @@
                 display: none;
             }
         }
-    </style>
-{% endblock %}
 
-{% block content %}
+        /* ============================== */
+        /* ESTILOS ADICIONALES PARA LOS MODALES */
+        /* ============================== */
+        .category-modal, .preview-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .category-modal.show, .preview-modal.show {
+            display: flex;
+        }
+
+        .modal-content, .preview-content {
+            background: white;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .preview-content {
+            max-width: 800px;
+        }
+
+        .modal-header, .preview-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--color-gray-medium);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-header h3, .preview-header h3 {
+            margin: 0;
+            color: var(--color-secondary-dark);
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--color-gray-dark);
+            padding: 5px;
+        }
+
+        .form-group {
+            padding: 15px 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: var(--color-secondary-dark);
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--color-gray-medium);
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .form-actions {
+            padding: 20px;
+            border-top: 1px solid var(--color-gray-medium);
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .btn-cancel, .btn-save {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .btn-cancel {
+            background: var(--color-gray-light);
+            color: var(--color-gray-dark);
+        }
+
+        .btn-save {
+            background: var(--color-primary-dark);
+            color: white;
+        }
+
+        /* Vista previa del menú */
+        .preview-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .preview-option {
+            background: var(--color-gray-light);
+            border-radius: 8px;
+            padding: 20px;
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: center;
+        }
+
+        .preview-option:hover {
+            background: var(--color-gray-medium);
+            transform: translateY(-5px);
+        }
+
+        .preview-option i {
+            font-size: 3rem;
+            color: var(--color-primary-dark);
+            margin-bottom: 15px;
+        }
+
+        .qr-container, .menu-preview {
+            padding: 20px;
+            text-align: center;
+        }
+
+        .qr-code {
+            display: inline-block;
+            margin: 20px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: var(--shadow-light);
+        }
+
+        .loading-preview {
+            text-align: center;
+            padding: 40px;
+        }
+
+        .loading-preview i {
+            font-size: 2rem;
+            color: var(--color-primary-dark);
+            margin-bottom: 15px;
+        }
+
+        .preview-footer {
+            padding: 20px;
+            border-top: 1px solid var(--color-gray-medium);
+            text-align: right;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn.primary {
+            background: var(--color-primary-dark);
+            color: white;
+        }
+
+        .btn.secondary {
+            background: var(--color-gray-light);
+            color: var(--color-gray-dark);
+        }
+    </style>
+    {% endblock %}
+</head>
+<body>
+    {% block content %}
     <div class="dashboard-container">
         <!-- Overlay para el sidebar móvil -->
         <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -491,14 +684,17 @@
             </div>
         </div>
     </div>
-{% endblock %}
+    {% endblock %}
 
-{% block extra_js %}
-    <!-- Incluir las librerías necesarias -->
+    {% block extra_js %}
+    <!-- Librerías externas -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     
+    <!-- Scripts de la aplicación -->
     <script src="{{ url_for('static', filename='js/menu-digital.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/pdf-generator.js') }}"></script>
+    
     <script>
         // ==============================
         // FUNCIONALIDAD DEL SIDEBAR MÓVIL
@@ -1030,4 +1226,6 @@
         window.downloadPDFMenu = downloadPDFMenu;
         window.copyQRUrl = copyQRUrl;
     </script>
-{% endblock %}
+    {% endblock %}
+</body>
+</html>
