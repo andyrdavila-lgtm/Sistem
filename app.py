@@ -12920,6 +12920,7 @@ def get_orders():
             # Obtener items de cada orden
             items_query = text("""
                 SELECT oi.*, p.name as product_name,
+                       NULL as product_code,
                        p.category, p.brand
                 FROM order_items oi
                 LEFT JOIN products p ON oi.product_id = p.id
@@ -12933,12 +12934,12 @@ def get_orders():
                     'id': item.id,
                     'product_id': item.product_id,
                     'product_name': item.product_name or f"Producto {item.product_id}",
-                    'product_code': item.product_code,
+                    'product_code': getattr(item, 'product_code', None),
                     'quantity': float(item.quantity) if item.quantity else 1.0,
                     'price': float(item.price) if item.price else 0.0,
                     'subtotal': float(item.price * item.quantity) if item.price else 0.0,
-                    'category': item.category,
-                    'brand': item.brand,
+                    'category': getattr(item, 'category', None),
+                    'brand': getattr(item, 'brand', None) 
                     'sku': item.sku
                 })
             
@@ -24214,6 +24215,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
