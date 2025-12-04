@@ -726,7 +726,7 @@
         window.addEventListener('resize', updateViewportHeightVar);
         window.addEventListener('orientationchange', updateViewportHeightVar);
 
-        // Funcionalidad del sidebar móvil
+        // Funcionalidad del sidebar móvil - SOLO INICIALIZACIÓN BÁSICA
         document.addEventListener('DOMContentLoaded', function() {
             const sidebar = document.getElementById('mobileSidebar');
             const sidebarToggle = document.getElementById('sidebarToggle');
@@ -750,7 +750,6 @@
                 sidebarOverlay.classList.add('active');
                 document.body.style.overflow = 'hidden';
                 sidebarToggleIcon.className = 'fas fa-times';
-                updateMobileSidebar(); // Sincronizar datos
             }
 
             // Función para cerrar el sidebar (globalmente accesible)
@@ -762,19 +761,24 @@
             }
 
             // Event listeners
-            sidebarToggle.addEventListener('click', toggleSidebar);
-            sidebarOverlay.addEventListener('click', closeMobileSidebar);
+            if (sidebarToggle) {
+                sidebarToggle.addEventListener('click', toggleSidebar);
+            }
+            
+            if (sidebarOverlay) {
+                sidebarOverlay.addEventListener('click', closeMobileSidebar);
+            }
 
             // Cerrar con tecla Escape
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                if (e.key === 'Escape' && sidebar && sidebar.classList.contains('mobile-open')) {
                     closeMobileSidebar();
                 }
             });
 
             // Cerrar automáticamente al cambiar a escritorio
             window.addEventListener('resize', function() {
-                if (window.innerWidth > 1024 && sidebar.classList.contains('mobile-open')) {
+                if (window.innerWidth > 1024 && sidebar && sidebar.classList.contains('mobile-open')) {
                     closeMobileSidebar();
                 }
             });
@@ -793,235 +797,87 @@
                     
                     // Agregar clase active a la pestaña y contenido seleccionados
                     this.classList.add('active');
-                    document.getElementById(`tab-${tabId}`).classList.add('active');
+                    const targetContent = document.getElementById(`tab-${tabId}`);
+                    if (targetContent) {
+                        targetContent.classList.add('active');
+                    }
                 });
             });
 
             // Función global para cambiar pestañas
             window.showTab = function(tabName) {
+                const tabs = document.querySelectorAll('.tab');
+                const tabContents = document.querySelectorAll('.tab-content');
+                
                 tabs.forEach(t => t.classList.remove('active'));
                 tabContents.forEach(c => c.classList.remove('active'));
                 
-                document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
-                document.getElementById(`tab-${tabName}`).classList.add('active');
+                const targetTab = document.querySelector(`[data-tab="${tabName}"]`);
+                const targetContent = document.getElementById(`tab-${tabName}`);
+                
+                if (targetTab) targetTab.classList.add('active');
+                if (targetContent) targetContent.classList.add('active');
             }
 
             // Manejo de imágenes - conversión a Base64
-            document.getElementById('product-image-file').addEventListener('change', function(event) {
-                const file = event.target.files[0];
-                if (file) {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        document.getElementById('product-image-base64').value = e.target.result;
-                    };
-                    reader.readAsDataURL(file);
-                }
-            });
+            const imageFileInput = document.getElementById('product-image-file');
+            if (imageFileInput) {
+                imageFileInput.addEventListener('change', function(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const base64Input = document.getElementById('product-image-base64');
+                            if (base64Input) {
+                                base64Input.value = e.target.result;
+                            }
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+            }
 
             // Controlar la visibilidad de los campos de materia prima basado en la categoría
-            document.getElementById('product-category').addEventListener('change', function() {
-                const category = this.value;
-                const materiaPrimaFields = document.getElementById('materia-prima-fields');
-                
-                // Mostrar campos de materia prima solo si la categoría contiene "materia prima" o similar
-                if (category && (category.toLowerCase().includes('materia prima') || 
-                                 category.toLowerCase().includes('materia-prima') ||
-                                 category.toLowerCase().includes('raw material') ||
-                                 category.toLowerCase().includes('insumo'))) {
-                    materiaPrimaFields.style.display = 'block';
+            const categorySelect = document.getElementById('product-category');
+            const materiaPrimaFields = document.getElementById('materia-prima-fields');
+            
+            if (categorySelect && materiaPrimaFields) {
+                categorySelect.addEventListener('change', function() {
+                    const selectedOption = this.options[this.selectedIndex];
+                    const categoryName = selectedOption.text.toLowerCase();
                     
-                    // Hacer los campos requeridos si se muestran
-                    document.getElementById('product-proveedor').required = true;
-                    document.getElementById('product-ubicacion').required = true;
-                    document.getElementById('product-estado-pago').required = true;
-                } else {
-                    materiaPrimaFields.style.display = 'none';
+                    const isMateriaPrima = categoryName.includes('materia') || 
+                                          categoryName.includes('materia prima') ||
+                                          categoryName.includes('materia-prima') ||
+                                          categoryName.includes('materiaprima') ||
+                                          categoryName.includes('insumo') ||
+                                          categoryName.includes('raw material');
                     
-                    // Quitar el requerido si se ocultan
-                    document.getElementById('product-proveedor').required = false;
-                    document.getElementById('product-ubicacion').required = false;
-                    document.getElementById('product-estado-pago').required = false;
-                }
-            });
+                    if (isMateriaPrima) {
+                        materiaPrimaFields.style.display = 'block';
+                        
+                        // Hacer campos requeridos si se muestran
+                        const proveedor = document.getElementById('product-proveedor');
+                        const ubicacion = document.getElementById('product-ubicacion');
+                        const estadoPago = document.getElementById('product-estado-pago');
+                        
+                        if (proveedor) proveedor.required = true;
+                        if (ubicacion) ubicacion.required = true;
+                        if (estadoPago) estadoPago.required = true;
+                    } else {
+                        materiaPrimaFields.style.display = 'none';
+                        
+                        // Quitar el requerido si se ocultan
+                        const proveedor = document.getElementById('product-proveedor');
+                        const ubicacion = document.getElementById('product-ubicacion');
+                        const estadoPago = document.getElementById('product-estado-pago');
+                        
+                        if (proveedor) proveedor.required = false;
+                        if (ubicacion) ubicacion.required = false;
+                        if (estadoPago) estadoPago.required = false;
+                    }
+                });
+            }
         });
-
-        // En la función que renderiza el formulario de productos, agrega esto:
-        function renderProductForm() {
-            return `
-                <form id="product-form" class="product-form">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="product-name">Nombre del Producto *</label>
-                            <input type="text" id="product-name" class="form-control" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="product-category">Categoría</label>
-                            <select id="product-category" class="form-control">
-                                <option value="">Seleccionar categoría</option>
-                            </select>
-                        </div>
-                    </div>
-                    
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="product-price">Precio *</label>
-                            <input type="number" id="product-price" class="form-control" step="0.01" min="0" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="product-stock">Stock Actual *</label>
-                            <input type="number" id="product-stock" class="form-control" min="0" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="product-min-stock">Stock Mínimo</label>
-                            <input type="number" id="product-min-stock" class="form-control" min="0" value="0">
-                            <small class="form-text text-muted">Alerta cuando el stock llegue a este nivel</small>
-                        </div>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="product-description">Descripción</label>
-                        <textarea id="product-description" class="form-control" rows="3"></textarea>
-                    </div>
-                    
-                    <!-- CAMPOS DE IMAGEN HÍBRIDA -->
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="product-image-url">URL de Imagen</label>
-                            <input type="url" id="product-image-url" class="form-control" 
-                                   placeholder="https://ejemplo.com/imagen.jpg">
-                        </div>
-                        <div class="form-group">
-                            <label for="product-image-file">Subir Imagen (Para PDF)</label>
-                            <input type="file" id="product-image-file" class="form-control" 
-                                   accept="image/*">
-                        </div>
-                    </div>
-                    
-                    <!-- Campo hidden para Base64 -->
-                    <input type="hidden" id="product-image-base64" name="image_base64">
-                    
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-success">
-                            <i class="fas fa-plus"></i> Agregar Producto
-                        </button>
-                        <button type="button" id="cancel-edit-btn" class="btn btn-secondary" style="display: none;" onclick="cancelEdit()">
-                            <i class="fas fa-times"></i> Cancelar Edición
-                        </button>
-                    </div>
-                </form>
-            `;
-        }
-        function renderProducts() {
-            const tbody = document.getElementById('products-body');
-            tbody.innerHTML = '';
-
-            products.forEach(product => {
-                const status = getStockStatus(product.stock, product.minStock);
-                const statusClass = getStatusClass(status);
-                
-                const row = document.createElement('tr');
-                row.innerHTML = `
-                    <td>
-                        ${product.image ? 
-                            `<img src="${product.image}" alt="${product.name}" 
-                                  style="max-width: 50px; max-height: 50px; border-radius: 4px;"
-                                  onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo='">` : 
-                            '<i class="fas fa-box text-muted" style="font-size: 24px;"></i>'}
-                    </td>
-                    <td>${product.name}</td>
-                    <td>$${product.price.toFixed(2)}</td>
-                    <td>${product.stock}</td>
-                    <td>${product.minStock}</td>
-                    <td>${product.category || 'Sin categoría'}</td>
-                    <td><span class="badge badge-${statusClass}">${status}</span></td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-primary" onclick="editProduct('${product.id}')">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="deleteProduct('${product.id}')">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(row);
-            });
-        }
-
-        function getStockStatus(stock, minStock) {
-            if (stock === 0) {
-                return 'Sin Stock';
-            } else if (stock <= minStock) {
-                return 'Stock Bajo';
-            } else {
-                return 'En Stock';
-            }
-        }
-
-        // Obtener clase CSS para el estado
-        function getStatusClass(status) {
-            switch(status) {
-                case 'En Stock': return 'success';
-                case 'Stock Bajo': return 'warning';
-                case 'Sin Stock': return 'danger';
-                default: return 'secondary';
-            }
-        }
-
-        function updateStockAlerts() {
-            const container = document.getElementById('stock-alerts-container');
-            const mobileContainer = document.getElementById('mobile-stock-alerts');
-            
-            container.innerHTML = '';
-            mobileContainer.innerHTML = '';
-
-            const lowStockProducts = products.filter(p => p.stock > 0 && p.stock <= p.minStock);
-            const outOfStockProducts = products.filter(p => p.stock === 0);
-
-            if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
-                container.innerHTML = '<div class="alert alert-success">Todo el stock está en niveles óptimos</div>';
-                mobileContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está en niveles óptimos</div>';
-                return;
-            }
-
-            lowStockProducts.forEach(product => {
-                const alert = document.createElement('div');
-                alert.className = 'alert alert-warning';
-                alert.innerHTML = `<strong>${product.name}</strong> tiene stock bajo (${product.stock} unidades). Stock mínimo: ${product.minStock}`;
-                container.appendChild(alert);
-                
-                const mobileAlert = document.createElement('div');
-                mobileAlert.className = 'mobile-alert-item low';
-                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Stock bajo: ${product.stock} unidades`;
-                mobileContainer.appendChild(mobileAlert);
-            });
-
-            outOfStockProducts.forEach(product => {
-                const alert = document.createElement('div');
-                alert.className = 'alert alert-danger';
-                alert.innerHTML = `<strong>${product.name}</strong> está sin stock. Stock mínimo: ${product.minStock}`;
-                container.appendChild(alert);
-                
-                const mobileAlert = document.createElement('div');
-                mobileAlert.className = 'mobile-alert-item out';
-                mobileAlert.innerHTML = `<strong>${product.name}</strong> - Sin stock`;
-                mobileContainer.appendChild(mobileAlert);
-            });
-        }
-
-
-        // Sincronizar datos entre sidebar de escritorio y móvil
-        function updateMobileSidebar() {
-            // Sincronizar estadísticas
-            document.getElementById('mobile-total-products').textContent = 
-                document.getElementById('sidebar-total-products').textContent;
-            document.getElementById('mobile-low-stock').textContent = 
-                document.getElementById('sidebar-low-stock').textContent;
-            document.getElementById('mobile-out-of-stock').textContent = 
-                document.getElementById('sidebar-out-of-stock').textContent;
-            
-            // Sincronizar alertas
-            const desktopAlerts = document.getElementById('stock-alerts-container').innerHTML;
-            document.getElementById('mobile-stock-alerts').innerHTML = desktopAlerts;
-        }
     </script>
 {% endblock %}
