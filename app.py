@@ -21786,55 +21786,6 @@ def update_product(product_id):
         print(f"❌ Error actualizando producto: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 400
 
-@app.route('/api/products/<int:product_id>', methods=['PUT'])
-@login_required
-def update_product(product_id):
-    """Actualizar producto en tabla 'products'"""
-    try:
-        client_id = current_user.client_id
-        data = request.get_json()
-        
-        query = text("""
-            UPDATE products 
-            SET name = :name, 
-                sku = :sku,
-                price = :price, 
-                category = :category, 
-                description = :description, 
-                stock = :stock, 
-                min_stock = :min_stock,
-                unit = :unit,
-                image_url = :image_url
-            WHERE id = :id AND client_id = :client_id
-        """)
-        
-        params = {
-            'id': product_id,
-            'client_id': client_id,
-            'name': data['nombre'],
-            'sku': data.get('sku', ''),
-            'price': float(data['precio']),
-            'category': data.get('categoria', 'General'),
-            'description': data.get('descripcion', ''),
-            'stock': float(data['stock']),
-            'min_stock': int(data.get('min_stock', 0)),
-            'unit': data['unidad'],
-            'image_url': data.get('imagen_url', '')
-        }
-        
-        result = db.session.execute(query, params)
-        db.session.commit()
-        
-        if result.rowcount == 0:
-            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
-        
-        return jsonify({'success': True, 'message': 'Producto actualizado exitosamente'})
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error actualizando producto: {str(e)}")
-        return jsonify({'success': False, 'message': str(e)}), 400
-
 @app.route('/api/productos/<int:product_id>', methods=['PUT'])
 @login_required
 def update_producto(product_id):
@@ -25066,6 +25017,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
