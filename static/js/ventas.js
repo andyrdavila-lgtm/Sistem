@@ -1,4 +1,4 @@
-// static/js/sales.js - VERSIÓN COMPLETA Y CORREGIDA
+// static/js/sales.js - VERSIÓN COMPLETA Y CORREGIDA (SIN MATERIAS PRIMAS)
 
 // Estado global de la aplicación
 let currentSalesState = {
@@ -197,7 +197,42 @@ async function initializeSalesTables() {
 }
 
 // =============================================
-// CARGA DE DATOS - VERSIÓN MEJORADA
+// FUNCIÓN PARA VERIFICAR SI UN PRODUCTO ES APTO PARA VENTA
+// =============================================
+
+function isProductForSale(product) {
+    if (!product) return false;
+    
+    // Verificar si es materia prima
+    if (product.es_materia_prima === true || product.es_materia_prima === 'true') {
+        return false;
+    }
+    
+    // Verificar si está activo
+    if (product.is_active === false || product.is_active === 'false') {
+        return false;
+    }
+    
+    // Verificar categoría
+    if (product.category && (
+        product.category.toLowerCase().includes('materia prima') ||
+        product.category.toLowerCase().includes('materia-prima') ||
+        product.category.toLowerCase().includes('insumo') ||
+        product.category.toLowerCase().includes('raw material')
+    )) {
+        return false;
+    }
+    
+    // Verificar nombre de tabla
+    if (product.table_name === 'productos') {
+        return false;
+    }
+    
+    return true;
+}
+
+// =============================================
+// CARGA DE DATOS - VERSIÓN MEJORADA (SIN MATERIAS PRIMAS)
 // =============================================
 
 async function loadInitialData() {
@@ -273,7 +308,7 @@ async function loadCategories() {
     }
 }
 
-// Cargar productos desde backend - VERSIÓN MEJORADA
+// Cargar productos desde backend - VERSIÓN MEJORADA CON FILTRO DE MATERIA PRIMA
 async function loadProducts() {
     try {
         console.log('📦 Cargando productos desde API...');
@@ -281,8 +316,12 @@ async function loadProducts() {
         
         // Validar estructura de respuesta
         if (result && Array.isArray(result.products)) {
-            currentSalesState.products = result.products;
-            console.log(`✅ ${currentSalesState.products.length} productos cargados desde API`);
+            // FILTRAR: Excluir materias primas y productos inactivos
+            currentSalesState.products = result.products.filter(product => {
+                return isProductForSale(product);
+            });
+            
+            console.log(`✅ ${currentSalesState.products.length} productos cargados (materias primas excluidas)`);
         } else {
             console.warn('⚠️ Respuesta de productos inválida, usando array vacío');
             currentSalesState.products = [];
@@ -410,7 +449,6 @@ function calculateLocalStats() {
             const orderDate = new Date(order.created_at).toDateString();
             return orderDate === today;
         } catch (error) {
-            console.warn('Error procesando fecha de orden:', order);
             return false;
         }
     });
@@ -698,8 +736,9 @@ function renderCategories() {
     
     // Renderizar categorías
     currentSalesState.categories.forEach(category => {
+        // Contar solo productos aptos para venta en esta categoría
         const productCount = currentSalesState.products.filter(p => 
-            p.category === category.name
+            p.category === category.name && isProductForSale(p)
         ).length;
         
         const categoryCard = document.createElement('div');
@@ -716,7 +755,7 @@ function renderCategories() {
     });
 }
 
-// Renderizar productos
+// Renderizar productos (SIN MATERIAS PRIMAS)
 function renderProducts(categoryId = null) {
     const productsGrid = document.getElementById('products-grid');
     if (!productsGrid) return;
@@ -735,11 +774,17 @@ function renderProducts(categoryId = null) {
         }
     }
     
+    // FILTRADO ADICIONAL: Asegurar que no se muestren materias primas
+    productsToShow = productsToShow.filter(product => {
+        return isProductForSale(product);
+    });
+    
     if (productsToShow.length === 0) {
         productsGrid.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-utensils"></i>
-                <p>No hay productos disponibles</p>
+                <p>No hay productos disponibles para venta</p>
+                <small>Las materias primas no se muestran en ventas</small>
             </div>
         `;
         return;
@@ -1084,12 +1129,18 @@ function reprintOrder(orderId) {
 // FUNCIONES PRINCIPALES DE GESTIÓN
 // =============================================
 
-// Agregar producto al pedido
+// Agregar producto al pedido - CON VALIDACIÓN DE MATERIA PRIMA
 function addProductToOrder(productId) {
     try {
         const product = currentSalesState.products.find(p => p.id === productId);
         if (!product) {
             showNotification('Producto no encontrado', 'error');
+            return;
+        }
+
+        // Validar que no sea materia prima
+        if (!isProductForSale(product)) {
+            showNotification('Este producto no está disponible para venta', 'error');
             return;
         }
 
@@ -2263,10 +2314,17 @@ function getTimeElapsed(date) {
     return `${Math.floor(diffHours / 24)} d`;
 }
 
-// Obtener imagen del producto
+// Obtener imagen del producto - VERSIÓN MEJORADA (CON BASE64)
 function getProductImage(product) {
+    // Intentar usar imagen base64 primero
+    if (product.image_base64 && product.image_base64.startsWith('data:image')) {
+        return product.image_base64;
+    }
+    
+    // Luego imagen URL
     if (product.image_url) return product.image_url;
     
+    // Por último, imagen por categoría
     const categoryImages = {
         'Hamburguesas': 'https://via.placeholder.com/200x120/FF6B6B/FFFFFF?text=Hamburguesa',
         'Pizzas': 'https://via.placeholder.com/200x120/4ECDC4/FFFFFF?text=Pizza',
@@ -2306,12 +2364,15 @@ function handleProductSearch(e) {
     }
 
     const filteredProducts = currentSalesState.products.filter(product => 
-        product.name.toLowerCase().includes(searchTerm) ||
+        (product.name && product.name.toLowerCase().includes(searchTerm)) ||
         (product.description && product.description.toLowerCase().includes(searchTerm)) ||
         (product.category && product.category.toLowerCase().includes(searchTerm))
     );
 
-    renderFilteredProducts(filteredProducts);
+    // Aplicar filtro de materias primas también a los resultados de búsqueda
+    const filteredForSale = filteredProducts.filter(product => isProductForSale(product));
+    
+    renderFilteredProducts(filteredForSale);
 }
 
 // Renderizar productos filtrados
@@ -2325,7 +2386,8 @@ function renderFilteredProducts(products) {
         productsGrid.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-search"></i>
-                <p>No se encontraron productos</p>
+                <p>No se encontraron productos para venta</p>
+                <small>Las materias primas no se muestran en ventas</small>
             </div>
         `;
         return;
@@ -2643,6 +2705,7 @@ window.exportOrderHistory = exportOrderHistory;
 window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
 window.getAuthenticatedUserId = getAuthenticatedUserId;
+window.isProductForSale = isProductForSale; // Nueva función global
 
 // Función para reinicialización
 window.reinitializeSalesModule = function() {
