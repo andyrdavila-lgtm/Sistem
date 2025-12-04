@@ -16028,19 +16028,22 @@ def test_conectividad_sri():
 @login_required
 def get_recipes():
     try:
-        # ✅ VERSIÓN CORREGIDA CON NOMBRES REALES DE LA BD
+        # ✅ CONSULTA SIN COMENTARIOS, SIN is_raw_material
         query = text("""
             SELECT 
                 p.id as product_id,
-                p.name as product_name,           # ✅ name, NO nombre
-                p.category as product_category,   # ✅ category, NO categoria
-                p.price as product_price,         # ✅ price, NO precio
-                p.unit as product_unit,           # ✅ Nueva columna
+                p.name as product_name,
+                p.category as product_category,
+                p.price as product_price,
+                p.unit as product_unit,
                 COUNT(DISTINCT r.ingredient_id) as ingredient_count,
                 MIN(r.created_at) as created_at
             FROM recipes r
-            JOIN products p ON r.product_id = p.id  # ✅ products, NO productos
-            WHERE p.is_raw_material = false OR p.is_raw_material IS NULL  # ✅ is_raw_material, NO es_materia_prima
+            JOIN products p ON r.product_id = p.id
+            WHERE (p.category IS NULL OR 
+                  (p.category NOT ILIKE '%materia%' AND 
+                   p.category NOT ILIKE '%raw%' AND 
+                   p.category NOT ILIKE '%insumo%'))
             GROUP BY p.id, p.name, p.category, p.price, p.unit
             ORDER BY p.name
         """)
@@ -16049,19 +16052,19 @@ def get_recipes():
         
         recipes_list = []
         for row in result:
-            # ✅ Subconsulta con nombres correctos
+            # Obtener ingredientes de la receta
             ing_query = text("""
                 SELECT 
                     r.id,
                     r.ingredient_id,
-                    mp.name as ingredient_name,        # ✅ name
-                    mp.category as ingredient_category, # ✅ category
-                    mp.price as ingredient_price,       # ✅ price
-                    mp.unit as ingredient_unit,         # ✅ unit
+                    mp.name as ingredient_name,
+                    mp.category as ingredient_category,
+                    mp.price as ingredient_price,
+                    mp.unit as ingredient_unit,
                     r.quantity,
                     r.unit as recipe_unit
                 FROM recipes r
-                LEFT JOIN products mp ON r.ingredient_id = mp.id  # ✅ products
+                LEFT JOIN products mp ON r.ingredient_id = mp.id
                 WHERE r.product_id = :product_id
             """)
             
@@ -16092,6 +16095,8 @@ def get_recipes():
                 'category': row.product_category,
                 'product_id': row.product_id,
                 'product_name': row.product_name,
+                'product_price': float(row.product_price) if row.product_price else 0,
+                'product_unit': row.product_unit,
                 'cost_price': total_cost,
                 'sale_price': float(row.product_price) if row.product_price else 0,
                 'ingredient_count': row.ingredient_count,
@@ -16109,6 +16114,75 @@ def get_recipes():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+
+@app.route('/api/debug/recipes-detail', methods=['GET'])
+@login_required
+def debug_recipes_detail():
+    """Endpoint para diagnóstico completo"""
+    try:
+        # 1. Verificar recetas existentes
+        count_query = text("""
+            SELECT COUNT(*) as total_recipes FROM recipes
+        """)
+        count_result = db.session.execute(count_query).fetchone()
+        
+        # 2. Verificar productos únicos en recetas
+        products_query = text("""
+            SELECT DISTINCT r.product_id, p.name, p.category
+            FROM recipes r
+            LEFT JOIN products p ON r.product_id = p.id
+            LIMIT 10
+        """)
+        products_result = db.session.execute(products_query)
+        
+        # 3. Verificar ingredientes únicos
+        ingredients_query = text("""
+            SELECT DISTINCT r.ingredient_id, p.name, p.category
+            FROM recipes r
+            LEFT JOIN products p ON r.ingredient_id = p.id
+            LIMIT 10
+        """)
+        ingredients_result = db.session.execute(ingredients_query)
+        
+        # 4. Ejemplo de receta completa
+        example_query = text("""
+            SELECT r.product_id, p1.name as product_name, 
+                   r.ingredient_id, p2.name as ingredient_name, 
+                   r.quantity, r.unit
+            FROM recipes r
+            LEFT JOIN products p1 ON r.product_id = p1.id
+            LEFT JOIN products p2 ON r.ingredient_id = p2.id
+            LIMIT 5
+        """)
+        example_result = db.session.execute(example_query)
+        
+        return jsonify({
+            'success': True,
+            'debug_info': {
+                'total_recipes': count_result[0] if count_result else 0,
+                'sample_products': [
+                    {'product_id': row[0], 'name': row[1], 'category': row[2]}
+                    for row in products_result
+                ],
+                'sample_ingredients': [
+                    {'ingredient_id': row[0], 'name': row[1], 'category': row[2]}
+                    for row in ingredients_result
+                ],
+                'sample_recipe_data': [
+                    {
+                        'product_id': row[0],
+                        'product_name': row[1],
+                        'ingredient_id': row[2],
+                        'ingredient_name': row[3],
+                        'quantity': float(row[4]) if row[4] else 0,
+                        'unit': row[5]
+                    }
+                    for row in example_result
+                ]
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
         
 @app.route('/api/recipes', methods=['POST'])
 @login_required
@@ -16122,7 +16196,6 @@ def create_recipe():
         product_id = data.get('product_id')
         ingredients = data.get('ingredients', [])
         
-        # ✅ CORREGIDO: La tabla ya se llama recipes
         if data.get('replace_existing', False):
             delete_query = text("DELETE FROM recipes WHERE product_id = :product_id")
             db.session.execute(delete_query, {'product_id': product_id})
@@ -21721,15 +21794,16 @@ def get_all_products():
 @login_required
 def get_products_with_materials():
     try:
-        # ✅ CORREGIDO
+        # ✅ CONSULTA SIN COMENTARIOS, CON LÓGICA DE CATEGORÍA
         query = text("""
             SELECT 
                 id,
-                name,                    # ✅ name, NO nombre
+                client_id,
+                name,
                 description,
-                price,                   # ✅ price, NO precio
+                price,
                 stock,
-                category,                # ✅ category, NO categoria
+                category,
                 unit,
                 cost_price,
                 last_cost,
@@ -21740,15 +21814,15 @@ def get_products_with_materials():
                 image_base64,
                 low_stock_threshold,
                 is_active,
-                is_raw_material,         # ✅ is_raw_material, NO es_materia_prima
+                created_by,
                 created_at,
-                updated_at,
-                client_id,
-                created_by
+                updated_at
             FROM products
             ORDER BY 
                 CASE 
-                    WHEN is_raw_material = true THEN 0
+                    WHEN category ILIKE '%materia%' OR 
+                         category ILIKE '%raw%' OR 
+                         category ILIKE '%insumo%' THEN 0
                     ELSE 1
                 END,
                 name
@@ -21760,6 +21834,7 @@ def get_products_with_materials():
         for row in result:
             product = {
                 'id': row.id,
+                'client_id': row.client_id,
                 'name': row.name,
                 'description': row.description,
                 'price': float(row.price) if row.price else 0,
@@ -21775,11 +21850,9 @@ def get_products_with_materials():
                 'image_base64': row.image_base64,
                 'low_stock_threshold': row.low_stock_threshold,
                 'is_active': row.is_active,
-                'is_raw_material': row.is_raw_material,
+                'created_by': row.created_by,
                 'created_at': row.created_at.isoformat() if row.created_at else None,
-                'updated_at': row.updated_at.isoformat() if row.updated_at else None,
-                'client_id': row.client_id,
-                'created_by': row.created_by
+                'updated_at': row.updated_at.isoformat() if row.updated_at else None
             }
             products_list.append(product)
         
@@ -21787,6 +21860,8 @@ def get_products_with_materials():
     
     except Exception as e:
         print(f"❌ Error en get_products_with_materials: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -25084,6 +25159,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
