@@ -864,15 +864,16 @@ function getAdjustTypeText(type) {
 }
 
 // 24. Manejar envío del formulario de producto - CORREGIDA COMPLETAMENTE
+// En productos.js, modifica la función handleProductSubmit:
 async function handleProductSubmit(e) {
     e.preventDefault();
     
     const categorySelect = document.getElementById('product-category');
-    const categoryId = categorySelect ? categorySelect.value : '';
+    const categoryId = categorySelect.value;
     
     // OBTENER EL NOMBRE DE LA CATEGORÍA SELECCIONADA
     let categoryName = '';
-    if (categoryId && currentCategories) {
+    if (categoryId) {
         const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
         if (selectedCategory) {
             categoryName = selectedCategory.name;
@@ -880,13 +881,13 @@ async function handleProductSubmit(e) {
         }
     }
     
-    // Preparar datos comunes
+    // Preparar datos en ESPAÑOL para el servidor
     const productData = {
         nombre: document.getElementById('product-name').value.trim(),
-        precio: parseFloat(document.getElementById('product-price').value) || 0,
-        stock: parseFloat(document.getElementById('product-stock').value) || 0,
+        precio: parseFloat(document.getElementById('product-price').value),
+        stock: parseFloat(document.getElementById('product-stock').value),
         min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
-        unidad: document.getElementById('product-unit').value || 'unidad',
+        unidad: document.getElementById('product-unit').value,
         categoria: categoryName,
         descripcion: document.getElementById('product-description').value.trim(),
         imagen_url: document.getElementById('product-image-url').value.trim()
@@ -904,22 +905,17 @@ async function handleProductSubmit(e) {
     
     // Si es materia prima, agregar campos adicionales
     if (es_materia_prima) {
-        const ubicacion = document.getElementById('product-ubicacion');
-        const proveedor = document.getElementById('product-proveedor');
-        const estado_pago = document.getElementById('product-estado-pago');
-        const notas = document.getElementById('product-notas');
-        
-        productData.ubicacion = ubicacion ? ubicacion.value.trim() : '';
-        productData.proveedor = proveedor ? proveedor.value.trim() : '';
-        productData.estado_pago = estado_pago ? estado_pago.value : '';
-        productData.notas = notas ? notas.value.trim() : '';
+        productData.ubicacion = document.getElementById('product-ubicacion').value.trim();
+        productData.proveedor = document.getElementById('product-proveedor').value.trim();
+        productData.estado_pago = document.getElementById('product-estado-pago').value;
+        productData.notas = document.getElementById('product-notas').value.trim();
     }
     
     console.log('📦 Datos del producto a enviar:', productData);
     console.log('🏷️ Es materia prima:', es_materia_prima);
     
     // Validaciones
-    if (!productData.nombre || !productData.precio || isNaN(productData.stock)) {
+    if (!productData.nombre || !productData.precio || productData.stock === undefined) {
         showNotification('Complete los campos requeridos', 'error');
         return;
     }
@@ -959,13 +955,16 @@ async function handleProductSubmit(e) {
             console.log('✏️ Actualizando producto existente ID:', editingProductId, 'en tabla:', table_name);
             
         } else {
-            // MODO CREACIÓN - SIEMPRE a /api/products
+            // MODO CREACIÓN - SIEMPRE a /api/products (la nueva API que maneja ambas tablas)
             endpoint = '/api/products';
             method = 'POST';
             console.log('🆕 Creando nuevo producto...');
         }
         
         // Enviar datos al backend
+        console.log('📤 Enviando a:', endpoint, 'con método:', method);
+        console.log('📦 Datos enviados:', JSON.stringify(productData, null, 2));
+        
         const response = await fetch(endpoint, {
             method: method,
             headers: {
@@ -995,7 +994,6 @@ async function handleProductSubmit(e) {
         showNotification('Error al procesar producto: ' + error.message, 'error');
     }
 }
-
 // 25. Resetear formulario
 function resetForm() {
     const form = document.getElementById('product-form');
@@ -2486,4 +2484,5 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
+
 
