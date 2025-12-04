@@ -76,6 +76,7 @@ function setupEventListeners() {
     
     // Configurar toggle de campos de materia prima
     setupMateriaPrimaToggle();
+    calculateTotalValue();
 }
 
 // 3. Manejar pestañas
@@ -864,136 +865,28 @@ function getAdjustTypeText(type) {
 }
 
 // 24. Manejar envío del formulario de producto - CORREGIDA COMPLETAMENTE
-// En productos.js, modifica la función handleProductSubmit:
-async function handleProductSubmit(e) {
-    e.preventDefault();
+function calculateTotalValue() {
+    const price = parseFloat(document.getElementById('product-price').value) || 0;
+    const stock = parseFloat(document.getElementById('product-stock').value) || 0;
+    const total = price * stock;
     
-    const categorySelect = document.getElementById('product-category');
-    const categoryId = categorySelect.value;
-    
-    // OBTENER EL NOMBRE DE LA CATEGORÍA SELECCIONADA
-    let categoryName = '';
-    if (categoryId) {
-        const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
-        if (selectedCategory) {
-            categoryName = selectedCategory.name;
-            console.log('✅ Categoría seleccionada:', categoryName);
-        }
-    }
-    
-    // Preparar datos en ESPAÑOL para el servidor
-    const productData = {
-        nombre: document.getElementById('product-name').value.trim(),
-        precio: parseFloat(document.getElementById('product-price').value),
-        stock: parseFloat(document.getElementById('product-stock').value),
-        min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
-        unidad: document.getElementById('product-unit').value,
-        categoria: categoryName,
-        descripcion: document.getElementById('product-description').value.trim(),
-        imagen_url: document.getElementById('product-image-url').value.trim()
-    };
-    
-    // Determinar si es materia prima
-    const categoria_lower = categoryName.toLowerCase();
-    const es_materia_prima = (
-        categoria_lower.includes('materia prima') ||
-        categoria_lower.includes('materia-prima') ||
-        categoria_lower.includes('materiaprima') ||
-        categoria_lower.includes('insumo') ||
-        categoria_lower.includes('raw material')
-    );
-    
-    // Si es materia prima, agregar campos adicionales
-    if (es_materia_prima) {
-        productData.ubicacion = document.getElementById('product-ubicacion').value.trim();
-        productData.proveedor = document.getElementById('product-proveedor').value.trim();
-        productData.estado_pago = document.getElementById('product-estado-pago').value;
-        productData.notas = document.getElementById('product-notas').value.trim();
-    }
-    
-    console.log('📦 Datos del producto a enviar:', productData);
-    console.log('🏷️ Es materia prima:', es_materia_prima);
-    
-    // Validaciones
-    if (!productData.nombre || !productData.precio || productData.stock === undefined) {
-        showNotification('Complete los campos requeridos', 'error');
-        return;
-    }
-    
-    if (!productData.unidad) {
-        showNotification('Seleccione una unidad de medida', 'error');
-        return;
-    }
-    
-    if (productData.precio <= 0) {
-        showNotification('El precio debe ser mayor a 0', 'error');
-        return;
-    }
-    
-    if (productData.stock < 0) {
-        showNotification('El stock no puede ser negativo', 'error');
-        return;
-    }
-    
-    try {
-        let endpoint, method;
-        
-        if (editingProductId) {
-            // MODO EDICIÓN
-            method = 'PUT';
-            
-            // Determinar a qué tabla enviar
-            const product = currentProducts.find(p => p.id === editingProductId);
-            const table_name = product ? product.table_name : 'products';
-            
-            if (table_name === 'productos') {
-                endpoint = `/api/productos/${editingProductId}`;
-            } else {
-                endpoint = `/api/products/${editingProductId}`;
-            }
-            
-            console.log('✏️ Actualizando producto existente ID:', editingProductId, 'en tabla:', table_name);
-            
-        } else {
-            // MODO CREACIÓN - SIEMPRE a /api/products (la nueva API que maneja ambas tablas)
-            endpoint = '/api/products';
-            method = 'POST';
-            console.log('🆕 Creando nuevo producto...');
-        }
-        
-        // Enviar datos al backend
-        console.log('📤 Enviando a:', endpoint, 'con método:', method);
-        console.log('📦 Datos enviados:', JSON.stringify(productData, null, 2));
-        
-        const response = await fetch(endpoint, {
-            method: method,
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(productData)
-        });
-        
-        const result = await response.json();
-        console.log('📨 Respuesta del servidor:', result);
-        
-        if (result.success) {
-            await loadProducts();
-            resetForm();
-            const message = editingProductId ? 
-                'Producto actualizado exitosamente' : 
-                'Producto agregado exitosamente';
-            showNotification(message, 'success');
-            editingProductId = null;
-            editingProductTable = null;
-        } else {
-            throw new Error(result.message || 'Error desconocido');
-        }
-        
-    } catch (error) {
-        console.error('Error al procesar producto:', error);
-        showNotification('Error al procesar producto: ' + error.message, 'error');
+    const totalElement = document.getElementById('product-total');
+    if (totalElement) {
+        totalElement.value = total.toFixed(2);
     }
 }
+
+// Configurar event listeners para cálculo automático
+document.addEventListener('DOMContentLoaded', function() {
+    const priceInput = document.getElementById('product-price');
+    const stockInput = document.getElementById('product-stock');
+    
+    if (priceInput && stockInput) {
+        priceInput.addEventListener('input', calculateTotalValue);
+        stockInput.addEventListener('input', calculateTotalValue);
+    }
+});
+
 // 25. Resetear formulario
 function resetForm() {
     const form = document.getElementById('product-form');
@@ -2484,5 +2377,6 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
+
 
 
