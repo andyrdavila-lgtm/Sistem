@@ -382,36 +382,6 @@
                                         <option value="bolsa">Bolsa</option>
                                     </select>
                                 </div>
-
-                                <!-- Campos específicos para materia prima (se mostrarán dinámicamente) -->
-                                <div id="materia-prima-fields" style="display: none;">
-                                    <div class="form-group">
-                                        <label for="product-proveedor" class="form-label">Proveedor</label>
-                                        <input type="text" id="product-proveedor" class="form-input" placeholder="Nombre del proveedor">
-                                    </div>
-                                    
-                                    <div class="form-group">
-                                        <label for="product-ubicacion" class="form-label">Ubicación en Almacén</label>
-                                        <input type="text" id="product-ubicacion" class="form-input" placeholder="Ej: Estante A-1, Bodega 2">
-                                    </div>
-                                    
-                                    <div class="form-group">
-                                        <label for="product-estado-pago" class="form-label">Estado de Pago</label>
-                                        <select id="product-estado-pago" class="form-input">
-                                            <option value="">Seleccionar estado</option>
-                                            <option value="pagado">Pagado</option>
-                                            <option value="pendiente">Pendiente</option>
-                                            <option value="credito">Crédito</option>
-                                            <option value="cancelado">Cancelado</option>
-                                        </select>
-                                    </div>
-                                    
-                                    <div class="form-group full-width">
-                                        <label for="product-notas" class="form-label">Notas/Comentarios</label>
-                                        <textarea id="product-notas" class="form-input" rows="2" placeholder="Notas adicionales sobre la materia prima"></textarea>
-                                    </div>
-                                </div>
-                                
                                 <div class="form-group">
                                     <label for="product-total" class="form-label">Valor Total</label>
                                     <input type="text" id="product-total" class="form-input" readonly>
@@ -881,3 +851,4 @@
         });
     </script>
 {% endblock %}
+
