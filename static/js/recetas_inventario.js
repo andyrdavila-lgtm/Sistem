@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN COMPLETA CORREGIDA
+// recetas_inventario.js - VERSIÓN COMPLETA ACTUALIZADA
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -47,6 +47,24 @@ async function initializeApp() {
 async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`);
+        
+        // Para endpoints que sabemos que pueden fallar, retornar estructura vacía
+        if (response && response.status === 500) {
+            console.log(`⚠️  API retornó 500 para ${url}, usando datos locales`);
+            
+            if (url.includes('/api/recipes') && !options.method) {
+                return { success: true, recipes: [] };
+            }
+            if (url.includes('/api/debug/recipes')) {
+                return { success: true, debug_info: { table_exists: false, recipe_count: 0 } };
+            }
+            if (url.includes('/api/inventory/history')) {
+                return { success: true, history: [] };
+            }
+            
+            throw new Error(`Error HTTP ${response.status}`);
+        }
+        
         const response = await fetch(url, {
             headers: {
                 'Content-Type': 'application/json',
@@ -71,18 +89,21 @@ async function apiCall(url, options = {}) {
     } catch (error) {
         console.error(`❌ Error en API call ${url}:`, error);
         
-        // Manejo específico para diferentes endpoints
-        if (url.includes('/api/products')) {
-            showNotification('Error de comunicación: ' + error.message, 'error');
-        }
-        
-        // Para endpoints que pueden no existir, retornar estructura vacía
+        // Para endpoints de recetas, retornar vacío en lugar de lanzar error
         if (url.includes('/api/recipes') && !options.method) {
             return { success: true, recipes: [] };
         }
         
-        if (url.includes('/api/inventory/history')) {
-            return { success: true, history: [] };
+        // Para debug recipes, retornar información básica
+        if (url.includes('/api/debug/recipes')) {
+            return { 
+                success: true, 
+                debug_info: { 
+                    table_exists: false, 
+                    recipe_count: 0,
+                    note: 'Error de conexión con API' 
+                } 
+            };
         }
         
         throw error;
@@ -100,21 +121,8 @@ async function loadProducts() {
         
         products = result.products || [];
         
-        // Filtrar materias primas basado en categoría
-        rawMaterials = products.filter(p => {
-            if (!p.category) return false;
-            
-            const category = p.category.toLowerCase().trim();
-            
-            return category.includes('materia') || 
-                   category.includes('prima') ||
-                   category.includes('ingrediente') ||
-                   category.includes('raw') ||
-                   category.includes('material') ||
-                   category === 'insumo' ||
-                   category === 'mp' ||
-                   (p.price && p.price < 2.00);
-        });
+        // Filtrar materias primas basado en el campo is_raw_material
+        rawMaterials = products.filter(p => p.is_raw_material === true);
         
         console.log(`✅ Productos cargados: ${products.length}`);
         console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
@@ -189,6 +197,39 @@ async function loadRecipes() {
         updateRecipesTable();
         return recipes;
     }
+}
+
+function getSampleRecipes() {
+    return [
+        {
+            id: 1,
+            name: "Pizza Margarita",
+            description: "Pizza clásica italiana",
+            product_id: 1,
+            product_name: "Pizza Margarita",
+            cost_price: 3.50,
+            ingredients: [
+                { materialId: 1, name: "Harina de Trigo", quantity: 0.3, unit: "kg" },
+                { materialId: 3, name: "Queso Mozzarella", quantity: 0.2, unit: "kg" },
+                { materialId: 4, name: "Tomate", quantity: 0.15, unit: "kg" }
+            ],
+            created_at: new Date().toISOString()
+        },
+        {
+            id: 2,
+            name: "Hamburguesa Clásica",
+            description: "Hamburguesa con carne de res",
+            product_id: 2,
+            product_name: "Hamburguesa Clásica",
+            cost_price: 2.75,
+            ingredients: [
+                { materialId: 5, name: "Carne de Res", quantity: 0.25, unit: "kg" },
+                { materialId: 6, name: "Pan de Hamburguesa", quantity: 2, unit: "unidades" },
+                { materialId: 7, name: "Lechuga", quantity: 0.05, unit: "kg" }
+            ],
+            created_at: new Date().toISOString()
+        }
+    ];
 }
 
 async function loadInventoryHistory() {
@@ -464,30 +505,22 @@ async function saveRecipe(e) {
     console.log('💾 Guardando receta...');
     
     const productSelect = document.getElementById('recipe-product-select');
-    const recipeNameInput = document.getElementById('recipe-name');
-    const descriptionInput = document.getElementById('recipe-description');
-    const costPriceInput = document.getElementById('recipe-cost-price');
+    const chefInput = document.getElementById('recipe-chef');
+    const prepTimeInput = document.getElementById('recipe-prep-time');
     
-    if (!productSelect || !recipeNameInput) {
+    if (!productSelect) {
         showNotification('Error: Formulario incompleto', 'error');
         return;
     }
     
     const productId = parseInt(productSelect.value);
-    const recipeName = recipeNameInput.value.trim();
-    const description = descriptionInput ? descriptionInput.value.trim() : '';
-    const costPrice = costPriceInput ? parseFloat(costPriceInput.value) : 0;
+    const chef = chefInput ? chefInput.value.trim() : '';
+    const prepTime = prepTimeInput ? parseInt(prepTimeInput.value) : 0;
     
     // Validaciones
     if (!productId || isNaN(productId)) {
         showNotification('Por favor seleccione un producto', 'warning');
         productSelect.focus();
-        return;
-    }
-    
-    if (!recipeName) {
-        showNotification('Por favor ingrese el nombre de la receta', 'warning');
-        recipeNameInput.focus();
         return;
     }
     
@@ -499,10 +532,9 @@ async function saveRecipe(e) {
     try {
         // Preparar datos para la API
         const recipeData = {
-            name: recipeName,
-            description: description,
             product_id: productId,
-            cost_price: costPrice,
+            chef: chef,
+            prep_time: prepTime,
             ingredients: currentRecipeIngredients.map(ing => ({
                 ingredient_id: ing.materialId,
                 quantity: ing.quantity,
@@ -525,14 +557,18 @@ async function saveRecipe(e) {
         } catch (apiError) {
             console.log('ℹ️  API no disponible, guardando localmente...');
             
+            // Obtener nombre del producto
+            const product = products.find(p => p.id === productId);
+            const productName = product ? product.name : `Producto ${productId}`;
+            
             // Guardar localmente
             const newRecipe = {
                 id: editingRecipeId || Date.now(),
-                name: recipeName,
-                description: description,
+                name: productName,
                 product_id: productId,
-                product_name: productSelect.options[productSelect.selectedIndex].text,
-                cost_price: costPrice,
+                product_name: productName,
+                chef: chef,
+                prep_time: prepTime,
                 ingredients: [...currentRecipeIngredients],
                 created_at: new Date().toISOString()
             };
@@ -576,16 +612,15 @@ function editRecipe(recipeId) {
     console.log(`✏️ Editando receta ID: ${recipeId}`);
     
     // Llenar formulario con datos de la receta
-    const recipeNameInput = document.getElementById('recipe-name');
-    const descriptionInput = document.getElementById('recipe-description');
     const productSelect = document.getElementById('recipe-product-select');
-    const costPriceInput = document.getElementById('recipe-cost-price');
+    const chefInput = document.getElementById('recipe-chef');
+    const prepTimeInput = document.getElementById('recipe-prep-time');
     
-    if (recipeNameInput && productSelect) {
-        recipeNameInput.value = recipe.name || '';
-        if (descriptionInput) descriptionInput.value = recipe.description || '';
+    if (productSelect) {
         productSelect.value = recipe.product_id || '';
-        if (costPriceInput) costPriceInput.value = recipe.cost_price || '';
+        
+        if (chefInput) chefInput.value = recipe.chef || '';
+        if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
         
         // Cargar ingredientes
         currentRecipeIngredients = [...recipe.ingredients];
@@ -798,53 +833,55 @@ async function saveInventoryProduct(e) {
     const nameInput = document.getElementById('inventory-product-name');
     const quantityInput = document.getElementById('inventory-quantity');
     const unitSelect = document.getElementById('inventory-unit');
-    const categorySelect = document.getElementById('inventory-category');
-    const priceInput = document.getElementById('inventory-price');
-    const minStockInput = document.getElementById('inventory-min-stock');
+    const locationInput = document.getElementById('inventory-location');
+    const supplierInput = document.getElementById('inventory-supplier');
+    const costInput = document.getElementById('inventory-cost');
+    const paymentStatusSelect = document.getElementById('inventory-payment-status');
+    const notesInput = document.getElementById('inventory-notes');
     
-    if (!nameInput || !quantityInput || !unitSelect || !categorySelect) {
+    if (!nameInput || !quantityInput || !unitSelect || !supplierInput || !costInput) {
         showNotification('Error: Formulario incompleto', 'error');
         return;
     }
     
-    const name = nameInput.value.trim();
-    const quantity = parseFloat(quantityInput.value);
-    const unit = unitSelect.value;
-    const category = categorySelect.value;
-    const price = priceInput ? parseFloat(priceInput.value) : 0;
-    const minStock = minStockInput ? parseFloat(minStockInput.value) : 5;
+    const productData = {
+        name: nameInput.value.trim(),
+        stock: parseFloat(quantityInput.value) || 0,
+        unit: unitSelect.value,
+        location: locationInput ? locationInput.value.trim() : '',
+        supplier: supplierInput.value.trim(),
+        price: parseFloat(costInput.value) || 0,
+        payment_status: paymentStatusSelect ? paymentStatusSelect.value : 'Pendiente',
+        notes: notesInput ? notesInput.value.trim() : '',
+        is_raw_material: true  // Los productos del inventario son materias primas
+    };
     
     // Validaciones
-    if (!name) {
+    if (!productData.name) {
         showNotification('Por favor ingrese el nombre del producto', 'warning');
         nameInput.focus();
         return;
     }
     
-    if (isNaN(quantity) || quantity < 0) {
+    if (isNaN(productData.stock) || productData.stock < 0) {
         showNotification('Por favor ingrese una cantidad válida', 'warning');
         quantityInput.focus();
         return;
     }
     
-    if (!category) {
-        showNotification('Por favor seleccione una categoría', 'warning');
-        categorySelect.focus();
+    if (!productData.supplier) {
+        showNotification('Por favor ingrese el nombre del proveedor', 'warning');
+        supplierInput.focus();
+        return;
+    }
+    
+    if (isNaN(productData.price) || productData.price < 0) {
+        showNotification('Por favor ingrese un costo válido', 'warning');
+        costInput.focus();
         return;
     }
     
     try {
-        // Crear objeto de producto
-        const productData = {
-            name: name,
-            stock: quantity,
-            unit: unit,
-            category: category,
-            price: price,
-            low_stock_threshold: minStock,
-            is_active: true
-        };
-        
         // Enviar a la API
         const result = await apiCall('/api/products', {
             method: 'POST',
@@ -993,40 +1030,25 @@ async function adjustInventory() {
 function updateProductSelectors() {
     const productSelect = document.getElementById('recipe-product-select');
     const ingredientSelect = document.getElementById('ingredient-material');
-    const saleProductSelect = document.getElementById('sale-product');
-    const adjustProductSelect = document.getElementById('adjust-product');
     
     // Limpiar opciones existentes
-    [productSelect, ingredientSelect, saleProductSelect, adjustProductSelect].forEach(select => {
-        if (select) {
-            select.innerHTML = '<option value="">-- Seleccionar --</option>';
-        }
-    });
+    if (productSelect) {
+        productSelect.innerHTML = '<option value="">-- Seleccionar producto --</option>';
+    }
+    
+    if (ingredientSelect) {
+        ingredientSelect.innerHTML = '<option value="">Seleccionar materia prima</option>';
+    }
     
     // Agregar productos finales (no materias primas)
-    const finalProducts = products.filter(p => {
-        if (!p.category) return true;
-        const category = p.category.toLowerCase().trim();
-        return !(category.includes('materia') || 
-                category.includes('prima') ||
-                category.includes('ingrediente') ||
-                category.includes('raw') ||
-                category.includes('material'));
-    });
+    const finalProducts = products.filter(p => !p.is_raw_material);
     
     finalProducts.forEach(product => {
         if (productSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = `${product.name} (Stock: ${product.stock || 0})`;
+            option.textContent = product.name;
             productSelect.appendChild(option);
-        }
-        
-        if (saleProductSelect) {
-            const option = document.createElement('option');
-            option.value = product.id;
-            option.textContent = `${product.name} (Stock: ${product.stock || 0})`;
-            saleProductSelect.appendChild(option);
         }
     });
     
@@ -1038,16 +1060,9 @@ function updateProductSelectors() {
             option.textContent = `${product.name} (Stock: ${product.stock || 0} ${product.unit || 'unidad'})`;
             ingredientSelect.appendChild(option);
         }
-        
-        if (adjustProductSelect) {
-            const option = document.createElement('option');
-            option.value = product.id;
-            option.textContent = `${product.name} (Stock: ${product.stock || 0} ${product.unit || 'unidad'})`;
-            adjustProductSelect.appendChild(option);
-        }
     });
     
-    console.log('✅ Selectores de productos actualizados');
+    console.log(`✅ Selectores actualizados: ${finalProducts.length} productos, ${rawMaterials.length} materias primas`);
 }
 
 function updateRecipesTable() {
@@ -1076,32 +1091,24 @@ function updateRecipesTable() {
     recipes.forEach(recipe => {
         const row = document.createElement('tr');
         
-        // Calcular resumen de ingredientes
-        const ingredientSummary = recipe.ingredients.map(ing => 
-            `${ing.ingredient_name || ing.name}: ${ing.quantity} ${ing.unit}`
-        ).join(', ');
-        
         row.innerHTML = `
-            <td>
-                <strong>${recipe.name}</strong>
-                ${recipe.description ? `<br><small>${recipe.description}</small>` : ''}
-            </td>
+            <td>${recipe.name || recipe.product_name || 'Sin nombre'}</td>
             <td>
                 <div class="ingredients-preview">
                     ${recipe.ingredients.slice(0, 3).map(ing => 
-                        `${ing.ingredient_name || ing.name} (${ing.quantity} ${ing.unit})`
+                        `${ing.name || ing.ingredient_name} (${ing.quantity} ${ing.unit})`
                     ).join(', ')}
                     ${recipe.ingredients.length > 3 ? `... +${recipe.ingredients.length - 3} más` : ''}
                     ${recipe.ingredients.length === 0 ? 'Sin ingredientes' : ''}
                 </div>
             </td>
-            <td>$${recipe.cost_price ? recipe.cost_price.toFixed(2) : '0.00'}</td>
+            <td>${recipe.prep_time || recipe.ingredients?.length || 0} min</td>
             <td>
                 <div class="action-buttons">
                     <button class="action-btn primary" onclick="editRecipe(${recipe.id})" title="Editar receta">
                         <i class="fas fa-edit"></i> Editar
                     </button>
-                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.product_id || recipe.id})" title="Eliminar receta">
+                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})" title="Eliminar receta">
                         <i class="fas fa-trash"></i> Eliminar
                     </button>
                 </div>
@@ -1139,44 +1146,30 @@ function updateInventoryTable() {
     rawMaterials.forEach(product => {
         const row = document.createElement('tr');
         
-        // Determinar clase de estado según stock
+        // Determinar clase de estado según stock y estado de pago
         let statusClass = 'status-ok';
         let statusText = 'OK';
-        let isCritical = false;
-        
-        const minStock = product.low_stock_threshold || 5;
         
         if (product.stock <= 0) {
             statusClass = 'status-out';
             statusText = 'SIN STOCK';
-            isCritical = true;
-        } else if (product.stock <= minStock) {
+        } else if (product.stock <= 5) { // Stock bajo
             statusClass = 'status-critical';
             statusText = 'BAJO';
-            isCritical = true;
-        } else if (product.stock <= minStock * 2) {
-            statusClass = 'status-warning';
-            statusText = 'ALERTA';
         }
         
+        // Para estado de pago
+        const paymentClass = product.payment_status === 'Pagado' ? 'status-paid' : 'status-pending';
+        const paymentText = product.payment_status || 'Pendiente';
+        
         row.innerHTML = `
-            <td>
-                <div class="product-name ${isCritical ? 'critical-stock' : ''}">
-                    ${product.name}
-                    ${isCritical ? '<i class="fas fa-exclamation-triangle"></i>' : ''}
-                </div>
-                <small class="text-muted">${product.category}</small>
-            </td>
+            <td>${product.name}</td>
             <td>${product.stock || 0}</td>
             <td>${product.unit || 'unidad'}</td>
-            <td>${minStock}</td>
-            <td>$${(product.price || 0).toFixed(2)}</td>
-            <td>
-                <span class="status-badge ${statusClass}">
-                    ${statusText}
-                </span>
-            </td>
             <td>${product.location || 'Almacén'}</td>
+            <td>${product.supplier || ''}</td>
+            <td>$${(product.price || 0).toFixed(2)}</td>
+            <td><span class="status-badge ${paymentClass}">${paymentText}</span></td>
             <td>
                 <div class="action-buttons">
                     <button class="action-btn primary" onclick="editInventoryProduct(${product.id})" title="Editar producto">
@@ -1282,8 +1275,7 @@ function updateStatistics() {
         const totalRawMaterials = rawMaterials.length;
         
         const lowStock = rawMaterials.filter(p => {
-            const minStock = p.low_stock_threshold || 5;
-            return p.stock > 0 && p.stock <= minStock;
+            return p.stock > 0 && p.stock <= 5; // Stock bajo si es <= 5
         }).length;
         
         const outOfStock = rawMaterials.filter(p => (p.stock || 0) <= 0).length;
@@ -1292,8 +1284,14 @@ function updateStatistics() {
             return total + ((p.stock || 0) * (p.price || 0));
         }, 0);
         
+        // Calcular pagos pendientes
+        const pendingPayments = rawMaterials
+            .filter(p => p.payment_status === 'Pendiente' || p.payment_status === 'Pendiente de pago')
+            .reduce((total, p) => total + ((p.stock || 0) * (p.price || 0)), 0);
+        
         // Calcular estadísticas de recetas
         const totalRecipes = recipes.length;
+        const totalSuppliers = [...new Set(rawMaterials.map(p => p.supplier).filter(Boolean))].length;
         
         // Actualizar elementos del DOM
         const updateElement = (id, value) => {
@@ -1303,12 +1301,16 @@ function updateStatistics() {
             }
         };
         
-        updateElement('total-products', totalProducts);
-        updateElement('total-raw-materials', totalRawMaterials);
-        updateElement('low-stock-count', lowStock);
-        updateElement('out-of-stock-count', outOfStock);
-        updateElement('inventory-value', `$${inventoryValue.toFixed(2)}`);
-        updateElement('total-recipes', totalRecipes);
+        // Actualizar KPI cards
+        updateElement('total-products', totalRawMaterials);
+        updateElement('total-suppliers', totalSuppliers);
+        updateElement('total-cost', `$${inventoryValue.toFixed(2)}`);
+        updateElement('pending-payments', `$${pendingPayments.toFixed(2)}`);
+        
+        // Actualizar sidebar
+        updateElement('sidebar-total-recipes', totalRecipes);
+        updateElement('sidebar-low-stock', lowStock + outOfStock);
+        updateElement('sidebar-total-cost', `$${inventoryValue.toFixed(2)}`);
         
         console.log('✅ Estadísticas actualizadas');
         
@@ -1318,62 +1320,23 @@ function updateStatistics() {
 }
 
 function updateStockAlerts() {
-    const container = document.getElementById('stock-alerts-container');
-    if (!container) return;
+    const sidebarStats = document.getElementById('sidebar-low-stock');
+    if (!sidebarStats) return;
     
     // Obtener materias primas con stock bajo o sin stock
     const alerts = rawMaterials.filter(p => {
-        const minStock = p.low_stock_threshold || 5;
-        return (p.stock || 0) <= minStock;
-    }).sort((a, b) => (a.stock || 0) - (b.stock || 0));
-    
-    container.innerHTML = '';
-    
-    if (alerts.length === 0) {
-        container.innerHTML = `
-            <div class="reminder-item">
-                <div class="reminder-date success">OK</div>
-                <div class="reminder-text">Stock de materias primas en buen estado</div>
-            </div>
-        `;
-        return;
-    }
-    
-    // Mostrar máximo 5 alertas
-    const alertsToShow = alerts.slice(0, 5);
-    
-    alertsToShow.forEach(product => {
-        const minStock = product.low_stock_threshold || 5;
-        const isOutOfStock = (product.stock || 0) <= 0;
-        
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.onclick = () => showProductDetail(product.id);
-        item.style.cursor = 'pointer';
-        
-        item.innerHTML = `
-            <div class="reminder-date ${isOutOfStock ? 'urgent' : 'warning'}">
-                ${isOutOfStock ? 'Urgente' : 'Alerta'}
-            </div>
-            <div class="reminder-text">
-                <strong>${product.name}</strong>
-                <br>
-                <small>Stock: ${product.stock || 0} ${product.unit || 'unidad'} 
-                (Mínimo: ${minStock})</small>
-            </div>
-        `;
-        container.appendChild(item);
+        return (p.stock || 0) <= 5; // Stock bajo o sin stock
     });
     
-    // Si hay más alertas, mostrar contador
-    if (alerts.length > 5) {
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.innerHTML = `
-            <div class="reminder-date info">+${alerts.length - 5}</div>
-            <div class="reminder-text">${alerts.length - 5} alertas más...</div>
-        `;
-        container.appendChild(item);
+    sidebarStats.textContent = alerts.length;
+    
+    // Cambiar color si hay alertas
+    if (alerts.length > 0) {
+        sidebarStats.style.color = '#dc3545';
+        sidebarStats.style.fontWeight = 'bold';
+    } else {
+        sidebarStats.style.color = '';
+        sidebarStats.style.fontWeight = '';
     }
 }
 
@@ -1474,18 +1437,7 @@ function testRecipe(recipeId) {
         return;
     }
     
-    // Seleccionar automáticamente el producto en el formulario de venta
-    const saleProductSelect = document.getElementById('sale-product');
-    if (saleProductSelect) {
-        saleProductSelect.value = recipe.product_id;
-    }
-    
-    const saleQuantityInput = document.getElementById('sale-quantity');
-    if (saleQuantityInput) {
-        saleQuantityInput.value = quantity;
-    }
-    
-    showNotification(`✅ Listo para procesar ${quantity} unidades de ${recipe.name}. Haz clic en "Procesar Venta".`, 'info');
+    showNotification(`✅ Listo para procesar ${quantity} unidades de ${recipe.name}.`, 'info');
 }
 
 function showProductDetail(productId) {
@@ -1494,10 +1446,10 @@ function showProductDetail(productId) {
     
     const detail = `
         <strong>${product.name}</strong><br>
-        <small>Categoría: ${product.category}</small><br>
+        <small>Proveedor: ${product.supplier || 'No especificado'}</small><br>
         <small>Stock: ${product.stock || 0} ${product.unit || 'unidad'}</small><br>
-        <small>Stock mínimo: ${product.low_stock_threshold || 5}</small><br>
-        <small>Precio: $${(product.price || 0).toFixed(2)}</small>
+        <small>Precio: $${(product.price || 0).toFixed(2)}</small><br>
+        <small>Estado de pago: ${product.payment_status || 'Pendiente'}</small>
     `;
     
     showNotification(detail, 'info');
@@ -1515,17 +1467,21 @@ function editInventoryProduct(productId) {
     const nameInput = document.getElementById('inventory-product-name');
     const quantityInput = document.getElementById('inventory-quantity');
     const unitSelect = document.getElementById('inventory-unit');
-    const categorySelect = document.getElementById('inventory-category');
-    const priceInput = document.getElementById('inventory-price');
-    const minStockInput = document.getElementById('inventory-min-stock');
+    const locationInput = document.getElementById('inventory-location');
+    const supplierInput = document.getElementById('inventory-supplier');
+    const costInput = document.getElementById('inventory-cost');
+    const paymentStatusSelect = document.getElementById('inventory-payment-status');
+    const notesInput = document.getElementById('inventory-notes');
     
-    if (nameInput && quantityInput && unitSelect && categorySelect) {
+    if (nameInput && quantityInput && unitSelect && supplierInput && costInput) {
         nameInput.value = product.name || '';
         quantityInput.value = product.stock || 0;
         unitSelect.value = product.unit || 'unidad';
-        categorySelect.value = product.category || '';
-        if (priceInput) priceInput.value = product.price || 0;
-        if (minStockInput) minStockInput.value = product.low_stock_threshold || 5;
+        if (locationInput) locationInput.value = product.location || '';
+        supplierInput.value = product.supplier || '';
+        costInput.value = product.price || 0;
+        if (paymentStatusSelect) paymentStatusSelect.value = product.payment_status || 'Pendiente';
+        if (notesInput) notesInput.value = product.notes || '';
         
         showNotification(`✏️ Editando producto: ${product.name}. Recuerda que esto creará un nuevo producto.`, 'info');
         
