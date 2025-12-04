@@ -21663,19 +21663,53 @@ def get_products_api():
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
-    """Obtener solo productos de la tabla 'products' (excluyendo materias primas)"""
+    """Obtener solo productos de la tabla 'products' - CON DEPURACIÓN"""
     try:
         client_id = current_user.client_id
         
+        print(f"🔍 [DEBUG API /api/products/all]")
+        print(f"   Usuario: {current_user.username}")
+        print(f"   Client ID del usuario: {client_id}")
+        
         from sqlalchemy import text
+        
+        # Primero, veamos cuántos productos hay para este client_id
+        count_query = text("""
+            SELECT COUNT(*) as total 
+            FROM products 
+            WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
+        """)
+        
+        count_result = db.session.execute(count_query, {'client_id': client_id}).fetchone()
+        total_products = count_result[0] if count_result else 0
+        
+        print(f"   Total de productos encontrados: {total_products}")
+        
+        if total_products == 0:
+            # Verificar si hay productos con otros client_id para debug
+            debug_query = text("""
+                SELECT DISTINCT client_id, COUNT(*) as count 
+                FROM products 
+                GROUP BY client_id
+            """)
+            debug_result = db.session.execute(debug_query).fetchall()
+            print(f"   Distribución de productos por client_id: {debug_result}")
         
         # Solo obtener productos de la tabla 'products'
         products_query = text("""
-            SELECT id, name, NULL as sku, price, category, description, 
-                   stock, COALESCE(low_stock_threshold, 0) as min_stock, 
-                   COALESCE(unit, 'unidad') as unidad, image_url, 
-                   FALSE as es_materia_prima, 'products' as table_name,
-                   NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas
+            SELECT id, name, 
+                   COALESCE(sku, '') as sku, 
+                   price, 
+                   COALESCE(category, 'General') as category, 
+                   COALESCE(description, '') as description, 
+                   stock, 
+                   COALESCE(low_stock_threshold, 0) as min_stock, 
+                   COALESCE(unit, 'unidad') as unidad, 
+                   COALESCE(image_url, '') as image_url, 
+                   FALSE as es_materia_prima, 
+                   'products' as table_name,
+                   NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas,
+                   created_at
             FROM products 
             WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
             ORDER BY name
@@ -21683,12 +21717,14 @@ def get_all_products():
         
         products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
         
+        print(f"   Resultado de la consulta: {len(products_result)} filas")
+        
         all_products = []
         
         for row in products_result:
-            all_products.append({
+            product_data = {
                 'id': row[0],
-                'name': row[1],
+                'name': row[1] or 'Sin nombre',
                 'sku': row[2],
                 'price': float(row[3]) if row[3] else 0.0,
                 'category': row[4],
@@ -21702,21 +21738,36 @@ def get_all_products():
                 'ubicacion': row[12],
                 'proveedor': row[13],
                 'estado_pago': row[14],
-                'notas': row[15]
-            })
+                'notas': row[15],
+                'created_at': row[16].isoformat() if row[16] else None
+            }
+            all_products.append(product_data)
+        
+        # Debug: mostrar primeros 3 productos
+        if all_products:
+            print(f"   Primeros 3 productos:")
+            for i, prod in enumerate(all_products[:3]):
+                print(f"     {i+1}. {prod['name']} (ID: {prod['id']}, Cat: {prod['category']})")
         
         return jsonify({
             'success': True,
+            'debug': {
+                'client_id': client_id,
+                'total_products': total_products,
+                'query_result_count': len(products_result)
+            },
             'products': all_products
         })
         
     except Exception as e:
         print(f"❌ Error obteniendo productos: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({
-            'success': True,
+            'success': False,
+            'error': f'Error interno: {str(e)}',
             'products': []
         })
-
 @app.route('/api/products/with-materia-prima', methods=['GET'])
 @login_required
 def get_all_products_with_materia_prima():
@@ -25095,6 +25146,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
