@@ -141,22 +141,43 @@ async function loadProducts() {
 async function loadRecipes() {
     try {
         console.log('📋 Intentando cargar recetas desde API...');
+        
+        // Primero intentar endpoint de debug
+        try {
+            const debugResult = await apiCall('/api/debug/recipes');
+            console.log('🔧 Debug info:', debugResult.debug_info);
+        } catch (debugError) {
+            console.log('ℹ️  Endpoint de debug no disponible');
+        }
+        
+        // Luego cargar recetas
         const result = await apiCall('/api/recipes');
         
-        recipes = result.recipes || [];
+        // Transformar datos para consistencia
+        recipes = result.recipes.map(recipe => ({
+            ...recipe,
+            // Asegurar que ingredients tenga la estructura esperada
+            ingredients: recipe.ingredients.map(ing => ({
+                ...ing,
+                // Usar ingredient_name si name no existe
+                name: ing.name || ing.ingredient_name || 'Ingrediente sin nombre',
+                materialId: ing.ingredient_id || ing.id
+            }))
+        })) || [];
+        
         console.log(`✅ Recetas cargadas desde API: ${recipes.length}`);
         
         updateRecipesTable();
         return recipes;
         
     } catch (error) {
-        console.log('ℹ️  No hay API de recetas disponible. Continuando con recetas locales...');
+        console.log('ℹ️  Falló API de recetas. Código de error:', error.message);
         
-        // Cargar recetas de localStorage si existen
+        // Cargar recetas de localStorage
         try {
             const savedRecipes = localStorage.getItem('recipes');
             if (savedRecipes) {
-                recipes = JSON.parse(savedRecipes);
+                recipes = JSON.parse(savedReicpes);
                 console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
             } else {
                 recipes = [];
@@ -171,7 +192,6 @@ async function loadRecipes() {
         return recipes;
     }
 }
-
 async function loadInventoryHistory() {
     try {
         console.log('📊 Intentando cargar historial desde API...');
