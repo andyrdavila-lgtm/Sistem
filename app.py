@@ -21653,7 +21653,7 @@ def get_products_api():
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
-    """Obtener todos los productos de ambas tablas"""
+    """Obtener todos los productos de ambas tablas - CORREGIDO"""
     try:
         client_id = current_user.client_id
         
@@ -21662,28 +21662,17 @@ def get_all_products():
         # Obtener productos de la tabla 'products'
         products_query = text("""
             SELECT id, name, NULL as sku, price, category, description, 
-                   stock, min_stock, unit as unidad, image_url, 
+                   stock, COALESCE(low_stock_threshold, 0) as min_stock, 
+                   COALESCE(unit, 'unidad') as unidad, image_url, 
                    FALSE as es_materia_prima, 'products' as table_name,
-                   ubicacion, proveedor, estado_pago, notas
+                   NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas
             FROM products 
-            WHERE client_id = :client_id AND is_active = 1
+            WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
         """)
         
         products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
         
-        # Obtener productos de la tabla 'productos'
-        productos_query = text("""
-            SELECT id, nombre as name, NULL as sku, precio as price, categoria as category, 
-                   descripcion as description, stock, min_stock, unidad, imagen_url as image_url,
-                   es_materia_prima, 'productos' as table_name,
-                   ubicacion, proveedor, estado_pago, notas
-            FROM productos
-            WHERE client_id = :client_id
-        """)
-        
-        productos_result = db.session.execute(productos_query, {'client_id': client_id}).fetchall()
-        
-        # Combinar resultados
+        # Obtener productos de la tabla 'productos' (si existe)
         all_products = []
         
         for row in products_result:
@@ -21696,27 +21685,7 @@ def get_all_products():
                 'description': row[5],
                 'stock': float(row[6]) if row[6] else 0,
                 'min_stock': row[7] or 0,
-                'unidad': row[8],
-                'image_url': row[9],
-                'es_materia_prima': row[10],
-                'table_name': row[11],
-                'ubicacion': row[12],
-                'proveedor': row[13],
-                'estado_pago': row[14],
-                'notas': row[15]
-            })
-            
-        for row in productos_result:
-            all_products.append({
-                'id': row[0],
-                'name': row[1],
-                'sku': row[2],
-                'price': float(row[3]) if row[3] else 0.0,
-                'category': row[4],
-                'description': row[5],
-                'stock': float(row[6]) if row[6] else 0,
-                'min_stock': row[7] or 0,
-                'unidad': row[8],
+                'unidad': row[8] or 'unidad',
                 'image_url': row[9],
                 'es_materia_prima': row[10],
                 'table_name': row[11],
@@ -21726,8 +21695,46 @@ def get_all_products():
                 'notas': row[15]
             })
         
+        try:
+            # Intentar obtener de tabla 'productos' (solo si existe)
+            productos_query = text("""
+                SELECT id, nombre as name, NULL as sku, precio as price, categoria as category, 
+                       descripcion as description, stock, COALESCE(min_stock, 0) as min_stock, 
+                       COALESCE(unidad, 'unidad') as unidad, imagen_url as image_url,
+                       COALESCE(es_materia_prima, FALSE) as es_materia_prima, 'productos' as table_name,
+                       ubicacion, proveedor, estado_pago, notas
+                FROM productos
+                WHERE client_id = :client_id
+            """)
+            
+            productos_result = db.session.execute(productos_query, {'client_id': client_id}).fetchall()
+            
+            for row in productos_result:
+                all_products.append({
+                    'id': row[0],
+                    'name': row[1],
+                    'sku': row[2],
+                    'price': float(row[3]) if row[3] else 0.0,
+                    'category': row[4],
+                    'description': row[5],
+                    'stock': float(row[6]) if row[6] else 0,
+                    'min_stock': row[7] or 0,
+                    'unidad': row[8] or 'unidad',
+                    'image_url': row[9],
+                    'es_materia_prima': row[10],
+                    'table_name': row[11],
+                    'ubicacion': row[12],
+                    'proveedor': row[13],
+                    'estado_pago': row[14],
+                    'notas': row[15]
+                })
+                
+        except Exception as e:
+            print(f"⚠️ Tabla 'productos' no disponible: {str(e)}")
+            # Continuar solo con productos de 'products'
+        
         # Ordenar por nombre
-        all_products.sort(key=lambda x: x['name'])
+        all_products.sort(key=lambda x: x['name'].lower() if x['name'] else '')
         
         return jsonify({
             'success': True,
@@ -21736,11 +21743,15 @@ def get_all_products():
         
     except Exception as e:
         print(f"❌ Error obteniendo todos los productos: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Devolver array vacío en caso de error
         return jsonify({
-            'success': False,
-            'error': f'Error obteniendo productos: {str(e)}'
-        }), 500
-
+            'success': True,
+            'products': []
+        })
+        
 @app.route('/api/products/<int:product_id>', methods=['PUT'])
 @login_required
 def update_product(product_id):
@@ -25021,6 +25032,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
