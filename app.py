@@ -17892,12 +17892,12 @@ def inventory_history_api():
 @app.route('/api/products/inventory/adjust', methods=['POST'])
 @login_required
 def adjust_inventory_api():
-    """API para ajustar inventario - ESTRUCTURA REAL CORREGIDA"""
+    """API para ajustar inventario - SOPORTE PARA AMBAS TABLAS"""
     try:
         data = request.get_json()
         client_id = current_user.client_id
         
-        required_fields = ['product_id', 'adjustment_type', 'quantity', 'reason']
+        required_fields = ['product_id', 'table_name', 'adjustment_type', 'quantity', 'reason']
         for field in required_fields:
             if not data.get(field):
                 return jsonify({
@@ -17906,13 +17906,25 @@ def adjust_inventory_api():
                 }), 400
         
         product_id = data['product_id']
+        table_name = data['table_name']  # 'products' o 'productos'
         adjustment_type = data['adjustment_type']
         quantity = int(data['quantity'])
         reason = data['reason']
         
-        # Verificar que el producto existe
         from sqlalchemy import text
-        check_query = text("SELECT id, stock FROM products WHERE id = :id AND client_id = :client_id")
+        
+        if table_name == 'products':
+            # Ajustar en tabla 'products'
+            check_query = text("SELECT id, stock FROM products WHERE id = :id AND client_id = :client_id")
+            update_query = text("UPDATE products SET stock = :stock, updated_at = NOW() WHERE id = :id AND client_id = :client_id")
+            table_label = "products"
+        else:
+            # Ajustar en tabla 'productos'
+            check_query = text("SELECT id, stock FROM productos WHERE id = :id AND client_id = :client_id")
+            update_query = text("UPDATE productos SET stock = :stock WHERE id = :id AND client_id = :client_id")
+            table_label = "productos"
+        
+        # Verificar que el producto existe
         product = db.session.execute(check_query, {'id': product_id, 'client_id': client_id}).fetchone()
         
         if not product:
@@ -17938,29 +17950,28 @@ def adjust_inventory_api():
             new_stock = quantity
         
         # Actualizar stock del producto
-        update_query = text("UPDATE products SET stock = :stock, updated_at = NOW() WHERE id = :id AND client_id = :client_id")
         db.session.execute(update_query, {
             'stock': new_stock,
             'id': product_id,
             'client_id': client_id
         })
         
-        # Registrar el ajuste si la tabla existe - USANDO NOMBRES CORRECTOS
+        # Registrar el ajuste en inventory_adjustments
         from sqlalchemy import inspect
         inspector = inspect(db.engine)
         
         if 'inventory_adjustments' in inspector.get_table_names():
-            # USAR NOMBRES REALES DE COLUMNAS: adjust_type, created_at
             insert_query = text("""
                 INSERT INTO inventory_adjustments 
-                (product_id, adjust_type, quantity, previous_stock, new_stock, reason, adjusted_by, client_id, created_at)
-                VALUES (:product_id, :adjust_type, :quantity, :previous_stock, :new_stock, :reason, 
+                (product_id, table_name, adjust_type, quantity, previous_stock, new_stock, reason, adjusted_by, client_id, created_at)
+                VALUES (:product_id, :table_name, :adjust_type, :quantity, :previous_stock, :new_stock, :reason, 
                        :adjusted_by, :client_id, NOW())
             """)
             
             db.session.execute(insert_query, {
                 'product_id': product_id,
-                'adjust_type': adjustment_type,  # Nombre correcto: adjust_type
+                'table_name': table_name,
+                'adjust_type': adjustment_type,
                 'quantity': quantity,
                 'previous_stock': current_stock,
                 'new_stock': new_stock,
@@ -17973,7 +17984,7 @@ def adjust_inventory_api():
         
         return jsonify({
             'success': True,
-            'message': 'Inventario ajustado exitosamente',
+            'message': f'Inventario ajustado exitosamente en tabla {table_label}',
             'new_stock': new_stock
         })
         
@@ -17984,7 +17995,6 @@ def adjust_inventory_api():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
 @app.route('/crm')
 @login_required
 def crm_dashboard():
@@ -21653,13 +21663,13 @@ def get_products_api():
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
-    """Obtener todos los productos de ambas tablas - CORREGIDO"""
+    """Obtener solo productos de la tabla 'products' (excluyendo materias primas)"""
     try:
         client_id = current_user.client_id
         
         from sqlalchemy import text
         
-        # Obtener productos de la tabla 'products'
+        # Solo obtener productos de la tabla 'products'
         products_query = text("""
             SELECT id, name, NULL as sku, price, category, description, 
                    stock, COALESCE(low_stock_threshold, 0) as min_stock, 
@@ -21668,11 +21678,11 @@ def get_all_products():
                    NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas
             FROM products 
             WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
+            ORDER BY name
         """)
         
         products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
         
-        # Obtener productos de la tabla 'productos' (si existe)
         all_products = []
         
         for row in products_result:
@@ -21695,8 +21705,67 @@ def get_all_products():
                 'notas': row[15]
             })
         
+        return jsonify({
+            'success': True,
+            'products': all_products
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo productos: {str(e)}")
+        return jsonify({
+            'success': True,
+            'products': []
+        })
+
+@app.route('/api/products/with-materia-prima', methods=['GET'])
+@login_required
+def get_all_products_with_materia_prima():
+    """Obtener productos de ambas tablas (para inventario)"""
+    try:
+        client_id = current_user.client_id
+        
+        from sqlalchemy import text
+        
+        all_products = []
+        
+        # 1. Productos de la tabla 'products'
         try:
-            # Intentar obtener de tabla 'productos' (solo si existe)
+            products_query = text("""
+                SELECT id, name, NULL as sku, price, category, description, 
+                       stock, COALESCE(low_stock_threshold, 0) as min_stock, 
+                       COALESCE(unit, 'unidad') as unidad, image_url, 
+                       FALSE as es_materia_prima, 'products' as table_name,
+                       NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas
+                FROM products 
+                WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
+            """)
+            
+            products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
+            
+            for row in products_result:
+                all_products.append({
+                    'id': row[0],
+                    'name': row[1],
+                    'sku': row[2],
+                    'price': float(row[3]) if row[3] else 0.0,
+                    'category': row[4],
+                    'description': row[5],
+                    'stock': float(row[6]) if row[6] else 0,
+                    'min_stock': row[7] or 0,
+                    'unidad': row[8] or 'unidad',
+                    'image_url': row[9],
+                    'es_materia_prima': row[10],
+                    'table_name': row[11],
+                    'ubicacion': row[12],
+                    'proveedor': row[13],
+                    'estado_pago': row[14],
+                    'notas': row[15]
+                })
+        except Exception as e:
+            print(f"⚠️ Error obteniendo productos de tabla 'products': {str(e)}")
+        
+        # 2. Materias primas de la tabla 'productos'
+        try:
             productos_query = text("""
                 SELECT id, nombre as name, NULL as sku, precio as price, categoria as category, 
                        descripcion as description, stock, COALESCE(min_stock, 0) as min_stock, 
@@ -21728,10 +21797,8 @@ def get_all_products():
                     'estado_pago': row[14],
                     'notas': row[15]
                 })
-                
         except Exception as e:
-            print(f"⚠️ Tabla 'productos' no disponible: {str(e)}")
-            # Continuar solo con productos de 'products'
+            print(f"⚠️ Error obteniendo productos de tabla 'productos': {str(e)}")
         
         # Ordenar por nombre
         all_products.sort(key=lambda x: x['name'].lower() if x['name'] else '')
@@ -21743,10 +21810,6 @@ def get_all_products():
         
     except Exception as e:
         print(f"❌ Error obteniendo todos los productos: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        
-        # Devolver array vacío en caso de error
         return jsonify({
             'success': True,
             'products': []
@@ -25032,6 +25095,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
