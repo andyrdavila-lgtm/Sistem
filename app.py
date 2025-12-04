@@ -21663,117 +21663,99 @@ def get_products_api():
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
-    """Obtener solo productos de la tabla 'products' - CON DEPURACIÓN"""
+    """Obtener solo productos de la tabla 'products' (excluyendo materias primas) - ESTRUCTURA REAL"""
     try:
         client_id = current_user.client_id
         
-        print(f"🔍 [DEBUG API /api/products/all]")
-        print(f"   Usuario: {current_user.username}")
-        print(f"   Client ID del usuario: {client_id}")
+        print(f"🔍 [API /api/products/all] Usuario: {current_user.username}, Client ID: {client_id}")
         
         from sqlalchemy import text
         
-        # Primero, veamos cuántos productos hay para este client_id
-        count_query = text("""
-            SELECT COUNT(*) as total 
+        # CONSULTA ACTUALIZADA con TODAS las columnas reales de tu tabla
+        query = text("""
+            SELECT 
+                id, 
+                name, 
+                COALESCE(description, '') as description, 
+                price, 
+                stock, 
+                COALESCE(image_url, '') as image_url, 
+                COALESCE(category, 'General') as category, 
+                COALESCE(low_stock_threshold, 0) as min_stock,
+                COALESCE(unit, 'unidad') as unidad,
+                COALESCE(sku, '') as sku,
+                COALESCE(code, '') as code,
+                COALESCE(brand, '') as brand,
+                created_at,
+                is_active,
+                client_id,
+                created_by
             FROM products 
-            WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
-        """)
-        
-        count_result = db.session.execute(count_query, {'client_id': client_id}).fetchone()
-        total_products = count_result[0] if count_result else 0
-        
-        print(f"   Total de productos encontrados: {total_products}")
-        
-        if total_products == 0:
-            # Verificar si hay productos con otros client_id para debug
-            debug_query = text("""
-                SELECT DISTINCT client_id, COUNT(*) as count 
-                FROM products 
-                GROUP BY client_id
-            """)
-            debug_result = db.session.execute(debug_query).fetchall()
-            print(f"   Distribución de productos por client_id: {debug_result}")
-        
-        # Solo obtener productos de la tabla 'products'
-        products_query = text("""
-            SELECT id, name, 
-                   COALESCE(sku, '') as sku, 
-                   price, 
-                   COALESCE(category, 'General') as category, 
-                   COALESCE(description, '') as description, 
-                   stock, 
-                   COALESCE(low_stock_threshold, 0) as min_stock, 
-                   COALESCE(unit, 'unidad') as unidad, 
-                   COALESCE(image_url, '') as image_url, 
-                   FALSE as es_materia_prima, 
-                   'products' as table_name,
-                   NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas,
-                   created_at
-            FROM products 
-            WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
+            WHERE client_id = :client_id 
+            AND COALESCE(is_active, true) = true
             ORDER BY name
         """)
         
-        products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
+        result = db.session.execute(query, {'client_id': client_id}).fetchall()
         
-        print(f"   Resultado de la consulta: {len(products_result)} filas")
+        print(f"✅ Consulta ejecutada. Filas obtenidas: {len(result)}")
         
-        all_products = []
-        
-        for row in products_result:
-            product_data = {
+        products = []
+        for row in result:
+            product = {
                 'id': row[0],
                 'name': row[1] or 'Sin nombre',
-                'sku': row[2],
+                'description': row[2],
                 'price': float(row[3]) if row[3] else 0.0,
-                'category': row[4],
-                'description': row[5],
-                'stock': float(row[6]) if row[6] else 0,
+                'stock': float(row[4]) if row[4] else 0,
+                'image_url': row[5],
+                'category': row[6],
                 'min_stock': row[7] or 0,
                 'unidad': row[8] or 'unidad',
-                'image_url': row[9],
-                'es_materia_prima': row[10],
-                'table_name': row[11],
-                'ubicacion': row[12],
-                'proveedor': row[13],
-                'estado_pago': row[14],
-                'notas': row[15],
-                'created_at': row[16].isoformat() if row[16] else None
+                'sku': row[9],
+                'code': row[10],
+                'brand': row[11],
+                'created_at': row[12].isoformat() if row[12] else None,
+                'is_active': bool(row[13]),
+                'client_id': row[14],
+                'created_by': row[15],
+                'es_materia_prima': False,  # Siempre false porque es de la tabla products
+                'table_name': 'products',
+                'ubicacion': None,
+                'proveedor': None,
+                'estado_pago': None,
+                'notas': None
             }
-            all_products.append(product_data)
-        
-        # Debug: mostrar primeros 3 productos
-        if all_products:
-            print(f"   Primeros 3 productos:")
-            for i, prod in enumerate(all_products[:3]):
-                print(f"     {i+1}. {prod['name']} (ID: {prod['id']}, Cat: {prod['category']})")
+            products.append(product)
+            
+            # Log del primer producto para debug
+            if len(products) == 1:
+                print(f"📦 Ejemplo de producto cargado: {product['name']} (ID: {product['id']})")
         
         return jsonify({
             'success': True,
-            'debug': {
-                'client_id': client_id,
-                'total_products': total_products,
-                'query_result_count': len(products_result)
-            },
-            'products': all_products
+            'products': products,
+            'count': len(products)
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo productos: {str(e)}")
+        print(f"❌ Error en /api/products/all: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
             'success': False,
-            'error': f'Error interno: {str(e)}',
+            'message': f'Error interno del servidor: {str(e)}',
             'products': []
-        })
+        }), 500
+
 @app.route('/api/products/with-materia-prima', methods=['GET'])
 @login_required
 def get_all_products_with_materia_prima():
-    """Obtener productos de ambas tablas (para inventario)"""
+    """Obtener productos de ambas tablas (para inventario) - CORREGIDA"""
     try:
         client_id = current_user.client_id
+        
+        print(f"🔍 [API /api/products/with-materia-prima] Cliente: {client_id}")
         
         from sqlalchemy import text
         
@@ -21782,13 +21764,21 @@ def get_all_products_with_materia_prima():
         # 1. Productos de la tabla 'products'
         try:
             products_query = text("""
-                SELECT id, name, NULL as sku, price, category, description, 
-                       stock, COALESCE(low_stock_threshold, 0) as min_stock, 
-                       COALESCE(unit, 'unidad') as unidad, image_url, 
-                       FALSE as es_materia_prima, 'products' as table_name,
-                       NULL as ubicacion, NULL as proveedor, NULL as estado_pago, NULL as notas
+                SELECT 
+                    id, 
+                    name, 
+                    COALESCE(description, '') as description, 
+                    price, 
+                    stock, 
+                    COALESCE(image_url, '') as image_url, 
+                    COALESCE(category, 'General') as category, 
+                    COALESCE(low_stock_threshold, 0) as min_stock,
+                    COALESCE(unit, 'unidad') as unidad,
+                    COALESCE(sku, '') as sku,
+                    created_at
                 FROM products 
-                WHERE client_id = :client_id AND COALESCE(is_active, 1) = 1
+                WHERE client_id = :client_id 
+                AND COALESCE(is_active, true) = true
             """)
             
             products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
@@ -21797,32 +21787,47 @@ def get_all_products_with_materia_prima():
                 all_products.append({
                     'id': row[0],
                     'name': row[1],
-                    'sku': row[2],
+                    'description': row[2],
                     'price': float(row[3]) if row[3] else 0.0,
-                    'category': row[4],
-                    'description': row[5],
-                    'stock': float(row[6]) if row[6] else 0,
+                    'stock': float(row[4]) if row[4] else 0,
+                    'image_url': row[5],
+                    'category': row[6],
                     'min_stock': row[7] or 0,
                     'unidad': row[8] or 'unidad',
-                    'image_url': row[9],
-                    'es_materia_prima': row[10],
-                    'table_name': row[11],
-                    'ubicacion': row[12],
-                    'proveedor': row[13],
-                    'estado_pago': row[14],
-                    'notas': row[15]
+                    'sku': row[9],
+                    'es_materia_prima': False,
+                    'table_name': 'products',
+                    'ubicacion': None,
+                    'proveedor': None,
+                    'estado_pago': None,
+                    'notas': None,
+                    'created_at': row[10].isoformat() if row[10] else None
                 })
+            
+            print(f"   📦 Productos normales: {len(products_result)}")
         except Exception as e:
             print(f"⚠️ Error obteniendo productos de tabla 'products': {str(e)}")
         
         # 2. Materias primas de la tabla 'productos'
         try:
             productos_query = text("""
-                SELECT id, nombre as name, NULL as sku, precio as price, categoria as category, 
-                       descripcion as description, stock, COALESCE(min_stock, 0) as min_stock, 
-                       COALESCE(unidad, 'unidad') as unidad, imagen_url as image_url,
-                       COALESCE(es_materia_prima, FALSE) as es_materia_prima, 'productos' as table_name,
-                       ubicacion, proveedor, estado_pago, notas
+                SELECT 
+                    id, 
+                    nombre as name, 
+                    COALESCE(descripcion, '') as description, 
+                    precio as price, 
+                    stock, 
+                    COALESCE(imagen_url, '') as image_url, 
+                    COALESCE(categoria, 'Materia Prima') as category, 
+                    COALESCE(min_stock, 0) as min_stock,
+                    COALESCE(unidad, 'unidad') as unidad,
+                    NULL as sku,
+                    es_materia_prima,
+                    ubicacion,
+                    proveedor,
+                    estado_pago,
+                    notas,
+                    created_at
                 FROM productos
                 WHERE client_id = :client_id
             """)
@@ -21833,21 +21838,24 @@ def get_all_products_with_materia_prima():
                 all_products.append({
                     'id': row[0],
                     'name': row[1],
-                    'sku': row[2],
+                    'description': row[2],
                     'price': float(row[3]) if row[3] else 0.0,
-                    'category': row[4],
-                    'description': row[5],
-                    'stock': float(row[6]) if row[6] else 0,
+                    'stock': float(row[4]) if row[4] else 0,
+                    'image_url': row[5],
+                    'category': row[6],
                     'min_stock': row[7] or 0,
                     'unidad': row[8] or 'unidad',
-                    'image_url': row[9],
-                    'es_materia_prima': row[10],
-                    'table_name': row[11],
-                    'ubicacion': row[12],
-                    'proveedor': row[13],
-                    'estado_pago': row[14],
-                    'notas': row[15]
+                    'sku': row[9],
+                    'es_materia_prima': bool(row[10]),
+                    'table_name': 'productos',
+                    'ubicacion': row[11],
+                    'proveedor': row[12],
+                    'estado_pago': row[13],
+                    'notas': row[14],
+                    'created_at': row[15].isoformat() if row[15] else None
                 })
+            
+            print(f"   🏭 Materias primas: {len(productos_result)}")
         except Exception as e:
             print(f"⚠️ Error obteniendo productos de tabla 'productos': {str(e)}")
         
@@ -21856,11 +21864,12 @@ def get_all_products_with_materia_prima():
         
         return jsonify({
             'success': True,
-            'products': all_products
+            'products': all_products,
+            'count': len(all_products)
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo todos los productos: {str(e)}")
+        print(f"❌ Error en /api/products/with-materia-prima: {str(e)}")
         return jsonify({
             'success': True,
             'products': []
@@ -21971,12 +21980,14 @@ def update_producto(product_id):
 @app.route('/api/products', methods=['POST'])
 @login_required
 def create_product():
-    """Crear un nuevo producto"""
+    """Crear un nuevo producto - CORREGIDO"""
     try:
         client_id = current_user.client_id
         data = request.get_json()
         
-        # Verificar datos requeridos
+        print(f"📝 Creando producto para cliente {client_id}: {data.get('nombre', 'Sin nombre')}")
+        
+        # Validar datos requeridos
         required_fields = ['nombre', 'precio', 'stock', 'unidad']
         for field in required_fields:
             if field not in data:
@@ -21997,6 +22008,8 @@ def create_product():
         
         if es_materia_prima:
             # Guardar en tabla 'productos'
+            print(f"🏭 Guardando como MATERIA PRIMA en tabla 'productos'")
+            
             query = text("""
                 INSERT INTO productos 
                 (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima,
@@ -22035,32 +22048,52 @@ def create_product():
             
         else:
             # Guardar en tabla 'products'
+            print(f"📦 Guardando como PRODUCTO NORMAL en tabla 'products'")
+            
+            # Generar código y SKU automáticos
+            from datetime import datetime
+            import random
+            
+            # Contar productos para generar código secuencial
+            count_query = text("SELECT COUNT(*) FROM products WHERE client_id = :client_id")
+            count = db.session.execute(count_query, {'client_id': client_id}).scalar() or 0
+            
+            code = f"PROD-{str(count + 1).zfill(6)}"
+            sku = f"SKU-{str(count + 1).zfill(8)}"
+            
             query = text("""
                 INSERT INTO products 
-                (name, sku, price, category, description, stock, min_stock, unit, 
-                 image_url, is_active, client_id)
-                VALUES (:name, :sku, :price, :category, :description, :stock, :min_stock, :unit,
-                        :image_url, :is_active, :client_id)
+                (name, description, price, stock, image_url, category, 
+                 low_stock_threshold, unit, sku, code, brand,
+                 is_active, client_id, created_by, created_at)
+                VALUES (:name, :description, :price, :stock, :image_url, :category,
+                        :low_stock_threshold, :unit, :sku, :code, :brand,
+                        :is_active, :client_id, :created_by, NOW())
                 RETURNING id
             """)
             
             params = {
                 'name': data['nombre'],
-                'sku': data.get('sku', ''),
-                'price': float(data['precio']),
-                'category': categoria,
                 'description': data.get('descripcion', ''),
+                'price': float(data['precio']),
                 'stock': float(data['stock']),
-                'min_stock': int(data.get('min_stock', 0)),
-                'unit': data['unidad'],
                 'image_url': data.get('imagen_url', ''),
+                'category': categoria,
+                'low_stock_threshold': int(data.get('min_stock', 0)),
+                'unit': data['unidad'],
+                'sku': sku,
+                'code': code,
+                'brand': data.get('marca', 'General'),
                 'is_active': True,
-                'client_id': client_id
+                'client_id': client_id,
+                'created_by': current_user.id
             }
             
             result = db.session.execute(query, params)
             new_id = result.fetchone()[0]
             db.session.commit()
+            
+            print(f"✅ Producto creado con ID: {new_id}, Código: {code}, SKU: {sku}")
             
             return jsonify({
                 'success': True, 
@@ -22072,6 +22105,8 @@ def create_product():
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error creando producto: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 400
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
@@ -25146,6 +25181,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
