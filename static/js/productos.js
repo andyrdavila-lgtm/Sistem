@@ -865,8 +865,7 @@ function getAdjustTypeText(type) {
     return texts[type] || type;
 }
 
-// 24. Manejar envío del formulario de producto
-// 24. Manejar envío del formulario de producto
+// 24. Manejar envío del formulario de producto - VERSIÓN UNIFICADA
 async function handleProductSubmit(e) {
     e.preventDefault();
     console.log('Enviando formulario de producto...');
@@ -894,116 +893,61 @@ async function handleProductSubmit(e) {
     // Determinar si es materia prima basado en la categoría seleccionada
     const categorySelect = document.getElementById('product-category');
     const selectedCategory = categorySelect.options[categorySelect.selectedIndex];
-    const categoryName = selectedCategory.text.toLowerCase();
-    const isMateriaPrima = categoryName.includes('materia') || 
-                         categoryName.includes('materia prima') ||
-                         categoryName.includes('materia-prima') ||
-                         categoryName.includes('materiaprima') ||
-                         categoryName.includes('insumo') ||
-                         categoryName.includes('raw material');
+    const categoryName = selectedCategory.text;
+    const isMateriaPrima = categoryName.toLowerCase().includes('materia') || 
+                          categoryName.toLowerCase().includes('insumo') ||
+                          categoryName.toLowerCase().includes('raw material');
 
-    // Preparar datos del producto
+    // Preparar datos del producto para el backend UNIFICADO
     const productData = {
         name: name,
         price: price,
         stock: stock,
-        min_stock: minStock,
         unit: unit,
-        image_url: imageUrl,
         description: description,
-        category_id: categoryId
+        image_url: imageUrl,
+        low_stock_threshold: minStock, // Campo que espera el backend
+        category: categoryName // Enviar el nombre de la categoría, no el ID
     };
 
-    // Si es materia prima, agregar campos adicionales y enviar a tabla productos
+    // Si es materia prima, agregar campos adicionales (en inglés para el backend)
     if (isMateriaPrima) {
-        productData.proveedor = proveedor || '';
-        productData.ubicacion = ubicacion || '';
-        productData.estado_pago = estadoPago || '';
-        productData.notas = notas || '';
-        productData.es_materia_prima = true;
-        
-        // Cambiar nombres de campos para coincidir con tabla productos
-        productData.nombre = productData.name;
-        delete productData.name;
-        productData.precio = productData.price;
-        delete productData.price;
-        productData.descripcion = productData.description;
-        delete productData.description;
-        productData.min_stock = productData.min_stock;
-        productData.unidad = productData.unit;
-        delete productData.unit;
-        productData.imagen_url = productData.image_url;
-        delete productData.image_url;
+        productData.supplier = proveedor || ''; // 'supplier' no 'proveedor'
+        productData.location = ubicacion || ''; // 'location' no 'ubicacion'
+        productData.payment_status = estadoPago || ''; // 'payment_status' no 'estado_pago'
+        productData.notes = notas || ''; // 'notes' no 'notas'
     }
 
     try {
         let response, result;
+        let endpoint;
 
         if (editingProductId) {
-            console.log(`Actualizando producto ID: ${editingProductId} en tabla: ${editingProductTable}`);
-            // Actualizar producto existente
-            const endpoint = editingProductTable === 'productos' 
-                ? `/api/productos/${editingProductId}`
-                : `/api/products/${editingProductId}`;
-            response = await fetch(endpoint, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
-            result = await response.json();
-            if (result.success) {
-                showNotification('Producto actualizado exitosamente', 'success');
-            } else {
-                throw new Error(result.message);
-            }
+            console.log(`Actualizando producto ID: ${editingProductId}`);
+            endpoint = `/api/products/${editingProductId}`;
+            method = 'PUT';
         } else {
             console.log('Creando nuevo producto...');
-            console.log('¿Es materia prima?', isMateriaPrima);
-            
-            // DECIDIR DÓNDE CREAR EL PRODUCTO BASADO EN SI ES MATERIA PRIMA
-            if (isMateriaPrima) {
-                console.log('🔄 Creando producto como MATERIA PRIMA en tabla productos');
-                // Crear en tabla productos (materia prima)
-                response = await fetch('/api/productos', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(productData)
-                });
-            } else {
-                console.log('📦 Creando producto NORMAL en tabla products');
-                // Crear en tabla products (producto normal)
-                // Restaurar nombres originales para products
-                const normalProductData = {
-                    name: name,
-                    price: price,
-                    stock: stock,
-                    min_stock: minStock,
-                    unit: unit,
-                    image_url: imageUrl,
-                    description: description,
-                    category_id: categoryId,
-                    es_materia_prima: false
-                };
-                
-                response = await fetch('/api/products', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(normalProductData)
-                });
-            }
-            
-            result = await response.json();
-            if (result.success) {
-                showNotification('Producto creado exitosamente', 'success');
-            } else {
-                throw new Error(result.message);
-            }
+            endpoint = '/api/products';
+            method = 'POST';
+        }
+
+        response = await fetch(endpoint, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(productData)
+        });
+
+        result = await response.json();
+
+        if (result.success) {
+            const action = editingProductId ? 'actualizado' : 'creado';
+            showNotification(`Producto ${action} exitosamente`, 'success');
+            console.log(`✅ Producto ${action}:`, result);
+        } else {
+            throw new Error(result.message || 'Error desconocido');
         }
 
         // Recargar productos y resetear formulario
@@ -1078,20 +1022,20 @@ function editProduct(productId) {
     console.log('📋 Datos del producto a editar:', product);
     
     // Llenar el formulario con los datos del producto
-    document.getElementById('product-name').value = product.name || product.nombre || '';
-    document.getElementById('product-price').value = product.price || product.precio || '';
+    document.getElementById('product-name').value = product.name || '';
+    document.getElementById('product-price').value = product.price || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-min-stock').value = product.min_stock || product.minStock || '';
-    document.getElementById('product-unit').value = product.unidad || product.unit || 'unidad';
-    document.getElementById('product-image-url').value = product.image_url || product.imagen_url || '';
-    document.getElementById('product-description').value = product.description || product.descripcion || '';
+    document.getElementById('product-min-stock').value = product.min_stock || product.low_stock_threshold || '';
+    document.getElementById('product-unit').value = product.unit || 'unidad';
+    document.getElementById('product-image-url').value = product.image_url || '';
+    document.getElementById('product-description').value = product.description || '';
     
     // Si es materia prima, cargar campos adicionales
     if (product.es_materia_prima) {
-        document.getElementById('product-proveedor').value = product.proveedor || '';
-        document.getElementById('product-ubicacion').value = product.ubicacion || '';
-        document.getElementById('product-estado-pago').value = product.estado_pago || '';
-        document.getElementById('product-notas').value = product.notas || '';
+        document.getElementById('product-proveedor').value = product.supplier || '';
+        document.getElementById('product-ubicacion').value = product.location || '';
+        document.getElementById('product-estado-pago').value = product.payment_status || '';
+        document.getElementById('product-notas').value = product.notes || '';
         
         // Mostrar campos de materia prima
         const materiaPrimaFields = document.getElementById('materia-prima-fields');
@@ -2506,4 +2450,5 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
+
 
