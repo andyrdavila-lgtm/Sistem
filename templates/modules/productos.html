@@ -353,10 +353,65 @@
                                     <label for="product-stock" class="form-label">Stock Inicial</label>
                                     <input type="number" id="product-stock" class="form-input" placeholder="Cantidad" required>
                                 </div>
+                                
                                 <div class="form-group">
                                     <label for="product-min-stock" class="form-label">Stock Mínimo</label>
                                     <input type="number" id="product-min-stock" class="form-input" placeholder="Cantidad mínima antes de alerta" value="0" min="0" step="1" required>
-                                </div>                                
+                                </div>
+
+                                <!-- Nueva sección para unidad de medida y campos específicos de materia prima -->
+                                <div class="form-group">
+                                    <label for="product-unit" class="form-label">Unidad de Medida</label>
+                                    <select id="product-unit" class="form-input" required>
+                                        <option value="">Seleccionar unidad</option>
+                                        <option value="unidad">Unidad</option>
+                                        <option value="kg">Kilogramos (kg)</option>
+                                        <option value="g">Gramos (g)</option>
+                                        <option value="litro">Litros (L)</option>
+                                        <option value="ml">Mililitros (ml)</option>
+                                        <option value="m">Metros (m)</option>
+                                        <option value="cm">Centímetros (cm)</option>
+                                        <option value="par">Par</option>
+                                        <option value="caja">Caja</option>
+                                        <option value="paquete">Paquete</option>
+                                        <option value="rollo">Rollo</option>
+                                        <option value="metro">Metro (m)</option>
+                                        <option value="metro_cuadrado">Metro cuadrado (m²)</option>
+                                        <option value="galon">Galón</option>
+                                        <option value="botella">Botella</option>
+                                        <option value="bolsa">Bolsa</option>
+                                    </select>
+                                </div>
+
+                                <!-- Campos específicos para materia prima (se mostrarán dinámicamente) -->
+                                <div id="materia-prima-fields" style="display: none;">
+                                    <div class="form-group">
+                                        <label for="product-proveedor" class="form-label">Proveedor</label>
+                                        <input type="text" id="product-proveedor" class="form-input" placeholder="Nombre del proveedor">
+                                    </div>
+                                    
+                                    <div class="form-group">
+                                        <label for="product-ubicacion" class="form-label">Ubicación en Almacén</label>
+                                        <input type="text" id="product-ubicacion" class="form-input" placeholder="Ej: Estante A-1, Bodega 2">
+                                    </div>
+                                    
+                                    <div class="form-group">
+                                        <label for="product-estado-pago" class="form-label">Estado de Pago</label>
+                                        <select id="product-estado-pago" class="form-input">
+                                            <option value="">Seleccionar estado</option>
+                                            <option value="pagado">Pagado</option>
+                                            <option value="pendiente">Pendiente</option>
+                                            <option value="credito">Crédito</option>
+                                            <option value="cancelado">Cancelado</option>
+                                        </select>
+                                    </div>
+                                    
+                                    <div class="form-group full-width">
+                                        <label for="product-notas" class="form-label">Notas/Comentarios</label>
+                                        <textarea id="product-notas" class="form-input" rows="2" placeholder="Notas adicionales sobre la materia prima"></textarea>
+                                    </div>
+                                </div>
+                                
                                 <div class="form-group">
                                     <label for="product-total" class="form-label">Valor Total</label>
                                     <input type="text" id="product-total" class="form-input" readonly>
@@ -402,8 +457,8 @@
                                         <i class="fas fa-plus"></i> Agregar Producto
                                     </button>
                                     <button type="button" id="cancel-edit-btn" class="btn btn-secondary" onclick="cancelEdit()" style="display: none;">
-    <i class="fas fa-times"></i> Cancelar Edición
-</button>
+                                        <i class="fas fa-times"></i> Cancelar Edición
+                                    </button>
                                 </div>
                             </form>
                         </div>
@@ -492,17 +547,17 @@
                         <div class="card-header">
                             <h2><i class="fas fa-clipboard-list"></i> Control de Inventario</h2>
                             <!-- En productos.html, dentro del card de inventario -->
-<div class="card-actions">
-    <button class="btn btn-primary" onclick="exportInventory()">
-        <i class="fas fa-download"></i> Exportar Reporte
-    </button>
-    <button class="btn btn-success" onclick="forceRenderInventoryHistory()">
-        <i class="fas fa-bolt"></i> Forzar Carga
-    </button>
-    <button class="btn btn-info" onclick="loadInventoryHistory()">
-        <i class="fas fa-sync"></i> Recargar Historial
-    </button>
-</div>
+                            <div class="card-actions">
+                                <button class="btn btn-primary" onclick="exportInventory()">
+                                    <i class="fas fa-download"></i> Exportar Reporte
+                                </button>
+                                <button class="btn btn-success" onclick="forceRenderInventoryHistory()">
+                                    <i class="fas fa-bolt"></i> Forzar Carga
+                                </button>
+                                <button class="btn btn-info" onclick="loadInventoryHistory()">
+                                    <i class="fas fa-sync"></i> Recargar Historial
+                                </button>
+                            </div>
                         </div>
                         <div class="card-body">
                             <!-- Estadísticas Responsivas -->
@@ -762,6 +817,32 @@
                     reader.readAsDataURL(file);
                 }
             });
+
+            // Controlar la visibilidad de los campos de materia prima basado en la categoría
+            document.getElementById('product-category').addEventListener('change', function() {
+                const category = this.value;
+                const materiaPrimaFields = document.getElementById('materia-prima-fields');
+                
+                // Mostrar campos de materia prima solo si la categoría contiene "materia prima" o similar
+                if (category && (category.toLowerCase().includes('materia prima') || 
+                                 category.toLowerCase().includes('materia-prima') ||
+                                 category.toLowerCase().includes('raw material') ||
+                                 category.toLowerCase().includes('insumo'))) {
+                    materiaPrimaFields.style.display = 'block';
+                    
+                    // Hacer los campos requeridos si se muestran
+                    document.getElementById('product-proveedor').required = true;
+                    document.getElementById('product-ubicacion').required = true;
+                    document.getElementById('product-estado-pago').required = true;
+                } else {
+                    materiaPrimaFields.style.display = 'none';
+                    
+                    // Quitar el requerido si se ocultan
+                    document.getElementById('product-proveedor').required = false;
+                    document.getElementById('product-ubicacion').required = false;
+                    document.getElementById('product-estado-pago').required = false;
+                }
+            });
         });
 
         // En la función que renderiza el formulario de productos, agrega esto:
@@ -944,7 +1025,3 @@
         }
     </script>
 {% endblock %}
-
-
-
-
