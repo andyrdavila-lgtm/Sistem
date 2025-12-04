@@ -631,4 +631,35 @@ body {
     .table-responsive {
         overflow-x: auto;
     }
+
+}
+
+/* Añade esto a tu archivo recetas_inventario.css */
+.ingredient-summary {
+    display: flex;
+    flex-direction: column;
+}
+
+.ingredient-count {
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+}
+
+.ingredient-details {
+    font-size: 12px;
+    color: #666;
+    line-height: 1.4;
+    max-height: 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+}
+
+/* Asegura que la tabla mantenga un buen formato */
+.data-table td {
+    vertical-align: top;
+    padding: 12px 8px;
 }
