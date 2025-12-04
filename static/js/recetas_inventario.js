@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN COMPLETA SIN DATOS SIMULADOS
+// recetas_inventario.js - VERSIÓN COMPLETA CON MANEJO DE ERROR ESPECÍFICO
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -54,15 +54,32 @@ async function apiCall(url, options = {}) {
             ...options
         });
 
-        // Si hay error 500, devolvemos estructura de error
+        // Si hay error 500, mostramos el error específico de la base de datos
         if (response.status === 500) {
             const errorText = await response.text();
             console.error(`❌ API Error 500 para ${url}:`, errorText);
-            return { 
-                success: false, 
-                status: 500,
-                message: 'Error interno del servidor'
-            };
+            
+            // Intentar parsear el error JSON
+            try {
+                const errorJson = JSON.parse(errorText);
+                if (errorJson.message && errorJson.message.includes('column p.nombre does not exist')) {
+                    console.error('⚠️  Error específico detectado: El backend está usando columnas en español pero la BD está en inglés');
+                    showNotification('Error de configuración del servidor: Columnas de base de datos incorrectas', 'error');
+                }
+                return { 
+                    success: false, 
+                    status: 500,
+                    message: errorJson.message || 'Error interno del servidor',
+                    error: errorJson
+                };
+            } catch (e) {
+                return { 
+                    success: false, 
+                    status: 500,
+                    message: 'Error interno del servidor',
+                    rawError: errorText
+                };
+            }
         }
 
         if (!response.ok) {
@@ -88,7 +105,7 @@ async function apiCall(url, options = {}) {
 }
 
 // =============================================
-// CARGA DE DATOS DESDE LAS APIS - SOLO DATOS REALES
+// CARGA DE DATOS DESDE LAS APIS
 // =============================================
 
 async function loadProducts() {
@@ -100,20 +117,28 @@ async function loadProducts() {
         if (result.success && result.products) {
             products = result.products || [];
             
-            // Filtrar materias primas
+            // Filtrar materias primas - compatible con inglés y español
             rawMaterials = products.filter(p => {
                 const categoryName = (p.category || p.categoria || '').toLowerCase();
-                return p.is_raw_material === true ||
-                       categoryName.includes('materia') ||
-                       categoryName.includes('insumo') ||
-                       categoryName.includes('raw material') ||
-                       p.supplier ||
-                       p.location ||
-                       p.payment_status;
+                const isRawMaterial = p.is_raw_material === true ||
+                                      categoryName.includes('materia') ||
+                                      categoryName.includes('insumo') ||
+                                      categoryName.includes('raw material') ||
+                                      p.supplier ||
+                                      p.location ||
+                                      p.payment_status;
+                
+                return isRawMaterial;
             });
             
             console.log(`✅ Productos cargados: ${products.length}`);
             console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
+            
+            // Mostrar debug de productos
+            console.log('📊 Debug productos cargados:');
+            products.forEach((p, i) => {
+                console.log(`  ${i+1}. ID: ${p.id}, Nombre: ${p.name || p.nombre}, Categoría: ${p.category || p.categoria}, is_raw_material: ${p.is_raw_material}`);
+            });
             
             updateProductSelectors();
             updateInventoryTable();
@@ -123,7 +148,6 @@ async function loadProducts() {
             console.error('❌ Error en la respuesta de productos:', result.message);
             showNotification('Error al cargar productos: ' + (result.message || 'Error desconocido'), 'error');
             
-            // No usar datos simulados - dejar arrays vacíos
             products = [];
             rawMaterials = [];
             
@@ -137,7 +161,6 @@ async function loadProducts() {
         console.error('❌ Error al cargar productos:', error);
         showNotification('Error crítico al cargar productos', 'error');
         
-        // No usar datos simulados
         products = [];
         rawMaterials = [];
         
@@ -157,7 +180,7 @@ async function loadRecipes() {
         if (result.success && result.recipes) {
             // Transformar datos planos en recetas agrupadas
             recipes = transformRecipeData(result.recipes);
-            console.log(`✅ Recetas procesadas: ${recipes.length} recetas encontradas`);
+            console.log(`✅ Recetas procesadas desde API: ${recipes.length} recetas`);
             
             // Guardar en localStorage como respaldo
             localStorage.setItem('recipes_backup', JSON.stringify(recipes));
@@ -167,6 +190,12 @@ async function loadRecipes() {
             
         } else {
             console.warn('⚠️  No se pudieron cargar recetas de la API:', result.message);
+            
+            // Verificar si es el error específico de columnas
+            if (result.message && result.message.includes('column p.nombre does not exist')) {
+                console.log('🔍 Error específico: Backend busca columnas en español pero BD en inglés');
+                showNotification('Error de configuración del servidor. Contacte al administrador.', 'error');
+            }
             
             // Intentar cargar de localStorage
             const savedRecipes = localStorage.getItem('recipes_backup');
@@ -202,40 +231,100 @@ function transformRecipeData(recipeRows) {
         return [];
     }
     
+    console.log(`🔍 Transformando ${recipeRows.length} filas de recetas...`);
+    
     const recipesMap = {};
     
-    recipeRows.forEach(row => {
+    recipeRows.forEach((row, index) => {
         const productId = row.product_id;
+        
+        if (!productId) {
+            console.warn(`⚠️  Fila ${index} sin product_id:`, row);
+            return;
+        }
         
         if (!recipesMap[productId]) {
             // Buscar el producto en nuestra lista de productos
             const product = products.find(p => p.id === productId);
+            const productName = product ? 
+                (product.name || product.nombre || `Producto ${productId}`) : 
+                `Producto ${productId}`;
+            
             recipesMap[productId] = {
                 id: productId,
                 product_id: productId,
-                product_name: product ? (product.name || product.nombre) : `Producto ${productId}`,
-                name: product ? (product.name || product.nombre) : `Producto ${productId}`,
+                product_name: productName,
+                name: productName,
                 ingredients: []
             };
         }
         
+        const ingredientId = row.ingredient_id;
+        if (!ingredientId) {
+            console.warn(`⚠️  Fila ${index} sin ingredient_id:`, row);
+            return;
+        }
+        
         // Buscar el ingrediente (materia prima)
-        const ingredient = rawMaterials.find(rm => rm.id === row.ingredient_id);
+        const ingredient = rawMaterials.find(rm => rm.id === ingredientId);
         const ingredientName = ingredient ? 
-            (ingredient.name || ingredient.nombre) : 
-            `Ingrediente ${row.ingredient_id}`;
+            (ingredient.name || ingredient.nombre || `Ingrediente ${ingredientId}`) : 
+            `Ingrediente ${ingredientId}`;
         
         // Agregar ingrediente a la receta
         recipesMap[productId].ingredients.push({
-            materialId: row.ingredient_id,
+            materialId: ingredientId,
             name: ingredientName,
             quantity: parseFloat(row.quantity) || 0,
             unit: row.unit || 'unidad'
         });
     });
     
-    // Convertir objeto a array
-    return Object.values(recipesMap);
+    const recipesArray = Object.values(recipesMap);
+    console.log(`✅ Transformadas ${recipesArray.length} recetas`);
+    
+    // Debug: mostrar recetas transformadas
+    recipesArray.forEach((recipe, i) => {
+        console.log(`  Receta ${i+1}: ${recipe.name} (${recipe.ingredients.length} ingredientes)`);
+    });
+    
+    return recipesArray;
+}
+
+// Función alternativa para cargar recetas usando endpoint de debug
+async function loadRecipesAlternative() {
+    try {
+        console.log('🔄 Intentando método alternativo para cargar recetas...');
+        
+        // Intentar endpoint de debug
+        const result = await apiCall('/api/debug/recipes');
+        
+        if (result.success && result.debug_info) {
+            console.log('📊 Información de debug de recetas:', result.debug_info);
+            
+            if (result.debug_info.table_exists && result.recipes) {
+                recipes = transformRecipeData(result.recipes);
+                console.log(`✅ Recetas cargadas vía debug: ${recipes.length}`);
+                updateRecipesTable();
+                return recipes;
+            }
+        }
+        
+        // Si no funciona, intentar cargar directamente los ingredientes de la tabla recipes
+        console.log('🔄 Intentando cargar datos crudos de recetas...');
+        
+        // Esto requeriría un endpoint específico que devuelva las filas crudas
+        // Por ahora, devolver vacío
+        recipes = [];
+        updateRecipesTable();
+        return recipes;
+        
+    } catch (error) {
+        console.error('❌ Error en método alternativo:', error);
+        recipes = [];
+        updateRecipesTable();
+        return recipes;
+    }
 }
 
 async function loadInventoryHistory() {
@@ -307,6 +396,26 @@ function setupEventListeners() {
     const simulateSaleBtn = document.getElementById('simulate-sale-btn');
     if (simulateSaleBtn) {
         simulateSaleBtn.addEventListener('click', simulateSale);
+    }
+    
+    // Botón para recargar recetas
+    const reloadRecipesBtn = document.getElementById('reload-recipes-btn');
+    if (reloadRecipesBtn) {
+        reloadRecipesBtn.addEventListener('click', async function() {
+            console.log('🔄 Recargando recetas...');
+            showNotification('Recargando recetas...', 'info');
+            await loadRecipes();
+        });
+    }
+    
+    // Botón para método alternativo
+    const altMethodBtn = document.getElementById('alt-method-btn');
+    if (altMethodBtn) {
+        altMethodBtn.addEventListener('click', async function() {
+            console.log('🔄 Usando método alternativo...');
+            showNotification('Usando método alternativo para cargar recetas...', 'info');
+            await loadRecipesAlternative();
+        });
     }
     
     // Configurar cierre de modal
@@ -1110,6 +1219,11 @@ function updateRecipesTable() {
                     <i class="fas fa-book"></i>
                     <p>No hay recetas registradas</p>
                     <small>Vincula un producto con ingredientes para crear una receta</small>
+                    <br>
+                    <small class="text-warning">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        Nota: El servidor tiene un error de configuración (columnas incorrectas en la BD)
+                    </small>
                 </td>
             </tr>
         `;
@@ -1453,6 +1567,7 @@ window.editInventoryProduct = editInventoryProduct;
 window.deleteInventoryProduct = deleteInventoryProduct;
 window.adjustInventory = adjustInventory;
 window.simulateSale = simulateSale;
+window.loadRecipesAlternative = loadRecipesAlternative;
 
 // Función para probar receta específica
 function testRecipe(recipeId) {
