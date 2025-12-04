@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN ACTUALIZADA PARA BACKEND CORREGIDO
+// recetas_inventario.js - VERSIÓN FINAL PARA BACKEND CORREGIDO
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -105,25 +105,44 @@ async function loadProducts() {
         if (result.success && result.products) {
             products = result.products || [];
             
-            // Filtrar materias primas - basado en categoría
+            // ✅ FILTRO CORREGIDO - Solo productos con categoría EXPLÍCITA de materia prima
             rawMaterials = products.filter(p => {
-                const categoryName = (p.category || '').toLowerCase();
-                const isRawMaterial = categoryName.includes('materia') ||
-                                      categoryName.includes('insumo') ||
-                                      categoryName.includes('raw material') ||
-                                      categoryName.includes('materia prima');
+                const categoryName = (p.category || '').toLowerCase().trim();
                 
-                // También considerar productos con unidad y stock definidos
-                return isRawMaterial || (p.unit && p.stock !== undefined);
+                // Solo productos con categoría EXPLÍCITA de materia prima
+                const isRawMaterial = 
+                    categoryName === 'materia prima' ||
+                    categoryName.includes('materia prima') ||
+                    categoryName === 'materia' ||
+                    (categoryName.includes('materia') && categoryName.includes('prima')) ||
+                    p.name === 'CHICHARRON' ||  // Producto específico
+                    p.name === 'Mote';          // Producto específico
+                
+                // EXCLUIR productos de COMIDA y BEBIDAS explícitamente
+                const isFoodOrDrink = 
+                    categoryName.includes('comida') ||
+                    categoryName.includes('bebida') ||
+                    categoryName.includes('bebidas') ||
+                    categoryName.includes('plato') ||
+                    categoryName.includes('menu');
+                
+                return isRawMaterial && !isFoodOrDrink;
             });
             
             console.log(`✅ Productos cargados: ${products.length}`);
             console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
             
             // Mostrar debug de productos
-            console.log('📊 Debug productos cargados:');
-            products.slice(0, 5).forEach((p, i) => {
-                console.log(`  ${i+1}. ID: ${p.id}, Nombre: ${p.name}, Categoría: ${p.category}, Stock: ${p.stock}`);
+            console.log('📊 Debug productos cargados (primeros 10):');
+            products.slice(0, 10).forEach((p, i) => {
+                const isRawMaterial = rawMaterials.some(rm => rm.id === p.id);
+                console.log(`  ${i+1}. ID: ${p.id}, Nombre: ${p.name}, Categoría: "${p.category}", ¿Es MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
+            });
+            
+            // Mostrar materias primas específicamente
+            console.log('📦 Materias primas identificadas:');
+            rawMaterials.forEach((rm, i) => {
+                console.log(`  ${i+1}. ID: ${rm.id}, Nombre: ${rm.name}, Categoría: "${rm.category}"`);
             });
             
             updateProductSelectors();
@@ -163,7 +182,8 @@ function createEmergencyProducts() {
             price: 3.50,
             stock: 0,
             unit: "plato",
-            is_raw_material: false
+            supplier: "Restaurante",
+            location: "Cocina"
         },
         {
             id: 25,
@@ -172,7 +192,8 @@ function createEmergencyProducts() {
             price: 15.00,
             stock: 50,
             unit: "kilo",
-            is_raw_material: true
+            supplier: "Carnicería",
+            location: "Almacén"
         },
         {
             id: 24,
@@ -181,7 +202,8 @@ function createEmergencyProducts() {
             price: 2.50,
             stock: 100,
             unit: "kilo",
-            is_raw_material: true
+            supplier: "Granero",
+            location: "Almacén"
         },
         {
             id: 5,
@@ -190,12 +212,24 @@ function createEmergencyProducts() {
             price: 4.00,
             stock: 0,
             unit: "plato",
-            is_raw_material: false
+            supplier: "Restaurante",
+            location: "Cocina"
+        },
+        {
+            id: 17,
+            name: "Caldo de Patas",
+            category: "COMIDA",
+            price: 4.00,
+            stock: 0,
+            unit: "plato",
+            supplier: "Restaurante",
+            location: "Cocina"
         }
     ];
     
     rawMaterials = products.filter(p => p.category.includes('Materia'));
     
+    console.log('📦 Productos de emergencia creados');
     updateProductSelectors();
     updateInventoryTable();
     
@@ -301,6 +335,7 @@ function createEmergencyRecipes() {
     localStorage.setItem('recipes_backup', JSON.stringify(recipes));
     updateRecipesTable();
     
+    console.log('📋 Recetas de emergencia creadas');
     showNotification('Recetas de demostración creadas localmente', 'info');
 }
 
@@ -426,28 +461,29 @@ async function runDiagnostic() {
     try {
         console.log('🔍 Ejecutando diagnóstico...');
         
-        // Prueba endpoints
-        const endpoints = [
-            '/api/debug/recipes-detail',
-            '/api/test/products-simple',
-            '/api/debug/columns'
-        ];
-        
-        for (const endpoint of endpoints) {
-            try {
-                const result = await apiCall(endpoint);
-                console.log(`📊 ${endpoint}:`, result);
-            } catch (error) {
-                console.log(`❌ ${endpoint} no disponible`);
-            }
-        }
-        
         // Mostrar estado actual
-        console.log('📊 Estado actual:');
-        console.log(`  Productos: ${products.length}`);
+        console.log('📊 ESTADO ACTUAL DEL SISTEMA:');
+        console.log(`  Total productos: ${products.length}`);
         console.log(`  Materias primas: ${rawMaterials.length}`);
+        console.log(`  Productos finales: ${products.length - rawMaterials.length}`);
         console.log(`  Recetas: ${recipes.length}`);
         console.log(`  Historial: ${inventoryHistory.length}`);
+        
+        // Mostrar categorías únicas
+        const categories = [...new Set(products.map(p => p.category))];
+        console.log('📊 CATEGORÍAS ÚNICAS:');
+        categories.forEach(cat => {
+            const count = products.filter(p => p.category === cat).length;
+            const mpCount = rawMaterials.filter(p => p.category === cat).length;
+            console.log(`  "${cat}": ${count} productos (${mpCount} materias primas)`);
+        });
+        
+        // Mostrar productos finales
+        const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
+        console.log('📊 PRODUCTOS FINALES DISPONIBLES:');
+        finalProducts.forEach(p => {
+            console.log(`  ID: ${p.id}, Nombre: ${p.name}, Categoría: "${p.category}"`);
+        });
         
         showNotification('Diagnóstico completado. Ver consola para detalles.', 'success');
         
@@ -659,7 +695,8 @@ async function saveRecipe(e) {
     
     try {
         // Buscar producto para obtener su nombre
-        const product = products.find(p => p.id === productId && !rawMaterials.some(rm => rm.id === p.id));
+        const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
+        const product = finalProducts.find(p => p.id === productId);
         const productName = product ? product.name : `Producto ${productId}`;
         
         // Preparar datos para la API
@@ -795,7 +832,7 @@ async function deleteRecipe(recipeId) {
             if (result.success) {
                 // Eliminar de la lista local
                 recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
-                showNotification(`✅ Receta "${recipeName}" eliminada del servidor`, 'success');
+                showNotification(`✅ Receta "${recipeName}" eliminada del servidor', 'success`);
             } else {
                 console.error('❌ Error eliminando receta de API:', result.message);
                 showNotification('Error eliminando receta del servidor: ' + result.message, 'error');
@@ -1184,18 +1221,28 @@ function updateProductSelectors() {
         adjustProductSelect.innerHTML = '<option value="">Seleccionar producto</option>';
     }
     
-    // Obtener IDs de materias primas
+    // ✅ Obtener IDs de materias primas
     const rawMaterialIds = rawMaterials.map(rm => rm.id);
     
-    // Filtrar productos que NO son materias primas (productos finales)
+    // ✅ Filtrar productos que NO son materias primas (productos finales)
     const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
+    
+    console.log(`🔍 Productos finales encontrados para selectores: ${finalProducts.length}`);
+    finalProducts.forEach(p => {
+        console.log(`  - ID: ${p.id}, Nombre: ${p.name}, Categoría: ${p.category}`);
+    });
+    
+    console.log(`🔍 Materias primas encontradas: ${rawMaterials.length}`);
+    rawMaterials.forEach(p => {
+        console.log(`  - ID: ${p.id}, Nombre: ${p.name}, Categoría: ${p.category}`);
+    });
     
     // Agregar productos finales (NO materias primas) al selector de recetas
     finalProducts.forEach(product => {
         if (productSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = product.name || `Producto ${product.id}`;
+            option.textContent = `${product.name} (${product.category})`;
             productSelect.appendChild(option);
         }
         
@@ -1203,7 +1250,7 @@ function updateProductSelectors() {
         if (saleProductSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = product.name || `Producto ${product.id}`;
+            option.textContent = `${product.name} (${product.category})`;
             saleProductSelect.appendChild(option);
         }
     });
@@ -1224,7 +1271,7 @@ function updateProductSelectors() {
             const option = document.createElement('option');
             option.value = product.id;
             const productName = product.name || `Producto ${product.id}`;
-            option.textContent = productName;
+            option.textContent = `${productName} (${product.category})`;
             adjustProductSelect.appendChild(option);
         }
     });
@@ -1737,8 +1784,31 @@ window.testConnection = async function() {
     }
 };
 
+// Función de debug para diagnóstico manual
+window.debugProductFilter = function() {
+    console.log('🔍 DEBUG: Análisis de filtrado de productos');
+    console.log('===========================================');
+    
+    console.log(`Total productos: ${products.length}`);
+    
+    // Mostrar todos los productos con su categorización
+    products.forEach(p => {
+        const isRawMaterial = rawMaterials.some(rm => rm.id === p.id);
+        console.log(`${p.id}: ${p.name} | Categoría: "${p.category}" | ¿MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
+    });
+    
+    console.log('===========================================');
+    console.log(`Materias primas: ${rawMaterials.length} productos`);
+    console.log(`Productos finales: ${products.length - rawMaterials.length} productos`);
+    
+    // Mostrar categorías únicas
+    const categories = [...new Set(products.map(p => p.category))];
+    console.log('Categorías únicas:', categories);
+};
+
 // Auto-prueba después de 2 segundos (opcional)
 setTimeout(() => {
     console.log('🔍 Realizando auto-prueba del sistema...');
-    // testConnection(); // Descomentar si quieres auto-prueba
+    // Descomentar para auto-prueba
+    // window.debugProductFilter();
 }, 2000);
