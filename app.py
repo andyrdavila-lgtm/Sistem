@@ -16026,60 +16026,129 @@ def test_conectividad_sri():
 @app.route('/api/recipes', methods=['GET'])
 @login_required
 def get_recipes():
-    recipes = Recipe.query.all()
-    result = []
-    for recipe in recipes:
-        ingredients = []
-        for ing in recipe.ingredients:
-            ingredients.append({
-                'id': ing.id,
-                'ingredient_id': ing.ingredient_id,
-                'ingredient_name': ing.ingredient.name,
-                'quantity': ing.quantity,
-                'unit': ing.unit
+    try:
+        client_id = current_user.client_id
+        
+        # Obtener recetas con join para verificar permisos
+        recipes = Recipe.query.filter_by(client_id=client_id).all()
+        # O alternativamente si no hay client_id en Recipe:
+        # recipes = Recipe.query.all()
+        
+        result = []
+        for recipe in recipes:
+            ingredients = []
+            for ing in recipe.ingredients:
+                # Manejar ingrediente nulo
+                ingredient_name = ing.ingredient.name if ing.ingredient else "Ingrediente no encontrado"
+                ingredients.append({
+                    'id': ing.id,
+                    'ingredient_id': ing.ingredient_id,
+                    'ingredient_name': ingredient_name,
+                    'quantity': ing.quantity,
+                    'unit': ing.unit
+                })
+            
+            # Manejar producto nulo
+            product_name = recipe.product.name if recipe.product else "Sin producto asignado"
+            
+            result.append({
+                'id': recipe.id,
+                'name': recipe.name,
+                'description': recipe.description,
+                'product_id': recipe.product_id,
+                'product_name': product_name,
+                'cost_price': recipe.cost_price,
+                'ingredients': ingredients,
+                'created_at': recipe.created_at.isoformat() if recipe.created_at else None
             })
         
-        result.append({
-            'id': recipe.id,
-            'name': recipe.name,
-            'description': recipe.description,
-            'product_id': recipe.product_id,
-            'product_name': recipe.product.name,
-            'cost_price': recipe.cost_price,
-            'ingredients': ingredients,
-            'created_at': recipe.created_at.isoformat()
-        })
+        return jsonify({'success': True, 'recipes': result})
     
-    return jsonify({'success': True, 'recipes': result})
-
+    except Exception as e:
+        print(f"❌ Error en get_recipes: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
 @app.route('/api/recipes', methods=['POST'])
 @login_required
 def create_recipe():
-    data = request.json
-    
-    # Crear receta
-    recipe = Recipe(
-        name=data.get('name'),
-        description=data.get('description'),
-        product_id=data.get('product_id'),
-        cost_price=data.get('cost_price', 0)
-    )
-    db.session.add(recipe)
-    db.session.commit()
-    
-    # Agregar ingredientes
-    for ingredient_data in data.get('ingredients', []):
-        ingredient = RecipeIngredient(
-            recipe_id=recipe.id,
-            ingredient_id=ingredient_data.get('ingredient_id'),
-            quantity=ingredient_data.get('quantity'),
-            unit=ingredient_data.get('unit', 'gr')
+    try:
+        data = request.json
+        client_id = current_user.client_id
+        
+        # Validar datos requeridos
+        if not data.get('name'):
+            return jsonify({'success': False, 'message': 'El nombre de la receta es requerido'}), 400
+        
+        # Crear receta con client_id
+        recipe = Recipe(
+            name=data.get('name'),
+            description=data.get('description'),
+            product_id=data.get('product_id'),
+            cost_price=data.get('cost_price', 0),
+            client_id=client_id
         )
-        db.session.add(ingredient)
-    
-    db.session.commit()
-    
-    return jsonify({'success': True, 'recipe_id': recipe.id})
+        db.session.add(recipe)
+        db.session.flush()  # Obtener ID sin commit
+        
+        # Agregar ingredientes
+        for ingredient_data in data.get('ingredients', []):
+            ingredient = RecipeIngredient(
+                recipe_id=recipe.id,
+                ingredient_id=ingredient_data.get('ingredient_id'),
+                quantity=ingredient_data.get('quantity'),
+                unit=ingredient_data.get('unit', 'gr')
+            )
+            db.session.add(ingredient)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True, 
+            'recipe_id': recipe.id,
+            'message': 'Receta creada exitosamente'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en create_recipe: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error al crear receta: {str(e)}'
+        }), 500
+
+@app.route('/api/debug/recipes', methods=['GET'])
+@login_required
+def debug_recipes():
+    """Endpoint para depurar problemas con recetas"""
+    try:
+        # Verificar si la tabla existe
+        table_exists = db.engine.has_table('recipes')
+        
+        # Contar recetas
+        recipe_count = Recipe.query.count()
+        
+        # Verificar estructura de una receta
+        sample_recipe = Recipe.query.first()
+        
+        return jsonify({
+            'success': True,
+            'debug_info': {
+                'table_exists': table_exists,
+                'recipe_count': recipe_count,
+                'sample_recipe': {
+                    'id': sample_recipe.id if sample_recipe else None,
+                    'name': sample_recipe.name if sample_recipe else None,
+                    'has_product': sample_recipe.product is not None if sample_recipe else False
+                }
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
     
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
@@ -24538,6 +24607,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
