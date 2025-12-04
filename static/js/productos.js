@@ -172,9 +172,8 @@ function loadUserData() {
 // 5. Cargar productos desde la API - USANDO LA NUEVA RUTA
 async function loadProducts() {
     try {
-        console.log('Cargando productos desde API...');
-        // Cambiar a la ruta que obtiene todos los productos
-        const response = await fetch('/api/products/all');
+        console.log('Cargando productos (solo tabla products)...');
+        const response = await fetch('/api/products/all'); // Esta API ahora solo devuelve productos normales
         
         if (!response.ok) {
             throw new Error(`Error HTTP: ${response.status}`);
@@ -183,28 +182,57 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
-            currentProducts = result.products || [];
+            currentProducts = result.products;
             renderProductsTable(currentProducts);
             updateInventoryStats();
             updateSidebarStats();
-            loadAdjustmentProducts();
+            loadAdjustmentProducts(); // Para el select de ajustes
+            
+            console.log('✅ Productos normales cargados:', currentProducts.length);
             
             // Sincronizar sidebar móvil
             syncMobileSidebar();
             
-            console.log('✅ Productos cargados:', currentProducts.length);
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
     } catch (error) {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
+    }
+}
+async function loadAdjustmentProducts() {
+    const select = document.getElementById('adjust-product');
+    if (!select) {
+        console.error('No se encontró el select de ajustes');
+        return;
+    }
+    
+    try {
+        console.log('Cargando productos para ajustes (ambas tablas)...');
+        const response = await fetch('/api/products/with-materia-prima');
+        const result = await response.json();
         
-        // En caso de error, establecer array vacío
-        currentProducts = [];
-        renderProductsTable(currentProducts);
-        updateInventoryStats();
-        syncMobileSidebar();
+        select.innerHTML = '<option value="">Seleccionar producto</option>';
+        
+        if (result.success && result.products && result.products.length > 0) {
+            result.products.forEach(product => {
+                const option = document.createElement('option');
+                option.value = product.id;
+                option.textContent = `${product.name || product.nombre} (Stock: ${product.stock || 0} ${product.unidad || product.unit || 'unidad'})`;
+                option.dataset.table = product.table_name; // Guardar la tabla de origen
+                select.appendChild(option);
+            });
+            
+            console.log('Productos para ajustes cargados:', result.products.length);
+        } else {
+            console.log('No hay productos para cargar en ajustes');
+            select.innerHTML = '<option value="">No hay productos disponibles</option>';
+        }
+        
+    } catch (error) {
+        console.error('Error al cargar productos para ajustes:', error);
+        select.innerHTML = '<option value="">Error cargando productos</option>';
     }
 }
 
@@ -648,17 +676,19 @@ async function adjustInventory() {
     }
     
     const productId = parseInt(productSelect.value);
+    const selectedOption = productSelect.options[productSelect.selectedIndex];
+    const tableName = selectedOption.dataset.table; // 'products' o 'productos'
     const adjustType = adjustTypeSelect.value;
     const quantity = parseInt(quantityInput.value);
     const reason = reasonInput.value.trim();
     
-    if (!productId || !quantity || quantity <= 0 || !reason) {
+    if (!productId || !tableName || !quantity || quantity <= 0 || !reason) {
         showNotification('Complete todos los campos correctamente', 'error');
         return;
     }
     
     try {
-        console.log('Ajustando inventario...', { productId, adjustType, quantity, reason });
+        console.log('Ajustando inventario...', { productId, tableName, adjustType, quantity, reason });
         
         const response = await fetch('/api/products/inventory/adjust', {
             method: 'POST',
@@ -667,6 +697,7 @@ async function adjustInventory() {
             },
             body: JSON.stringify({
                 product_id: productId,
+                table_name: tableName, // Enviar la tabla de origen
                 adjustment_type: adjustType,
                 quantity: quantity,
                 reason: reason
@@ -676,7 +707,14 @@ async function adjustInventory() {
         const result = await response.json();
         
         if (result.success) {
-            await loadProducts();
+            // Recargar productos según la tabla que se ajustó
+            if (tableName === 'products') {
+                await loadProducts(); // Recargar productos normales
+            } else {
+                // Si es materia prima, solo recargar el select de ajustes
+                await loadAdjustmentProducts();
+            }
+            
             quantityInput.value = '';
             reasonInput.value = '';
             showNotification('Inventario ajustado exitosamente', 'success');
@@ -2448,3 +2486,4 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
+
