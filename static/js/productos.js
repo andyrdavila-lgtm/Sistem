@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETAMENTE ACTUALIZADA
+// static/js/productos.js - VERSIÓN COMPLETAMENTE ACTUALIZADA Y CORREGIDA
 
 // Variables globales
 let currentProducts = [];
@@ -8,7 +8,7 @@ let currentClient = null;
 let cachedInventoryHistory = null;
 let currentTab = 'productos';
 let editingProductId = null;
-let editingProductTable = null; // Nueva variable para saber en qué tabla está el producto
+let editingProductTable = null;
 
 // 1. Inicialización
 function initializeProductsModule() {
@@ -160,42 +160,39 @@ function showTab(tabName) {
 // 4. Cargar datos del usuario
 function loadUserData() {
     console.log('Datos de usuario cargados desde sesión');
+    // Intentar obtener usuario de la sesión si está disponible
+    if (typeof window.currentUser !== 'undefined') {
+        currentUser = window.currentUser;
+    }
+    if (typeof window.currentClient !== 'undefined') {
+        currentClient = window.currentClient;
+    }
 }
 
 // 5. Cargar productos desde la API - USANDO LA NUEVA RUTA
-// En la función loadProducts, modificar:
 async function loadProducts() {
     try {
         console.log('Cargando productos desde API...');
+        // Cambiar a la ruta que obtiene todos los productos
         const response = await fetch('/api/products/all');
         
         if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Error response:', errorText);
-            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
+            throw new Error(`Error HTTP: ${response.status}`);
         }
         
         const result = await response.json();
         
         if (result.success) {
             currentProducts = result.products || [];
-            console.log(`✅ Productos cargados: ${currentProducts.length}`);
-            
             renderProductsTable(currentProducts);
             updateInventoryStats();
             updateSidebarStats();
             loadAdjustmentProducts();
             
-            // Actualizar alertas globalmente
-            if (typeof updateStockAlerts === 'function') {
-                updateStockAlerts();
-            }
+            // Sincronizar sidebar móvil
+            syncMobileSidebar();
             
-            // Actualizar móvil
-            if (typeof updateMobileSidebar === 'function') {
-                updateMobileSidebar();
-            }
-            
+            console.log('✅ Productos cargados:', currentProducts.length);
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
@@ -203,11 +200,14 @@ async function loadProducts() {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
         
-        // Usar datos de prueba si la API falla
+        // En caso de error, establecer array vacío
         currentProducts = [];
         renderProductsTable(currentProducts);
+        updateInventoryStats();
+        syncMobileSidebar();
     }
 }
+
 // 6. Renderizar tabla de productos
 function renderProductsTable(products) {
     const tbody = document.getElementById('products-body');
@@ -218,7 +218,7 @@ function renderProductsTable(products) {
     
     tbody.innerHTML = '';
     
-    if (products.length === 0) {
+    if (!products || products.length === 0) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="9" style="text-align: center; padding: 20px;">
@@ -242,38 +242,51 @@ function createProductRow(product) {
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
+    // Determinar si es materia prima
+    const isMateriaPrima = product.es_materia_prima || 
+                          (product.category && product.category.toLowerCase().includes('materia')) ||
+                          (product.categoria && product.categoria.toLowerCase().includes('materia'));
+    
+    const imageUrl = product.image_url || product.imagen_url || defaultImage;
+    const productName = product.name || product.nombre || 'Sin nombre';
+    const productDescription = product.description || product.descripcion || '';
+    const productPrice = product.price || product.precio || 0;
+    const productStock = product.stock || 0;
+    const productMinStock = product.min_stock || product.minStock || 0;
+    const productCategory = product.category || product.categoria || 'Sin categoría';
+    const productUnit = product.unidad || product.unit || 'unidad';
+    const stockStatus = getStockStatus(productStock, productMinStock);
+    const stockClass = getStockClass(productStock, productMinStock);
+    
     row.innerHTML = `
         <td>
             <div class="product-image">
-                <img src="${product.image_url || defaultImage}" 
-                     alt="${product.name || product.nombre}" 
+                <img src="${imageUrl}" 
+                     alt="${productName}" 
                      class="product-img"
                      onerror="this.src='${fallbackImage}'">
             </div>
         </td>
         <td>
-            <span class="product-name">${product.name || product.nombre}</span>
-            ${product.description || product.descripcion ? `<small class="product-description">${product.description || product.descripcion}</small>` : ''}
-            ${product.es_materia_prima ? '<br><small class="badge badge-info">Materia Prima</small>' : ''}
+            <span class="product-name">${productName}</span>
+            ${productDescription ? `<small class="product-description">${productDescription}</small>` : ''}
+            ${isMateriaPrima ? '<br><small class="badge badge-info">Materia Prima</small>' : ''}
             ${product.sku ? `<br><small class="text-muted">SKU: ${product.sku}</small>` : ''}
         </td>
         <td>
-            <span class="product-price">$${product.price ? product.price.toFixed(2) : (product.precio ? product.precio.toFixed(2) : '0.00')}</span>
+            <span class="product-price">$${productPrice.toFixed(2)}</span>
         </td>
         <td>
-            <span class="product-stock">${product.stock || 0} ${product.unidad || product.unit || 'unidad'}</span>
+            <span class="product-stock">${productStock} ${productUnit}</span>
         </td>
         <td>
-            <span class="product-min-stock">${product.min_stock || 0}</span>
+            <span class="product-min-stock">${productMinStock}</span>
         </td>
         <td>
-            <span class="product-category">${product.category || product.categoria || 'Sin categoría'}</span>
+            <span class="product-category">${productCategory}</span>
         </td>
         <td>
-            <span class="product-unit">${product.unidad || product.unit || 'unidad'}</span>
-        </td>
-        <td>
-            <span class="${getStockClass(product.stock, product.min_stock)}">${getStockStatus(product.stock, product.min_stock)}</span>
+            <span class="${stockClass}">${stockStatus}</span>
         </td>
         <td>
             <button class="action-btn primary" onclick="editProduct(${product.id})">
@@ -289,18 +302,20 @@ function createProductRow(product) {
 
 // 8. Clase CSS según stock
 function getStockClass(stock, minStock = 0) {
-    if (stock === 0 || stock === '0') return 'out-of-stock';
-    const stockNum = parseFloat(stock);
-    const minStockNum = parseFloat(minStock);
-    if (stockNum <= minStockNum) return 'low-stock';
-    return 'normal-stock';
+    const stockNum = parseFloat(stock) || 0;
+    const minStockNum = parseFloat(minStock) || 0;
+    
+    if (stockNum === 0) return 'badge badge-danger';
+    if (stockNum <= minStockNum) return 'badge badge-warning';
+    return 'badge badge-success';
 }
 
 // 9. Texto de estado de stock
 function getStockStatus(stock, minStock = 0) {
-    if (stock === 0 || stock === '0') return 'Sin Stock';
-    const stockNum = parseFloat(stock);
-    const minStockNum = parseFloat(minStock);
+    const stockNum = parseFloat(stock) || 0;
+    const minStockNum = parseFloat(minStock) || 0;
+    
+    if (stockNum === 0) return 'Sin Stock';
     if (stockNum <= minStockNum) return 'Stock Bajo';
     return 'En Stock';
 }
@@ -325,18 +340,24 @@ function setupMateriaPrimaToggle() {
             if (isMateriaPrima) {
                 materiaPrimaFields.style.display = 'block';
                 // Hacer campos requeridos
-                document.getElementById('product-proveedor').required = true;
-                document.getElementById('product-ubicacion').required = true;
+                const proveedor = document.getElementById('product-proveedor');
+                const ubicacion = document.getElementById('product-ubicacion');
+                if (proveedor) proveedor.required = true;
+                if (ubicacion) ubicacion.required = true;
             } else {
                 materiaPrimaFields.style.display = 'none';
                 // Quitar requerido
-                document.getElementById('product-proveedor').required = false;
-                document.getElementById('product-ubicacion').required = false;
+                const proveedor = document.getElementById('product-proveedor');
+                const ubicacion = document.getElementById('product-ubicacion');
+                if (proveedor) proveedor.required = false;
+                if (ubicacion) ubicacion.required = false;
                 // Limpiar valores
-                document.getElementById('product-proveedor').value = '';
-                document.getElementById('product-ubicacion').value = '';
-                document.getElementById('product-estado-pago').value = '';
-                document.getElementById('product-notas').value = '';
+                if (proveedor) proveedor.value = '';
+                if (ubicacion) ubicacion.value = '';
+                const estadoPago = document.getElementById('product-estado-pago');
+                const notas = document.getElementById('product-notas');
+                if (estadoPago) estadoPago.value = '';
+                if (notas) notas.value = '';
             }
         });
     }
@@ -355,7 +376,7 @@ async function loadCategories() {
         const result = await response.json();
         
         if (result.success) {
-            currentCategories = result.categories;
+            currentCategories = result.categories || [];
             console.log('✅ Categorías cargadas:', currentCategories.length);
             
             updateCategorySelect();
@@ -536,43 +557,55 @@ function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
     try {
+        if (!currentProducts || !Array.isArray(currentProducts)) {
+            console.log('📊 No hay productos para calcular estadísticas');
+            setInventoryStats(0, 0, 0);
+            return;
+        }
+        
         const totalValue = currentProducts.reduce((sum, product) => {
             const price = product.price || product.precio || 0;
-            const stock = product.stock || 0;
+            const stock = parseFloat(product.stock) || 0;
             return sum + (price * stock);
         }, 0);
         
         const lowStockCount = currentProducts.filter(p => {
-            const stock = p.stock || 0;
-            const minStock = p.min_stock || 0;
+            const stock = parseFloat(p.stock) || 0;
+            const minStock = parseFloat(p.min_stock || p.minStock || 0);
             return stock > 0 && stock <= minStock;
         }).length;
         
-        const outOfStockCount = currentProducts.filter(p => (p.stock || 0) === 0).length;
+        const outOfStockCount = currentProducts.filter(p => {
+            const stock = parseFloat(p.stock) || 0;
+            return stock === 0;
+        }).length;
         
         console.log(`📊 Estadísticas calculadas - Valor: $${totalValue.toFixed(2)}, Stock Bajo: ${lowStockCount}, Sin Stock: ${outOfStockCount}`);
         
-        const totalValueElement = document.getElementById('total-inventory-value');
-        const lowStockElement = document.getElementById('low-stock-count');
-        const outOfStockElement = document.getElementById('out-of-stock-count');
-        
-        if (totalValueElement) {
-            totalValueElement.textContent = `$${totalValue.toFixed(2)}`;
-            console.log('✅ Valor total actualizado');
-        }
-        
-        if (lowStockElement) {
-            lowStockElement.textContent = lowStockCount;
-            console.log('✅ Contador de stock bajo actualizado');
-        }
-        
-        if (outOfStockElement) {
-            outOfStockElement.textContent = outOfStockCount;
-            console.log('✅ Contador de sin stock actualizado');
-        }
+        setInventoryStats(totalValue, lowStockCount, outOfStockCount);
         
     } catch (error) {
         console.error('❌ Error actualizando estadísticas de inventario:', error);
+        setInventoryStats(0, 0, 0);
+    }
+}
+
+// Función auxiliar para establecer estadísticas de inventario
+function setInventoryStats(totalValue, lowStockCount, outOfStockCount) {
+    const totalValueElement = document.getElementById('total-inventory-value');
+    const lowStockElement = document.getElementById('low-stock-count');
+    const outOfStockElement = document.getElementById('out-of-stock-count');
+    
+    if (totalValueElement) {
+        totalValueElement.textContent = `$${totalValue.toFixed(2)}`;
+    }
+    
+    if (lowStockElement) {
+        lowStockElement.textContent = lowStockCount;
+    }
+    
+    if (outOfStockElement) {
+        outOfStockElement.textContent = outOfStockCount;
     }
 }
 
@@ -590,13 +623,15 @@ function loadAdjustmentProducts() {
         currentProducts.forEach(product => {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = `${product.name || product.nombre} (Stock: ${product.stock || 0})`;
+            const productName = product.name || product.nombre || 'Producto sin nombre';
+            const productStock = parseFloat(product.stock) || 0;
+            option.textContent = `${productName} (Stock: ${productStock})`;
             select.appendChild(option);
         });
         
-        console.log('Productos para ajustes cargados:', currentProducts.length);
+        console.log('✅ Productos para ajustes cargados:', currentProducts.length);
     } else {
-        console.log('No hay productos para cargar en ajustes');
+        console.log('📭 No hay productos para cargar en ajustes');
     }
 }
 
@@ -767,14 +802,14 @@ function renderInventoryHistory(history) {
 // 22. Clase para tipo de ajuste
 function getAdjustTypeClass(type) {
     const classes = {
-        'add': 'normal-stock',
-        'remove': 'low-stock',
-        'set': 'out-of-stock',
-        'entrada': 'normal-stock',
-        'salida': 'low-stock',
-        'ajuste': 'out-of-stock'
+        'add': 'badge badge-success',
+        'remove': 'badge badge-warning',
+        'set': 'badge badge-info',
+        'entrada': 'badge badge-success',
+        'salida': 'badge badge-warning',
+        'ajuste': 'badge badge-info'
     };
-    return classes[type] || 'normal-stock';
+    return classes[type] || 'badge badge-secondary';
 }
 
 // 23. Texto para tipo de ajuste
@@ -795,11 +830,11 @@ async function handleProductSubmit(e) {
     e.preventDefault();
     
     const categorySelect = document.getElementById('product-category');
-    const categoryId = categorySelect.value;
+    const categoryId = categorySelect ? categorySelect.value : '';
     
     // OBTENER EL NOMBRE DE LA CATEGORÍA SELECCIONADA
     let categoryName = '';
-    if (categoryId) {
+    if (categoryId && currentCategories) {
         const selectedCategory = currentCategories.find(cat => cat.id == categoryId);
         if (selectedCategory) {
             categoryName = selectedCategory.name;
@@ -810,10 +845,10 @@ async function handleProductSubmit(e) {
     // Preparar datos comunes
     const productData = {
         nombre: document.getElementById('product-name').value.trim(),
-        precio: parseFloat(document.getElementById('product-price').value),
-        stock: parseFloat(document.getElementById('product-stock').value),
+        precio: parseFloat(document.getElementById('product-price').value) || 0,
+        stock: parseFloat(document.getElementById('product-stock').value) || 0,
         min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
-        unidad: document.getElementById('product-unit').value,
+        unidad: document.getElementById('product-unit').value || 'unidad',
         categoria: categoryName,
         descripcion: document.getElementById('product-description').value.trim(),
         imagen_url: document.getElementById('product-image-url').value.trim()
@@ -831,17 +866,22 @@ async function handleProductSubmit(e) {
     
     // Si es materia prima, agregar campos adicionales
     if (es_materia_prima) {
-        productData.ubicacion = document.getElementById('product-ubicacion').value.trim();
-        productData.proveedor = document.getElementById('product-proveedor').value.trim();
-        productData.estado_pago = document.getElementById('product-estado-pago').value;
-        productData.notas = document.getElementById('product-notas').value.trim();
+        const ubicacion = document.getElementById('product-ubicacion');
+        const proveedor = document.getElementById('product-proveedor');
+        const estado_pago = document.getElementById('product-estado-pago');
+        const notas = document.getElementById('product-notas');
+        
+        productData.ubicacion = ubicacion ? ubicacion.value.trim() : '';
+        productData.proveedor = proveedor ? proveedor.value.trim() : '';
+        productData.estado_pago = estado_pago ? estado_pago.value : '';
+        productData.notas = notas ? notas.value.trim() : '';
     }
     
     console.log('📦 Datos del producto a enviar:', productData);
     console.log('🏷️ Es materia prima:', es_materia_prima);
     
     // Validaciones
-    if (!productData.nombre || !productData.precio || productData.stock === undefined) {
+    if (!productData.nombre || !productData.precio || isNaN(productData.stock)) {
         showNotification('Complete los campos requeridos', 'error');
         return;
     }
@@ -923,7 +963,8 @@ function resetForm() {
     const form = document.getElementById('product-form');
     if (form) {
         form.reset();
-        document.getElementById('product-total').value = '';
+        const totalInput = document.getElementById('product-total');
+        if (totalInput) totalInput.value = '';
         
         // Ocultar campos de materia prima
         const materiaPrimaFields = document.getElementById('materia-prima-fields');
@@ -969,9 +1010,9 @@ function editProduct(productId) {
     document.getElementById('product-name').value = product.name || product.nombre || '';
     document.getElementById('product-price').value = product.price || product.precio || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-min-stock').value = product.min_stock || '';
-    document.getElementById('product-unit').value = product.unidad || product.unit || '';
-    document.getElementById('product-image-url').value = product.image_url || '';
+    document.getElementById('product-min-stock').value = product.min_stock || product.minStock || '';
+    document.getElementById('product-unit').value = product.unidad || product.unit || 'unidad';
+    document.getElementById('product-image-url').value = product.image_url || product.imagen_url || '';
     document.getElementById('product-description').value = product.description || product.descripcion || '';
     
     // Si es materia prima, cargar campos adicionales
@@ -992,7 +1033,7 @@ function editProduct(productId) {
     const categorySelect = document.getElementById('product-category');
     const categoryName = product.category || product.categoria || '';
     
-    if (categoryName) {
+    if (categoryName && categorySelect) {
         const categoryOption = Array.from(categorySelect.options).find(
             option => option.text === categoryName
         );
@@ -1007,7 +1048,7 @@ function editProduct(productId) {
             console.log('⚠️ Categoría no encontrada en el select:', categoryName);
             categorySelect.value = '';
         }
-    } else {
+    } else if (categorySelect) {
         categorySelect.value = '';
     }
     
@@ -1032,10 +1073,14 @@ function editProduct(productId) {
     editingProductId = productId;
     editingProductTable = product.table_name || 'products';
     
-    showNotification(`Editando producto: ${product.name || product.nombre} - Desplázate al formulario`, 'info');
+    const productName = product.name || product.nombre || 'Producto';
+    showNotification(`Editando producto: ${productName} - Desplázate al formulario`, 'info');
     
     // Desplazarse al formulario
-    document.getElementById('product-form').scrollIntoView({ behavior: 'smooth' });
+    const form = document.getElementById('product-form');
+    if (form) {
+        form.scrollIntoView({ behavior: 'smooth' });
+    }
 }
 
 // Función para cancelar edición
@@ -1044,9 +1089,11 @@ function cancelEdit() {
     
     // Restaurar botón a estado normal
     const submitButton = document.querySelector('#product-form button[type="submit"]');
-    submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
-    submitButton.classList.remove('btn-primary');
-    submitButton.classList.add('btn-success');
+    if (submitButton) {
+        submitButton.innerHTML = '<i class="fas fa-plus"></i> Agregar Producto';
+        submitButton.classList.remove('btn-primary');
+        submitButton.classList.add('btn-success');
+    }
     
     // Ocultar botón de cancelar
     const cancelButton = document.getElementById('cancel-edit-btn');
@@ -1128,10 +1175,16 @@ async function deleteCategory(categoryId) {
 
 // 27. Cálculo de valor total
 function calculateTotalValue() {
-    const price = parseFloat(document.getElementById('product-price').value) || 0;
-    const stock = parseInt(document.getElementById('product-stock').value) || 0;
+    const priceInput = document.getElementById('product-price');
+    const stockInput = document.getElementById('product-stock');
+    const totalInput = document.getElementById('product-total');
+    
+    if (!priceInput || !stockInput || !totalInput) return;
+    
+    const price = parseFloat(priceInput.value) || 0;
+    const stock = parseInt(stockInput.value) || 0;
     const total = price * stock;
-    document.getElementById('product-total').value = total.toFixed(2);
+    totalInput.value = total.toFixed(2);
 }
 
 // 28. Actualizar estadísticas del sidebar
@@ -1151,10 +1204,8 @@ async function updateSidebarStats() {
             if (lowStockElement) lowStockElement.textContent = stats.low_stock_count || 0;
             if (outOfStockElement) outOfStockElement.textContent = stats.out_of_stock_count || 0;
             
-            // Actualizar alertas (usar la función global)
-            if (typeof updateStockAlerts === 'function') {
-                updateStockAlerts();
-            }
+            // Sincronizar sidebar móvil
+            syncMobileSidebar();
         }
     } catch (error) {
         console.error('Error al actualizar estadísticas:', error);
@@ -1167,72 +1218,77 @@ async function updateSidebarStats() {
         if (totalElement) totalElement.textContent = '0';
         if (lowStockElement) lowStockElement.textContent = '0';
         if (outOfStockElement) outOfStockElement.textContent = '0';
+        
+        syncMobileSidebar();
     }
 }
-// 29. Actualizar alertas de stock
-// Reemplazar la función updateStockAlerts en productos.html con:
-function updateStockAlerts() {
-    const container = document.getElementById('stock-alerts-container');
-    const mobileContainer = document.getElementById('mobile-stock-alerts');
+
+// 29. Sincronizar sidebar móvil
+function syncMobileSidebar() {
+    console.log('📱 Sincronizando sidebar móvil...');
     
-    if (!container) return;
+    const totalElement = document.getElementById('mobile-total-products');
+    const lowStockElement = document.getElementById('mobile-low-stock');
+    const outOfStockElement = document.getElementById('mobile-out-of-stock');
+    const mobileAlertsContainer = document.getElementById('mobile-stock-alerts');
     
-    // Usar currentProducts desde productos.js (asegurar que esté disponible globalmente)
-    if (typeof currentProducts === 'undefined' || !Array.isArray(currentProducts)) {
-        container.innerHTML = '<div class="reminder-item"><div class="reminder-text">Cargando alertas...</div></div>';
+    if (!totalElement || !lowStockElement || !outOfStockElement || !mobileAlertsContainer) {
+        console.log('📱 Elementos del sidebar móvil no encontrados');
         return;
     }
     
-    container.innerHTML = '';
-    if (mobileContainer) mobileContainer.innerHTML = '';
+    if (!currentProducts || !Array.isArray(currentProducts)) {
+        console.log('📱 No hay productos para sincronizar en móvil');
+        totalElement.textContent = '0';
+        lowStockElement.textContent = '0';
+        outOfStockElement.textContent = '0';
+        mobileAlertsContainer.innerHTML = '<div class="mobile-alert-item">No hay productos</div>';
+        return;
+    }
     
-    const lowStockProducts = currentProducts.filter(p => {
+    totalElement.textContent = currentProducts.length;
+    
+    const lowStockCount = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock || p.minStock) || 0;
+        const minStock = parseFloat(p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
-    });
+    }).length;
     
-    const outOfStockProducts = currentProducts.filter(p => {
-        const stock = parseFloat(p.stock) || 0;
-        return stock === 0;
-    });
+    const outOfStockCount = currentProducts.filter(p => (parseFloat(p.stock) || 0) === 0).length;
     
-    if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
-        container.innerHTML = '<div class="reminder-item"><div class="reminder-text">No hay alertas de stock</div></div>';
-        if (mobileContainer) {
-            mobileContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está en niveles óptimos</div>';
-        }
+    lowStockElement.textContent = lowStockCount;
+    outOfStockElement.textContent = outOfStockCount;
+    
+    mobileAlertsContainer.innerHTML = '';
+    
+    if (currentProducts.length === 0) {
+        mobileAlertsContainer.innerHTML = '<div class="mobile-alert-item">No hay productos</div>';
         return;
     }
     
-    outOfStockProducts.forEach(product => {
-        const alert = document.createElement('div');
-        alert.className = 'alert alert-danger';
-        alert.innerHTML = `<strong>${product.name || product.nombre}</strong> está sin stock. Stock mínimo: ${product.min_stock || product.minStock || 0}`;
-        container.appendChild(alert);
+    currentProducts.forEach(product => {
+        const stock = parseFloat(product.stock) || 0;
+        const minStock = parseFloat(product.min_stock || product.minStock || 0);
+        const productName = product.name || product.nombre || 'Producto sin nombre';
         
-        if (mobileContainer) {
-            const mobileAlert = document.createElement('div');
-            mobileAlert.className = 'mobile-alert-item out';
-            mobileAlert.innerHTML = `<strong>${product.name || product.nombre}</strong> - Sin stock`;
-            mobileContainer.appendChild(mobileAlert);
+        if (stock === 0) {
+            const alert = document.createElement('div');
+            alert.className = 'mobile-alert-item out';
+            alert.innerHTML = `<strong>${productName}</strong> - Sin stock`;
+            mobileAlertsContainer.appendChild(alert);
+        } else if (stock > 0 && stock <= minStock) {
+            const alert = document.createElement('div');
+            alert.className = 'mobile-alert-item low';
+            alert.innerHTML = `<strong>${productName}</strong> - Stock bajo: ${stock} unidades`;
+            mobileAlertsContainer.appendChild(alert);
         }
     });
     
-    lowStockProducts.forEach(product => {
-        const alert = document.createElement('div');
-        alert.className = 'alert alert-warning';
-        alert.innerHTML = `<strong>${product.name || product.nombre}</strong> tiene stock bajo (${product.stock} unidades). Stock mínimo: ${product.min_stock || product.minStock || 0}`;
-        container.appendChild(alert);
-        
-        if (mobileContainer) {
-            const mobileAlert = document.createElement('div');
-            mobileAlert.className = 'mobile-alert-item low';
-            mobileAlert.innerHTML = `<strong>${product.name || product.nombre}</strong> - Stock bajo: ${product.stock} unidades`;
-            mobileContainer.appendChild(mobileAlert);
-        }
-    });
+    if (mobileAlertsContainer.children.length === 0) {
+        mobileAlertsContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está bien</div>';
+    }
 }
+
 // 30. Mostrar notificaciones
 function showNotification(message, type) {
     const existingNotifications = document.querySelectorAll('.notification');
@@ -1254,6 +1310,7 @@ function showNotification(message, type) {
         ${type === 'success' ? 'background: #28a745;' : ''}
         ${type === 'error' ? 'background: #dc3545;' : ''}
         ${type === 'warning' ? 'background: #ffc107; color: #212529;' : ''}
+        ${type === 'info' ? 'background: #17a2b8;' : ''}
     `;
     
     document.body.appendChild(notification);
@@ -1408,7 +1465,7 @@ function loadSheetJSLibrary() {
 
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
+        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
         script.crossOrigin = 'anonymous';
         script.onload = resolve;
         script.onerror = reject;
@@ -1420,7 +1477,7 @@ function loadSheetJSLibrary() {
 async function exportProducts() {
     try {
         console.log('📊 Generando reporte administrativo de productos en XLSX...');
-        showNotification('Generando reporte de productos...', 'success');
+        showNotification('Generando reporte de productos...', 'info');
 
         if (!checkSheetJSAvailability()) {
             await loadSheetJSLibrary();
@@ -1478,7 +1535,7 @@ async function exportProducts() {
                 product.category || product.categoria || 'General',
                 product.price || product.precio || 0,
                 product.stock || 0,
-                product.min_stock || 0,
+                product.min_stock || product.minStock || 0,
                 product.unidad || product.unit || 'unidad',
                 valorTotal.toFixed(2),
                 estado,
@@ -1577,7 +1634,7 @@ async function exportProducts() {
             ['ALERTAS Y ESTADO'],
             ['Productos con Stock Bajo', getLowStockCount()],
             ['Productos Sin Stock', getOutOfStockCount()],
-            ['Productos con Exceso de Stock', currentProducts.filter(p => p.stock > (p.min_stock || 0) * 3).length],
+            ['Productos con Exceso de Stock', currentProducts.filter(p => p.stock > (p.min_stock || p.minStock || 0) * 3).length],
             [],
             ['DISTRIBUCIÓN POR CATEGORÍA'],
             ['Categoría', 'Cantidad', 'Valor Total', '%']
@@ -1615,7 +1672,7 @@ async function exportProducts() {
 async function exportProductsCSV() {
     try {
         console.log('📊 Generando reporte administrativo de productos (CSV)...');
-        showNotification('Generando reporte de productos...', 'success');
+        showNotification('Generando reporte de productos...', 'info');
 
         await loadProducts();
         
@@ -1645,7 +1702,7 @@ async function exportProductsCSV() {
             const fechaCreacion = product.created_at ? 
                 new Date(product.created_at).toLocaleDateString('es-ES') : 'N/A';
             
-            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.description || product.descripcion || '')}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}","${fechaCreacion}","","",""\n`;
+            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.description || product.descripcion || '')}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}","${fechaCreacion}","","",""\n`;
         });
         
         csvContent += `"\n"`;
@@ -1956,12 +2013,18 @@ function generateCSVTemplate() {
 // =============================================================================
 
 function calculateTotalInventoryValue() {
+    if (!currentProducts || !Array.isArray(currentProducts)) return 0;
+    
     return currentProducts.reduce((sum, product) => {
-        return sum + ((product.price || product.precio || 0) * (product.stock || 0));
+        const price = product.price || product.precio || 0;
+        const stock = parseFloat(product.stock) || 0;
+        return sum + (price * stock);
     }, 0);
 }
 
 function analyzeByCategory() {
+    if (!currentProducts || !Array.isArray(currentProducts)) return [];
+    
     const categories = {};
     
     currentProducts.forEach(product => {
@@ -1974,7 +2037,9 @@ function analyzeByCategory() {
             };
         }
         categories[category].count++;
-        categories[category].totalValue += (product.price || product.precio || 0) * (product.stock || 0);
+        const price = product.price || product.precio || 0;
+        const stock = parseFloat(product.stock) || 0;
+        categories[category].totalValue += (price * stock);
     });
     
     const totalValue = calculateTotalInventoryValue();
@@ -1987,9 +2052,11 @@ function analyzeByCategory() {
 }
 
 function getStockAlerts() {
+    if (!currentProducts || !Array.isArray(currentProducts)) return [];
+    
     const lowStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock) || 0;
+        const minStock = parseFloat(p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
     });
     
@@ -2000,7 +2067,7 @@ function getStockAlerts() {
     
     const overStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock) || 0;
+        const minStock = parseFloat(p.min_stock || p.minStock || 0);
         return stock > minStock * 3;
     });
     
@@ -2024,14 +2091,18 @@ function getStockAlerts() {
 }
 
 function getLowStockCount() {
+    if (!currentProducts || !Array.isArray(currentProducts)) return 0;
+    
     return currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock) || 0;
+        const minStock = parseFloat(p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
     }).length;
 }
 
 function getOutOfStockCount() {
+    if (!currentProducts || !Array.isArray(currentProducts)) return 0;
+    
     return currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
         return stock === 0;
@@ -2132,7 +2203,7 @@ function debugSearch() {
 
 // Funcionalidad del sidebar móvil
 function initializeMobileSidebar() {
-    const sidebar = document.getElementById('calendarSidebar');
+    const sidebar = document.getElementById('mobileSidebar');
     const overlay = document.getElementById('sidebarOverlay');
     const toggleBtn = document.getElementById('sidebarToggle');
     const toggleIcon = document.getElementById('sidebarToggleIcon');
@@ -2297,9 +2368,9 @@ async function exportInventory() {
         
         currentProducts.forEach(product => {
             const valorTotal = (product.price || product.precio || 0) * (product.stock || 0);
-            const estado = getStockStatus(product.stock, product.min_stock);
+            const estado = getStockStatus(product.stock, product.min_stock || product.minStock || 0);
             
-            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}"\n`;
+            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}"\n`;
         });
         
         downloadCSV(csvContent, `reporte_inventario_${fecha.replace(/\//g, '-')}.csv`);
@@ -2344,20 +2415,6 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
-// En productos.js, al final de las funciones globales, agregar:
-window.syncProductData = function() {
-    if (typeof currentProducts !== 'undefined') {
-        updateStockAlerts();
-        updateInventoryStats();
-        updateSidebarStats();
-        
-        // Actualizar móvil si está abierto
-        const mobileSidebar = document.getElementById('mobileSidebar');
-        if (mobileSidebar && mobileSidebar.classList.contains('mobile-open')) {
-            updateMobileSidebar();
-        }
-    }
-};
 
 // =============================================================================
 // EXPORTACIÓN DE FUNCIONES GLOBALES
@@ -2365,7 +2422,6 @@ window.syncProductData = function() {
 
 // Hacer funciones disponibles globalmente para los onclick
 window.showTab = showTab;
-window.currentProducts = currentProducts;
 window.importCSV = importCSV;
 window.generateCSVTemplate = generateCSVTemplate;
 window.generateReport = generateReport;
@@ -2390,3 +2446,5 @@ window.forceRenderInventoryHistory = forceRenderInventoryHistory;
 window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
+// Hacer currentProducts global para que HTML pueda acceder
+window.currentProducts = currentProducts;
