@@ -16240,48 +16240,8 @@ def debug_recipes():
             'error': str(e)
         }), 500
 
-@products_bp.route('/api/products', methods=['GET'])
-def get_all_products():
-    try:
-        # Solo consultar la tabla productos
-        query = """
-            SELECT id, nombre, categoria, precio, stock, unidad, 
-                   min_stock, es_materia_prima, ubicacion, proveedor,
-                   estado_pago, notas, imagen_url, created_at
-            FROM productos
-            ORDER BY nombre
-        """
-        
-        cursor.execute(query)
-        productos = cursor.fetchall()
-        
-        # Convertir a lista de diccionarios
-        productos_list = []
-        for p in productos:
-            productos_list.append({
-                'id': p[0],
-                'nombre': p[1],
-                'categoria': p[2],
-                'precio': float(p[3]) if p[3] else 0,
-                'stock': float(p[4]) if p[4] else 0,
-                'unidad': p[5],
-                'min_stock': p[6] or 0,
-                'es_materia_prima': p[7] or False,
-                'ubicacion': p[8] or '',
-                'proveedor': p[9] or '',
-                'estado_pago': p[10] or '',
-                'notas': p[11] or '',
-                'imagen_url': p[12] or '',
-                'created_at': p[13].isoformat() if p[13] else None
-            })
-        
-        return jsonify({'success': True, 'products': productos_list})
-        
-    except Exception as e:
-        return jsonify({'success': False, 'message': str(e)}), 400
-
 # En tu archivo de rutas para productos
-@products_bp.route('/api/productos', methods=['POST'])
+@app.route('/api/productos', methods=['POST'])
 def create_producto():
     try:
         data = request.get_json()
@@ -16330,7 +16290,7 @@ def create_producto():
         conn.rollback()
         return jsonify({'success': False, 'message': str(e)}), 400
 
-@products_bp.route('/api/productos/<int:product_id>', methods=['PUT'])
+@app.route('/api/productos/<int:product_id>', methods=['PUT'])
 def update_producto(product_id):
     try:
         data = request.get_json()
@@ -21733,60 +21693,305 @@ def get_products():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-@app.route('/api/products', methods=['POST'])
+
+@app.route('/api/products/all', methods=['GET'])
 @login_required
-def create_product():
+def get_all_products():
+    """Obtener todos los productos de ambas tablas"""
     try:
-        data = request.json
+        client_id = current_user.client_id
         
-        # Validar datos requeridos
-        if not data.get('name'):
-            return jsonify({'success': False, 'message': 'El nombre del producto es requerido'}), 400
+        from sqlalchemy import text
         
-        # Insertar producto
-        insert_query = text("""
-            INSERT INTO productos (
-                nombre, categoria, precio, stock, unidad, 
-                min_stock, es_materia_prima, ubicacion, 
-                proveedor, estado_pago, notas, created_at
-            ) VALUES (
-                :nombre, :categoria, :precio, :stock, :unidad,
-                :min_stock, :es_materia_prima, :ubicacion,
-                :proveedor, :estado_pago, :notas, NOW()
-            )
-            RETURNING id
+        # Obtener productos de la tabla 'products'
+        products_query = text("""
+            SELECT id, name, NULL as sku, price, category, description, 
+                   stock, min_stock, unit as unidad, image_url, 
+                   FALSE as es_materia_prima, 'products' as table_name,
+                   ubicacion, proveedor, estado_pago, notas
+            FROM products 
+            WHERE client_id = :client_id AND is_active = 1
         """)
         
-        result = db.session.execute(insert_query, {
-            'nombre': data.get('name'),
-            'categoria': data.get('category', ''),
-            'precio': data.get('price', 0),
-            'stock': data.get('stock', 0),
-            'unidad': data.get('unit', 'unidad'),
-            'min_stock': data.get('low_stock_threshold', 5),
-            'es_materia_prima': data.get('is_raw_material', False),
-            'ubicacion': data.get('location', ''),
-            'proveedor': data.get('supplier', ''),
-            'estado_pago': data.get('payment_status', 'Pendiente'),
-            'notas': data.get('notes', '')
-        })
+        products_result = db.session.execute(products_query, {'client_id': client_id}).fetchall()
         
-        product_id = result.fetchone()[0]
-        db.session.commit()
+        # Obtener productos de la tabla 'productos'
+        productos_query = text("""
+            SELECT id, nombre as name, NULL as sku, precio as price, categoria as category, 
+                   descripcion as description, stock, min_stock, unidad, imagen_url as image_url,
+                   es_materia_prima, 'productos' as table_name,
+                   ubicacion, proveedor, estado_pago, notas
+            FROM productos
+            WHERE client_id = :client_id
+        """)
+        
+        productos_result = db.session.execute(productos_query, {'client_id': client_id}).fetchall()
+        
+        # Combinar resultados
+        all_products = []
+        
+        for row in products_result:
+            all_products.append({
+                'id': row[0],
+                'name': row[1],
+                'sku': row[2],
+                'price': float(row[3]) if row[3] else 0.0,
+                'category': row[4],
+                'description': row[5],
+                'stock': float(row[6]) if row[6] else 0,
+                'min_stock': row[7] or 0,
+                'unidad': row[8],
+                'image_url': row[9],
+                'es_materia_prima': row[10],
+                'table_name': row[11],
+                'ubicacion': row[12],
+                'proveedor': row[13],
+                'estado_pago': row[14],
+                'notas': row[15]
+            })
+            
+        for row in productos_result:
+            all_products.append({
+                'id': row[0],
+                'name': row[1],
+                'sku': row[2],
+                'price': float(row[3]) if row[3] else 0.0,
+                'category': row[4],
+                'description': row[5],
+                'stock': float(row[6]) if row[6] else 0,
+                'min_stock': row[7] or 0,
+                'unidad': row[8],
+                'image_url': row[9],
+                'es_materia_prima': row[10],
+                'table_name': row[11],
+                'ubicacion': row[12],
+                'proveedor': row[13],
+                'estado_pago': row[14],
+                'notas': row[15]
+            })
+        
+        # Ordenar por nombre
+        all_products.sort(key=lambda x: x['name'])
         
         return jsonify({
-            'success': True, 
-            'product_id': product_id,
-            'message': 'Producto creado exitosamente'
+            'success': True,
+            'products': all_products
         })
         
     except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en create_product: {str(e)}")
+        print(f"❌ Error obteniendo todos los productos: {str(e)}")
         return jsonify({
             'success': False,
-            'message': f'Error al crear producto: {str(e)}'
+            'error': f'Error obteniendo productos: {str(e)}'
         }), 500
+
+@app.route('/api/products/<int:product_id>', methods=['PUT'])
+@login_required
+def update_product(product_id):
+    """Actualizar producto en tabla 'products'"""
+    try:
+        client_id = current_user.client_id
+        data = request.get_json()
+        
+        query = text("""
+            UPDATE products 
+            SET name = :name, 
+                sku = :sku,
+                price = :price, 
+                category = :category, 
+                description = :description, 
+                stock = :stock, 
+                min_stock = :min_stock,
+                unit = :unit,
+                image_url = :image_url
+            WHERE id = :id AND client_id = :client_id
+        """)
+        
+        params = {
+            'id': product_id,
+            'client_id': client_id,
+            'name': data['nombre'],
+            'sku': data.get('sku', ''),
+            'price': float(data['precio']),
+            'category': data.get('categoria', 'General'),
+            'description': data.get('descripcion', ''),
+            'stock': float(data['stock']),
+            'min_stock': int(data.get('min_stock', 0)),
+            'unit': data['unidad'],
+            'image_url': data.get('imagen_url', '')
+        }
+        
+        result = db.session.execute(query, params)
+        db.session.commit()
+        
+        if result.rowcount == 0:
+            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
+        
+        return jsonify({'success': True, 'message': 'Producto actualizado exitosamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando producto: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+@app.route('/api/productos/<int:product_id>', methods=['PUT'])
+@login_required
+def update_producto(product_id):
+    """Actualizar materia prima en tabla 'productos'"""
+    try:
+        client_id = current_user.client_id
+        data = request.get_json()
+        
+        query = text("""
+            UPDATE productos 
+            SET nombre = :nombre, 
+                categoria = :categoria, 
+                precio = :precio, 
+                stock = :stock, 
+                unidad = :unidad, 
+                min_stock = :min_stock,
+                ubicacion = :ubicacion,
+                proveedor = :proveedor,
+                estado_pago = :estado_pago,
+                notas = :notas,
+                imagen_url = :imagen_url
+            WHERE id = :id AND client_id = :client_id
+        """)
+        
+        params = {
+            'id': product_id,
+            'client_id': client_id,
+            'nombre': data['nombre'],
+            'categoria': data.get('categoria', 'General'),
+            'precio': float(data['precio']),
+            'stock': float(data['stock']),
+            'unidad': data['unidad'],
+            'min_stock': int(data.get('min_stock', 0)),
+            'ubicacion': data.get('ubicacion', ''),
+            'proveedor': data.get('proveedor', ''),
+            'estado_pago': data.get('estado_pago', ''),
+            'notas': data.get('notas', ''),
+            'imagen_url': data.get('imagen_url', '')
+        }
+        
+        result = db.session.execute(query, params)
+        db.session.commit()
+        
+        if result.rowcount == 0:
+            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
+        
+        return jsonify({'success': True, 'message': 'Materia prima actualizada exitosamente'})
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando materia prima: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 400
+        
+@app.route('/api/products', methods=['POST'])
+@login_required
+def create_product():
+    """Crear un nuevo producto"""
+    try:
+        client_id = current_user.client_id
+        data = request.get_json()
+        
+        # Verificar datos requeridos
+        required_fields = ['nombre', 'precio', 'stock', 'unidad']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+        
+        # Obtener categoría
+        categoria = data.get('categoria', 'General')
+        
+        # Determinar si es materia prima basado en la categoría
+        categoria_lower = categoria.lower()
+        es_materia_prima = (
+            'materia prima' in categoria_lower or
+            'materia-prima' in categoria_lower or
+            'materiaprima' in categoria_lower or
+            'insumo' in categoria_lower or
+            'raw material' in categoria_lower
+        )
+        
+        if es_materia_prima:
+            # Guardar en tabla 'productos'
+            query = text("""
+                INSERT INTO productos 
+                (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima,
+                 ubicacion, proveedor, estado_pago, notas, imagen_url, client_id)
+                VALUES (:nombre, :categoria, :precio, :stock, :unidad, :min_stock, :es_materia_prima,
+                        :ubicacion, :proveedor, :estado_pago, :notas, :imagen_url, :client_id)
+                RETURNING id
+            """)
+            
+            params = {
+                'nombre': data['nombre'],
+                'categoria': categoria,
+                'precio': float(data['precio']),
+                'stock': float(data['stock']),
+                'unidad': data['unidad'],
+                'min_stock': int(data.get('min_stock', 0)),
+                'es_materia_prima': True,
+                'ubicacion': data.get('ubicacion', ''),
+                'proveedor': data.get('proveedor', ''),
+                'estado_pago': data.get('estado_pago', ''),
+                'notas': data.get('notas', ''),
+                'imagen_url': data.get('imagen_url', ''),
+                'client_id': client_id
+            }
+            
+            result = db.session.execute(query, params)
+            new_id = result.fetchone()[0]
+            db.session.commit()
+            
+            return jsonify({
+                'success': True, 
+                'message': 'Materia prima creada exitosamente en tabla productos',
+                'id': new_id,
+                'table': 'productos'
+            })
+            
+        else:
+            # Guardar en tabla 'products'
+            query = text("""
+                INSERT INTO products 
+                (name, sku, price, category, description, stock, min_stock, unit, 
+                 image_url, is_active, client_id)
+                VALUES (:name, :sku, :price, :category, :description, :stock, :min_stock, :unit,
+                        :image_url, :is_active, :client_id)
+                RETURNING id
+            """)
+            
+            params = {
+                'name': data['nombre'],
+                'sku': data.get('sku', ''),
+                'price': float(data['precio']),
+                'category': categoria,
+                'description': data.get('descripcion', ''),
+                'stock': float(data['stock']),
+                'min_stock': int(data.get('min_stock', 0)),
+                'unit': data['unidad'],
+                'image_url': data.get('imagen_url', ''),
+                'is_active': True,
+                'client_id': client_id
+            }
+            
+            result = db.session.execute(query, params)
+            new_id = result.fetchone()[0]
+            db.session.commit()
+            
+            return jsonify({
+                'success': True, 
+                'message': 'Producto creado exitosamente en tabla products',
+                'id': new_id,
+                'table': 'products'
+            })
+            
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error creando producto: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 400
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -24860,6 +25065,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
