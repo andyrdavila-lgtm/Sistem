@@ -140,58 +140,57 @@ async function loadProducts() {
 
 async function loadRecipes() {
     try {
-        console.log('📋 Intentando cargar recetas desde API...');
+        console.log('📋 Cargando recetas...');
         
-        // Primero intentar endpoint de debug
         try {
-            const debugResult = await apiCall('/api/debug/recipes');
-            console.log('🔧 Debug info:', debugResult.debug_info);
-        } catch (debugError) {
-            console.log('ℹ️  Endpoint de debug no disponible');
+            const result = await apiCall('/api/recipes');
+            
+            // Transformar datos para la estructura esperada
+            recipes = (result.recipes || []).map(recipe => ({
+                ...recipe,
+                // Asegurar que tenemos un ID único
+                id: recipe.id || recipe.product_id,
+                // Si no hay ingredients, usar array vacío
+                ingredients: recipe.ingredients || [],
+                // Si no hay name, usar product_name
+                name: recipe.name || recipe.product_name || `Receta ${recipe.product_id}`
+            }));
+            
+            console.log(`✅ Recetas cargadas desde API: ${recipes.length} productos con recetas`);
+            
+            // Guardar en localStorage como respaldo
+            localStorage.setItem('recipes', JSON.stringify(recipes));
+            
+        } catch (apiError) {
+            console.log('⚠️  No se pudo cargar desde API, usando localStorage...');
+            
+            // Cargar de localStorage
+            const savedRecipes = localStorage.getItem('recipes');
+            if (savedRecipes) {
+                try {
+                    recipes = JSON.parse(savedRecipes);
+                    console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
+                } catch (parseError) {
+                    console.error('❌ Error al parsear recetas de localStorage:', parseError);
+                    recipes = getSampleRecipes();
+                }
+            } else {
+                recipes = getSampleRecipes();
+                console.log('ℹ️  No hay recetas guardadas localmente, usando datos de muestra');
+            }
         }
-        
-        // Luego cargar recetas
-        const result = await apiCall('/api/recipes');
-        
-        // Transformar datos para consistencia
-        recipes = result.recipes.map(recipe => ({
-            ...recipe,
-            // Asegurar que ingredients tenga la estructura esperada
-            ingredients: recipe.ingredients.map(ing => ({
-                ...ing,
-                // Usar ingredient_name si name no existe
-                name: ing.name || ing.ingredient_name || 'Ingrediente sin nombre',
-                materialId: ing.ingredient_id || ing.id
-            }))
-        })) || [];
-        
-        console.log(`✅ Recetas cargadas desde API: ${recipes.length}`);
         
         updateRecipesTable();
         return recipes;
         
     } catch (error) {
-        console.log('ℹ️  Falló API de recetas. Código de error:', error.message);
-        
-        // Cargar recetas de localStorage
-        try {
-            const savedRecipes = localStorage.getItem('recipes');
-            if (savedRecipes) {
-                recipes = JSON.parse(savedReicpes);
-                console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
-            } else {
-                recipes = [];
-                console.log('ℹ️  No hay recetas guardadas localmente');
-            }
-        } catch (localError) {
-            console.error('❌ Error al cargar recetas de localStorage:', localError);
-            recipes = [];
-        }
-        
+        console.error('❌ Error crítico al cargar recetas:', error);
+        recipes = getSampleRecipes();
         updateRecipesTable();
         return recipes;
     }
 }
+
 async function loadInventoryHistory() {
     try {
         console.log('📊 Intentando cargar historial desde API...');
@@ -1064,10 +1063,10 @@ function updateRecipesTable() {
     if (recipes.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="5" class="empty-table">
+                <td colspan="4" class="empty-table">
                     <i class="fas fa-book"></i>
                     <p>No hay recetas registradas</p>
-                    <small>Comienza creando tu primera receta</small>
+                    <small>Vincula un producto con ingredientes para crear una receta</small>
                 </td>
             </tr>
         `;
@@ -1077,36 +1076,33 @@ function updateRecipesTable() {
     recipes.forEach(recipe => {
         const row = document.createElement('tr');
         
-        // Buscar el nombre del producto
-        const product = products.find(p => p.id === recipe.product_id);
-        const productName = product ? product.name : `Producto #${recipe.product_id}`;
+        // Calcular resumen de ingredientes
+        const ingredientSummary = recipe.ingredients.map(ing => 
+            `${ing.ingredient_name || ing.name}: ${ing.quantity} ${ing.unit}`
+        ).join(', ');
         
         row.innerHTML = `
             <td>
                 <strong>${recipe.name}</strong>
-                <div class="recipe-meta">Producto: ${productName}</div>
-                ${recipe.description ? `<small>${recipe.description}</small>` : ''}
+                ${recipe.description ? `<br><small>${recipe.description}</small>` : ''}
             </td>
             <td>
                 <div class="ingredients-preview">
-                    ${recipe.ingredients.slice(0, 2).map(ing => 
-                        `${ing.name} (${ing.quantity} ${ing.unit})`
+                    ${recipe.ingredients.slice(0, 3).map(ing => 
+                        `${ing.ingredient_name || ing.name} (${ing.quantity} ${ing.unit})`
                     ).join(', ')}
-                    ${recipe.ingredients.length > 2 ? `... +${recipe.ingredients.length - 2} más` : ''}
+                    ${recipe.ingredients.length > 3 ? `... +${recipe.ingredients.length - 3} más` : ''}
+                    ${recipe.ingredients.length === 0 ? 'Sin ingredientes' : ''}
                 </div>
             </td>
-            <td>${recipe.ingredients.length} ingredientes</td>
             <td>$${recipe.cost_price ? recipe.cost_price.toFixed(2) : '0.00'}</td>
             <td>
                 <div class="action-buttons">
                     <button class="action-btn primary" onclick="editRecipe(${recipe.id})" title="Editar receta">
                         <i class="fas fa-edit"></i> Editar
                     </button>
-                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})" title="Eliminar receta">
+                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.product_id || recipe.id})" title="Eliminar receta">
                         <i class="fas fa-trash"></i> Eliminar
-                    </button>
-                    <button class="action-btn success" onclick="testRecipe(${recipe.id})" title="Probar receta">
-                        <i class="fas fa-utensils"></i> Probar
                     </button>
                 </div>
             </td>
