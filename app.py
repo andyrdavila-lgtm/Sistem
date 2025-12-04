@@ -21595,9 +21595,13 @@ def delete_product_category(category_id):
 
 @app.route('/api/products', methods=['GET'])
 @login_required
-def get_products():
+def get_products_api():
+    """Obtener productos para recetas e inventario"""
     try:
-        # Obtener todos los productos
+        client_id = current_user.client_id
+        
+        # Obtener productos de la tabla 'productos'
+        from sqlalchemy import text
         query = text("""
             SELECT 
                 id,
@@ -21614,10 +21618,11 @@ def get_products():
                 notas as notes,
                 created_at
             FROM productos
+            WHERE client_id = :client_id
             ORDER BY nombre
         """)
         
-        result = db.session.execute(query)
+        result = db.session.execute(query, {'client_id': client_id})
         
         products = []
         for row in result:
@@ -21640,12 +21645,11 @@ def get_products():
         return jsonify({'success': True, 'products': products})
     
     except Exception as e:
-        print(f"❌ Error en get_products: {str(e)}")
+        print(f"❌ Error en get_products_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
@@ -25017,6 +25021,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
