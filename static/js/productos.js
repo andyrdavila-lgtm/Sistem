@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN CORREGIDA (CREA MATERIA PRIMA PERO NO LA MUESTRA)
+// static/js/productos.js - VERSIÓN SIN CAMPOS ESPECÍFICOS DE MATERIA PRIMA
 
 // Variables globales
 let currentProducts = [];
@@ -75,8 +75,6 @@ function setupEventListeners() {
         });
     });
     
-    // Configurar toggle de campos de materia prima
-    setupMateriaPrimaToggle();
     calculateTotalValue();
 }
 
@@ -175,7 +173,7 @@ async function loadProducts() {
     try {
         console.log('Cargando productos...');
         
-        // Cargar todos los productos (incluyendo materia prima para estadísticas)
+        // Cargar todos los productos
         const response = await fetch('/api/products/with-materia-prima');
         
         if (!response.ok) {
@@ -189,7 +187,6 @@ async function loadProducts() {
             allProducts = result.products || [];
             
             // Filtrar para EXCLUIR solo en la visualización de la tabla
-            // Pero mantener todos para estadísticas y otros usos
             const filteredProducts = allProducts.filter(product => {
                 const categoryName = product.category || product.categoria || '';
                 const isMateriaPrima = 
@@ -289,7 +286,7 @@ function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
-    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
+    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyIiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
     const imageUrl = product.image_url || product.imagen_url || defaultImage;
     const productName = product.name || product.nombre || 'Sin nombre';
@@ -363,50 +360,7 @@ function getStockStatus(stock, minStock = 0) {
     return 'En Stock';
 }
 
-// 10. Configurar toggle de campos de materia prima
-function setupMateriaPrimaToggle() {
-    const categorySelect = document.getElementById('product-category');
-    const materiaPrimaFields = document.getElementById('materia-prima-fields');
-    
-    if (categorySelect && materiaPrimaFields) {
-        categorySelect.addEventListener('change', function() {
-            const selectedOption = this.options[this.selectedIndex];
-            const categoryName = selectedOption.text.toLowerCase();
-            
-            const isMateriaPrima = categoryName.includes('materia') || 
-                                  categoryName.includes('materia prima') ||
-                                  categoryName.includes('materia-prima') ||
-                                  categoryName.includes('materiaprima') ||
-                                  categoryName.includes('insumo') ||
-                                  categoryName.includes('raw material');
-            
-            if (isMateriaPrima) {
-                materiaPrimaFields.style.display = 'block';
-                // Hacer campos requeridos
-                const proveedor = document.getElementById('product-proveedor');
-                const ubicacion = document.getElementById('product-ubicacion');
-                if (proveedor) proveedor.required = true;
-                if (ubicacion) ubicacion.required = true;
-            } else {
-                materiaPrimaFields.style.display = 'none';
-                // Quitar requerido
-                const proveedor = document.getElementById('product-proveedor');
-                const ubicacion = document.getElementById('product-ubicacion');
-                if (proveedor) proveedor.required = false;
-                if (ubicacion) ubicacion.required = false;
-                // Limpiar valores
-                if (proveedor) proveedor.value = '';
-                if (ubicacion) ubicacion.value = '';
-                const estadoPago = document.getElementById('product-estado-pago');
-                const notas = document.getElementById('product-notas');
-                if (estadoPago) estadoPago.value = '';
-                if (notas) notas.value = '';
-            }
-        });
-    }
-}
-
-// 11. Cargar categorías desde la API
+// 10. Cargar categorías desde la API
 async function loadCategories() {
     try {
         console.log('🔄 Cargando categorías desde API...');
@@ -440,7 +394,7 @@ async function loadCategories() {
     }
 }
 
-// 12. Actualizar select de categorías
+// 11. Actualizar select de categorías
 function updateCategorySelect() {
     const select = document.getElementById('product-category');
     if (!select) {
@@ -460,7 +414,7 @@ function updateCategorySelect() {
     }
 }
 
-// 13. Cargar tabla de categorías
+// 12. Cargar tabla de categorías
 function loadCategoriesTable() {
     console.log('Renderizando tabla de categorías con:', currentCategories ? currentCategories.length : 0, 'categorías');
     
@@ -472,7 +426,7 @@ function loadCategoriesTable() {
     }
 }
 
-// 14. Renderizar tabla de categorías
+// 13. Renderizar tabla de categorías
 function renderCategoriesTable(categories) {
     console.log('🎨 Iniciando renderizado de tabla de categorías...');
     
@@ -526,7 +480,7 @@ function renderCategoriesTable(categories) {
     console.log('✅ Tabla de categorías renderizada completamente');
 }
 
-// 15. Agregar categoría
+// 14. Agregar categoría
 async function addCategory() {
     const nameInput = document.getElementById('category-name');
     const descriptionInput = document.getElementById('category-description');
@@ -580,7 +534,7 @@ async function addCategory() {
     }
 }
 
-// 16. Cargar datos de inventario
+// 15. Cargar datos de inventario
 function loadInventoryData() {
     console.log('📊 Iniciando carga completa de datos de inventario...');
     
@@ -593,7 +547,7 @@ function loadInventoryData() {
     });
 }
 
-// 17. Actualizar estadísticas de inventario
+// 16. Actualizar estadísticas de inventario
 function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
@@ -650,7 +604,7 @@ function setInventoryStats(totalValue, lowStockCount, outOfStockCount) {
     }
 }
 
-// 18. Cargar productos para ajustes
+// 17. Cargar productos para ajustes
 function loadAdjustmentProducts() {
     const select = document.getElementById('adjust-product');
     if (!select) {
@@ -676,7 +630,7 @@ function loadAdjustmentProducts() {
     }
 }
 
-// 19. Ajustar inventario
+// 18. Ajustar inventario
 async function adjustInventory() {
     const productSelect = document.getElementById('adjust-product');
     const adjustTypeSelect = document.getElementById('adjust-type');
@@ -732,7 +686,7 @@ async function adjustInventory() {
     }
 }
 
-// 20. Cargar historial de ajustes
+// 19. Cargar historial de ajustes
 async function loadInventoryHistory() {
     try {
         console.log('📋 Solicitando historial de ajustes de inventario...');
@@ -769,7 +723,7 @@ async function loadInventoryHistory() {
     }
 }
 
-// 21. Renderizar historial de inventario
+// 20. Renderizar historial de inventario
 function renderInventoryHistory(history) {
     console.log('🎨 EJECUTANDO renderInventoryHistory con datos:', history);
     
@@ -841,7 +795,7 @@ function renderInventoryHistory(history) {
     fixInventoryTableStyles();
 }
 
-// 22. Clase para tipo de ajuste
+// 21. Clase para tipo de ajuste
 function getAdjustTypeClass(type) {
     const classes = {
         'add': 'badge badge-success',
@@ -854,7 +808,7 @@ function getAdjustTypeClass(type) {
     return classes[type] || 'badge badge-secondary';
 }
 
-// 23. Texto para tipo de ajuste
+// 22. Texto para tipo de ajuste
 function getAdjustTypeText(type) {
     const texts = {
         'add': 'Agregar',
@@ -867,7 +821,7 @@ function getAdjustTypeText(type) {
     return texts[type] || type;
 }
 
-// 24. Manejar envío del formulario de producto
+// 23. Manejar envío del formulario de producto - VERSIÓN SIMPLIFICADA
 async function handleProductSubmit(e) {
     e.preventDefault();
     console.log('Enviando formulario de producto...');
@@ -881,10 +835,6 @@ async function handleProductSubmit(e) {
     const imageUrl = document.getElementById('product-image-url').value.trim();
     const description = document.getElementById('product-description').value.trim();
     const categoryId = document.getElementById('product-category').value;
-    const proveedor = document.getElementById('product-proveedor')?.value.trim();
-    const ubicacion = document.getElementById('product-ubicacion')?.value.trim();
-    const estadoPago = document.getElementById('product-estado-pago')?.value;
-    const notas = document.getElementById('product-notas')?.value.trim();
 
     // Validaciones básicas
     if (!name || !price || price < 0 || stock < 0 || minStock < 0 || !unit || !categoryId) {
@@ -912,12 +862,11 @@ async function handleProductSubmit(e) {
         category: categoryName
     };
 
-    // Si es materia prima, agregar campos adicionales
+    // Si es materia prima, marcar como tal (pero sin campos adicionales)
     if (isMateriaPrima) {
-        productData.supplier = proveedor || '';
-        productData.location = ubicacion || '';
-        productData.payment_status = estadoPago || '';
-        productData.notes = notas || '';
+        // El backend ya maneja is_raw_material basado en la categoría
+        // No necesitamos enviar campos adicionales
+        console.log('Creando producto de materia prima (sin campos adicionales)');
     }
 
     try {
@@ -968,7 +917,7 @@ async function handleProductSubmit(e) {
     }
 }
 
-// 25. Cálculo de valor total
+// 24. Cálculo de valor total
 function calculateTotalValue() {
     const priceInput = document.getElementById('product-price');
     const stockInput = document.getElementById('product-stock');
@@ -982,19 +931,13 @@ function calculateTotalValue() {
     totalInput.value = total.toFixed(2);
 }
 
-// 26. Resetear formulario
+// 25. Resetear formulario
 function resetForm() {
     const form = document.getElementById('product-form');
     if (form) {
         form.reset();
         const totalInput = document.getElementById('product-total');
         if (totalInput) totalInput.value = '';
-        
-        // Ocultar campos de materia prima
-        const materiaPrimaFields = document.getElementById('materia-prima-fields');
-        if (materiaPrimaFields) {
-            materiaPrimaFields.style.display = 'none';
-        }
         
         // Restaurar botón a estado normal
         const submitButton = document.querySelector('#product-form button[type="submit"]');
@@ -1016,7 +959,7 @@ function resetForm() {
     }
 }
 
-// 27. Funciones de edición y eliminación
+// 26. Funciones de edición y eliminación
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
     
@@ -1039,20 +982,6 @@ function editProduct(productId) {
     document.getElementById('product-image-url').value = product.image_url || '';
     document.getElementById('product-description').value = product.description || '';
     
-    // Si es materia prima, cargar campos adicionales
-    if (product.is_raw_material) {
-        document.getElementById('product-proveedor').value = product.supplier || '';
-        document.getElementById('product-ubicacion').value = product.location || '';
-        document.getElementById('product-estado-pago').value = product.payment_status || '';
-        document.getElementById('product-notas').value = product.notes || '';
-        
-        // Mostrar campos de materia prima
-        const materiaPrimaFields = document.getElementById('materia-prima-fields');
-        if (materiaPrimaFields) {
-            materiaPrimaFields.style.display = 'block';
-        }
-    }
-    
     // Seleccionar la categoría correcta
     const categorySelect = document.getElementById('product-category');
     const categoryName = product.category || '';
@@ -1064,10 +993,6 @@ function editProduct(productId) {
         if (categoryOption) {
             categorySelect.value = categoryOption.value;
             console.log('✅ Categoría seleccionada para edición:', categoryName);
-            
-            // Activar el toggle de materia prima si es necesario
-            const event = new Event('change');
-            categorySelect.dispatchEvent(event);
         } else {
             console.log('⚠️ Categoría no encontrada en el select:', categoryName);
             categorySelect.value = '';
@@ -1186,7 +1111,7 @@ async function deleteCategory(categoryId) {
     }
 }
 
-// 28. Actualizar estadísticas del sidebar
+// 27. Actualizar estadísticas del sidebar
 async function updateSidebarStats() {
     try {
         const response = await fetch('/api/products/stats');
@@ -1220,7 +1145,7 @@ async function updateSidebarStats() {
     }
 }
 
-// 29. Sincronizar sidebar móvil
+// 28. Sincronizar sidebar móvil
 function syncMobileSidebar() {
     console.log('📱 Sincronizando sidebar móvil...');
     
@@ -1287,7 +1212,7 @@ function syncMobileSidebar() {
     }
 }
 
-// 30. Mostrar notificaciones
+// 29. Mostrar notificaciones
 function showNotification(message, type) {
     const existingNotifications = document.querySelectorAll('.notification');
     existingNotifications.forEach(notification => notification.remove());
@@ -1320,7 +1245,7 @@ function showNotification(message, type) {
     }, 4000);
 }
 
-// 31. Manejar búsqueda global
+// 30. Manejar búsqueda global
 function handleGlobalSearch(e) {
     const searchTerm = e.target.value.toLowerCase().trim();
     console.log('🔍 Búsqueda global:', `"${searchTerm}"`, 'en pestaña:', currentTab);
@@ -1387,7 +1312,7 @@ function handleGlobalSearch(e) {
     }
 }
 
-// 32. Función auxiliar para buscar en el historial de inventario
+// 31. Función auxiliar para buscar en el historial de inventario
 async function searchInventoryHistory(searchTerm) {
     try {
         console.log('🔍 Buscando en historial de inventario:', searchTerm);
