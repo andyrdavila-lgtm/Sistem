@@ -1,4 +1,4 @@
-// static/js/sales.js - VERSIÓN COMPLETA Y CORREGIDA (SIN MATERIAS PRIMAS)
+// static/js/sales.js - VERSIÓN COMPLETA Y CORREGIDA (SIN MATERIAS PRIMAS NI CATEGORÍA MATERIA PRIMA)
 
 // Estado global de la aplicación
 let currentSalesState = {
@@ -214,12 +214,7 @@ function isProductForSale(product) {
     }
     
     // Verificar categoría
-    if (product.category && (
-        product.category.toLowerCase().includes('materia prima') ||
-        product.category.toLowerCase().includes('materia-prima') ||
-        product.category.toLowerCase().includes('insumo') ||
-        product.category.toLowerCase().includes('raw material')
-    )) {
+    if (product.category && isRawMaterialCategory(product.category)) {
         return false;
     }
     
@@ -229,6 +224,35 @@ function isProductForSale(product) {
     }
     
     return true;
+}
+
+// =============================================
+// FUNCIÓN PARA VERIFICAR SI UNA CATEGORÍA ES DE MATERIA PRIMA
+// =============================================
+
+function isRawMaterialCategory(categoryName) {
+    if (!categoryName) return false;
+    
+    const lowerName = categoryName.toLowerCase();
+    
+    // Lista de palabras clave que indican materia prima
+    const rawMaterialKeywords = [
+        'materia prima',
+        'materia-prima',
+        'materiaprima',
+        'insumo',
+        'raw material',
+        'raw-material',
+        'rawmaterial',
+        'materias primas',
+        'materiales',
+        'ingredientes',
+        'ingrediente',
+        'componente',
+        'componentes'
+    ];
+    
+    return rawMaterialKeywords.some(keyword => lowerName.includes(keyword));
 }
 
 // =============================================
@@ -285,7 +309,7 @@ async function loadInitialData() {
     }
 }
 
-// Cargar categorías desde backend - VERSIÓN MEJORADA
+// Cargar categorías desde backend - VERSIÓN MEJORADA (FILTRANDO MATERIA PRIMA)
 async function loadCategories() {
     try {
         console.log('📂 Cargando categorías desde API...');
@@ -293,8 +317,19 @@ async function loadCategories() {
         
         // Validar estructura de respuesta
         if (result && Array.isArray(result.categories)) {
-            currentSalesState.categories = result.categories;
-            console.log(`✅ ${currentSalesState.categories.length} categorías cargadas desde API`);
+            // FILTRAR: Excluir categorías de materia prima
+            currentSalesState.categories = result.categories.filter(category => {
+                // Excluir categorías de materia prima
+                if (isRawMaterialCategory(category.name)) {
+                    console.log(`❌ Excluyendo categoría de materia prima: ${category.name}`);
+                    return false;
+                }
+                
+                // Verificar si la categoría tiene productos para venta
+                return true;
+            });
+            
+            console.log(`✅ ${currentSalesState.categories.length} categorías cargadas (materia prima excluida)`);
         } else {
             console.warn('⚠️ Respuesta de categorías inválida, usando array vacío');
             currentSalesState.categories = [];
@@ -704,18 +739,24 @@ function renderSalesInterface() {
     }
 }
 
-// Renderizar categorías
+// Renderizar categorías (SIN CATEGORÍA MATERIA PRIMA)
 function renderCategories() {
     const categoriesGrid = document.getElementById('categories-grid');
     if (!categoriesGrid) return;
     
     categoriesGrid.innerHTML = '';
     
-    if (currentSalesState.categories.length === 0) {
+    // Filtrar categorías para excluir materia prima
+    const filteredCategories = currentSalesState.categories.filter(category => {
+        return !isRawMaterialCategory(category.name);
+    });
+    
+    if (filteredCategories.length === 0) {
         categoriesGrid.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-tags"></i>
-                <p>No hay categorías disponibles</p>
+                <p>No hay categorías disponibles para venta</p>
+                <small>La categoría "Materia Prima" no se muestra en ventas</small>
             </div>
         `;
         return;
@@ -729,17 +770,22 @@ function renderCategories() {
             <h3 class="category-name">Todas las Categorías</h3>
             <span class="product-count">${currentSalesState.products.length}</span>
         </div>
-        <p class="category-description">Ver todos los productos</p>
+        <p class="category-description">Ver todos los productos para venta</p>
     `;
     allCategoriesCard.addEventListener('click', () => selectCategory(null));
     categoriesGrid.appendChild(allCategoriesCard);
     
-    // Renderizar categorías
-    currentSalesState.categories.forEach(category => {
+    // Renderizar categorías filtradas (sin materia prima)
+    filteredCategories.forEach(category => {
         // Contar solo productos aptos para venta en esta categoría
         const productCount = currentSalesState.products.filter(p => 
             p.category === category.name && isProductForSale(p)
         ).length;
+        
+        // Solo mostrar categorías que tienen productos para venta
+        if (productCount === 0 && currentSalesState.selectedCategory !== category.id) {
+            return;
+        }
         
         const categoryCard = document.createElement('div');
         categoryCard.className = `category-card ${currentSalesState.selectedCategory === category.id ? 'active' : ''}`;
@@ -779,12 +825,21 @@ function renderProducts(categoryId = null) {
         return isProductForSale(product);
     });
     
+    // Filtrar productos que no pertenezcan a categorías de materia prima
+    productsToShow = productsToShow.filter(product => {
+        if (product.category && isRawMaterialCategory(product.category)) {
+            console.log(`❌ Excluyendo producto de categoría materia prima: ${product.name} (${product.category})`);
+            return false;
+        }
+        return true;
+    });
+    
     if (productsToShow.length === 0) {
         productsGrid.innerHTML = `
             <div class="empty-state">
                 <i class="fas fa-utensils"></i>
                 <p>No hay productos disponibles para venta</p>
-                <small>Las materias primas no se muestran en ventas</small>
+                <small>Las materias primas y productos de categoría "Materia Prima" no se muestran</small>
             </div>
         `;
         return;
@@ -1141,6 +1196,12 @@ function addProductToOrder(productId) {
         // Validar que no sea materia prima
         if (!isProductForSale(product)) {
             showNotification('Este producto no está disponible para venta', 'error');
+            return;
+        }
+
+        // Validar que no pertenezca a categoría de materia prima
+        if (product.category && isRawMaterialCategory(product.category)) {
+            showNotification('Los productos de categoría "Materia Prima" no se pueden vender', 'error');
             return;
         }
 
@@ -2372,7 +2433,15 @@ function handleProductSearch(e) {
     // Aplicar filtro de materias primas también a los resultados de búsqueda
     const filteredForSale = filteredProducts.filter(product => isProductForSale(product));
     
-    renderFilteredProducts(filteredForSale);
+    // Filtrar productos que no pertenezcan a categorías de materia prima
+    const finalFiltered = filteredForSale.filter(product => {
+        if (product.category && isRawMaterialCategory(product.category)) {
+            return false;
+        }
+        return true;
+    });
+    
+    renderFilteredProducts(finalFiltered);
 }
 
 // Renderizar productos filtrados
@@ -2387,7 +2456,7 @@ function renderFilteredProducts(products) {
             <div class="empty-state">
                 <i class="fas fa-search"></i>
                 <p>No se encontraron productos para venta</p>
-                <small>Las materias primas no se muestran en ventas</small>
+                <small>Las materias primas y productos de categoría "Materia Prima" no se muestran</small>
             </div>
         `;
         return;
@@ -2705,7 +2774,8 @@ window.exportOrderHistory = exportOrderHistory;
 window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
 window.getAuthenticatedUserId = getAuthenticatedUserId;
-window.isProductForSale = isProductForSale; // Nueva función global
+window.isProductForSale = isProductForSale;
+window.isRawMaterialCategory = isRawMaterialCategory; // Nueva función global
 
 // Función para reinicialización
 window.reinitializeSalesModule = function() {
