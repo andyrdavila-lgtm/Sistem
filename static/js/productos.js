@@ -1,7 +1,8 @@
-// static/js/productos.js - VERSIÓN COMPLETAMENTE ACTUALIZADA Y CORREGIDA
+// static/js/productos.js - VERSIÓN ACTUALIZADA (EXCLUYE MATERIA PRIMA)
 
 // Variables globales
 let currentProducts = [];
+let allProducts = []; // Para almacenar todos los productos (incluyendo materia prima)
 let currentCategories = [];
 let currentUser = null;
 let currentClient = null;
@@ -153,7 +154,7 @@ function showTab(tabName) {
             break;
             
         case 'productos':
-            console.log('📦 Cargando datos de productos...');
+            console.log('📦 Cargando datos de productos (excluyendo materia prima)...');
             break;
     }
 }
@@ -161,7 +162,6 @@ function showTab(tabName) {
 // 4. Cargar datos del usuario
 function loadUserData() {
     console.log('Datos de usuario cargados desde sesión');
-    // Intentar obtener usuario de la sesión si está disponible
     if (typeof window.currentUser !== 'undefined') {
         currentUser = window.currentUser;
     }
@@ -170,11 +170,11 @@ function loadUserData() {
     }
 }
 
-// 5. Cargar productos desde la API - USANDO LA NUEVA RUTA
+// 5. Cargar productos desde la API - EXCLUYENDO MATERIA PRIMA
 async function loadProducts() {
     try {
-        console.log('Cargando productos (solo tabla products)...');
-        const response = await fetch('/api/products/all'); // Esta API ahora solo devuelve productos normales
+        console.log('Cargando productos (todos, para luego filtrar)...');
+        const response = await fetch('/api/products/with-materia-prima');
         
         if (!response.ok) {
             throw new Error(`Error HTTP: ${response.status}`);
@@ -183,13 +183,28 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
-            currentProducts = result.products;
+            // Guardar todos los productos
+            allProducts = result.products || [];
+            
+            // Filtrar para excluir productos de categoría "Materia Prima"
+            currentProducts = allProducts.filter(product => {
+                const categoryName = product.category || product.categoria || '';
+                const isMateriaPrima = 
+                    product.is_raw_material === true ||
+                    categoryName.toLowerCase().includes('materia prima') ||
+                    categoryName.toLowerCase().includes('materia-prima') ||
+                    categoryName.toLowerCase().includes('materiaprima') ||
+                    categoryName.toLowerCase().includes('raw material') ||
+                    (product.es_materia_prima === true);
+                
+                return !isMateriaPrima;
+            });
+            
             renderProductsTable(currentProducts);
             updateInventoryStats();
             updateSidebarStats();
-            loadAdjustmentProducts(); // Para el select de ajustes
             
-            console.log('✅ Productos normales cargados:', currentProducts.length);
+            console.log(`✅ Productos cargados: ${currentProducts.length} (excluyendo materia prima) de ${allProducts.length} totales`);
             
             // Sincronizar sidebar móvil
             syncMobileSidebar();
@@ -211,24 +226,25 @@ async function loadAdjustmentProducts() {
     }
     
     try {
-        console.log('Cargando productos para ajustes (ambas tablas)...');
-        const response = await fetch('/api/products/with-materia-prima');
-        const result = await response.json();
+        console.log('Cargando productos para ajustes (de allProducts)...');
         
         select.innerHTML = '<option value="">Seleccionar producto</option>';
         
-        if (result.success && result.products && result.products.length > 0) {
-            result.products.forEach(product => {
+        if (allProducts && allProducts.length > 0) {
+            allProducts.forEach(product => {
                 const option = document.createElement('option');
                 option.value = product.id;
-                option.textContent = `${product.name || product.nombre} (Stock: ${product.stock || 0} ${product.unidad || product.unit || 'unidad'})`;
-                option.dataset.table = product.table_name; // Guardar la tabla de origen
+                const productName = product.name || product.nombre || 'Producto sin nombre';
+                const productStock = parseFloat(product.stock) || 0;
+                const productUnit = product.unidad || product.unit || 'unidad';
+                option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
+                option.dataset.table = product.table_name || 'products';
                 select.appendChild(option);
             });
             
-            console.log('Productos para ajustes cargados:', result.products.length);
+            console.log('✅ Productos para ajustes cargados:', allProducts.length);
         } else {
-            console.log('No hay productos para cargar en ajustes');
+            console.log('📭 No hay productos para cargar en ajustes');
             select.innerHTML = '<option value="">No hay productos disponibles</option>';
         }
         
@@ -238,7 +254,7 @@ async function loadAdjustmentProducts() {
     }
 }
 
-// 6. Renderizar tabla de productos
+// 6. Renderizar tabla de productos (solo productos no materia prima)
 function renderProductsTable(products) {
     const tbody = document.getElementById('products-body');
     if (!tbody) {
@@ -252,30 +268,60 @@ function renderProductsTable(products) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="9" style="text-align: center; padding: 20px;">
-                    No hay productos registrados
+                    No hay productos registrados (excluyendo materia prima)
                 </td>
             </tr>
         `;
         return;
     }
     
-    products.forEach(product => {
+    // Filtrar nuevamente por seguridad
+    const nonMateriaPrimaProducts = products.filter(product => {
+        const categoryName = product.category || product.categoria || '';
+        const isMateriaPrima = 
+            product.is_raw_material === true ||
+            categoryName.toLowerCase().includes('materia prima') ||
+            categoryName.toLowerCase().includes('materia-prima') ||
+            categoryName.toLowerCase().includes('materiaprima') ||
+            categoryName.toLowerCase().includes('raw material') ||
+            (product.es_materia_prima === true);
+        
+        return !isMateriaPrima;
+    });
+    
+    if (nonMateriaPrimaProducts.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" style="text-align: center; padding: 20px;">
+                    No hay productos registrados (excluyendo materia prima)
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    nonMateriaPrimaProducts.forEach(product => {
         const row = createProductRow(product);
         tbody.appendChild(row);
     });
 }
 
-// 7. Crear fila de producto
+// 7. Crear fila de producto (sin mostrar etiqueta de materia prima)
 function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
-    // Determinar si es materia prima
-    const isMateriaPrima = product.es_materia_prima || 
+    // Determinar si es materia prima - pero no debería aparecer aquí después del filtrado
+    const isMateriaPrima = product.is_raw_material || 
                           (product.category && product.category.toLowerCase().includes('materia')) ||
                           (product.categoria && product.categoria.toLowerCase().includes('materia'));
+    
+    // Si es materia prima, no debería aparecer aquí, pero por seguridad lo omitimos
+    if (isMateriaPrima) {
+        return document.createElement('tr'); // Fila vacía
+    }
     
     const imageUrl = product.image_url || product.imagen_url || defaultImage;
     const productName = product.name || product.nombre || 'Sin nombre';
@@ -300,7 +346,6 @@ function createProductRow(product) {
         <td>
             <span class="product-name">${productName}</span>
             ${productDescription ? `<small class="product-description">${productDescription}</small>` : ''}
-            ${isMateriaPrima ? '<br><small class="badge badge-info">Materia Prima</small>' : ''}
             ${product.sku ? `<br><small class="text-muted">SKU: ${product.sku}</small>` : ''}
         </td>
         <td>
@@ -427,7 +472,7 @@ async function loadCategories() {
     }
 }
 
-// 12. Actualizar select de categorías
+// 12. Actualizar select de categorías (excluyendo Materia Prima)
 function updateCategorySelect() {
     const select = document.getElementById('product-category');
     if (!select) {
@@ -439,10 +484,18 @@ function updateCategorySelect() {
     
     if (currentCategories && currentCategories.length > 0) {
         currentCategories.forEach(category => {
-            const option = document.createElement('option');
-            option.value = category.id;
-            option.textContent = category.name;
-            select.appendChild(option);
+            const categoryName = category.name || '';
+            // Excluir categorías relacionadas con materia prima
+            if (!categoryName.toLowerCase().includes('materia prima') &&
+                !categoryName.toLowerCase().includes('materia-prima') &&
+                !categoryName.toLowerCase().includes('materiaprima') &&
+                !categoryName.toLowerCase().includes('raw material')) {
+                
+                const option = document.createElement('option');
+                option.value = category.id;
+                option.textContent = category.name;
+                select.appendChild(option);
+            }
         });
     }
 }
@@ -587,6 +640,7 @@ function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
     try {
+        // Usar currentProducts (excluye materia prima) para estadísticas
         if (!currentProducts || !Array.isArray(currentProducts)) {
             console.log('📊 No hay productos para calcular estadísticas');
             setInventoryStats(0, 0, 0);
@@ -649,8 +703,9 @@ function loadAdjustmentProducts() {
     
     select.innerHTML = '<option value="">Seleccionar producto</option>';
     
-    if (currentProducts && currentProducts.length > 0) {
-        currentProducts.forEach(product => {
+    // Usar allProducts (incluye materia prima) para ajustes
+    if (allProducts && allProducts.length > 0) {
+        allProducts.forEach(product => {
             const option = document.createElement('option');
             option.value = product.id;
             const productName = product.name || product.nombre || 'Producto sin nombre';
@@ -659,7 +714,7 @@ function loadAdjustmentProducts() {
             select.appendChild(option);
         });
         
-        console.log('✅ Productos para ajustes cargados:', currentProducts.length);
+        console.log('✅ Productos para ajustes cargados:', allProducts.length);
     } else {
         console.log('📭 No hay productos para cargar en ajustes');
     }
@@ -699,7 +754,7 @@ async function adjustInventory() {
             },
             body: JSON.stringify({
                 product_id: productId,
-                table_name: tableName, // Enviar la tabla de origen
+                table_name: tableName,
                 adjustment_type: adjustType,
                 quantity: quantity,
                 reason: reason
@@ -709,13 +764,8 @@ async function adjustInventory() {
         const result = await response.json();
         
         if (result.success) {
-            // Recargar productos según la tabla que se ajustó
-            if (tableName === 'products') {
-                await loadProducts(); // Recargar productos normales
-            } else {
-                // Si es materia prima, solo recargar el select de ajustes
-                await loadAdjustmentProducts();
-            }
+            // Recargar todos los productos
+            await loadProducts();
             
             quantityInput.value = '';
             reasonInput.value = '';
@@ -906,16 +956,16 @@ async function handleProductSubmit(e) {
         unit: unit,
         description: description,
         image_url: imageUrl,
-        low_stock_threshold: minStock, // Campo que espera el backend
-        category: categoryName // Enviar el nombre de la categoría, no el ID
+        low_stock_threshold: minStock,
+        category: categoryName // Enviar el nombre de la categoría
     };
 
     // Si es materia prima, agregar campos adicionales (en inglés para el backend)
     if (isMateriaPrima) {
-        productData.supplier = proveedor || ''; // 'supplier' no 'proveedor'
-        productData.location = ubicacion || ''; // 'location' no 'ubicacion'
-        productData.payment_status = estadoPago || ''; // 'payment_status' no 'estado_pago'
-        productData.notes = notas || ''; // 'notes' no 'notas'
+        productData.supplier = proveedor || '';
+        productData.location = ubicacion || '';
+        productData.payment_status = estadoPago || '';
+        productData.notes = notas || '';
     }
 
     try {
@@ -959,6 +1009,7 @@ async function handleProductSubmit(e) {
         showNotification('Error al guardar el producto: ' + error.message, 'error');
     }
 }
+
 // 25. Cálculo de valor total
 function calculateTotalValue() {
     const priceInput = document.getElementById('product-price');
@@ -1011,8 +1062,8 @@ function resetForm() {
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
     
-    // Buscar el producto en los datos actuales
-    const product = currentProducts.find(p => p.id === productId);
+    // Buscar el producto en allProducts (incluye materia prima)
+    const product = allProducts.find(p => p.id === productId);
     
     if (!product) {
         showNotification('Producto no encontrado', 'error');
@@ -1030,8 +1081,8 @@ function editProduct(productId) {
     document.getElementById('product-image-url').value = product.image_url || '';
     document.getElementById('product-description').value = product.description || '';
     
-    // Si es materia prima, cargar campos adicionales
-    if (product.es_materia_prima) {
+    // Si es materia prima, cargar campos adicionales (con nombres en inglés)
+    if (product.is_raw_material) {
         document.getElementById('product-proveedor').value = product.supplier || '';
         document.getElementById('product-ubicacion').value = product.location || '';
         document.getElementById('product-estado-pago').value = product.payment_status || '';
@@ -1046,7 +1097,7 @@ function editProduct(productId) {
     
     // Seleccionar la categoría correcta
     const categorySelect = document.getElementById('product-category');
-    const categoryName = product.category || product.categoria || '';
+    const categoryName = product.category || '';
     
     if (categoryName && categorySelect) {
         const categoryOption = Array.from(categorySelect.options).find(
@@ -1084,11 +1135,11 @@ function editProduct(productId) {
         cancelButton.style.display = 'inline-block';
     }
     
-    // Guardar ID del producto en edición y la tabla donde está
+    // Guardar ID del producto en edición
     editingProductId = productId;
-    editingProductTable = product.table_name || 'products';
+    editingProductTable = 'products';
     
-    const productName = product.name || product.nombre || 'Producto';
+    const productName = product.name || 'Producto';
     showNotification(`Editando producto: ${productName} - Desplázate al formulario`, 'info');
     
     // Desplazarse al formulario
@@ -1127,20 +1178,9 @@ async function deleteProduct(productId) {
     }
     
     try {
-        // Primero necesitamos saber en qué tabla está
-        const product = currentProducts.find(p => p.id === productId);
-        const table_name = product ? product.table_name : 'products';
+        console.log('🗑️ Eliminando producto ID:', productId);
         
-        let endpoint;
-        if (table_name === 'productos') {
-            endpoint = `/api/productos/${productId}`;
-        } else {
-            endpoint = `/api/products/${productId}`;
-        }
-        
-        console.log('🗑️ Eliminando producto ID:', productId, 'de tabla:', table_name);
-        
-        const response = await fetch(endpoint, {
+        const response = await fetch(`/api/products/${productId}`, {
             method: 'DELETE'
         });
         
@@ -1238,6 +1278,7 @@ function syncMobileSidebar() {
         return;
     }
     
+    // Usar currentProducts (excluye materia prima) para el sidebar
     if (!currentProducts || !Array.isArray(currentProducts)) {
         console.log('📱 No hay productos para sincronizar en móvil');
         totalElement.textContent = '0';
@@ -1353,9 +1394,7 @@ function handleGlobalSearch(e) {
                     product.description || product.descripcion,
                     product.category || product.categoria,
                     product.sku,
-                    product.unidad || product.unit,
-                    product.proveedor,
-                    product.ubicacion
+                    product.unidad || product.unit
                 ];
                 
                 return searchFields.some(field => 
@@ -1466,7 +1505,7 @@ function loadSheetJSLibrary() {
 
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
+        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
         script.crossOrigin = 'anonymous';
         script.onload = resolve;
         script.onerror = reject;
@@ -2405,7 +2444,7 @@ document.addEventListener('DOMContentLoaded', function() {
         
         setTimeout(() => {
             console.log('✅ Módulo de productos inicializado completamente');
-            console.log('📊 Productos cargados:', currentProducts ? currentProducts.length : 0);
+            console.log('📊 Productos cargados (excluyendo materia prima):', currentProducts ? currentProducts.length : 0);
             console.log('📂 Categorías cargadas:', currentCategories ? currentCategories.length : 0);
         }, 1000);
     }, 100);
@@ -2450,5 +2489,4 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
-
-
+window.allProducts = allProducts;
