@@ -1,15 +1,20 @@
-// recetas_inventario.js - VERSIÓN COMPLETA ACTUALIZADA
+// recetas_inventario.js - VERSIÓN COMPATIBLE CON ESTRUCTURA DE BASE DE DATOS
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
 
 let products = [];
-let recipes = [];
+let recipes = []; // Array de recetas agrupadas por product_id
 let rawMaterials = [];
 let currentRecipeIngredients = [];
 let editingRecipeId = null;
 let inventoryHistory = [];
+let apiStatus = {
+    recipes: true,
+    products: true,
+    history: true
+};
 
 // =============================================
 // INICIALIZACIÓN DE LA APLICACIÓN
@@ -23,20 +28,19 @@ document.addEventListener('DOMContentLoaded', function() {
 async function initializeApp() {
     try {
         // Cargar todos los datos iniciales
-        await Promise.all([
-            loadProducts(),
-            loadRecipes(),
-            loadInventoryHistory()
-        ]);
+        await loadProducts();
+        await loadRecipes(); // Esto ahora agrupará los ingredientes por product_id
+        await loadInventoryHistory();
         
         setupEventListeners();
         updateStatistics();
         updateStockAlerts();
         
         console.log('✅ Aplicación inicializada correctamente');
+        
     } catch (error) {
         console.error('❌ Error al inicializar la aplicación:', error);
-        showNotification('Error al cargar los datos iniciales', 'error');
+        showNotification('Error al cargar los datos iniciales. Usando datos locales.', 'warning');
     }
 }
 
@@ -48,7 +52,6 @@ async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`);
         
-        // Realizar la solicitud primero
         const response = await fetch(url, {
             headers: {
                 'Content-Type': 'application/json',
@@ -57,21 +60,13 @@ async function apiCall(url, options = {}) {
             ...options
         });
 
-        // Verificar el código de estado
         if (response.status === 500) {
-            console.log(`⚠️  API retornó 500 para ${url}, usando datos locales`);
+            console.log(`⚠️  API retornó 500 para ${url}`);
             
-            if (url.includes('/api/recipes') && !options.method) {
-                return { success: true, recipes: [] };
+            if (url.includes('/api/recipes')) {
+                apiStatus.recipes = false;
             }
-            if (url.includes('/api/debug/recipes')) {
-                return { success: true, debug_info: { table_exists: false, recipe_count: 0 } };
-            }
-            if (url.includes('/api/inventory/history')) {
-                return { success: true, history: [] };
-            }
-            
-            throw new Error(`Error HTTP ${response.status}`);
+            return { success: false, status: 500, message: 'Error interno del servidor' };
         }
 
         if (!response.ok) {
@@ -80,39 +75,20 @@ async function apiCall(url, options = {}) {
         }
 
         const result = await response.json();
-        
-        if (!result.success) {
-            throw new Error(result.message || 'Error en la respuesta del servidor');
-        }
-
         return result;
         
     } catch (error) {
-        console.error(`❌ Error en API call ${url}:`, error);
+        console.error(`❌ Error en API call ${url}:`, error.message);
         
-        // Para endpoints de recetas, retornar vacío en lugar de lanzar error
-        if (url.includes('/api/recipes') && !options.method) {
-            return { success: true, recipes: [] };
+        if (url.includes('/api/recipes')) {
+            apiStatus.recipes = false;
         }
         
-        // Para debug recipes, retornar información básica
-        if (url.includes('/api/debug/recipes')) {
-            return { 
-                success: true, 
-                debug_info: { 
-                    table_exists: false, 
-                    recipe_count: 0,
-                    note: 'Error de conexión con API' 
-                } 
-            };
-        }
-        
-        // Para historial, retornar array vacío
-        if (url.includes('/api/inventory/history')) {
-            return { success: true, history: [] };
-        }
-        
-        throw error;
+        return { 
+            success: false, 
+            error: error.message,
+            status: 0
+        };
     }
 }
 
@@ -122,42 +98,30 @@ async function apiCall(url, options = {}) {
 
 async function loadProducts() {
     try {
-        console.log('📦 Cargando productos desde API...');
+        console.log('📦 Cargando productos...');
+        
         const result = await apiCall('/api/products/with-materia-prima');
         
-        products = result.products || [];
-        
-        // Filtrar materias primas de forma más robusta
-        rawMaterials = products.filter(p => {
-            // Verificar múltiples formas de identificar materias primas
-            const categoryName = (p.category || p.categoria || '').toLowerCase();
-            const name = (p.name || p.nombre || '').toLowerCase();
+        if (result.success && result.products) {
+            products = result.products;
             
-            const isRawMaterial = 
-                p.is_raw_material === true ||
-                p.es_materia_prima === true ||
-                categoryName.includes('materia') ||
-                categoryName.includes('materia prima') ||
-                categoryName.includes('materia-prima') ||
-                categoryName.includes('materiaprima') ||
-                categoryName.includes('insumo') ||
-                categoryName.includes('raw material') ||
-                categoryName.includes('ingrediente') ||
-                name.includes('(mp)') ||
-                p.supplier || // Si tiene proveedor, es materia prima
-                p.location || // Si tiene ubicación, es materia prima
-                p.payment_status; // Si tiene estado de pago, es materia prima
+            // Filtrar materias primas
+            rawMaterials = products.filter(p => {
+                const categoryName = (p.category || p.categoria || '').toLowerCase();
+                return p.is_raw_material === true ||
+                       categoryName.includes('materia') ||
+                       categoryName.includes('insumo') ||
+                       categoryName.includes('raw material') ||
+                       p.supplier;
+            });
             
-            return isRawMaterial;
-        });
-        
-        console.log(`✅ Productos cargados: ${products.length}`);
-        console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
-        
-        // Mostrar en consola para debugging
-        rawMaterials.forEach((mp, i) => {
-            console.log(`📦 Materia prima ${i+1}: ${mp.name || mp.nombre} (Categoría: ${mp.category || mp.categoria || 'Sin categoría'})`);
-        });
+            console.log(`✅ Productos cargados: ${products.length}`);
+            console.log(`✅ Materias primas: ${rawMaterials.length}`);
+            
+        } else {
+            console.log('⚠️  Fallback a productos locales');
+            loadSampleProducts();
+        }
         
         updateProductSelectors();
         updateInventoryTable();
@@ -166,57 +130,36 @@ async function loadProducts() {
         
     } catch (error) {
         console.error('❌ Error al cargar productos:', error);
-        showNotification('Error al cargar productos. Revisa tu conexión.', 'error');
-        
-        products = [];
-        rawMaterials = [];
-        
-        updateProductSelectors();
-        updateInventoryTable();
-        
+        loadSampleProducts();
         return products;
     }
 }
 
 async function loadRecipes() {
     try {
-        console.log('📋 Cargando recetas...');
+        console.log('📋 Cargando recetas desde API...');
         
-        try {
-            const result = await apiCall('/api/recipes');
+        const result = await apiCall('/api/recipes');
+        
+        if (result.success && result.recipes) {
+            // La API devuelve un array plano de ingredientes
+            // Necesitamos agruparlos por product_id
+            recipes = groupRecipesByProduct(result.recipes);
+            console.log(`✅ Recetas agrupadas: ${recipes.length} recetas`);
             
-            // Transformar datos para la estructura esperada
-            recipes = (result.recipes || []).map(recipe => ({
-                ...recipe,
-                // Asegurar que tenemos un ID único
-                id: recipe.id || recipe.product_id,
-                // Si no hay ingredients, usar array vacío
-                ingredients: recipe.ingredients || [],
-                // Si no hay name, usar product_name
-                name: recipe.name || recipe.product_name || `Receta ${recipe.product_id}`
-            }));
+            // Guardar en localStorage
+            localStorage.setItem('recipes_backup', JSON.stringify(recipes));
             
-            console.log(`✅ Recetas cargadas desde API: ${recipes.length} productos con recetas`);
+        } else {
+            console.log('⚠️  API de recetas no disponible, usando localStorage...');
             
-            // Guardar en localStorage como respaldo
-            localStorage.setItem('recipes', JSON.stringify(recipes));
-            
-        } catch (apiError) {
-            console.log('⚠️  No se pudo cargar desde API, usando localStorage...');
-            
-            // Cargar de localStorage
-            const savedRecipes = localStorage.getItem('recipes');
+            const savedRecipes = localStorage.getItem('recipes_backup');
             if (savedRecipes) {
-                try {
-                    recipes = JSON.parse(savedRecipes);
-                    console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
-                } catch (parseError) {
-                    console.error('❌ Error al parsear recetas de localStorage:', parseError);
-                    recipes = getSampleRecipes();
-                }
+                recipes = JSON.parse(savedRecipes);
+                console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
             } else {
                 recipes = getSampleRecipes();
-                console.log('ℹ️  No hay recetas guardadas localmente, usando datos de muestra');
+                console.log('ℹ️  Usando recetas de muestra');
             }
         }
         
@@ -224,78 +167,139 @@ async function loadRecipes() {
         return recipes;
         
     } catch (error) {
-        console.error('❌ Error crítico al cargar recetas:', error);
+        console.error('❌ Error al cargar recetas:', error);
         recipes = getSampleRecipes();
         updateRecipesTable();
         return recipes;
     }
 }
 
-function getSampleRecipes() {
-    return [
-        {
-            id: 1,
-            name: "Pizza Margarita",
-            description: "Pizza clásica italiana",
-            product_id: 1,
-            product_name: "Pizza Margarita",
-            cost_price: 3.50,
-            ingredients: [
-                { materialId: 1, name: "Harina de Trigo", quantity: 0.3, unit: "kg" },
-                { materialId: 3, name: "Queso Mozzarella", quantity: 0.2, unit: "kg" },
-                { materialId: 4, name: "Tomate", quantity: 0.15, unit: "kg" }
-            ],
-            created_at: new Date().toISOString()
-        },
-        {
-            id: 2,
-            name: "Hamburguesa Clásica",
-            description: "Hamburguesa con carne de res",
-            product_id: 2,
-            product_name: "Hamburguesa Clásica",
-            cost_price: 2.75,
-            ingredients: [
-                { materialId: 5, name: "Carne de Res", quantity: 0.25, unit: "kg" },
-                { materialId: 6, name: "Pan de Hamburguesa", quantity: 2, unit: "unidades" },
-                { materialId: 7, name: "Lechuga", quantity: 0.05, unit: "kg" }
-            ],
-            created_at: new Date().toISOString()
+// Función para agrupar ingredientes por product_id
+function groupRecipesByProduct(recipeRows) {
+    const grouped = {};
+    
+    recipeRows.forEach(row => {
+        const productId = row.product_id;
+        
+        if (!grouped[productId]) {
+            grouped[productId] = {
+                id: productId, // Usamos product_id como ID de la receta
+                product_id: productId,
+                product_name: row.product_name || `Producto ${productId}`,
+                name: row.product_name || `Producto ${productId}`,
+                ingredients: []
+            };
         }
-    ];
+        
+        // Buscar información del ingrediente
+        const ingredientProduct = products.find(p => p.id === row.ingredient_id);
+        const ingredientName = ingredientProduct ? 
+            (ingredientProduct.name || ingredientProduct.nombre) : 
+            `Ingrediente ${row.ingredient_id}`;
+        
+        // Agregar ingrediente a la receta
+        grouped[productId].ingredients.push({
+            materialId: row.ingredient_id,
+            name: ingredientName,
+            quantity: parseFloat(row.quantity) || 0,
+            unit: row.unit || 'unidad'
+        });
+    });
+    
+    // Convertir objeto a array
+    return Object.values(grouped);
 }
 
 async function loadInventoryHistory() {
     try {
-        console.log('📊 Intentando cargar historial desde API...');
+        console.log('📊 Cargando historial...');
+        
         const result = await apiCall('/api/inventory/history');
         
-        inventoryHistory = result.history || [];
-        console.log(`✅ Historial cargado desde API: ${inventoryHistory.length} registros`);
-        
-        updateHistoryTable();
-        return inventoryHistory;
-        
-    } catch (error) {
-        console.log('ℹ️  No hay API de historial disponible. Continuando con historial local...');
-        
-        // Cargar historial de localStorage si existe
-        try {
-            const savedHistory = localStorage.getItem('inventoryHistory');
-            if (savedHistory) {
-                inventoryHistory = JSON.parse(savedHistory);
-                console.log(`✅ Historial cargado desde localStorage: ${inventoryHistory.length} registros`);
-            } else {
-                inventoryHistory = [];
-                console.log('ℹ️  No hay historial guardado localmente');
-            }
-        } catch (localError) {
-            console.error('❌ Error al cargar historial de localStorage:', localError);
+        if (result.success && result.history) {
+            inventoryHistory = result.history;
+            console.log(`✅ Historial cargado: ${inventoryHistory.length} registros`);
+        } else {
+            console.log('⚠️  API de historial no disponible');
             inventoryHistory = [];
         }
         
         updateHistoryTable();
         return inventoryHistory;
+        
+    } catch (error) {
+        console.error('❌ Error cargando historial:', error);
+        inventoryHistory = [];
+        updateHistoryTable();
+        return inventoryHistory;
     }
+}
+
+// =============================================
+// DATOS DE MUESTRA
+// =============================================
+
+function loadSampleProducts() {
+    products = [
+        {
+            id: 11,
+            name: "Pastel de Chocolate",
+            category: "Postres",
+            stock: 10,
+            unit: "unidad",
+            price: 25.0,
+            is_raw_material: false
+        },
+        {
+            id: 24,
+            name: "Harina",
+            category: "Materia Prima",
+            stock: 100,
+            unit: "kg",
+            price: 2.0,
+            supplier: "Molinos",
+            is_raw_material: true
+        },
+        {
+            id: 25,
+            name: "Azúcar",
+            category: "Materia Prima",
+            stock: 50,
+            unit: "kg",
+            price: 3.0,
+            supplier: "Ingenio",
+            is_raw_material: true
+        },
+        {
+            id: 26,
+            name: "Chocolate",
+            category: "Materia Prima",
+            stock: 20,
+            unit: "kg",
+            price: 8.0,
+            supplier: "Chocolates S.A.",
+            is_raw_material: true
+        }
+    ];
+    
+    rawMaterials = products.filter(p => p.is_raw_material === true);
+}
+
+function getSampleRecipes() {
+    return [
+        {
+            id: 11,
+            name: "Pastel de Chocolate",
+            product_id: 11,
+            product_name: "Pastel de Chocolate",
+            ingredients: [
+                { materialId: 24, name: "Harina", quantity: 0.5, unit: "kg" },
+                { materialId: 25, name: "Azúcar", quantity: 0.3, unit: "kg" },
+                { materialId: 26, name: "Chocolate", quantity: 0.2, unit: "kg" }
+            ],
+            created_at: new Date().toISOString()
+        }
+    ];
 }
 
 // =============================================
@@ -358,17 +362,11 @@ function setupEventListeners() {
         }
     });
     
-    // Botón de diagnóstico (solo en desarrollo)
-    const debugBtn = document.getElementById('debug-selectors-btn');
-    if (debugBtn) {
-        debugBtn.addEventListener('click', debugProductSelectors);
-    }
-    
     console.log('✅ Event listeners configurados correctamente');
 }
 
 // =============================================
-// GESTIÓN DE RECETAS
+// GESTIÓN DE RECETAS - ACTUALIZADO PARA NUEVA ESTRUCTURA
 // =============================================
 
 function openIngredientModal() {
@@ -543,8 +541,6 @@ async function saveRecipe(e) {
     console.log('💾 Guardando receta...');
     
     const productSelect = document.getElementById('recipe-product-select');
-    const chefInput = document.getElementById('recipe-chef');
-    const prepTimeInput = document.getElementById('recipe-prep-time');
     
     if (!productSelect) {
         showNotification('Error: Formulario incompleto', 'error');
@@ -552,8 +548,6 @@ async function saveRecipe(e) {
     }
     
     const productId = parseInt(productSelect.value);
-    const chef = chefInput ? chefInput.value.trim() : '';
-    const prepTime = prepTimeInput ? parseInt(prepTimeInput.value) : 0;
     
     // Validaciones
     if (!productId || isNaN(productId)) {
@@ -568,17 +562,22 @@ async function saveRecipe(e) {
     }
     
     try {
-        // Preparar datos para la API
+        // Buscar producto para obtener su nombre
+        const product = products.find(p => p.id === productId && !p.is_raw_material);
+        const productName = product ? (product.name || product.nombre) : `Producto ${productId}`;
+        
+        // Preparar datos para enviar a la API
+        // Necesitamos enviar un array de ingredientes (una fila por ingrediente)
         const recipeData = {
             product_id: productId,
-            chef: chef,
-            prep_time: prepTime,
             ingredients: currentRecipeIngredients.map(ing => ({
                 ingredient_id: ing.materialId,
                 quantity: ing.quantity,
                 unit: ing.unit
             }))
         };
+        
+        console.log('📤 Enviando datos a API:', recipeData);
         
         // Intentar guardar en la API
         try {
@@ -589,41 +588,38 @@ async function saveRecipe(e) {
             
             if (result.success) {
                 showNotification('✅ Receta guardada en el servidor', 'success');
-                // Recargar recetas desde la API
+                
+                // Recargar recetas para obtener la versión actualizada
                 await loadRecipes();
+            } else {
+                throw new Error(result.message || 'Error al guardar en servidor');
             }
         } catch (apiError) {
-            console.log('ℹ️  API no disponible, guardando localmente...');
-            
-            // Obtener nombre del producto
-            const product = products.find(p => p.id === productId && !rawMaterials.some(rm => rm.id === p.id));
-            const productName = product ? product.name : `Producto ${productId}`;
+            console.log('⚠️  API no disponible, guardando localmente...');
             
             // Guardar localmente
+            const existingIndex = recipes.findIndex(r => r.product_id === productId);
             const newRecipe = {
-                id: editingRecipeId || Date.now(),
-                name: productName,
+                id: productId, // Usamos product_id como ID
                 product_id: productId,
                 product_name: productName,
-                chef: chef,
-                prep_time: prepTime,
+                name: productName,
                 ingredients: [...currentRecipeIngredients],
                 created_at: new Date().toISOString()
             };
             
-            if (editingRecipeId) {
-                const index = recipes.findIndex(r => r.id === editingRecipeId);
-                if (index !== -1) {
-                    recipes[index] = newRecipe;
-                    showNotification('✅ Receta actualizada localmente', 'success');
-                }
+            if (existingIndex !== -1) {
+                // Actualizar receta existente
+                recipes[existingIndex] = newRecipe;
+                showNotification(`✅ Receta "${productName}" actualizada localmente`, 'success');
             } else {
+                // Crear nueva receta
                 recipes.push(newRecipe);
-                showNotification('✅ Receta guardada localmente', 'success');
+                showNotification(`✅ Receta "${productName}" creada localmente`, 'success');
             }
             
-            // Guardar en localStorage para persistencia
-            localStorage.setItem('recipes', JSON.stringify(recipes));
+            // Guardar en localStorage
+            localStorage.setItem('recipes_backup', JSON.stringify(recipes));
         }
         
         // Limpiar formulario
@@ -635,37 +631,32 @@ async function saveRecipe(e) {
         
     } catch (error) {
         console.error('❌ Error al guardar receta:', error);
-        showNotification('Error al guardar la receta', 'error');
+        showNotification('Error al guardar la receta: ' + error.message, 'error');
     }
 }
 
 function editRecipe(recipeId) {
-    const recipe = recipes.find(r => r.id === recipeId);
+    const recipe = recipes.find(r => r.id === recipeId || r.product_id === recipeId);
     
     if (!recipe) {
         showNotification('Receta no encontrada', 'error');
         return;
     }
     
-    console.log(`✏️ Editando receta ID: ${recipeId}`);
+    console.log(`✏️ Editando receta para producto ID: ${recipe.product_id}`);
     
     // Llenar formulario con datos de la receta
     const productSelect = document.getElementById('recipe-product-select');
-    const chefInput = document.getElementById('recipe-chef');
-    const prepTimeInput = document.getElementById('recipe-prep-time');
     
     if (productSelect) {
         productSelect.value = recipe.product_id || '';
-        
-        if (chefInput) chefInput.value = recipe.chef || '';
-        if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
         
         // Cargar ingredientes
         currentRecipeIngredients = [...recipe.ingredients];
         updateIngredientsList();
         
         // Configurar para edición
-        editingRecipeId = recipe.id;
+        editingRecipeId = recipe.id || recipe.product_id;
         
         // Cambiar texto del botón
         const submitBtn = document.querySelector('#recipe-form .btn-primary');
@@ -679,40 +670,41 @@ function editRecipe(recipeId) {
             formContainer.scrollIntoView({ behavior: 'smooth' });
         }
         
-        showNotification(`✏️ Editando receta: ${recipe.name}`, 'info');
+        showNotification(`✏️ Editando receta: ${recipe.name || recipe.product_name}`, 'info');
     }
 }
 
-function deleteRecipe(recipeId) {
-    const recipe = recipes.find(r => r.id === recipeId);
+async function deleteRecipe(recipeId) {
+    const recipe = recipes.find(r => r.id === recipeId || r.product_id === recipeId);
     
     if (!recipe) {
         showNotification('Receta no encontrada', 'error');
         return;
     }
     
-    if (confirm(`¿Está seguro de que desea eliminar la receta "${recipe.name}"?`)) {
-        // Intentar eliminar de la API
+    const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
+    
+    if (confirm(`¿Está seguro de que desea eliminar la receta "${recipeName}"?`)) {
         try {
-            apiCall(`/api/recipes/${recipeId}`, {
+            // Intentar eliminar de la API
+            const result = await apiCall(`/api/recipes/${recipe.product_id}`, {
                 method: 'DELETE'
-            }).then(result => {
-                if (result.success) {
-                    // Eliminar de la lista local
-                    recipes = recipes.filter(r => r.id !== recipeId);
-                    showNotification(`✅ Receta "${recipe.name}" eliminada del servidor`, 'success');
-                }
-            }).catch(error => {
-                // Si la API falla, eliminar localmente
-                recipes = recipes.filter(r => r.id !== recipeId);
-                localStorage.setItem('recipes', JSON.stringify(recipes));
-                showNotification(`✅ Receta "${recipe.name}" eliminada localmente`, 'warning');
             });
+            
+            if (result.success) {
+                // Eliminar de la lista local
+                recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
+                showNotification(`✅ Receta "${recipeName}" eliminada del servidor`, 'success');
+            } else {
+                throw new Error('Error del servidor');
+            }
         } catch (error) {
+            console.log('⚠️  API no disponible, eliminando localmente...');
+            
             // Eliminar localmente
-            recipes = recipes.filter(r => r.id !== recipeId);
-            localStorage.setItem('recipes', JSON.stringify(recipes));
-            showNotification(`✅ Receta "${recipe.name}" eliminada localmente`, 'warning');
+            recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
+            localStorage.setItem('recipes_backup', JSON.stringify(recipes));
+            showNotification(`✅ Receta "${recipeName}" eliminada localmente`, 'warning');
         }
         
         updateRecipesTable();
@@ -805,17 +797,17 @@ async function simulateSale() {
             // Registrar en historial local
             inventoryHistory.push({
                 product_id: rawMaterial.id,
-                product_name: rawMaterial.name,
+                product_name: rawMaterial.name || rawMaterial.nombre,
                 movement_type: 'sale',
                 quantity: -requiredQuantity,
                 previous_quantity: previousStock,
                 new_quantity: rawMaterial.stock,
-                reason: `Venta de ${recipe.name} - ${quantity} unidades`,
+                reason: `Venta de ${recipe.name || recipe.product_name} - ${quantity} unidades`,
                 created_at: new Date().toISOString()
             });
             
             discountDetails.push({
-                ingredient_name: rawMaterial.name,
+                ingredient_name: rawMaterial.name || rawMaterial.nombre,
                 discount_quantity: requiredQuantity,
                 unit: ingredient.unit
             });
@@ -828,7 +820,7 @@ async function simulateSale() {
                     method: 'PUT',
                     body: JSON.stringify({
                         stock: rawMaterial.stock,
-                        reason: `Venta de ${recipe.name}`
+                        reason: `Venta de ${recipe.name || recipe.product_name}`
                     })
                 });
             } catch (apiError) {
@@ -837,8 +829,8 @@ async function simulateSale() {
         }
         
         // Guardar cambios en localStorage
-        localStorage.setItem('products', JSON.stringify(products));
-        localStorage.setItem('inventoryHistory', JSON.stringify(inventoryHistory));
+        localStorage.setItem('products_backup', JSON.stringify(products));
+        localStorage.setItem('inventoryHistory_backup', JSON.stringify(inventoryHistory));
         
         // Actualizar interfaz
         updateInventoryTable();
@@ -847,7 +839,7 @@ async function simulateSale() {
         updateStockAlerts();
         
         // Mostrar resumen
-        let summary = `✅ Venta procesada:\nProducto: ${recipe.name}\nCantidad: ${quantity}\n\nDescuentos aplicados:\n`;
+        let summary = `✅ Venta procesada:\nProducto: ${recipe.name || recipe.product_name}\nCantidad: ${quantity}\n\nDescuentos aplicados:\n`;
         discountDetails.forEach(item => {
             summary += `• ${item.ingredient_name}: ${item.discount_quantity} ${item.unit}\n`;
         });
@@ -891,7 +883,8 @@ async function saveInventoryProduct(e) {
         price: parseFloat(costInput.value) || 0,
         payment_status: paymentStatusSelect ? paymentStatusSelect.value : 'Pendiente',
         notes: notesInput ? notesInput.value.trim() : '',
-        is_raw_material: true  // Los productos del inventario son materias primas
+        is_raw_material: true,
+        category: 'Materia Prima'
     };
     
     // Validaciones
@@ -937,6 +930,8 @@ async function saveInventoryProduct(e) {
             }
             
             showNotification('✅ Producto agregado al inventario', 'success');
+        } else {
+            showNotification('Error al guardar producto: ' + (result.message || 'Error desconocido'), 'error');
         }
         
     } catch (error) {
@@ -1024,14 +1019,14 @@ async function adjustInventory() {
         } catch (apiError) {
             // Si la API falla, actualizar localmente
             product.stock = newStock;
-            localStorage.setItem('products', JSON.stringify(products));
+            localStorage.setItem('products_backup', JSON.stringify(products));
             showNotification('✅ Ajuste realizado localmente', 'warning');
         }
         
         // Registrar en historial
         inventoryHistory.push({
             product_id: product.id,
-            product_name: product.name,
+            product_name: product.name || product.nombre,
             movement_type: 'adjustment',
             quantity: adjustmentType === 'add' ? quantity : -quantity,
             previous_quantity: previousStock,
@@ -1041,7 +1036,7 @@ async function adjustInventory() {
         });
         
         // Guardar en localStorage
-        localStorage.setItem('inventoryHistory', JSON.stringify(inventoryHistory));
+        localStorage.setItem('inventoryHistory_backup', JSON.stringify(inventoryHistory));
         
         // Actualizar interfaz
         updateInventoryTable();
@@ -1053,7 +1048,8 @@ async function adjustInventory() {
         quantityInput.value = '';
         reasonInput.value = '';
         
-        showNotification(`✅ Inventario ajustado: ${product.name} - ${adjustmentType === 'add' ? '+' : '-'}${quantity} unidades`, 'success');
+        const productName = product.name || product.nombre || 'Producto';
+        showNotification(`✅ Inventario ajustado: ${productName} - ${adjustmentType === 'add' ? '+' : '-'}${quantity} unidades`, 'success');
         
     } catch (error) {
         console.error('❌ Error al ajustar inventario:', error);
@@ -1068,6 +1064,7 @@ async function adjustInventory() {
 function updateProductSelectors() {
     const productSelect = document.getElementById('recipe-product-select');
     const ingredientSelect = document.getElementById('ingredient-material');
+    const saleProductSelect = document.getElementById('sale-product');
     
     // Limpiar opciones existentes
     if (productSelect) {
@@ -1076,6 +1073,10 @@ function updateProductSelectors() {
     
     if (ingredientSelect) {
         ingredientSelect.innerHTML = '<option value="">Seleccionar materia prima</option>';
+    }
+    
+    if (saleProductSelect) {
+        saleProductSelect.innerHTML = '<option value="">Seleccionar producto para venta</option>';
     }
     
     // Obtener IDs de materias primas
@@ -1089,8 +1090,18 @@ function updateProductSelectors() {
         if (productSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = product.name || product.nombre || `Producto ${product.id}`;
+            const productName = product.name || product.nombre || `Producto ${product.id}`;
+            option.textContent = productName;
             productSelect.appendChild(option);
+        }
+        
+        // También para el selector de ventas
+        if (saleProductSelect) {
+            const option = document.createElement('option');
+            option.value = product.id;
+            const productName = product.name || product.nombre || `Producto ${product.id}`;
+            option.textContent = productName;
+            saleProductSelect.appendChild(option);
         }
     });
     
@@ -1101,7 +1112,7 @@ function updateProductSelectors() {
             option.value = product.id;
             const productName = product.name || product.nombre || `Materia prima ${product.id}`;
             const productStock = product.stock || 0;
-            const productUnit = product.unit || product.unidad || 'unidad';
+            const productUnit = product.unit || 'unidad';
             option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
             ingredientSelect.appendChild(option);
         }
@@ -1136,24 +1147,26 @@ function updateRecipesTable() {
     recipes.forEach(recipe => {
         const row = document.createElement('tr');
         
+        const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
+        
         row.innerHTML = `
-            <td>${recipe.name || recipe.product_name || 'Sin nombre'}</td>
+            <td>${recipeName}</td>
             <td>
                 <div class="ingredients-preview">
                     ${recipe.ingredients.slice(0, 3).map(ing => 
-                        `${ing.name || ing.ingredient_name} (${ing.quantity} ${ing.unit})`
+                        `${ing.name} (${ing.quantity} ${ing.unit})`
                     ).join(', ')}
                     ${recipe.ingredients.length > 3 ? `... +${recipe.ingredients.length - 3} más` : ''}
                     ${recipe.ingredients.length === 0 ? 'Sin ingredientes' : ''}
                 </div>
             </td>
-            <td>${recipe.prep_time || recipe.ingredients?.length || 0} min</td>
+            <td>${recipe.ingredients?.length || 0} ingredientes</td>
             <td>
                 <div class="action-buttons">
-                    <button class="action-btn primary" onclick="editRecipe(${recipe.id})" title="Editar receta">
+                    <button class="action-btn primary" onclick="editRecipe(${recipe.product_id || recipe.id})" title="Editar receta">
                         <i class="fas fa-edit"></i> Editar
                     </button>
-                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})" title="Eliminar receta">
+                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.product_id || recipe.id})" title="Eliminar receta">
                         <i class="fas fa-trash"></i> Eliminar
                     </button>
                 </div>
@@ -1191,14 +1204,14 @@ function updateInventoryTable() {
     rawMaterials.forEach(product => {
         const row = document.createElement('tr');
         
-        // Determinar clase de estado según stock y estado de pago
+        // Determinar clase de estado según stock
         let statusClass = 'status-ok';
         let statusText = 'OK';
         
         if (product.stock <= 0) {
             statusClass = 'status-out';
             statusText = 'SIN STOCK';
-        } else if (product.stock <= 5) { // Stock bajo
+        } else if (product.stock <= 5) {
             statusClass = 'status-critical';
             statusText = 'BAJO';
         }
@@ -1207,10 +1220,12 @@ function updateInventoryTable() {
         const paymentClass = product.payment_status === 'Pagado' ? 'status-paid' : 'status-pending';
         const paymentText = product.payment_status || 'Pendiente';
         
+        const productName = product.name || product.nombre || `Producto ${product.id}`;
+        
         row.innerHTML = `
-            <td>${product.name || product.nombre}</td>
+            <td>${productName}</td>
             <td>${product.stock || 0}</td>
-            <td>${product.unit || product.unidad || 'unidad'}</td>
+            <td>${product.unit || 'unidad'}</td>
             <td>${product.location || 'Almacén'}</td>
             <td>${product.supplier || ''}</td>
             <td>$${(product.price || 0).toFixed(2)}</td>
@@ -1290,9 +1305,11 @@ function updateHistoryTable() {
                 break;
         }
         
+        const productName = movement.product_name || 'Producto';
+        
         row.innerHTML = `
             <td>${formattedDate}</td>
-            <td>${movement.product_name || 'Producto'}</td>
+            <td>${productName}</td>
             <td class="${typeClass}">
                 <i class="${typeIcon}"></i> ${typeText}
             </td>
@@ -1316,11 +1333,10 @@ function updateStatistics() {
         console.log('📊 Actualizando estadísticas...');
         
         // Calcular estadísticas de inventario
-        const totalProducts = products.length;
         const totalRawMaterials = rawMaterials.length;
         
         const lowStock = rawMaterials.filter(p => {
-            return p.stock > 0 && p.stock <= 5; // Stock bajo si es <= 5
+            return p.stock > 0 && p.stock <= 5;
         }).length;
         
         const outOfStock = rawMaterials.filter(p => (p.stock || 0) <= 0).length;
@@ -1370,7 +1386,7 @@ function updateStockAlerts() {
     
     // Obtener materias primas con stock bajo o sin stock
     const alerts = rawMaterials.filter(p => {
-        return (p.stock || 0) <= 5; // Stock bajo o sin stock
+        return (p.stock || 0) <= 5;
     });
     
     sidebarStats.textContent = alerts.length;
@@ -1451,52 +1467,6 @@ function showNotification(message, type = 'info') {
 }
 
 // =============================================
-// FUNCIONES DE DIAGNÓSTICO
-// =============================================
-
-function debugProductSelectors() {
-    console.log('🔍 Diagnóstico de selectores de productos:');
-    
-    const productSelect = document.getElementById('recipe-product-select');
-    const ingredientSelect = document.getElementById('ingredient-material');
-    
-    console.log(`- Selector de productos (receta): ${productSelect?.children.length || 0} opciones`);
-    console.log(`- Selector de ingredientes: ${ingredientSelect?.children.length || 0} opciones`);
-    
-    // Mostrar contenido de los selectores
-    if (productSelect) {
-        console.log('📋 Productos en selector de recetas (NO deben ser materias primas):');
-        Array.from(productSelect.children).forEach(option => {
-            console.log(`  ${option.value}: ${option.textContent}`);
-        });
-    }
-    
-    if (ingredientSelect) {
-        console.log('📋 Materias primas en selector de ingredientes (SOLO materias primas):');
-        Array.from(ingredientSelect.children).forEach(option => {
-            console.log(`  ${option.value}: ${option.textContent}`);
-        });
-    }
-    
-    console.log(`📦 Total de productos cargados: ${products.length}`);
-    console.log(`📦 Materias primas identificadas: ${rawMaterials.length}`);
-    
-    // Mostrar detalles de materias primas
-    console.log('📋 Lista de materias primas identificadas:');
-    rawMaterials.forEach((mp, i) => {
-        console.log(`  ${i+1}. ID: ${mp.id}, Nombre: ${mp.name || mp.nombre}, Categoría: ${mp.category || mp.categoria || 'Sin categoría'}, is_raw_material: ${mp.is_raw_material}`);
-    });
-    
-    // Mostrar detalles de productos no materias primas
-    const rawMaterialIds = rawMaterials.map(rm => rm.id);
-    const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
-    console.log('📋 Productos finales (no materias primas):');
-    finalProducts.forEach((p, i) => {
-        console.log(`  ${i+1}. ID: ${p.id}, Nombre: ${p.name || p.nombre}, Categoría: ${p.category || p.categoria || 'Sin categoría'}`);
-    });
-}
-
-// =============================================
 // FUNCIONES GLOBALES PARA HTML
 // =============================================
 
@@ -1511,35 +1481,37 @@ window.editInventoryProduct = editInventoryProduct;
 window.deleteInventoryProduct = deleteInventoryProduct;
 window.adjustInventory = adjustInventory;
 window.simulateSale = simulateSale;
-window.debugProductSelectors = debugProductSelectors;
 
 // Función para probar receta específica
 function testRecipe(recipeId) {
-    const recipe = recipes.find(r => r.id === recipeId);
+    const recipe = recipes.find(r => r.id === recipeId || r.product_id === recipeId);
     
     if (!recipe) {
         showNotification('Receta no encontrada', 'error');
         return;
     }
     
-    const quantity = prompt(`¿Cuántas unidades de "${recipe.name}" desea procesar?`, "1");
+    const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
+    const quantity = prompt(`¿Cuántas unidades de "${recipeName}" desea procesar?`, "1");
     
     if (!quantity || isNaN(quantity) || parseInt(quantity) <= 0) {
         showNotification('Cantidad inválida', 'warning');
         return;
     }
     
-    showNotification(`✅ Listo para procesar ${quantity} unidades de ${recipe.name}.`, 'info');
+    showNotification(`✅ Listo para procesar ${quantity} unidades de ${recipeName}.`, 'info');
 }
 
 function showProductDetail(productId) {
     const product = rawMaterials.find(p => p.id === productId);
     if (!product) return;
     
+    const productName = product.name || product.nombre || `Producto ${productId}`;
+    
     const detail = `
-        <strong>${product.name || product.nombre}</strong><br>
+        <strong>${productName}</strong><br>
         <small>Proveedor: ${product.supplier || 'No especificado'}</small><br>
-        <small>Stock: ${product.stock || 0} ${product.unit || product.unidad || 'unidad'}</small><br>
+        <small>Stock: ${product.stock || 0} ${product.unit || 'unidad'}</small><br>
         <small>Precio: $${(product.price || 0).toFixed(2)}</small><br>
         <small>Estado de pago: ${product.payment_status || 'Pendiente'}</small>
     `;
@@ -1566,16 +1538,17 @@ function editInventoryProduct(productId) {
     const notesInput = document.getElementById('inventory-notes');
     
     if (nameInput && quantityInput && unitSelect && supplierInput && costInput) {
-        nameInput.value = product.name || product.nombre || '';
+        const productName = product.name || product.nombre || '';
+        nameInput.value = productName;
         quantityInput.value = product.stock || 0;
-        unitSelect.value = product.unit || product.unidad || 'unidad';
+        unitSelect.value = product.unit || 'unidad';
         if (locationInput) locationInput.value = product.location || '';
         supplierInput.value = product.supplier || '';
         costInput.value = product.price || 0;
         if (paymentStatusSelect) paymentStatusSelect.value = product.payment_status || 'Pendiente';
         if (notesInput) notesInput.value = product.notes || '';
         
-        showNotification(`✏️ Editando producto: ${product.name || product.nombre}. Recuerda que esto creará un nuevo producto.`, 'info');
+        showNotification(`✏️ Editando producto: ${productName}. Recuerda que esto creará un nuevo producto.`, 'info');
         
         // Scroll al formulario
         const formContainer = document.querySelector('#inventory-section .form-container');
@@ -1593,7 +1566,9 @@ function deleteInventoryProduct(productId) {
         return;
     }
     
-    if (confirm(`¿Está seguro de que desea eliminar "${product.name || product.nombre}" del inventario?`)) {
+    const productName = product.name || product.nombre || `Producto ${productId}`;
+    
+    if (confirm(`¿Está seguro de que desea eliminar "${productName}" del inventario?`)) {
         // Intentar eliminar de la API
         try {
             apiCall(`/api/products/${productId}`, {
@@ -1610,7 +1585,7 @@ function deleteInventoryProduct(productId) {
                     updateStatistics();
                     updateStockAlerts();
                     
-                    showNotification(`✅ Producto "${product.name || product.nombre}" eliminado del servidor`, 'success');
+                    showNotification(`✅ Producto "${productName}" eliminado del servidor`, 'success');
                 }
             }).catch(error => {
                 // Si la API falla, eliminar localmente
@@ -1618,7 +1593,7 @@ function deleteInventoryProduct(productId) {
                 rawMaterials = rawMaterials.filter(p => p.id !== productId);
                 
                 // Guardar en localStorage
-                localStorage.setItem('products', JSON.stringify(products));
+                localStorage.setItem('products_backup', JSON.stringify(products));
                 
                 // Actualizar interfaz
                 updateProductSelectors();
@@ -1626,7 +1601,7 @@ function deleteInventoryProduct(productId) {
                 updateStatistics();
                 updateStockAlerts();
                 
-                showNotification(`✅ Producto "${product.name || product.nombre}" eliminado localmente`, 'warning');
+                showNotification(`✅ Producto "${productName}" eliminado localmente`, 'warning');
             });
         } catch (error) {
             // Eliminar localmente
@@ -1634,7 +1609,7 @@ function deleteInventoryProduct(productId) {
             rawMaterials = rawMaterials.filter(p => p.id !== productId);
             
             // Guardar en localStorage
-            localStorage.setItem('products', JSON.stringify(products));
+            localStorage.setItem('products_backup', JSON.stringify(products));
             
             // Actualizar interfaz
             updateProductSelectors();
@@ -1642,7 +1617,7 @@ function deleteInventoryProduct(productId) {
             updateStatistics();
             updateStockAlerts();
             
-            showNotification(`✅ Producto "${product.name || product.nombre}" eliminado localmente`, 'warning');
+            showNotification(`✅ Producto "${productName}" eliminado localmente`, 'warning');
         }
     }
 }
