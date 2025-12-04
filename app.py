@@ -186,17 +186,18 @@ with app.app_context():
 
 class Recipe(db.Model):
     __tablename__ = 'recipes'
+    
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
-    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'))
     cost_price = db.Column(db.Float, default=0.0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
-    product = db.relationship('Product', foreign_keys=[product_id])
-    ingredients = db.relationship('RecipeIngredient', backref='recipe', lazy=True)
-
+    # Relaciones
+    product = db.relationship('Product', backref='recipes')
+    ingredients = db.relationship('RecipeIngredient', backref='recipe', cascade='all, delete-orphan')
+    
 class RecipeIngredient(db.Model):
     __tablename__ = 'recipe_ingredients'
     id = db.Column(db.Integer, primary_key=True)
@@ -16027,12 +16028,8 @@ def test_conectividad_sri():
 @login_required
 def get_recipes():
     try:
-        client_id = current_user.client_id
-        
-        # Obtener recetas con join para verificar permisos
-        recipes = Recipe.query.filter_by(client_id=client_id).all()
-        # O alternativamente si no hay client_id en Recipe:
-        # recipes = Recipe.query.all()
+        # Obtener todas las recetas (sin filtrar por client_id)
+        recipes = Recipe.query.all()
         
         result = []
         for recipe in recipes:
@@ -16070,6 +16067,7 @@ def get_recipes():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+        
 @app.route('/api/recipes', methods=['POST'])
 @login_required
 def create_recipe():
@@ -16123,8 +16121,9 @@ def create_recipe():
 def debug_recipes():
     """Endpoint para depurar problemas con recetas"""
     try:
-        # Verificar si la tabla existe
-        table_exists = db.engine.has_table('recipes')
+        # Verificar si la tabla existe usando inspector
+        inspector = inspect(db.engine)
+        table_exists = 'recipes' in inspector.get_table_names()
         
         # Contar recetas
         recipe_count = Recipe.query.count()
@@ -24607,6 +24606,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
