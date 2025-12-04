@@ -202,6 +202,7 @@ async function loadProducts() {
         showNotification('Error al cargar productos: ' + error.message, 'error');
     }
 }
+
 async function loadAdjustmentProducts() {
     const select = document.getElementById('adjust-product');
     if (!select) {
@@ -864,30 +865,122 @@ function getAdjustTypeText(type) {
     return texts[type] || type;
 }
 
-// 24. Manejar envío del formulario de producto - CORREGIDA COMPLETAMENTE
-function calculateTotalValue() {
-    const price = parseFloat(document.getElementById('product-price').value) || 0;
-    const stock = parseFloat(document.getElementById('product-stock').value) || 0;
-    const total = price * stock;
-    
-    const totalElement = document.getElementById('product-total');
-    if (totalElement) {
-        totalElement.value = total.toFixed(2);
+// 24. Manejar envío del formulario de producto
+async function handleProductSubmit(e) {
+    e.preventDefault();
+    console.log('Enviando formulario de producto...');
+
+    // Obtener valores del formulario
+    const name = document.getElementById('product-name').value.trim();
+    const price = parseFloat(document.getElementById('product-price').value);
+    const stock = parseInt(document.getElementById('product-stock').value);
+    const minStock = parseInt(document.getElementById('product-min-stock').value);
+    const unit = document.getElementById('product-unit').value;
+    const imageUrl = document.getElementById('product-image-url').value.trim();
+    const description = document.getElementById('product-description').value.trim();
+    const categoryId = document.getElementById('product-category').value;
+    const proveedor = document.getElementById('product-proveedor')?.value.trim();
+    const ubicacion = document.getElementById('product-ubicacion')?.value.trim();
+    const estadoPago = document.getElementById('product-estado-pago')?.value;
+    const notas = document.getElementById('product-notas')?.value.trim();
+
+    // Validaciones básicas
+    if (!name || !price || price < 0 || stock < 0 || minStock < 0 || !unit || !categoryId) {
+        showNotification('Por favor, complete los campos requeridos correctamente', 'error');
+        return;
+    }
+
+    // Determinar si es materia prima basado en la categoría seleccionada
+    const categorySelect = document.getElementById('product-category');
+    const selectedCategory = categorySelect.options[categorySelect.selectedIndex];
+    const isMateriaPrima = selectedCategory.text.toLowerCase().includes('materia');
+
+    // Preparar datos del producto
+    const productData = {
+        name: name,
+        price: price,
+        stock: stock,
+        min_stock: minStock,
+        unit: unit,
+        image_url: imageUrl,
+        description: description,
+        category_id: categoryId
+    };
+
+    // Si es materia prima, agregar campos adicionales
+    if (isMateriaPrima) {
+        productData.proveedor = proveedor || '';
+        productData.ubicacion = ubicacion || '';
+        productData.estado_pago = estadoPago || '';
+        productData.notas = notas || '';
+        productData.es_materia_prima = true;
+    }
+
+    try {
+        let response, result;
+
+        if (editingProductId) {
+            console.log(`Actualizando producto ID: ${editingProductId} en tabla: ${editingProductTable}`);
+            // Actualizar producto existente
+            const endpoint = editingProductTable === 'productos' 
+                ? `/api/productos/${editingProductId}`
+                : `/api/products/${editingProductId}`;
+            response = await fetch(endpoint, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(productData)
+            });
+            result = await response.json();
+            if (result.success) {
+                showNotification('Producto actualizado exitosamente', 'success');
+            } else {
+                throw new Error(result.message);
+            }
+        } else {
+            console.log('Creando nuevo producto...');
+            // Crear nuevo producto
+            response = await fetch('/api/products', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(productData)
+            });
+            result = await response.json();
+            if (result.success) {
+                showNotification('Producto creado exitosamente', 'success');
+            } else {
+                throw new Error(result.message);
+            }
+        }
+
+        // Recargar productos y resetear formulario
+        await loadProducts();
+        resetForm();
+
+    } catch (error) {
+        console.error('Error al guardar el producto:', error);
+        showNotification('Error al guardar el producto: ' + error.message, 'error');
     }
 }
 
-// Configurar event listeners para cálculo automático
-document.addEventListener('DOMContentLoaded', function() {
+// 25. Cálculo de valor total
+function calculateTotalValue() {
     const priceInput = document.getElementById('product-price');
     const stockInput = document.getElementById('product-stock');
+    const totalInput = document.getElementById('product-total');
     
-    if (priceInput && stockInput) {
-        priceInput.addEventListener('input', calculateTotalValue);
-        stockInput.addEventListener('input', calculateTotalValue);
-    }
-});
+    if (!priceInput || !stockInput || !totalInput) return;
+    
+    const price = parseFloat(priceInput.value) || 0;
+    const stock = parseInt(stockInput.value) || 0;
+    const total = price * stock;
+    totalInput.value = total.toFixed(2);
+}
 
-// 25. Resetear formulario
+// 26. Resetear formulario
 function resetForm() {
     const form = document.getElementById('product-form');
     if (form) {
@@ -921,7 +1014,7 @@ function resetForm() {
     }
 }
 
-// 26. Funciones de edición y eliminación
+// 27. Funciones de edición y eliminación
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
     
@@ -1100,20 +1193,6 @@ async function deleteCategory(categoryId) {
         console.error('Error al eliminar categoría:', error);
         showNotification('Error al eliminar categoría: ' + error.message, 'error');
     }
-}
-
-// 27. Cálculo de valor total
-function calculateTotalValue() {
-    const priceInput = document.getElementById('product-price');
-    const stockInput = document.getElementById('product-stock');
-    const totalInput = document.getElementById('product-total');
-    
-    if (!priceInput || !stockInput || !totalInput) return;
-    
-    const price = parseFloat(priceInput.value) || 0;
-    const stock = parseInt(stockInput.value) || 0;
-    const total = price * stock;
-    totalInput.value = total.toFixed(2);
 }
 
 // 28. Actualizar estadísticas del sidebar
@@ -1394,7 +1473,7 @@ function loadSheetJSLibrary() {
 
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
+        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
         script.crossOrigin = 'anonymous';
         script.onload = resolve;
         script.onerror = reject;
@@ -2363,6 +2442,7 @@ window.deleteProduct = deleteProduct;
 window.editCategory = editCategory;
 window.deleteCategory = deleteCategory;
 window.cancelEdit = cancelEdit;
+window.handleProductSubmit = handleProductSubmit;
 
 // Funciones de diagnóstico globales
 window.quickDebug = quickDebug;
@@ -2377,6 +2457,3 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
-
-
-
