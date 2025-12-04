@@ -866,6 +866,7 @@ function getAdjustTypeText(type) {
 }
 
 // 24. Manejar envío del formulario de producto
+// 24. Manejar envío del formulario de producto
 async function handleProductSubmit(e) {
     e.preventDefault();
     console.log('Enviando formulario de producto...');
@@ -893,7 +894,13 @@ async function handleProductSubmit(e) {
     // Determinar si es materia prima basado en la categoría seleccionada
     const categorySelect = document.getElementById('product-category');
     const selectedCategory = categorySelect.options[categorySelect.selectedIndex];
-    const isMateriaPrima = selectedCategory.text.toLowerCase().includes('materia');
+    const categoryName = selectedCategory.text.toLowerCase();
+    const isMateriaPrima = categoryName.includes('materia') || 
+                         categoryName.includes('materia prima') ||
+                         categoryName.includes('materia-prima') ||
+                         categoryName.includes('materiaprima') ||
+                         categoryName.includes('insumo') ||
+                         categoryName.includes('raw material');
 
     // Preparar datos del producto
     const productData = {
@@ -907,13 +914,26 @@ async function handleProductSubmit(e) {
         category_id: categoryId
     };
 
-    // Si es materia prima, agregar campos adicionales
+    // Si es materia prima, agregar campos adicionales y enviar a tabla productos
     if (isMateriaPrima) {
         productData.proveedor = proveedor || '';
         productData.ubicacion = ubicacion || '';
         productData.estado_pago = estadoPago || '';
         productData.notas = notas || '';
         productData.es_materia_prima = true;
+        
+        // Cambiar nombres de campos para coincidir con tabla productos
+        productData.nombre = productData.name;
+        delete productData.name;
+        productData.precio = productData.price;
+        delete productData.price;
+        productData.descripcion = productData.description;
+        delete productData.description;
+        productData.min_stock = productData.min_stock;
+        productData.unidad = productData.unit;
+        delete productData.unit;
+        productData.imagen_url = productData.image_url;
+        delete productData.image_url;
     }
 
     try {
@@ -940,14 +960,44 @@ async function handleProductSubmit(e) {
             }
         } else {
             console.log('Creando nuevo producto...');
-            // Crear nuevo producto
-            response = await fetch('/api/products', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
+            console.log('¿Es materia prima?', isMateriaPrima);
+            
+            // DECIDIR DÓNDE CREAR EL PRODUCTO BASADO EN SI ES MATERIA PRIMA
+            if (isMateriaPrima) {
+                console.log('🔄 Creando producto como MATERIA PRIMA en tabla productos');
+                // Crear en tabla productos (materia prima)
+                response = await fetch('/api/productos', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(productData)
+                });
+            } else {
+                console.log('📦 Creando producto NORMAL en tabla products');
+                // Crear en tabla products (producto normal)
+                // Restaurar nombres originales para products
+                const normalProductData = {
+                    name: name,
+                    price: price,
+                    stock: stock,
+                    min_stock: minStock,
+                    unit: unit,
+                    image_url: imageUrl,
+                    description: description,
+                    category_id: categoryId,
+                    es_materia_prima: false
+                };
+                
+                response = await fetch('/api/products', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(normalProductData)
+                });
+            }
+            
             result = await response.json();
             if (result.success) {
                 showNotification('Producto creado exitosamente', 'success');
@@ -965,7 +1015,6 @@ async function handleProductSubmit(e) {
         showNotification('Error al guardar el producto: ' + error.message, 'error');
     }
 }
-
 // 25. Cálculo de valor total
 function calculateTotalValue() {
     const priceInput = document.getElementById('product-price');
@@ -2457,3 +2506,4 @@ window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 
 // Hacer currentProducts global para que HTML pueda acceder
 window.currentProducts = currentProducts;
+
