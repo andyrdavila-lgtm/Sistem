@@ -6,6 +6,8 @@ window.currentMenuStats = {};
 let eventListenersSetup = false;
 let moduleInitialized = false;
 
+// Nombre de la categoría a excluir
+const EXCLUDED_CATEGORY = "Materia Prima";
 
 // =============================================
 // FUNCIONES DE INICIALIZACIÓN
@@ -24,6 +26,7 @@ function initializeDigitalMenuModule() {
     loadProductsData();
     loadCategoriesData();
 }
+
 function showMainContent() {
     const content = document.querySelector('.dashboard-content');
     if (!content) return;
@@ -144,8 +147,13 @@ async function loadProductsData() {
         const result = await response.json();
         
         if (result.success) {
-            currentProducts = result.products || [];
-            console.log(`✅ ${currentProducts.length} productos cargados`);
+            // Filtrar productos excluyendo "Materia Prima"
+            currentProducts = (result.products || []).filter(product => {
+                const categoryName = product.category_name || product.category || '';
+                return categoryName.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase();
+            });
+            
+            console.log(`✅ ${currentProducts.length} productos cargados (excluyendo ${EXCLUDED_CATEGORY})`);
             renderMenuProducts();
             updateStatsDisplay();
             updateProductCounter();
@@ -178,8 +186,12 @@ async function loadCategoriesData() {
         const result = await response.json();
         
         if (result.success) {
-            currentCategories = result.categories || [];
-            console.log(`✅ ${currentCategories.length} categorías cargadas`);
+            // Filtrar categorías excluyendo "Materia Prima"
+            currentCategories = (result.categories || []).filter(category => {
+                return category.name.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase();
+            });
+            
+            console.log(`✅ ${currentCategories.length} categorías cargadas (excluyendo ${EXCLUDED_CATEGORY})`);
             renderCategoriesManagement();
             updateCategoryFilter();
             updateSidebarCategories();
@@ -299,7 +311,7 @@ function renderCategoriesManagement() {
         return;
     }
     
-    // Crear tarjetas de categorías
+    // Crear tarjetas de categorías (ya filtradas para excluir "Materia Prima")
     currentCategories.forEach(category => {
         const categoryCard = document.createElement('div');
         categoryCard.className = 'category-card';
@@ -337,7 +349,7 @@ function updateSidebarCategories() {
     const existingItems = sidebarSection.querySelectorAll('.reminder-item');
     existingItems.forEach(item => item.remove());
     
-    // Verificar si hay categorías
+    // Verificar si hay categorías (ya filtradas)
     if (currentCategories.length === 0) {
         const emptyMsg = document.createElement('div');
         emptyMsg.className = 'reminder-item';
@@ -349,7 +361,7 @@ function updateSidebarCategories() {
         return;
     }
     
-    // Agregar nuevas categorías al sidebar
+    // Agregar nuevas categorías al sidebar (ya filtradas para excluir "Materia Prima")
     currentCategories.forEach(category => {
         const item = document.createElement('div');
         item.className = 'reminder-item';
@@ -392,12 +404,13 @@ function updateCategoryFilter() {
     // Agregar categorías únicas de productos y categorías
     const categoryNames = new Set();
     
-    // De categorías existentes
+    // De categorías existentes (ya filtradas para excluir "Materia Prima")
     currentCategories.forEach(category => {
         categoryNames.add(category.name);
     });
     
     // De productos (por si hay categorías en productos que no están en la lista de categorías)
+    // Nota: Los productos ya están filtrados para excluir "Materia Prima"
     currentProducts.forEach(product => {
         const categoryName = product.category_name || product.category;
         if (categoryName) {
@@ -407,10 +420,13 @@ function updateCategoryFilter() {
     
     // Agregar al filtro
     categoryNames.forEach(categoryName => {
-        const option = document.createElement('option');
-        option.value = categoryName;
-        option.textContent = categoryName;
-        categoryFilter.appendChild(option);
+        // Doble verificación para excluir "Materia Prima"
+        if (categoryName.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase()) {
+            const option = document.createElement('option');
+            option.value = categoryName;
+            option.textContent = categoryName;
+            categoryFilter.appendChild(option);
+        }
     });
     
     // Restaurar selección si existe
@@ -1257,4 +1273,3 @@ document.addEventListener('DOMContentLoaded', function() {
         console.log('✅ PDF Generator inicializado globalmente');
     }
 });
-
