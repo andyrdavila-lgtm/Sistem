@@ -163,35 +163,51 @@ function loadUserData() {
 }
 
 // 5. Cargar productos desde la API - USANDO LA NUEVA RUTA
+// En la función loadProducts, modificar:
 async function loadProducts() {
     try {
         console.log('Cargando productos desde API...');
-        // Cambiar a la ruta que obtiene todos los productos
         const response = await fetch('/api/products/all');
         
         if (!response.ok) {
-            throw new Error(`Error HTTP: ${response.status}`);
+            const errorText = await response.text();
+            console.error('Error response:', errorText);
+            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
         }
         
         const result = await response.json();
         
         if (result.success) {
-            currentProducts = result.products;
+            currentProducts = result.products || [];
+            console.log(`✅ Productos cargados: ${currentProducts.length}`);
+            
             renderProductsTable(currentProducts);
             updateInventoryStats();
             updateSidebarStats();
             loadAdjustmentProducts();
             
-            console.log('Productos cargados:', currentProducts.length);
+            // Actualizar alertas globalmente
+            if (typeof updateStockAlerts === 'function') {
+                updateStockAlerts();
+            }
+            
+            // Actualizar móvil
+            if (typeof updateMobileSidebar === 'function') {
+                updateMobileSidebar();
+            }
+            
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
     } catch (error) {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
+        
+        // Usar datos de prueba si la API falla
+        currentProducts = [];
+        renderProductsTable(currentProducts);
     }
 }
-
 // 6. Renderizar tabla de productos
 function renderProductsTable(products) {
     const tbody = document.getElementById('products-body');
@@ -1131,25 +1147,48 @@ async function updateSidebarStats() {
             const lowStockElement = document.getElementById('sidebar-low-stock');
             const outOfStockElement = document.getElementById('sidebar-out-of-stock');
             
-            if (totalElement) totalElement.textContent = stats.total_products;
-            if (lowStockElement) lowStockElement.textContent = stats.low_stock_count;
-            if (outOfStockElement) outOfStockElement.textContent = stats.out_of_stock_count;
+            if (totalElement) totalElement.textContent = stats.total_products || 0;
+            if (lowStockElement) lowStockElement.textContent = stats.low_stock_count || 0;
+            if (outOfStockElement) outOfStockElement.textContent = stats.out_of_stock_count || 0;
             
-            updateStockAlerts();
+            // Actualizar alertas (usar la función global)
+            if (typeof updateStockAlerts === 'function') {
+                updateStockAlerts();
+            }
         }
     } catch (error) {
         console.error('Error al actualizar estadísticas:', error);
+        
+        // Valores por defecto
+        const totalElement = document.getElementById('sidebar-total-products');
+        const lowStockElement = document.getElementById('sidebar-low-stock');
+        const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+        
+        if (totalElement) totalElement.textContent = '0';
+        if (lowStockElement) lowStockElement.textContent = '0';
+        if (outOfStockElement) outOfStockElement.textContent = '0';
     }
 }
-
 // 29. Actualizar alertas de stock
+// Reemplazar la función updateStockAlerts en productos.html con:
 function updateStockAlerts() {
     const container = document.getElementById('stock-alerts-container');
+    const mobileContainer = document.getElementById('mobile-stock-alerts');
+    
     if (!container) return;
+    
+    // Usar currentProducts desde productos.js (asegurar que esté disponible globalmente)
+    if (typeof currentProducts === 'undefined' || !Array.isArray(currentProducts)) {
+        container.innerHTML = '<div class="reminder-item"><div class="reminder-text">Cargando alertas...</div></div>';
+        return;
+    }
+    
+    container.innerHTML = '';
+    if (mobileContainer) mobileContainer.innerHTML = '';
     
     const lowStockProducts = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock) || 0;
+        const minStock = parseFloat(p.min_stock || p.minStock) || 0;
         return stock > 0 && stock <= minStock;
     });
     
@@ -1158,34 +1197,42 @@ function updateStockAlerts() {
         return stock === 0;
     });
     
-    container.innerHTML = '';
-    
     if (lowStockProducts.length === 0 && outOfStockProducts.length === 0) {
         container.innerHTML = '<div class="reminder-item"><div class="reminder-text">No hay alertas de stock</div></div>';
+        if (mobileContainer) {
+            mobileContainer.innerHTML = '<div class="mobile-alert-item" style="border-left-color: #28a745;">Todo el stock está en niveles óptimos</div>';
+        }
         return;
     }
     
     outOfStockProducts.forEach(product => {
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.innerHTML = `
-            <div class="reminder-date urgent">Urgente</div>
-            <div class="reminder-text">${product.name || product.nombre} - Sin Stock</div>
-        `;
-        container.appendChild(item);
+        const alert = document.createElement('div');
+        alert.className = 'alert alert-danger';
+        alert.innerHTML = `<strong>${product.name || product.nombre}</strong> está sin stock. Stock mínimo: ${product.min_stock || product.minStock || 0}`;
+        container.appendChild(alert);
+        
+        if (mobileContainer) {
+            const mobileAlert = document.createElement('div');
+            mobileAlert.className = 'mobile-alert-item out';
+            mobileAlert.innerHTML = `<strong>${product.name || product.nombre}</strong> - Sin stock`;
+            mobileContainer.appendChild(mobileAlert);
+        }
     });
     
     lowStockProducts.forEach(product => {
-        const item = document.createElement('div');
-        item.className = 'reminder-item';
-        item.innerHTML = `
-            <div class="reminder-date warning">Próximo</div>
-            <div class="reminder-text">${product.name || product.nombre} - Stock: ${product.stock} unidades</div>
-        `;
-        container.appendChild(item);
+        const alert = document.createElement('div');
+        alert.className = 'alert alert-warning';
+        alert.innerHTML = `<strong>${product.name || product.nombre}</strong> tiene stock bajo (${product.stock} unidades). Stock mínimo: ${product.min_stock || product.minStock || 0}`;
+        container.appendChild(alert);
+        
+        if (mobileContainer) {
+            const mobileAlert = document.createElement('div');
+            mobileAlert.className = 'mobile-alert-item low';
+            mobileAlert.innerHTML = `<strong>${product.name || product.nombre}</strong> - Stock bajo: ${product.stock} unidades`;
+            mobileContainer.appendChild(mobileAlert);
+        }
     });
 }
-
 // 30. Mostrar notificaciones
 function showNotification(message, type) {
     const existingNotifications = document.querySelectorAll('.notification');
@@ -2297,6 +2344,20 @@ window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado:', e.error);
     console.error('📝 En:', e.filename, 'línea:', e.lineno);
 });
+// En productos.js, al final de las funciones globales, agregar:
+window.syncProductData = function() {
+    if (typeof currentProducts !== 'undefined') {
+        updateStockAlerts();
+        updateInventoryStats();
+        updateSidebarStats();
+        
+        // Actualizar móvil si está abierto
+        const mobileSidebar = document.getElementById('mobileSidebar');
+        if (mobileSidebar && mobileSidebar.classList.contains('mobile-open')) {
+            updateMobileSidebar();
+        }
+    }
+};
 
 // =============================================================================
 // EXPORTACIÓN DE FUNCIONES GLOBALES
@@ -2304,6 +2365,7 @@ window.addEventListener('error', function(e) {
 
 // Hacer funciones disponibles globalmente para los onclick
 window.showTab = showTab;
+window.currentProducts = currentProducts;
 window.importCSV = importCSV;
 window.generateCSVTemplate = generateCSVTemplate;
 window.generateReport = generateReport;
@@ -2327,3 +2389,4 @@ window.fixInventoryTableStyles = fixInventoryTableStyles;
 window.forceRenderInventoryHistory = forceRenderInventoryHistory;
 window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
+
