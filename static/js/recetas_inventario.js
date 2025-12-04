@@ -48,8 +48,17 @@ async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`);
         
-        // Para endpoints que sabemos que pueden fallar, retornar estructura vacía
-        if (response && response.status === 500) {
+        // Realizar la solicitud primero
+        const response = await fetch(url, {
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            },
+            ...options
+        });
+
+        // Verificar el código de estado
+        if (response.status === 500) {
             console.log(`⚠️  API retornó 500 para ${url}, usando datos locales`);
             
             if (url.includes('/api/recipes') && !options.method) {
@@ -64,14 +73,6 @@ async function apiCall(url, options = {}) {
             
             throw new Error(`Error HTTP ${response.status}`);
         }
-        
-        const response = await fetch(url, {
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            },
-            ...options
-        });
 
         if (!response.ok) {
             const errorText = await response.text();
@@ -106,10 +107,14 @@ async function apiCall(url, options = {}) {
             };
         }
         
+        // Para historial, retornar array vacío
+        if (url.includes('/api/inventory/history')) {
+            return { success: true, history: [] };
+        }
+        
         throw error;
     }
 }
-
 // =============================================
 // CARGA DE DATOS DESDE LAS APIS
 // =============================================
