@@ -60,6 +60,8 @@ function setupEventListeners() {
             }, 100);
         });
     }
+
+     setupMateriaPrimaToggle();
     
     // Pestañas
     const tabs = document.querySelectorAll('.tab');
@@ -1590,23 +1592,48 @@ async function handleProductSubmit(e) {
         }
     }
     
+    // DETERMINAR SI ES MATERIA PRIMA
+    const isMateriaPrima = categoryName.toLowerCase().includes('materia') || 
+                          categoryName.toLowerCase().includes('materia prima') ||
+                          categoryName.toLowerCase().includes('materia-prima') ||
+                          categoryName.toLowerCase().includes('materiaprima') ||
+                          categoryName.toLowerCase().includes('insumo') ||
+                          categoryName.toLowerCase().includes('raw material');
+    
     const productData = {
-        name: document.getElementById('product-name').value.trim(),
-        price: parseFloat(document.getElementById('product-price').value),
-        stock: parseInt(document.getElementById('product-stock').value),
-        image_url: document.getElementById('product-image-url').value.trim(),
-        category: categoryName,
-        description: document.getElementById('product-description').value.trim()
+        nombre: document.getElementById('product-name').value.trim(),
+        precio: parseFloat(document.getElementById('product-price').value),
+        stock: parseFloat(document.getElementById('product-stock').value), // Usar parseFloat para decimales
+        min_stock: parseInt(document.getElementById('product-min-stock').value) || 0,
+        unidad: document.getElementById('product-unit').value,
+        categoria: categoryName,
+        descripcion: document.getElementById('product-description').value.trim(),
+        imagen_url: document.getElementById('product-image-url').value.trim(),
+        es_materia_prima: isMateriaPrima
     };
+    
+    // Si es materia prima, agregar campos adicionales
+    if (isMateriaPrima) {
+        productData.proveedor = document.getElementById('product-proveedor').value.trim();
+        productData.ubicacion = document.getElementById('product-ubicacion').value.trim();
+        productData.estado_pago = document.getElementById('product-estado-pago').value;
+        productData.notas = document.getElementById('product-notas').value.trim();
+    }
     
     console.log('📦 Datos del producto a enviar:', productData);
     
-    if (!productData.name || !productData.price || productData.stock === undefined) {
+    // Validaciones
+    if (!productData.nombre || !productData.precio || productData.stock === undefined) {
         showNotification('Complete los campos requeridos', 'error');
         return;
     }
     
-    if (productData.price <= 0) {
+    if (!productData.unidad) {
+        showNotification('Seleccione una unidad de medida', 'error');
+        return;
+    }
+    
+    if (productData.precio <= 0) {
         showNotification('El precio debe ser mayor a 0', 'error');
         return;
     }
@@ -1617,59 +1644,79 @@ async function handleProductSubmit(e) {
     }
     
     try {
-        let response;
+        let endpoint, method;
         
         if (editingProductId) {
-            // MODO EDICIÓN: Actualizar producto existente
+            // MODO EDICIÓN
+            endpoint = `/api/productos/${editingProductId}`;
+            method = 'PUT';
             console.log('✏️ Actualizando producto existente ID:', editingProductId);
-            
-            response = await fetch(`/api/products/${editingProductId}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
-            
-            const result = await response.json();
-            console.log('📨 Respuesta de actualización:', result);
-            
-            if (result.success) {
-                await loadProducts();
-                resetForm();
-                showNotification('Producto actualizado exitosamente', 'success');
-                editingProductId = null; // Resetear ID de edición
-            } else {
-                throw new Error(result.message || 'Error desconocido');
-            }
-            
         } else {
-            // MODO CREACIÓN: Crear nuevo producto
+            // MODO CREACIÓN
+            endpoint = '/api/productos';
+            method = 'POST';
             console.log('🆕 Creando nuevo producto:', productData);
-            
-            response = await fetch('/api/products', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(productData)
-            });
-            
-            const result = await response.json();
-            console.log('📨 Respuesta del servidor:', result);
-            
-            if (result.success) {
-                await loadProducts();
-                resetForm();
-                showNotification('Producto agregado exitosamente', 'success');
-            } else {
-                throw new Error(result.message || 'Error desconocido');
-            }
+        }
+        
+        // Enviar datos al backend - SIEMPRE a la tabla productos
+        const response = await fetch(endpoint, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(productData)
+        });
+        
+        const result = await response.json();
+        console.log('📨 Respuesta del servidor:', result);
+        
+        if (result.success) {
+            await loadProducts();
+            resetForm();
+            const message = editingProductId ? 
+                'Producto actualizado exitosamente' : 
+                'Producto agregado exitosamente';
+            showNotification(message, 'success');
+            editingProductId = null;
+        } else {
+            throw new Error(result.message || 'Error desconocido');
         }
         
     } catch (error) {
         console.error('Error al procesar producto:', error);
         showNotification('Error al procesar producto: ' + error.message, 'error');
+    }
+}
+
+// Agrega esto en la inicialización (setupEventListeners o DOMContentLoaded)
+function setupMateriaPrimaToggle() {
+    const categorySelect = document.getElementById('product-category');
+    const materiaPrimaFields = document.getElementById('materia-prima-fields');
+    
+    if (categorySelect && materiaPrimaFields) {
+        categorySelect.addEventListener('change', function() {
+            const selectedOption = this.options[this.selectedIndex];
+            const categoryName = selectedOption.text.toLowerCase();
+            
+            const isMateriaPrima = categoryName.includes('materia') || 
+                                  categoryName.includes('materia prima') ||
+                                  categoryName.includes('materia-prima') ||
+                                  categoryName.includes('materiaprima') ||
+                                  categoryName.includes('insumo') ||
+                                  categoryName.includes('raw material');
+            
+            if (isMateriaPrima) {
+                materiaPrimaFields.style.display = 'block';
+                // Hacer campos requeridos
+                document.getElementById('product-proveedor').required = true;
+                document.getElementById('product-ubicacion').required = true;
+            } else {
+                materiaPrimaFields.style.display = 'none';
+                // Quitar requerido
+                document.getElementById('product-proveedor').required = false;
+                document.getElementById('product-ubicacion').required = false;
+            }
+        });
     }
 }
 
@@ -1679,6 +1726,12 @@ function resetForm() {
     if (form) {
         form.reset();
         document.getElementById('product-total').value = '';
+        
+        // Ocultar campos de materia prima
+        const materiaPrimaFields = document.getElementById('materia-prima-fields');
+        if (materiaPrimaFields) {
+            materiaPrimaFields.style.display = 'none';
+        }
         
         // Restaurar botón a estado normal
         const submitButton = document.querySelector('#product-form button[type="submit"]');
@@ -1698,7 +1751,6 @@ function resetForm() {
         editingProductId = null;
     }
 }
-
 // 33. Funciones de edición y eliminación - CORREGIDAS
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
@@ -1714,24 +1766,45 @@ function editProduct(productId) {
     console.log('📋 Datos del producto a editar:', product);
     
     // Llenar el formulario con los datos del producto
-    document.getElementById('product-name').value = product.name || '';
-    document.getElementById('product-price').value = product.price || '';
+    document.getElementById('product-name').value = product.nombre || product.name || '';
+    document.getElementById('product-price').value = product.precio || product.price || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-image').value = product.image_url || '';
-    document.getElementById('product-description').value = product.description || '';
+    document.getElementById('product-min-stock').value = product.min_stock || '';
+    document.getElementById('product-unit').value = product.unidad || product.unit || '';
+    document.getElementById('product-image-url').value = product.imagen_url || product.image_url || '';
+    document.getElementById('product-description').value = product.descripcion || product.description || '';
+    
+    // Campos específicos de materia prima
+    if (product.es_materia_prima) {
+        document.getElementById('product-proveedor').value = product.proveedor || '';
+        document.getElementById('product-ubicacion').value = product.ubicacion || '';
+        document.getElementById('product-estado-pago').value = product.estado_pago || '';
+        document.getElementById('product-notas').value = product.notas || '';
+        
+        // Mostrar campos de materia prima
+        const materiaPrimaFields = document.getElementById('materia-prima-fields');
+        if (materiaPrimaFields) {
+            materiaPrimaFields.style.display = 'block';
+        }
+    }
     
     // Seleccionar la categoría correcta
     const categorySelect = document.getElementById('product-category');
-    if (product.category) {
-        // Buscar la categoría por nombre
+    const categoryName = product.categoria || product.category || '';
+    
+    if (categoryName) {
         const categoryOption = Array.from(categorySelect.options).find(
-            option => option.text === product.category
+            option => option.text === categoryName
         );
         if (categoryOption) {
             categorySelect.value = categoryOption.value;
-            console.log('✅ Categoría seleccionada para edición:', product.category);
+            console.log('✅ Categoría seleccionada para edición:', categoryName);
+            
+            // Activar el toggle de materia prima si es necesario
+            const event = new Event('change');
+            categorySelect.dispatchEvent(event);
         } else {
-            console.log('⚠️ Categoría no encontrada en el select:', product.category);
+            console.log('⚠️ Categoría no encontrada en el select:', categoryName);
             categorySelect.value = '';
         }
     } else {
@@ -1758,12 +1831,11 @@ function editProduct(productId) {
     // Guardar ID del producto en edición
     editingProductId = productId;
     
-    showNotification(`Editando producto: ${product.name} - Desplázate al formulario`, 'info');
+    showNotification(`Editando producto: ${product.nombre || product.name} - Desplázate al formulario`, 'info');
     
     // Desplazarse al formulario
     document.getElementById('product-form').scrollIntoView({ behavior: 'smooth' });
 }
-
 // Función para cancelar edición
 function cancelEdit() {
     resetForm();
@@ -2221,4 +2293,5 @@ window.fixInventoryTableStyles = fixInventoryTableStyles;
 window.forceRenderInventoryHistory = forceRenderInventoryHistory;
 window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
+
 
