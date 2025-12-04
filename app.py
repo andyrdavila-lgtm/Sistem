@@ -16240,56 +16240,6 @@ def debug_recipes():
             'error': str(e)
         }), 500
 
-# En tu archivo de rutas para productos
-@app.route('/api/productos', methods=['POST'])
-def create_producto():
-    try:
-        data = request.get_json()
-        
-        # Validar datos requeridos
-        required_fields = ['nombre', 'precio', 'stock', 'unidad']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
-        
-        # Insertar en la tabla productos
-        query = """
-            INSERT INTO productos 
-            (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima, 
-             ubicacion, proveedor, estado_pago, notas, imagen_url)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            RETURNING id
-        """
-        
-        params = (
-            data['nombre'],
-            data.get('categoria', 'General'),
-            float(data['precio']),
-            float(data['stock']),
-            data['unidad'],
-            int(data.get('min_stock', 0)),
-            bool(data.get('es_materia_prima', False)),
-            data.get('ubicacion', ''),
-            data.get('proveedor', ''),
-            data.get('estado_pago', ''),
-            data.get('notas', ''),
-            data.get('imagen_url', '')
-        )
-        
-        cursor.execute(query, params)
-        new_id = cursor.fetchone()[0]
-        conn.commit()
-        
-        return jsonify({
-            'success': True, 
-            'message': 'Producto creado exitosamente',
-            'id': new_id
-        })
-        
-    except Exception as e:
-        conn.rollback()
-        return jsonify({'success': False, 'message': str(e)}), 400
-
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(recipe_id):
@@ -21991,23 +21941,84 @@ def update_producto_api(product_id):
 @app.route('/api/products', methods=['POST'])
 @login_required
 def create_product():
-    """Crear un nuevo producto - ACEPTA CAMPOS EN ESPAÑOL"""
+    """Crear un nuevo producto - VERSIÓN FINAL CORREGIDA"""
     try:
-        client_id = current_user.client_id
+        print("=" * 60)
+        print("🎯 API: /api/products (POST) - VERSIÓN CORREGIDA")
+        print(f"👤 Usuario: {current_user.username} (ID: {current_user.id})")
+        print(f"🏢 Client ID: {current_user.client_id}")
+        
+        # Obtener datos JSON
         data = request.get_json()
+        print(f"📦 Datos recibidos: {data}")
+        print(f"📋 Tipo de datos: {type(data)}")
         
-        print(f"📝 Creando producto. Cliente: {client_id}, Datos: {data}")
+        if data is None:
+            print("❌ ERROR: No se recibieron datos JSON")
+            return jsonify({
+                'success': False, 
+                'message': 'No se recibieron datos JSON'
+            }), 400
         
-        # Validar datos requeridos - en ESPAÑOL
-        required_fields = ['nombre', 'precio', 'stock', 'unidad']
-        for field in required_fields:
-            if field not in data:
-                print(f"❌ Campo faltante: {field}")
-                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+        # Validar campos requeridos - en ESPAÑOL
+        print("🔍 Validando campos...")
         
-        # Obtener categoría
-        categoria = data.get('categoria', 'General')
-        print(f"🏷️ Categoría recibida: {categoria}")
+        # Convertir todos los nombres de campos a minúsculas para validación flexible
+        data_lower = {k.lower(): v for k, v in data.items()}
+        print(f"📦 Datos en minúsculas: {data_lower}")
+        
+        # Verificar campos requeridos (aceptando diferentes formatos)
+        errors = []
+        
+        # Verificar 'nombre' (acepta 'nombre', 'name')
+        if 'nombre' not in data_lower and 'name' not in data_lower:
+            errors.append("nombre")
+            print("❌ Campo 'nombre' faltante")
+        
+        # Verificar 'precio' (acepta 'precio', 'price')
+        if 'precio' not in data_lower and 'price' not in data_lower:
+            errors.append("precio")
+            print("❌ Campo 'precio' faltante")
+        
+        # Verificar 'stock'
+        if 'stock' not in data_lower:
+            errors.append("stock")
+            print("❌ Campo 'stock' faltante")
+        
+        # Verificar 'unidad' (acepta 'unidad', 'unit')
+        if 'unidad' not in data_lower and 'unit' not in data_lower:
+            errors.append("unidad")
+            print("❌ Campo 'unidad' faltante")
+        
+        if errors:
+            error_msg = f'Campos requeridos faltantes: {", ".join(errors)}'
+            print(f"❌ ERROR DE VALIDACIÓN: {error_msg}")
+            return jsonify({
+                'success': False, 
+                'message': error_msg,
+                'received_data': data,
+                'lowercase_data': data_lower
+            }), 400
+        
+        print("✅ Validación pasada correctamente")
+        
+        # Obtener valores (usando nombres en español)
+        nombre = data_lower.get('nombre') or data_lower.get('name')
+        precio = data_lower.get('precio') or data_lower.get('price')
+        stock = data_lower.get('stock')
+        unidad = data_lower.get('unidad') or data_lower.get('unit')
+        categoria = data_lower.get('categoria') or data_lower.get('category') or 'General'
+        descripcion = data_lower.get('descripcion') or data_lower.get('description') or ''
+        imagen_url = data_lower.get('imagen_url') or data_lower.get('image_url') or ''
+        min_stock = int(data_lower.get('min_stock', 0))
+        
+        print(f"📝 Datos procesados:")
+        print(f"   Nombre: {nombre}")
+        print(f"   Precio: {precio}")
+        print(f"   Stock: {stock}")
+        print(f"   Unidad: {unidad}")
+        print(f"   Categoría: {categoria}")
+        print(f"   Stock Mínimo: {min_stock}")
         
         # Determinar si es materia prima basado en la categoría
         categoria_lower = categoria.lower()
@@ -22021,11 +22032,17 @@ def create_product():
         
         print(f"🔍 Es materia prima: {es_materia_prima}")
         
+        from sqlalchemy import text
+        
         if es_materia_prima:
-            # Guardar en tabla 'productos'
-            print(f"🏭 Guardando como MATERIA PRIMA en tabla 'productos'")
+            print("🏭 Guardando en tabla 'productos' (materia prima)")
             
-            from sqlalchemy import text
+            # Campos adicionales para materia prima
+            ubicacion = data_lower.get('ubicacion') or ''
+            proveedor = data_lower.get('proveedor') or ''
+            estado_pago = data_lower.get('estado_pago') or ''
+            notas = data_lower.get('notas') or ''
+            
             query = text("""
                 INSERT INTO productos 
                 (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima,
@@ -22036,45 +22053,42 @@ def create_product():
             """)
             
             params = {
-                'nombre': data['nombre'],
+                'nombre': nombre,
                 'categoria': categoria,
-                'precio': float(data['precio']),
-                'stock': float(data['stock']),
-                'unidad': data['unidad'],
-                'min_stock': int(data.get('min_stock', 0)),
+                'precio': float(precio),
+                'stock': float(stock),
+                'unidad': unidad,
+                'min_stock': min_stock,
                 'es_materia_prima': True,
-                'ubicacion': data.get('ubicacion', ''),
-                'proveedor': data.get('proveedor', ''),
-                'estado_pago': data.get('estado_pago', ''),
-                'notas': data.get('notas', ''),
-                'imagen_url': data.get('imagen_url', ''),
-                'client_id': client_id
+                'ubicacion': ubicacion,
+                'proveedor': proveedor,
+                'estado_pago': estado_pago,
+                'notas': notas,
+                'imagen_url': imagen_url,
+                'client_id': current_user.client_id
             }
             
-            print(f"📦 Parámetros para tabla 'productos': {params}")
-            
+            print(f"📦 Ejecutando INSERT en 'productos'")
             result = db.session.execute(query, params)
             new_id = result.fetchone()[0]
             db.session.commit()
             
             print(f"✅ Materia prima creada con ID: {new_id}")
+            print("=" * 60)
             
             return jsonify({
                 'success': True, 
-                'message': 'Materia prima creada exitosamente en tabla productos',
+                'message': 'Materia prima creada exitosamente',
                 'id': new_id,
                 'table': 'productos'
             })
             
         else:
-            # Guardar en tabla 'products'
-            print(f"📦 Guardando como PRODUCTO NORMAL en tabla 'products'")
-            
-            from sqlalchemy import text
+            print("📦 Guardando en tabla 'products' (producto normal)")
             
             # Generar código y SKU automáticos
             count_query = text("SELECT COUNT(*) FROM products WHERE client_id = :client_id")
-            count = db.session.execute(count_query, {'client_id': client_id}).scalar() or 0
+            count = db.session.execute(count_query, {'client_id': current_user.client_id}).scalar() or 0
             
             code = f"PROD-{str(count + 1).zfill(6)}"
             sku = f"SKU-{str(count + 1).zfill(8)}"
@@ -22091,44 +22105,47 @@ def create_product():
             """)
             
             params = {
-                'name': data['nombre'],
-                'description': data.get('descripcion', ''),
-                'price': float(data['precio']),
-                'stock': float(data['stock']),
-                'image_url': data.get('imagen_url', ''),
+                'name': nombre,
+                'description': descripcion,
+                'price': float(precio),
+                'stock': float(stock),
+                'image_url': imagen_url,
                 'category': categoria,
-                'low_stock_threshold': int(data.get('min_stock', 0)),
-                'unit': data['unidad'],
+                'low_stock_threshold': min_stock,
+                'unit': unidad,
                 'sku': sku,
                 'code': code,
                 'brand': 'General',
                 'is_active': True,
-                'client_id': client_id,
+                'client_id': current_user.client_id,
                 'created_by': current_user.id
             }
             
-            print(f"📦 Parámetros para tabla 'products': {params}")
-            
+            print(f"📦 Ejecutando INSERT en 'products'")
             result = db.session.execute(query, params)
             new_id = result.fetchone()[0]
             db.session.commit()
             
             print(f"✅ Producto normal creado con ID: {new_id}, Código: {code}, SKU: {sku}")
+            print("=" * 60)
             
             return jsonify({
                 'success': True, 
-                'message': 'Producto creado exitosamente en tabla products',
+                'message': 'Producto creado exitosamente',
                 'id': new_id,
                 'table': 'products'
             })
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando producto: {str(e)}")
+        print(f"❌ ERROR CRÍTICO en create_product: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'success': False, 'message': f'Error del servidor: {str(e)}'}), 400
-        
+        print("=" * 60)
+        return jsonify({
+            'success': False, 
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500        
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -25202,6 +25219,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
