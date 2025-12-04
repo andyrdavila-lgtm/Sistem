@@ -113,15 +113,22 @@
                                     <tr>
                                         <th>Producto</th>
                                         <th>Ingredientes</th>
-                                        <th>Tiempo Prep.</th>
+                                        <th>Costo Estimado</th>
                                         <th>Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody id="recipes-body">
                                     <tr>
                                         <td>Pizza Margarita</td>
-                                        <td>5 ingredientes</td>
-                                        <td>25 min</td>
+                                        <td>
+                                            <div class="ingredient-summary">
+                                                <span class="ingredient-count">5 ingredientes</span>
+                                                <div class="ingredient-details">
+                                                    Harina (500g), Queso Mozzarella (200g), Salsa Tomate (150ml), Albahaca (10g), Aceite de Oliva (30ml)
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>$4.75</td>
                                         <td>
                                             <button class="action-btn primary">Editar</button>
                                             <button class="action-btn danger">Eliminar</button>
@@ -129,8 +136,15 @@
                                     </tr>
                                     <tr>
                                         <td>Hamburguesa Clásica</td>
-                                        <td>8 ingredientes</td>
-                                        <td>15 min</td>
+                                        <td>
+                                            <div class="ingredient-summary">
+                                                <span class="ingredient-count">8 ingredientes</span>
+                                                <div class="ingredient-details">
+                                                    Carne Molida (200g), Pan de Hamburguesa (1 unidad), Queso Cheddar (50g), Lechuga (30g), Tomate (50g), Cebolla (30g), Salsa Especial (20ml), Tocino (2 tiras)
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>$6.20</td>
                                         <td>
                                             <button class="action-btn primary">Editar</button>
                                             <button class="action-btn danger">Eliminar</button>
@@ -138,8 +152,15 @@
                                     </tr>
                                     <tr>
                                         <td>Ensalada César</td>
-                                        <td>6 ingredientes</td>
-                                        <td>10 min</td>
+                                        <td>
+                                            <div class="ingredient-summary">
+                                                <span class="ingredient-count">6 ingredientes</span>
+                                                <div class="ingredient-details">
+                                                    Lechuga Romana (150g), Pollo Asado (100g), Crutones (30g), Queso Parmesano (20g), Salsa César (50ml), Limón (1/2 unidad)
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>$5.45</td>
                                         <td>
                                             <button class="action-btn primary">Editar</button>
                                             <button class="action-btn danger">Eliminar</button>
@@ -382,5 +403,3 @@
     <script src="{{ url_for('static', filename='js/recetas_inventario.js') }}"></script>
 
 {% endblock %}
-
-
