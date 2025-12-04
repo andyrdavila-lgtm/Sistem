@@ -16032,32 +16032,34 @@ def get_recipes():
         query = text("""
             SELECT 
                 p.id as product_id,
-                p.name as product_name,
-                p.description as product_description,
-                p.price as product_price,
+                p.nombre as product_name,
+                p.categoria as product_category,
+                p.precio as product_price,
                 COUNT(DISTINCT r.ingredient_id) as ingredient_count,
                 MIN(r.created_at) as created_at
             FROM recipes r
-            JOIN products p ON r.product_id = p.id
-            GROUP BY p.id, p.name, p.description, p.price
-            ORDER BY p.name
+            JOIN productos p ON r.product_id = p.id
+            WHERE p.es_materia_prima = false OR p.es_materia_prima IS NULL
+            GROUP BY p.id, p.nombre, p.categoria, p.precio
+            ORDER BY p.nombre
         """)
         
         result = db.session.execute(query)
         
         recipes_list = []
         for row in result:
-            # Para cada producto, obtener sus ingredientes
+            # Para cada producto, obtener sus ingredientes (materias primas)
             ing_query = text("""
                 SELECT 
                     r.id,
                     r.ingredient_id,
-                    i.name as ingredient_name,
-                    i.category as ingredient_category,
+                    mp.nombre as ingredient_name,
+                    mp.categoria as ingredient_category,
+                    mp.precio as ingredient_price,
                     r.quantity,
                     r.unit
                 FROM recipes r
-                LEFT JOIN products i ON r.ingredient_id = i.id
+                LEFT JOIN productos mp ON r.ingredient_id = mp.id
                 WHERE r.product_id = :product_id
             """)
             
@@ -16068,9 +16070,9 @@ def get_recipes():
             ingredients = []
             total_cost = 0
             for ing in ingredients_result:
-                # Calcular costo aproximado (asumiendo que el producto tiene precio)
-                # Necesitas ajustar según tu lógica de negocio
-                cost = ing.quantity * 1.0  # Ajusta esto según el precio real del ingrediente
+                # Calcular costo basado en el precio del ingrediente y la cantidad
+                ingredient_price = ing.ingredient_price or 0
+                cost = ing.quantity * ingredient_price
                 total_cost += cost
                 
                 ingredients.append({
@@ -16084,12 +16086,13 @@ def get_recipes():
                 })
             
             recipes_list.append({
-                'id': row.product_id,  # Usamos product_id como ID de receta temporalmente
+                'id': row.product_id,
                 'name': row.product_name,
-                'description': row.product_description,
+                'category': row.product_category,
                 'product_id': row.product_id,
                 'product_name': row.product_name,
                 'cost_price': total_cost,
+                'sale_price': row.product_price,
                 'ingredient_count': row.ingredient_count,
                 'ingredients': ingredients,
                 'created_at': row.created_at.isoformat() if row.created_at else None
@@ -16102,7 +16105,8 @@ def get_recipes():
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
-        }), 500        
+        }), 500
+        
 @app.route('/api/recipes', methods=['POST'])
 @login_required
 def create_recipe():
@@ -16156,42 +16160,78 @@ def create_recipe():
 def debug_recipes():
     """Endpoint para depurar problemas con recetas"""
     try:
-        # Verificar estructura de la tabla
-        columns_query = text("""
+        # Verificar estructura de las tablas
+        # Tabla recipes
+        recipes_columns_query = text("""
             SELECT column_name, data_type, is_nullable 
             FROM information_schema.columns 
             WHERE table_name = 'recipes'
             ORDER BY ordinal_position
         """)
         
-        columns_result = db.session.execute(columns_query)
-        columns = []
-        for row in columns_result:
-            columns.append({
+        recipes_columns_result = db.session.execute(recipes_columns_query)
+        recipes_columns = []
+        for row in recipes_columns_result:
+            recipes_columns.append({
                 'name': row[0],
                 'type': row[1],
                 'nullable': row[2]
             })
         
-        # Contar recetas (productos únicos)
-        count_query = text("SELECT COUNT(DISTINCT product_id) FROM recipes")
+        # Tabla productos
+        productos_columns_query = text("""
+            SELECT column_name, data_type, is_nullable 
+            FROM information_schema.columns 
+            WHERE table_name = 'productos'
+            ORDER BY ordinal_position
+        """)
+        
+        productos_columns_result = db.session.execute(productos_columns_query)
+        productos_columns = []
+        for row in productos_columns_result:
+            productos_columns.append({
+                'name': row[0],
+                'type': row[1],
+                'nullable': row[2]
+            })
+        
+        # Contar recetas (productos únicos que no son materia prima)
+        count_query = text("""
+            SELECT COUNT(DISTINCT r.product_id) 
+            FROM recipes r
+            JOIN productos p ON r.product_id = p.id
+            WHERE p.es_materia_prima = false OR p.es_materia_prima IS NULL
+        """)
         count_result = db.session.execute(count_query).fetchone()
         recipe_count = count_result[0] if count_result else 0
         
-        # Contar relaciones ingrediente-producto
-        total_relations_query = text("SELECT COUNT(*) FROM recipes")
-        total_relations_result = db.session.execute(total_relations_query).fetchone()
-        total_relations = total_relations_result[0] if total_relations_result else 0
+        # Contar materias primas
+        raw_materials_query = text("""
+            SELECT COUNT(*) FROM productos WHERE es_materia_prima = true
+        """)
+        raw_materials_result = db.session.execute(raw_materials_query).fetchone()
+        raw_materials_count = raw_materials_result[0] if raw_materials_result else 0
         
         return jsonify({
             'success': True,
             'debug_info': {
-                'table_name': 'recipes',
-                'table_type': 'relación producto-ingrediente',
-                'recipe_count': recipe_count,
-                'total_relations': total_relations,
-                'columns': columns,
-                'note': 'Esta tabla almacena las relaciones entre productos e ingredientes'
+                'tables': {
+                    'recipes': {
+                        'name': 'recipes',
+                        'type': 'relación producto-ingrediente',
+                        'columns': recipes_columns
+                    },
+                    'productos': {
+                        'name': 'productos',
+                        'type': 'productos y materias primas',
+                        'columns': productos_columns
+                    }
+                },
+                'counts': {
+                    'recipes': recipe_count,
+                    'raw_materials': raw_materials_count,
+                    'total_products': 'Ver /api/products'
+                }
             }
         })
     except Exception as e:
@@ -16199,6 +16239,144 @@ def debug_recipes():
             'success': False,
             'error': str(e)
         }), 500
+
+@products_bp.route('/api/products', methods=['GET'])
+def get_all_products():
+    try:
+        # Solo consultar la tabla productos
+        query = """
+            SELECT id, nombre, categoria, precio, stock, unidad, 
+                   min_stock, es_materia_prima, ubicacion, proveedor,
+                   estado_pago, notas, imagen_url, created_at
+            FROM productos
+            ORDER BY nombre
+        """
+        
+        cursor.execute(query)
+        productos = cursor.fetchall()
+        
+        # Convertir a lista de diccionarios
+        productos_list = []
+        for p in productos:
+            productos_list.append({
+                'id': p[0],
+                'nombre': p[1],
+                'categoria': p[2],
+                'precio': float(p[3]) if p[3] else 0,
+                'stock': float(p[4]) if p[4] else 0,
+                'unidad': p[5],
+                'min_stock': p[6] or 0,
+                'es_materia_prima': p[7] or False,
+                'ubicacion': p[8] or '',
+                'proveedor': p[9] or '',
+                'estado_pago': p[10] or '',
+                'notas': p[11] or '',
+                'imagen_url': p[12] or '',
+                'created_at': p[13].isoformat() if p[13] else None
+            })
+        
+        return jsonify({'success': True, 'products': productos_list})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+# En tu archivo de rutas para productos
+@products_bp.route('/api/productos', methods=['POST'])
+def create_producto():
+    try:
+        data = request.get_json()
+        
+        # Validar datos requeridos
+        required_fields = ['nombre', 'precio', 'stock', 'unidad']
+        for field in required_fields:
+            if field not in data:
+                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
+        
+        # Insertar en la tabla productos
+        query = """
+            INSERT INTO productos 
+            (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima, 
+             ubicacion, proveedor, estado_pago, notas, imagen_url)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+        """
+        
+        params = (
+            data['nombre'],
+            data.get('categoria', 'General'),
+            float(data['precio']),
+            float(data['stock']),
+            data['unidad'],
+            int(data.get('min_stock', 0)),
+            bool(data.get('es_materia_prima', False)),
+            data.get('ubicacion', ''),
+            data.get('proveedor', ''),
+            data.get('estado_pago', ''),
+            data.get('notas', ''),
+            data.get('imagen_url', '')
+        )
+        
+        cursor.execute(query, params)
+        new_id = cursor.fetchone()[0]
+        conn.commit()
+        
+        return jsonify({
+            'success': True, 
+            'message': 'Producto creado exitosamente',
+            'id': new_id
+        })
+        
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+@products_bp.route('/api/productos/<int:product_id>', methods=['PUT'])
+def update_producto(product_id):
+    try:
+        data = request.get_json()
+        
+        # Actualizar en la tabla productos
+        query = """
+            UPDATE productos 
+            SET nombre = %s, 
+                categoria = %s, 
+                precio = %s, 
+                stock = %s, 
+                unidad = %s, 
+                min_stock = %s, 
+                es_materia_prima = %s,
+                ubicacion = %s,
+                proveedor = %s,
+                estado_pago = %s,
+                notas = %s,
+                imagen_url = %s
+            WHERE id = %s
+        """
+        
+        params = (
+            data['nombre'],
+            data.get('categoria', 'General'),
+            float(data['precio']),
+            float(data['stock']),
+            data['unidad'],
+            int(data.get('min_stock', 0)),
+            bool(data.get('es_materia_prima', False)),
+            data.get('ubicacion', ''),
+            data.get('proveedor', ''),
+            data.get('estado_pago', ''),
+            data.get('notas', ''),
+            data.get('imagen_url', ''),
+            product_id
+        )
+        
+        cursor.execute(query, params)
+        conn.commit()
+        
+        return jsonify({'success': True, 'message': 'Producto actualizado exitosamente'})
+        
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
         
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
@@ -21506,84 +21684,109 @@ def delete_product_category(category_id):
 @app.route('/api/products', methods=['GET'])
 @login_required
 def get_products():
-    """Obtener productos del cliente - VERSIÓN CORREGIDA"""
     try:
-        print("🔍 Solicitando productos...")
+        # Obtener todos los productos
+        query = text("""
+            SELECT 
+                id,
+                nombre as name,
+                categoria as category,
+                precio as price,
+                stock,
+                unidad as unit,
+                min_stock as low_stock_threshold,
+                es_materia_prima as is_raw_material,
+                ubicacion as location,
+                proveedor as supplier,
+                estado_pago as payment_status,
+                notas as notes,
+                created_at
+            FROM productos
+            ORDER BY nombre
+        """)
         
-        if not current_user.client_id:
-            return jsonify({
-                'success': False,
-                'message': 'Usuario no asociado a un cliente'
-            }), 400
+        result = db.session.execute(query)
         
-        client_id = current_user.client_id
+        products = []
+        for row in result:
+            products.append({
+                'id': row.id,
+                'name': row.name,
+                'category': row.category,
+                'price': float(row.price) if row.price else 0.0,
+                'stock': float(row.stock) if row.stock else 0.0,
+                'unit': row.unit,
+                'low_stock_threshold': row.low_stock_threshold or 5,
+                'is_raw_material': row.is_raw_material or False,
+                'location': row.location,
+                'supplier': row.supplier,
+                'payment_status': row.payment_status,
+                'notes': row.notes,
+                'created_at': row.created_at.isoformat() if row.created_at else None
+            })
         
-        # Verificar si se solicitan productos disponibles para menú
-        available_for_menu = request.args.get('available_for_menu', 'false').lower() == 'true'
+        return jsonify({'success': True, 'products': products})
+    
+    except Exception as e:
+        print(f"❌ Error en get_products: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+@app.route('/api/products', methods=['POST'])
+@login_required
+def create_product():
+    try:
+        data = request.json
         
-        print(f"📦 Cliente ID: {client_id}, Available for menu: {available_for_menu}")
-
-        # Consulta base - CORREGIDA: usar solo columnas existentes
-        query = Product.query.filter_by(
-            client_id=client_id,
-            is_active=True
-        )
+        # Validar datos requeridos
+        if not data.get('name'):
+            return jsonify({'success': False, 'message': 'El nombre del producto es requerido'}), 400
         
-        if available_for_menu:
-            try:
-                # Obtener productos que no están en el menú
-                products_in_menu = db.session.query(MenuItem.product_id).filter(
-                    MenuItem.client_id == client_id
-                ).subquery()
-                
-                query = query.filter(~Product.id.in_(products_in_menu))
-                print("✅ Filtro de menú aplicado")
-            except Exception as menu_error:
-                print(f"⚠️ Error aplicando filtro de menú: {str(menu_error)}")
-                # Continuar sin el filtro si hay error
-                pass
+        # Insertar producto
+        insert_query = text("""
+            INSERT INTO productos (
+                nombre, categoria, precio, stock, unidad, 
+                min_stock, es_materia_prima, ubicacion, 
+                proveedor, estado_pago, notas, created_at
+            ) VALUES (
+                :nombre, :categoria, :precio, :stock, :unidad,
+                :min_stock, :es_materia_prima, :ubicacion,
+                :proveedor, :estado_pago, :notas, NOW()
+            )
+            RETURNING id
+        """)
         
-        products = query.order_by(Product.name).all()
-        print(f"✅ Productos encontrados: {len(products)}")
+        result = db.session.execute(insert_query, {
+            'nombre': data.get('name'),
+            'categoria': data.get('category', ''),
+            'precio': data.get('price', 0),
+            'stock': data.get('stock', 0),
+            'unidad': data.get('unit', 'unidad'),
+            'min_stock': data.get('low_stock_threshold', 5),
+            'es_materia_prima': data.get('is_raw_material', False),
+            'ubicacion': data.get('location', ''),
+            'proveedor': data.get('supplier', ''),
+            'estado_pago': data.get('payment_status', 'Pendiente'),
+            'notas': data.get('notes', '')
+        })
         
-        products_data = []
-        for product in products:
-            try:
-                # CORREGIDO: Usar solo campos existentes
-                product_data = {
-                    'id': product.id,
-                    'name': product.name,
-                    'description': product.description or '',
-                    'price': float(product.price) if product.price else 0,
-                    'stock': product.stock or 0,
-                    'image_url': product.image_url or '',
-                    'category': product.category or '',
-                    'low_stock_threshold': product.low_stock_threshold or 0,
-                    'is_active': bool(product.is_active),
-                    'created_by': product.created_by,
-                    'created_at': product.created_at.isoformat() if product.created_at else None,
-                    'updated_at': product.updated_at.isoformat() if product.updated_at else None
-                }
-                products_data.append(product_data)
-                
-            except Exception as product_error:
-                print(f"❌ Error procesando producto {product.id}: {str(product_error)}")
-                continue
+        product_id = result.fetchone()[0]
+        db.session.commit()
         
         return jsonify({
-            'success': True,
-            'products': products_data
+            'success': True, 
+            'product_id': product_id,
+            'message': 'Producto creado exitosamente'
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo productos: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        db.session.rollback()
+        print(f"❌ Error en create_product: {str(e)}")
         return jsonify({
             'success': False,
-            'message': f'Error al obtener productos: {str(e)}'
+            'message': f'Error al crear producto: {str(e)}'
         }), 500
-
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -24657,6 +24860,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
