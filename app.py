@@ -21877,39 +21877,43 @@ def get_all_products_with_materia_prima():
         
 @app.route('/api/products/<int:product_id>', methods=['PUT'])
 @login_required
-def update_product(product_id):
-    """Actualizar producto en tabla 'products'"""
+def update_product_api(product_id):
+    """Actualizar producto en tabla 'products' - ACEPTA CAMPOS EN ESPAÑOL"""
     try:
         client_id = current_user.client_id
         data = request.get_json()
         
+        print(f"✏️ Actualizando producto {product_id}. Cliente: {client_id}, Datos: {data}")
+        
+        from sqlalchemy import text
+        
         query = text("""
             UPDATE products 
             SET name = :name, 
-                sku = :sku,
+                description = :description,
                 price = :price, 
-                category = :category, 
-                description = :description, 
                 stock = :stock, 
-                min_stock = :min_stock,
-                unit = :unit,
-                image_url = :image_url
+                image_url = :image_url, 
+                category = :category, 
+                low_stock_threshold = :min_stock,
+                unit = :unit
             WHERE id = :id AND client_id = :client_id
         """)
         
         params = {
             'id': product_id,
             'client_id': client_id,
-            'name': data['nombre'],
-            'sku': data.get('sku', ''),
-            'price': float(data['precio']),
-            'category': data.get('categoria', 'General'),
+            'name': data.get('nombre', ''),
             'description': data.get('descripcion', ''),
-            'stock': float(data['stock']),
+            'price': float(data.get('precio', 0)),
+            'stock': float(data.get('stock', 0)),
+            'image_url': data.get('imagen_url', ''),
+            'category': data.get('categoria', 'General'),
             'min_stock': int(data.get('min_stock', 0)),
-            'unit': data['unidad'],
-            'image_url': data.get('imagen_url', '')
+            'unit': data.get('unidad', 'unidad')
         }
+        
+        print(f"📦 Parámetros de actualización: {params}")
         
         result = db.session.execute(query, params)
         db.session.commit()
@@ -21924,13 +21928,18 @@ def update_product(product_id):
         print(f"❌ Error actualizando producto: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 400
 
+
 @app.route('/api/productos/<int:product_id>', methods=['PUT'])
 @login_required
-def update_producto(product_id):
-    """Actualizar materia prima en tabla 'productos'"""
+def update_producto_api(product_id):
+    """Actualizar materia prima en tabla 'productos' - ACEPTA CAMPOS EN ESPAÑOL"""
     try:
         client_id = current_user.client_id
         data = request.get_json()
+        
+        print(f"✏️ Actualizando materia prima {product_id}. Cliente: {client_id}, Datos: {data}")
+        
+        from sqlalchemy import text
         
         query = text("""
             UPDATE productos 
@@ -21951,11 +21960,11 @@ def update_producto(product_id):
         params = {
             'id': product_id,
             'client_id': client_id,
-            'nombre': data['nombre'],
+            'nombre': data.get('nombre', ''),
             'categoria': data.get('categoria', 'General'),
-            'precio': float(data['precio']),
-            'stock': float(data['stock']),
-            'unidad': data['unidad'],
+            'precio': float(data.get('precio', 0)),
+            'stock': float(data.get('stock', 0)),
+            'unidad': data.get('unidad', 'unidad'),
             'min_stock': int(data.get('min_stock', 0)),
             'ubicacion': data.get('ubicacion', ''),
             'proveedor': data.get('proveedor', ''),
@@ -21963,6 +21972,8 @@ def update_producto(product_id):
             'notas': data.get('notas', ''),
             'imagen_url': data.get('imagen_url', '')
         }
+        
+        print(f"📦 Parámetros de actualización: {params}")
         
         result = db.session.execute(query, params)
         db.session.commit()
@@ -21980,21 +21991,23 @@ def update_producto(product_id):
 @app.route('/api/products', methods=['POST'])
 @login_required
 def create_product():
-    """Crear un nuevo producto - CORREGIDO"""
+    """Crear un nuevo producto - ACEPTA CAMPOS EN ESPAÑOL"""
     try:
         client_id = current_user.client_id
         data = request.get_json()
         
-        print(f"📝 Creando producto para cliente {client_id}: {data.get('nombre', 'Sin nombre')}")
+        print(f"📝 Creando producto. Cliente: {client_id}, Datos: {data}")
         
-        # Validar datos requeridos
+        # Validar datos requeridos - en ESPAÑOL
         required_fields = ['nombre', 'precio', 'stock', 'unidad']
         for field in required_fields:
             if field not in data:
+                print(f"❌ Campo faltante: {field}")
                 return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
         
         # Obtener categoría
         categoria = data.get('categoria', 'General')
+        print(f"🏷️ Categoría recibida: {categoria}")
         
         # Determinar si es materia prima basado en la categoría
         categoria_lower = categoria.lower()
@@ -22006,10 +22019,13 @@ def create_product():
             'raw material' in categoria_lower
         )
         
+        print(f"🔍 Es materia prima: {es_materia_prima}")
+        
         if es_materia_prima:
             # Guardar en tabla 'productos'
             print(f"🏭 Guardando como MATERIA PRIMA en tabla 'productos'")
             
+            from sqlalchemy import text
             query = text("""
                 INSERT INTO productos 
                 (nombre, categoria, precio, stock, unidad, min_stock, es_materia_prima,
@@ -22035,9 +22051,13 @@ def create_product():
                 'client_id': client_id
             }
             
+            print(f"📦 Parámetros para tabla 'productos': {params}")
+            
             result = db.session.execute(query, params)
             new_id = result.fetchone()[0]
             db.session.commit()
+            
+            print(f"✅ Materia prima creada con ID: {new_id}")
             
             return jsonify({
                 'success': True, 
@@ -22050,11 +22070,9 @@ def create_product():
             # Guardar en tabla 'products'
             print(f"📦 Guardando como PRODUCTO NORMAL en tabla 'products'")
             
-            # Generar código y SKU automáticos
-            from datetime import datetime
-            import random
+            from sqlalchemy import text
             
-            # Contar productos para generar código secuencial
+            # Generar código y SKU automáticos
             count_query = text("SELECT COUNT(*) FROM products WHERE client_id = :client_id")
             count = db.session.execute(count_query, {'client_id': client_id}).scalar() or 0
             
@@ -22083,17 +22101,19 @@ def create_product():
                 'unit': data['unidad'],
                 'sku': sku,
                 'code': code,
-                'brand': data.get('marca', 'General'),
+                'brand': 'General',
                 'is_active': True,
                 'client_id': client_id,
                 'created_by': current_user.id
             }
             
+            print(f"📦 Parámetros para tabla 'products': {params}")
+            
             result = db.session.execute(query, params)
             new_id = result.fetchone()[0]
             db.session.commit()
             
-            print(f"✅ Producto creado con ID: {new_id}, Código: {code}, SKU: {sku}")
+            print(f"✅ Producto normal creado con ID: {new_id}, Código: {code}, SKU: {sku}")
             
             return jsonify({
                 'success': True, 
@@ -22107,7 +22127,8 @@ def create_product():
         print(f"❌ Error creando producto: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'success': False, 'message': str(e)}), 400
+        return jsonify({'success': False, 'message': f'Error del servidor: {str(e)}'}), 400
+        
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -25181,6 +25202,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
