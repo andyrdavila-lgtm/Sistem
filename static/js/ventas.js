@@ -205,6 +205,10 @@ async function loadInitialData() {
         console.log('📥 Cargando datos iniciales...');
         showLoadingState();
         
+        // Pre-cargar datos del usuario
+        console.log('👤 Cargando datos del usuario...');
+        await getAuthenticatedClientId(); // Esto cargará y cacheará los datos
+        
         // Inicializar tablas si es necesario (manejar como opcional)
         const tablesResult = await initializeSalesTables();
         if (tablesResult && tablesResult.success) {
@@ -553,10 +557,109 @@ function updateStatsDisplay() {
 }
 
 // =============================================
+// FUNCIÓN HANDLE ORDER SUBMIT CORREGIDA
+// =============================================
+
+async function handleOrderSubmit(e) {
+    e.preventDefault();
+    
+    try {
+        // Validaciones iniciales
+        if (currentSalesState.currentOrder.items.length === 0) {
+            showNotification('Agrega al menos un producto al pedido', 'error');
+            return;
+        }
+
+        // Obtener y validar elementos del formulario
+        const getRequiredElement = (id) => {
+            const element = document.getElementById(id);
+            if (!element) throw new Error(`Elemento del formulario no encontrado: ${id}`);
+            return element;
+        };
+
+        const customerName = getRequiredElement('customer-name');
+        const customerPhone = getRequiredElement('customer-phone');
+        const deliveryAddress = getRequiredElement('delivery-address');
+        const paymentMethod = getRequiredElement('payment-method');
+        const tableNumber = document.getElementById('table-number'); // Opcional
+
+        // Validar valores
+        if (!customerName.value.trim() || !customerPhone.value.trim() || 
+            !deliveryAddress.value.trim() || !paymentMethod.value.trim()) {
+            showNotification('Completa todos los campos requeridos', 'error');
+            return;
+        }
+
+        // OBTENER EL USER_ID Y CLIENT_ID DEL USUARIO AUTENTICADO
+        const userId = getAuthenticatedUserId();
+        const clientId = await getAuthenticatedClientId(); // Ahora es async
+        
+        console.log('👤 IDs obtenidos:', { userId, clientId });
+        
+        if (!userId) {
+            showNotification('Error: No se pudo identificar al usuario. Vuelve a iniciar sesión.', 'error');
+            return;
+        }
+
+        // Preparar datos para enviar - INCLUIR USER_ID Y CLIENT_ID
+        const orderData = {
+            customer_name: customerName.value.trim(),
+            customer_phone: customerPhone.value.trim(),
+            delivery_address: deliveryAddress.value.trim(),
+            table_number: tableNumber ? tableNumber.value : null,
+            payment_method: paymentMethod.value,
+            total: currentSalesState.currentOrder.total,
+            user_id: userId,
+            client_id: clientId,
+            items: currentSalesState.currentOrder.items.map(item => ({
+                product_id: item.product.id,
+                quantity: item.quantity,
+                price: item.product.price,
+                product_name: item.product.name
+            }))
+        };
+
+        console.log('📤 Enviando pedido al servidor:', orderData);
+
+        // Enviar pedido al backend
+        const result = await apiCall('/api/orders', {
+            method: 'POST',
+            body: JSON.stringify(orderData)
+        });
+
+        if (result.success) {
+            showNotification('✅ Pedido creado exitosamente', 'success');
+            resetOrderForm();
+            
+            // Recargar datos actualizados
+            await Promise.allSettled([
+                loadOrdersFromBackend(),
+                loadSalesStats()
+            ]);
+            
+            // Actualizar estadísticas de hoy específicamente
+            updateTodayStats();
+            
+            renderRecentOrders();
+            updateOrderCounters();
+            
+            // Actualizar estadísticas generales
+            updateStatsDisplay();
+        } else {
+            throw new Error(result.message || 'Error desconocido al crear pedido');
+        }
+
+    } catch (error) {
+        console.error('❌ Error creando pedido:', error);
+        showNotification('Error al crear pedido: ' + error.message, 'error');
+    }
+}
+
+// =============================================
 // FUNCIONES PARA OBTENER USER_ID Y CLIENT_ID
 // =============================================
 
-// FUNCIÓN PARA OBTENER EL USER_ID DEL USUARIO AUTENTICADO - VERSIÓN CORREGIDA
+// FUNCIÓN PARA OBTENER EL USER_ID DEL USUARIO AUTENTICADO
 function getAuthenticatedUserId() {
     try {
         // Buscar el userId en diferentes ubicaciones posibles
@@ -618,33 +721,11 @@ function getAuthenticatedUserId() {
             console.log('✅ User ID encontrado en window.currentUser:', userId);
         }
         
-        // 6. Buscar en cookies (último recurso)
-        if (!userId) {
-            const cookies = document.cookie.split(';');
-            for (const cookie of cookies) {
-                const [name, value] = cookie.trim().split('=');
-                if (name === 'user_id' || name === 'userId') {
-                    userId = parseInt(value);
-                    console.log('✅ User ID encontrado en cookies:', userId);
-                    break;
-                }
-            }
-        }
-        
         if (userId) {
             console.log('✅ User ID final obtenido:', userId);
             return userId;
         } else {
             console.error('❌ No se pudo encontrar el user_id en ninguna ubicación');
-            console.log('ℹ️ Lugares verificados: localStorage, sessionStorage, body data, meta tags, window.currentUser, cookies');
-            
-            // Mostrar todos los datos disponibles para debug
-            console.log('🔍 Datos disponibles en localStorage:', localStorage.getItem('currentUser'));
-            console.log('🔍 Datos disponibles en sessionStorage:', sessionStorage.getItem('currentUser'));
-            console.log('🔍 Datos en body dataset:', document.body.dataset);
-            console.log('🔍 Meta tags user-id:', document.querySelector('meta[name="user-id"]')?.content);
-            console.log('🔍 window.currentUser:', window.currentUser);
-            
             return null;
         }
         
@@ -654,69 +735,85 @@ function getAuthenticatedUserId() {
     }
 }
 
-// FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO
-function getAuthenticatedClientId() {
+// FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO - USANDO LA API
+async function getAuthenticatedClientId() {
     try {
         console.log('🔍 Buscando client_id del usuario autenticado...');
         
         let clientId = null;
         
-        // 1. Buscar en localStorage/sessionStorage (estructura completa del usuario)
+        // 1. Primero intentar obtener de localStorage/sessionStorage (caché)
         const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
         if (storedUser) {
             try {
                 const userData = JSON.parse(storedUser);
                 if (userData && userData.client_id) {
                     clientId = parseInt(userData.client_id);
-                    console.log('✅ Client ID encontrado en storage:', clientId, 'Usuario:', userData);
-                } else if (userData && userData.clientId) {
-                    clientId = parseInt(userData.clientId);
-                    console.log('✅ Client ID encontrado en storage (clientId):', clientId);
+                    console.log('✅ Client ID encontrado en storage (caché):', clientId);
+                    return clientId;
                 }
             } catch (e) {
                 console.error('❌ Error parseando user para client_id:', e);
             }
         }
         
-        // 2. Buscar en variable global
-        if (!clientId && window.currentUser) {
-            if (window.currentUser.client_id) {
-                clientId = parseInt(window.currentUser.client_id);
-                console.log('✅ Client ID encontrado en window.currentUser (client_id):', clientId);
-            } else if (window.currentUser.clientId) {
-                clientId = parseInt(window.currentUser.clientId);
-                console.log('✅ Client ID encontrado en window.currentUser (clientId):', clientId);
+        // 2. Si no está en caché, llamar a la API
+        console.log('📡 Llamando a API para obtener datos del usuario...');
+        try {
+            const response = await fetch('/api/dashboard/current-user');
+            if (response.ok) {
+                const result = await response.json();
+                
+                if (result.success && result.user && result.user.client_id) {
+                    clientId = parseInt(result.user.client_id);
+                    console.log('✅ Client ID obtenido desde API:', clientId);
+                    
+                    // Guardar en caché para futuras solicitudes
+                    const userDataToCache = {
+                        id: result.user.id,
+                        username: result.user.username,
+                        client_id: clientId,
+                        full_name: result.user.full_name,
+                        role: result.user.role
+                    };
+                    
+                    localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
+                    console.log('💾 Datos del usuario guardados en caché');
+                    
+                    return clientId;
+                } else {
+                    console.error('❌ API no devolvió client_id válido:', result);
+                }
+            } else {
+                console.error('❌ Error en respuesta de API:', response.status, response.statusText);
             }
+        } catch (apiError) {
+            console.error('❌ Error llamando a API /api/dashboard/current-user:', apiError);
         }
         
-        // 3. Buscar en meta tags específicos
+        // 3. Fallback: buscar en meta tags
         if (!clientId) {
             const metaClientId = document.querySelector('meta[name="client-id"]');
             if (metaClientId && metaClientId.content) {
                 clientId = parseInt(metaClientId.content);
-                console.log('✅ Client ID encontrado en meta tag:', clientId);
+                console.log('✅ Client ID encontrado en meta tag (fallback):', clientId);
+                return clientId;
             }
         }
         
-        // 4. Buscar en body data attributes
-        if (!clientId) {
-            const body = document.body;
-            if (body && body.dataset && body.dataset.clientId) {
-                clientId = parseInt(body.dataset.clientId);
-                console.log('✅ Client ID encontrado en body data:', clientId);
-            }
+        // 4. Fallback hardcodeado para desarrollo
+        const userId = getAuthenticatedUserId();
+        if (!clientId && userId === 15) {
+            console.log('⚠️ Usando client_id hardcodeado para usuario 15 (solo desarrollo)');
+            clientId = 4;
+            return clientId;
         }
         
         if (clientId) {
             console.log('✅ Client ID final obtenido:', clientId);
             return clientId;
         } else {
-            console.warn('⚠️ No se pudo encontrar el client_id, usando user_id como fallback');
-            
-            // Obtener user_id
-            const userId = getAuthenticatedUserId();
-            console.log(`ℹ️ User ID disponible: ${userId}, pero client_id no encontrado`);
-            
+            console.error('❌ No se pudo obtener el client_id de ninguna fuente');
             return null;
         }
         
@@ -726,137 +823,42 @@ function getAuthenticatedClientId() {
     }
 }
 
-// Función para debug del usuario actual
-function debugCurrentUser() {
-    console.log('🔍 DEBUG - USUARIO ACTUAL:');
-    console.log('📱 localStorage currentUser:', localStorage.getItem('currentUser'));
-    console.log('📱 sessionStorage currentUser:', sessionStorage.getItem('currentUser'));
-    console.log('🏷️ Meta tag user-id:', document.querySelector('meta[name="user-id"]')?.content);
-    console.log('🏷️ Meta tag client-id:', document.querySelector('meta[name="client-id"]')?.content);
-    console.log('📝 Body dataset:', document.body.dataset);
-    console.log('🌐 window.currentUser:', window.currentUser);
-    
-    // Parsear y mostrar datos del usuario si existen
+// Función para probar la API de usuario
+async function testUserAPI() {
     try {
-        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
-        if (storedUser) {
-            const userData = JSON.parse(storedUser);
-            console.log('👤 Datos parseados del usuario:', userData);
-            console.log('📊 user_id:', userData?.id);
-            console.log('🏢 client_id:', userData?.client_id || userData?.clientId);
-            console.log('👤 username:', userData?.username);
-            console.log('👥 full_name:', userData?.full_name);
-        }
-    } catch (e) {
-        console.error('❌ Error parseando datos del usuario:', e);
-    }
-    
-    // Obtener IDs usando las funciones
-    console.log('🔑 getAuthenticatedUserId():', getAuthenticatedUserId());
-    console.log('🏢 getAuthenticatedClientId():', getAuthenticatedClientId());
-}
-
-// =============================================
-// FUNCIÓN HANDLE ORDER SUBMIT CORREGIDA
-// =============================================
-
-async function handleOrderSubmit(e) {
-    e.preventDefault();
-    
-    try {
-        // Validaciones iniciales
-        if (currentSalesState.currentOrder.items.length === 0) {
-            showNotification('Agrega al menos un producto al pedido', 'error');
-            return;
-        }
-
-        // Obtener y validar elementos del formulario
-        const getRequiredElement = (id) => {
-            const element = document.getElementById(id);
-            if (!element) throw new Error(`Elemento del formulario no encontrado: ${id}`);
-            return element;
-        };
-
-        const customerName = getRequiredElement('customer-name');
-        const customerPhone = getRequiredElement('customer-phone');
-        const deliveryAddress = getRequiredElement('delivery-address');
-        const paymentMethod = getRequiredElement('payment-method');
-        const tableNumber = document.getElementById('table-number'); // Opcional
-
-        // Validar valores
-        if (!customerName.value.trim() || !customerPhone.value.trim() || 
-            !deliveryAddress.value.trim() || !paymentMethod.value.trim()) {
-            showNotification('Completa todos los campos requeridos', 'error');
-            return;
-        }
-
-        // OBTENER EL USER_ID Y CLIENT_ID DEL USUARIO AUTENTICADO
-        const userId = getAuthenticatedUserId();
-        const clientId = getAuthenticatedClientId();
+        console.log('🧪 Probando API /api/dashboard/current-user...');
         
-        console.log('👤 IDs obtenidos:', { userId, clientId });
+        const response = await fetch('/api/dashboard/current-user');
+        console.log('📊 Status:', response.status, response.statusText);
         
-        if (!userId) {
-            showNotification('Error: No se pudo identificar al usuario. Vuelve a iniciar sesión.', 'error');
-            return;
-        }
-
-        if (!clientId) {
-            console.warn('⚠️ No se encontró client_id, se enviará solo user_id');
-        }
-
-        // Preparar datos para enviar - INCLUIR USER_ID Y CLIENT_ID
-        const orderData = {
-            customer_name: customerName.value.trim(),
-            customer_phone: customerPhone.value.trim(),
-            delivery_address: deliveryAddress.value.trim(),
-            table_number: tableNumber ? tableNumber.value : null,
-            payment_method: paymentMethod.value,
-            total: currentSalesState.currentOrder.total,
-            user_id: userId,
-            client_id: clientId, // Agregar client_id si está disponible
-            items: currentSalesState.currentOrder.items.map(item => ({
-                product_id: item.product.id,
-                quantity: item.quantity,
-                price: item.product.price,
-                product_name: item.product.name
-            }))
-        };
-
-        console.log('📤 Enviando pedido al servidor:', orderData);
-
-        // Enviar pedido al backend
-        const result = await apiCall('/api/orders', {
-            method: 'POST',
-            body: JSON.stringify(orderData)
-        });
-
-        if (result.success) {
-            showNotification('✅ Pedido creado exitosamente', 'success');
-            resetOrderForm();
+        if (response.ok) {
+            const result = await response.json();
+            console.log('✅ Respuesta de API:', result);
             
-            // Recargar datos actualizados
-            await Promise.allSettled([
-                loadOrdersFromBackend(),
-                loadSalesStats()
-            ]);
-            
-            // Actualizar estadísticas de hoy específicamente
-            updateTodayStats();
-            
-            renderRecentOrders();
-            updateOrderCounters();
-            
-            // Actualizar estadísticas generales
-            updateStatsDisplay();
+            if (result.success && result.user) {
+                console.log('👤 Datos del usuario:');
+                console.log('  ID:', result.user.id);
+                console.log('  Client ID:', result.user.client_id);
+                console.log('  Username:', result.user.username);
+                console.log('  Full Name:', result.user.full_name);
+                console.log('  Department:', result.user.department);
+                
+                // Guardar en localStorage para futuras consultas
+                localStorage.setItem('currentUser', JSON.stringify(result.user));
+                console.log('💾 Datos guardados en localStorage');
+                
+                return result.user;
+            }
         } else {
-            throw new Error(result.message || 'Error desconocido al crear pedido');
+            console.error('❌ Error en la API:', response.statusText);
+            const errorText = await response.text();
+            console.error('❌ Detalles del error:', errorText);
         }
-
     } catch (error) {
-        console.error('❌ Error creando pedido:', error);
-        showNotification('Error al crear pedido: ' + error.message, 'error');
+        console.error('❌ Error probando API:', error);
     }
+    
+    return null;
 }
 
 // =============================================
@@ -1045,121 +1047,103 @@ function renderOrderSummary() {
     orderTotal.value = `$${total.toFixed(2)}`;
 }
 
-// Renderizar órdenes recientes - VERSIÓN MEJORADA
+// Renderizar órdenes recientes - VERSIÓN MEJORADA CON MANEJO DE ERRORES
 function renderRecentOrders() {
-    const ordersTable = document.getElementById('orders-table');
-    if (!ordersTable) return;
-    
-    ordersTable.innerHTML = '';
-    
-    console.log('🔍 Debug: Todas las órdenes en estado:', currentSalesState.orders.map(o => ({id: o.id, status: o.status})));
-    
-    // Modificar para incluir órdenes activas correctamente
-    const activeOrders = currentSalesState.orders.filter(order => 
-        order.status && 
-        (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
-    );
-    
-    console.log('🔍 Debug: Órdenes activas después del filtro:', activeOrders.length);
-    
-    if (activeOrders.length === 0) {
-        ordersTable.innerHTML = `
-            <tr>
-                <td colspan="8" class="empty-state">
-                    <i class="fas fa-receipt"></i>
-                    <p>No hay órdenes activas</p>
-                    <small>Todos los pedidos han sido completados</small>
+    try {
+        console.log('🎯 Iniciando renderRecentOrders...');
+        
+        const ordersTable = document.getElementById('orders-table');
+        if (!ordersTable) {
+            console.error('❌ ERROR: Elemento #orders-table no encontrado en el DOM');
+            return;
+        }
+        
+        ordersTable.innerHTML = '';
+        
+        console.log('🔍 Debug: Todas las órdenes en estado:', currentSalesState.orders.map(o => ({id: o.id, status: o.status})));
+        
+        // Modificar para incluir órdenes activas correctamente
+        const activeOrders = currentSalesState.orders.filter(order => 
+            order.status && 
+            (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
+        );
+        
+        console.log('🔍 Debug: Órdenes activas después del filtro:', activeOrders.length);
+        
+        if (activeOrders.length === 0) {
+            ordersTable.innerHTML = `
+                <tr>
+                    <td colspan="8" class="empty-state">
+                        <i class="fas fa-receipt"></i>
+                        <p>No hay órdenes activas</p>
+                        <small>Todos los pedidos han sido completados</small>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        activeOrders.forEach(order => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>#${order.id}</strong></td>
+                <td>${order.customer_name}</td>
+                <td>${order.table_number || 'N/A'}</td>
+                <td>${order.items ? order.items.length : 0} items</td>
+                <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+                <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
+                <td>${getTimeElapsed(order.created_at)}</td>
+                <td>
+                    <div class="order-actions">
+                        <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        ${order.status === 'pending' ? `
+                        <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="En preparación">
+                            <i class="fas fa-utensils"></i>
+                        </button>
+                        ` : ''}
+                        ${order.status === 'preparing' ? `
+                        <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Marcar como Listo">
+                            <i class="fas fa-check"></i>
+                        </button>
+                        ` : ''}
+                        ${order.status === 'ready' ? `
+                        <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'sold')" title="Marcar como Vendido">
+                            <i class="fas fa-check"></i>
+                        </button>
+                        ` : ''}
+                        <button class="btn btn-sm btn-outline" onclick="printOrder(${order.id})" title="Imprimir Pedido">
+                            <i class="fas fa-print"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
                 </td>
-            </tr>
-        `;
-        return;
+            `;
+            ordersTable.appendChild(row);
+        });
+        
+        console.log('✅ renderRecentOrders completado correctamente');
+        
+    } catch (error) {
+        console.error('❌ ERROR CRÍTICO en renderRecentOrders:', error);
+        console.error('Stack trace:', error.stack);
+        
+        const ordersTable = document.getElementById('orders-table');
+        if (ordersTable) {
+            ordersTable.innerHTML = `
+                <tr>
+                    <td colspan="8" class="error-state">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <p>Error al cargar las órdenes</p>
+                        <small>Por favor, recarga la página</small>
+                    </td>
+                </tr>
+            `;
+        }
     }
-    
-    activeOrders.forEach(order => {
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td><strong>#${order.id}</strong></td>
-            <td>${order.customer_name}</td>
-            <td>${order.table_number || 'N/A'}</td>
-            <td>${order.items ? order.items.length : 0} items</td>
-            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
-            <td>${getTimeElapsed(order.created_at)}</td>
-            <td>
-                <div class="order-actions">
-                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    ${order.status === 'pending' ? `
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="En preparación">
-                        <i class="fas fa-utensils"></i>
-                    </button>
-                    ` : ''}
-                    ${order.status === 'preparing' ? `
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Marcar como Listo">
-                        <i class="fas fa-check"></i>
-                    </button>
-                    ` : ''}
-                    ${order.status === 'ready' ? `
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'sold')" title="Marcar como Vendido">
-                        <i class="fas fa-check"></i>
-                    </button>
-                    ` : ''}
-                    <button class="btn btn-sm btn-outline" onclick="printOrder(${order.id})" title="Imprimir Pedido">
-                        <i class="fas fa-print"></i>
-                    </button>
-                    <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            </td>
-        `;
-        ordersTable.appendChild(row);
-    });
-}
-
-// Función para mostrar todas las órdenes (modo prueba)
-function renderRecentOrders_TEST() {
-    const ordersTable = document.getElementById('orders-table');
-    if (!ordersTable) return;
-    
-    ordersTable.innerHTML = '';
-    
-    console.log('🧪 MODO PRUEBA: Mostrando TODAS las órdenes cargadas');
-    
-    if (currentSalesState.orders.length === 0) {
-        ordersTable.innerHTML = `
-            <tr>
-                <td colspan="8" class="empty-state">
-                    <i class="fas fa-receipt"></i>
-                    <p>No hay órdenes en absoluto</p>
-                </td>
-            </tr>
-        `;
-        return;
-    }
-    
-    // Mostrar TODAS las órdenes sin filtrar
-    currentSalesState.orders.forEach(order => {
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td><strong>#${order.id}</strong></td>
-            <td>${order.customer_name}</td>
-            <td>${order.table_number || 'N/A'}</td>
-            <td>${order.items ? order.items.length : 0} items</td>
-            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-            <td><span class="order-status-badge">${order.status || 'sin estado'}</span></td>
-            <td>${getTimeElapsed(order.created_at)}</td>
-            <td>
-                <div class="order-actions">
-                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                </div>
-            </td>
-        `;
-        ordersTable.appendChild(row);
-    });
 }
 
 // Actualizar contadores de órdenes
@@ -2885,6 +2869,80 @@ async function printOrder(orderId) {
 // FUNCIONES GLOBALES Y DIAGNÓSTICO
 // =============================================
 
+// Función para mostrar todas las órdenes (modo prueba)
+function renderRecentOrders_TEST() {
+    const ordersTable = document.getElementById('orders-table');
+    if (!ordersTable) return;
+    
+    ordersTable.innerHTML = '';
+    
+    console.log('🧪 MODO PRUEBA: Mostrando TODAS las órdenes cargadas');
+    
+    if (currentSalesState.orders.length === 0) {
+        ordersTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <i class="fas fa-receipt"></i>
+                    <p>No hay órdenes en absoluto</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    // Mostrar TODAS las órdenes sin filtrar
+    currentSalesState.orders.forEach(order => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name}</td>
+            <td>${order.table_number || 'N/A'}</td>
+            <td>${order.items ? order.items.length : 0} items</td>
+            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+            <td><span class="order-status-badge">${order.status || 'sin estado'}</span></td>
+            <td>${getTimeElapsed(order.created_at)}</td>
+            <td>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </td>
+        `;
+        ordersTable.appendChild(row);
+    });
+}
+
+// Función para debug del usuario actual
+function debugCurrentUser() {
+    console.log('🔍 DEBUG - USUARIO ACTUAL:');
+    console.log('📱 localStorage currentUser:', localStorage.getItem('currentUser'));
+    console.log('📱 sessionStorage currentUser:', sessionStorage.getItem('currentUser'));
+    console.log('🏷️ Meta tag user-id:', document.querySelector('meta[name="user-id"]')?.content);
+    console.log('🏷️ Meta tag client-id:', document.querySelector('meta[name="client-id"]')?.content);
+    console.log('📝 Body dataset:', document.body.dataset);
+    console.log('🌐 window.currentUser:', window.currentUser);
+    
+    // Parsear y mostrar datos del usuario si existen
+    try {
+        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
+        if (storedUser) {
+            const userData = JSON.parse(storedUser);
+            console.log('👤 Datos parseados del usuario:', userData);
+            console.log('📊 user_id:', userData?.id);
+            console.log('🏢 client_id:', userData?.client_id || userData?.clientId);
+            console.log('👤 username:', userData?.username);
+            console.log('👥 full_name:', userData?.full_name);
+        }
+    } catch (e) {
+        console.error('❌ Error parseando datos del usuario:', e);
+    }
+    
+    // Obtener IDs usando las funciones
+    console.log('🔑 getAuthenticatedUserId():', getAuthenticatedUserId());
+    console.log('🏢 getAuthenticatedClientId():', getAuthenticatedClientId());
+}
+
 // Hacer funciones disponibles globalmente
 window.addProductToOrder = addProductToOrder;
 window.printOrder = printOrder;
@@ -2916,9 +2974,10 @@ window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
 window.getAuthenticatedUserId = getAuthenticatedUserId;
 window.getAuthenticatedClientId = getAuthenticatedClientId;
-window.debugCurrentUser = debugCurrentUser;
 window.debugCurrentOrders = debugCurrentOrders;
 window.showAllOrders = renderRecentOrders_TEST;
+window.testUserAPI = testUserAPI;
+window.debugCurrentUser = debugCurrentUser;
 
 // Función para reinicialización
 window.reinitializeSalesModule = function() {
@@ -2939,7 +2998,8 @@ async function testAPIConnection() {
         '/api/products/categories',
         '/api/products', 
         '/api/orders',
-        '/api/sales/stats'
+        '/api/sales/stats',
+        '/api/dashboard/current-user'
     ];
     
     for (const endpoint of endpoints) {
