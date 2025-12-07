@@ -148,9 +148,7 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-se
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
 app.config['DEBUG'] = False
-app.register_blueprint(dashboard_bp)
 
-print("✅ APIs del dashboard registradas correctamente")
 print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
 
 # =============================================================================
@@ -175,6 +173,10 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'auth.login'
 login_manager.session_protection = "strong"
+
+app.register_blueprint(dashboard_bp)
+
+print("✅ APIs del dashboard registradas correctamente")
 
 # =============================================================================
 # AHORA SÍ VALIDAR LA BASE DE DATOS (después de inicializar db)
@@ -24282,6 +24284,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
