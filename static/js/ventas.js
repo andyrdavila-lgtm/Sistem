@@ -543,10 +543,10 @@ function updateStatsDisplay() {
         'total-orders': stats.totalOrders || 0,
         'total-revenue': stats.totalRevenue ? `$${stats.totalRevenue.toFixed(2)}` : '$0.00',
         'avg-prep-time': stats.avgOrderValue ? `${Math.round(stats.avgOrderValue)} min` : '0 min',
-        'satisfaction-rate': '94%', // Placeholder
+        'satisfaction-rate': '94%',
         'pending-orders': stats.pendingOrders || 0,
         'preparing-orders': stats.preparingOrders || 0,
-        'ready-orders': stats.soldOrders || 0, // Cambiado de readyOrders a soldOrders
+        'ready-orders': stats.soldOrders || 0,
         'delivered-orders': stats.deliveredOrders || 0
     };
     
@@ -941,7 +941,8 @@ function renderRecentOrders() {
     
     // Modificar para excluir también 'sold' de los pedidos activos
     const activeOrders = currentSalesState.orders.filter(order => 
-        order.status && order.status !== 'delivered' && order.status !== 'cancelled' && order.status !== 'sold'
+        order.status && 
+        (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
     );
     
     if (activeOrders.length === 0) {
@@ -2853,3 +2854,4 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
