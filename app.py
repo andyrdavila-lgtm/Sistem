@@ -14340,79 +14340,7 @@ def debug_products_structure():
 def orders_api():
     try:
         if request.method == 'GET':
-            # Obtener parámetros de filtro
-            start_date = request.args.get('start_date')
-            end_date = request.args.get('end_date')
-            status_filter = request.args.get('status')
-            
-            # Construir consulta base - VERSIÓN SIMPLIFICADA Y SEGURA
-            query = "SELECT * FROM orders WHERE 1=1"
-            params = {}
-            
-            # Aplicar filtros
-            if start_date:
-                query += " AND DATE(created_at) >= :start_date"
-                params['start_date'] = start_date
-            if end_date:
-                query += " AND DATE(created_at) <= :end_date"
-                params['end_date'] = end_date
-            if status_filter:
-                query += " AND status = :status"
-                params['status'] = status_filter
-            
-            query += " ORDER BY created_at DESC"
-            
-            print(f"📊 Ejecutando consulta orders: {query}")
-            print(f"📊 Con parámetros: {params}")
-            
-            orders = db.session.execute(text(query), params).fetchall()
-            print(f"📊 Órdenes encontradas: {len(orders)}")
-            
-            # Formatear respuesta
-            orders_list = []
-            for order in orders:
-                # Obtener items de la orden con manejo de errores
-                items = []
-                try:
-                    items_query = "SELECT * FROM order_items WHERE order_id = :order_id"
-                    items_result = db.session.execute(text(items_query), {'order_id': order.id}).fetchall()
-                    items = [dict(item._mapping) for item in items_result]
-                    
-                    # Agregar nombres de productos si es posible
-                    for item in items:
-                        try:
-                            product_query = "SELECT name FROM products WHERE id = :product_id"
-                            product_result = db.session.execute(text(product_query), {'product_id': item['product_id']}).first()
-                            item['product_name'] = product_result.name if product_result else f"Producto {item['product_id']}"
-                        except:
-                            item['product_name'] = f"Producto {item['product_id']}"
-                            
-                except Exception as e:
-                    print(f"⚠️ Error cargando items para orden {order.id}: {str(e)}")
-                    # Items vacíos en caso de error
-                
-                # Construir objeto de orden
-                order_data = {
-                    'id': order.id,
-                    'customer_name': order.customer_name,
-                    'customer_phone': order.customer_phone,
-                    'delivery_address': order.delivery_address or '',
-                    'table_number': order.table_number or '',
-                    'total': float(order.total) if order.total else 0.0,
-                    'payment_method': order.payment_method,
-                    'status': order.status or 'pending',
-                    'created_by': order.created_by,
-                    'created_at': order.created_at.isoformat() if order.created_at else None,
-                    'updated_at': order.updated_at.isoformat() if order.updated_at else None,
-                    'items': items
-                }
-                orders_list.append(order_data)
-            
-            return jsonify({
-                'success': True,
-                'orders': orders_list,
-                'count': len(orders_list)
-            })
+            # ... código existente para GET ...
             
         elif request.method == 'POST':
             data = request.get_json()
@@ -14432,22 +14360,49 @@ def orders_api():
             if total == 0 and data.get('items'):
                 total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
             
-            # 1. Insertar la orden principal
+            # Obtener user_id y client_id de los datos
+            user_id = data.get('user_id')
+            client_id = data.get('client_id')
+            
+            print(f"👤 IDs recibidos: user_id={user_id}, client_id={client_id}")
+            
+            # Validar que se tengan los IDs
+            if not user_id:
+                return jsonify({
+                    'success': False,
+                    'message': 'user_id es requerido'
+                }), 400
+            
+            # Si no viene client_id, intentar obtenerlo del usuario
+            if not client_id:
+                try:
+                    # Obtener usuario para saber su client_id
+                    user_query = text("SELECT client_id FROM users WHERE id = :user_id")
+                    user_result = db.session.execute(user_query, {'user_id': user_id}).first()
+                    if user_result and user_result.client_id:
+                        client_id = user_result.client_id
+                        print(f"✅ Client_id obtenido de la BD: {client_id}")
+                    else:
+                        client_id = 1  # Fallback a client_id = 1 (general)
+                        print(f"⚠️ Usando client_id por defecto: {client_id}")
+                except Exception as e:
+                    print(f"❌ Error obteniendo client_id del usuario: {str(e)}")
+                    client_id = 1
+            
+            print(f"📝 Usando client_id: {client_id}")
+            
+            # 1. Insertar la orden principal CON client_id
             order_insert_query = text("""
                 INSERT INTO orders (
                     customer_name, customer_phone, delivery_address, 
                     table_number, total, payment_method, status, 
-                    created_by, created_at, updated_at
+                    created_by, created_at, updated_at, client_id
                 ) VALUES (
                     :customer_name, :customer_phone, :delivery_address,
                     :table_number, :total, :payment_method, 'pending',
-                    :created_by, NOW(), NOW()
+                    :created_by, NOW(), NOW(), :client_id
                 ) RETURNING id
             """)
-            
-            # Obtener ID del usuario actual
-            user_id = getattr(g, 'user', None)
-            created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
             
             # Ejecutar inserción de orden
             result = db.session.execute(
@@ -14459,12 +14414,13 @@ def orders_api():
                     'table_number': data.get('table_number', ''),
                     'total': float(total),
                     'payment_method': data['payment_method'],
-                    'created_by': created_by
+                    'created_by': user_id,
+                    'client_id': client_id
                 }
             )
             
             order_id = result.scalar()
-            print(f"✅ Orden creada con ID: {order_id}")
+            print(f"✅ Orden creada con ID: {order_id}, user_id: {user_id}, client_id: {client_id}")
             
             # 2. Insertar items de la orden
             if data.get('items') and isinstance(data['items'], list):
@@ -14506,7 +14462,9 @@ def orders_api():
                     'id': order_id,
                     'customer_name': data['customer_name'],
                     'status': 'pending',
-                    'total': float(total)
+                    'total': float(total),
+                    'client_id': client_id,
+                    'user_id': user_id
                 }
             })
             
@@ -14519,7 +14477,7 @@ def orders_api():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
+        
 @app.route('/api/debug/tables')
 def debug_tables():
     """Endpoint para diagnosticar la estructura de tablas"""
@@ -25159,6 +25117,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
