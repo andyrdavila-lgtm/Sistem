@@ -47,6 +47,17 @@ window.obtenerDatosCajaBancos = async function() {
         let cuentasPorCobrar = 0;
         let cuentasPorPagar = 0;
         let egresosMes = 0;
+        
+        // Definir métodos de pago que van a Banco Principal
+        const metodosBanco = [
+            "DEUNA",
+            "BANCO PICHINCHA",
+            "TARJETA DE DÉBITO",
+            "TARJETA DE CRÉDITO",
+            "PRODUBANCO",
+            "BANCO GUAYAQUIL",
+            "OTROS BANCOS"
+        ];
 
         // Obtener órdenes de compra para calcular cuentas por pagar y egresos
         try {
@@ -120,6 +131,62 @@ window.obtenerDatosCajaBancos = async function() {
             console.log('⚠️ No se pudieron cargar movimientos contables');
         }
 
+        // Obtener órdenes vendidas para calcular caja y banco según método de pago
+        try {
+            console.log('💰 Calculando caja y banco desde órdenes vendidas...');
+            const ordenesVendidas = await window.obtenerOrdenesVendidas();
+            
+            // Calcular caja (EFECTIVO) y banco (otros métodos)
+            ordenesVendidas.forEach(orden => {
+                const monto = parseFloat(orden.total) || 0;
+                const metodoPago = orden.payment_method?.toUpperCase() || '';
+                
+                if (metodoPago === 'EFECTIVO') {
+                    caja += monto;
+                    console.log(`💵 Orden #${orden.id}: $${monto} -> Caja General (Efectivo)`);
+                } else if (metodosBanco.includes(metodoPago)) {
+                    banco += monto;
+                    console.log(`🏦 Orden #${orden.id}: $${monto} -> Banco Principal (${metodoPago})`);
+                } else if (metodoPago) {
+                    // Si hay un método de pago pero no está en la lista, lo asignamos a banco por defecto
+                    banco += monto;
+                    console.log(`🏦 Orden #${orden.id}: $${monto} -> Banco Principal (${metodoPago} - no categorizado)`);
+                }
+            });
+            
+            console.log(`💰 Total Caja: $${caja}, Total Banco: $${banco} desde órdenes`);
+        } catch (error) {
+            console.log('⚠️ No se pudieron calcular caja/banco desde órdenes:', error.message);
+        }
+
+        // Verificar si tenemos datos en caja y banco, si no, intentar obtener de otros movimientos
+        if (caja === 0 && banco === 0) {
+            console.log('🔍 Buscando datos de caja/banco en movimientos generales...');
+            try {
+                const responseGeneral = await fetch('/api/contabilidad/movimientos?limit=100');
+                if (responseGeneral.ok) {
+                    const dataGeneral = await responseGeneral.json();
+                    const movimientosGeneral = dataGeneral.movimientos || [];
+                    
+                    movimientosGeneral.forEach(mov => {
+                        const monto = parseFloat(mov.monto) || 0;
+                        const descripcion = mov.descripcion?.toUpperCase() || '';
+                        
+                        // Buscar indicios de método de pago en descripción
+                        if (descripcion.includes('EFECTIVO') || descripcion.includes('CASH')) {
+                            caja += monto;
+                        } else if (descripcion.includes('TARJETA') || descripcion.includes('BANCO') || 
+                                 descripcion.includes('TRANSFERENCIA') || descripcion.includes('DEBITO') || 
+                                 descripcion.includes('CREDITO')) {
+                            banco += monto;
+                        }
+                    });
+                }
+            } catch (error) {
+                console.log('⚠️ No se pudieron obtener movimientos generales');
+            }
+        }
+
         return {
             caja: caja,
             banco: banco,
@@ -162,7 +229,7 @@ window.obtenerOrdenesVendidas = async function() {
         
         // Filtrar solo órdenes vendidas con total > 0
         const ordenesVendidas = ordenes.filter(orden => 
-            orden.status === 'sold' && 
+            (orden.status === 'sold' || orden.status === 'completed') && 
             parseFloat(orden.total) > 0
         );
 
@@ -493,8 +560,41 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const datosCaja = await window.obtenerDatosCajaBancos();
             actualizarUICajaBancos(datosCaja);
+            
+            // También actualizar las tarjetas específicas de Caja y Bancos
+            actualizarTarjetasCajaBancos(datosCaja);
         } catch (error) {
             console.error('Error cargando datos caja/bancos:', error);
+        }
+    }
+
+    /**
+     * Actualizar tarjetas específicas de Caja y Bancos en el dashboard
+     */
+    function actualizarTarjetasCajaBancos(datosCaja) {
+        // Actualizar tarjeta "Caja General"
+        const cajaElement = document.getElementById('caja-general-disponible');
+        if (cajaElement) {
+            cajaElement.textContent = formatearMoneda(datosCaja.caja || 0);
+        }
+        
+        // Actualizar tarjeta "Banco Principal"
+        const bancoElement = document.getElementById('banco-principal-disponible');
+        if (bancoElement) {
+            bancoElement.textContent = formatearMoneda(datosCaja.banco || 0);
+        }
+        
+        // Actualizar tarjeta "Total Ingresos"
+        const totalIngresosElement = document.getElementById('total-ingresos-disponible');
+        if (totalIngresosElement) {
+            const totalIngresos = (datosCaja.caja || 0) + (datosCaja.banco || 0);
+            totalIngresosElement.textContent = formatearMoneda(totalIngresos);
+        }
+        
+        // Actualizar tarjeta "Cuentas por Cobrar"
+        const cuentasCobrarElement = document.getElementById('cuentas-por-cobrar-disponible');
+        if (cuentasCobrarElement) {
+            cuentasCobrarElement.textContent = formatearMoneda(datosCaja.cuentasPorCobrar || 0);
         }
     }
 
