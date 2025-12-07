@@ -34,6 +34,7 @@ from sqlalchemy import text
 from flask import jsonify, request
 from datetime import datetime
 import random
+from dashboard_routes import dashboard_bp
 import re
 
 # Agregar después de las importaciones existentes
@@ -147,7 +148,9 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-se
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
 app.config['DEBUG'] = False
+app.register_blueprint(dashboard_bp)
 
+print("✅ APIs del dashboard registradas correctamente")
 print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
 
 # =============================================================================
@@ -25158,6 +25161,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
