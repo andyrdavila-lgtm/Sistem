@@ -258,8 +258,11 @@ async function loadCategories() {
         
         // Validar estructura de respuesta
         if (result && Array.isArray(result.categories)) {
-            currentSalesState.categories = result.categories;
-            console.log(`✅ ${currentSalesState.categories.length} categorías cargadas desde API`);
+            // Excluir categoría de materia prima si existe
+            currentSalesState.categories = result.categories.filter(cat => 
+                cat.name !== 'Materia Prima' && cat.name !== 'Materias Primas'
+            );
+            console.log(`✅ ${currentSalesState.categories.length} categorías cargadas (materia prima excluida)`);
         } else {
             console.warn('⚠️ Respuesta de categorías inválida, usando array vacío');
             currentSalesState.categories = [];
@@ -281,8 +284,11 @@ async function loadProducts() {
         
         // Validar estructura de respuesta
         if (result && Array.isArray(result.products)) {
-            currentSalesState.products = result.products;
-            console.log(`✅ ${currentSalesState.products.length} productos cargados desde API`);
+            // Excluir productos de materia prima
+            currentSalesState.products = result.products.filter(product => 
+                product.category !== 'Materia Prima' && product.category !== 'Materias Primas'
+            );
+            console.log(`✅ ${currentSalesState.products.length} productos cargados (materias primas excluidas)`);
         } else {
             console.warn('⚠️ Respuesta de productos inválida, usando array vacío');
             currentSalesState.products = [];
@@ -296,15 +302,20 @@ async function loadProducts() {
     }
 }
 
-// Cargar órdenes desde el backend - VERSIÓN MEJORADA
+// Cargar órdenes desde el backend - VERSIÓN MEJORADA CON DIAGNÓSTICO
 async function loadOrdersFromBackend() {
     try {
         console.log('📋 Cargando órdenes desde API...');
         const result = await apiCall('/api/orders');
         
+        console.log('📦 Respuesta completa de /api/orders:', result);
+        
         if (result && Array.isArray(result.orders)) {
             currentSalesState.orders = result.orders;
             console.log(`✅ ${currentSalesState.orders.length} órdenes cargadas desde API`);
+            
+            // Depurar inmediatamente después de cargar
+            debugCurrentOrders();
         } else {
             console.warn('⚠️ Respuesta de órdenes inválida, usando array vacío');
             currentSalesState.orders = [];
@@ -318,6 +329,37 @@ async function loadOrdersFromBackend() {
     }
 }
 
+// Función de diagnóstico para órdenes
+function debugCurrentOrders() {
+    console.log('🔍 DEPURACIÓN DE ÓRDENES ACTUALES:');
+    console.log('Total de órdenes en estado:', currentSalesState.orders.length);
+    
+    if (currentSalesState.orders.length === 0) {
+        console.log('❌ No hay órdenes en el estado');
+        return;
+    }
+    
+    currentSalesState.orders.forEach((order, index) => {
+        console.log(`Órden ${index + 1}:`);
+        console.log(`  ID: ${order.id}`);
+        console.log(`  Cliente: ${order.customer_name}`);
+        console.log(`  Estado: ${order.status}`);
+        console.log(`  Total: $${order.total}`);
+        console.log(`  Items: ${order.items ? order.items.length : 0}`);
+        console.log(`  Fecha: ${order.created_at}`);
+        console.log(`  ¿Es activa? ${order.status && (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready') ? 'SÍ' : 'NO'}`);
+        console.log('---');
+    });
+    
+    // Verificar cuáles serían activas
+    const activeOrders = currentSalesState.orders.filter(order => 
+        order.status && 
+        (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
+    );
+    
+    console.log(`📊 Total de órdenes activas según filtro: ${activeOrders.length}`);
+}
+
 // Cargar estadísticas de ventas
 async function loadSalesStats() {
     try {
@@ -326,14 +368,20 @@ async function loadSalesStats() {
         // Primero intentar cargar desde el backend
         const result = await apiCall('/api/sales/stats');
         
+        console.log('📊 Estadísticas desde API:', result);
+        
         if (result.success && result.stats) {
-            // Combinar con estadísticas locales para asegurar todas las métricas
-            const localStats = calculateLocalStats();
-            currentSalesState.stats = { 
-                ...localStats, 
-                ...result.stats 
-            };
-            console.log('✅ Estadísticas cargadas desde API y combinadas con locales');
+            // Solo usar estadísticas del API si tenemos pocos datos locales
+            if (currentSalesState.orders.length < 3) {
+                console.log('⚠️ Pocas órdenes locales, usando estadísticas del API');
+                currentSalesState.stats = { 
+                    ...currentSalesState.stats, 
+                    ...result.stats 
+                };
+            } else {
+                console.log('✅ Usando estadísticas calculadas localmente (más confiables)');
+                calculateLocalStats();
+            }
         } else {
             // Si no hay datos del backend, calcular solo locales
             calculateLocalStats();
@@ -401,15 +449,21 @@ function calculateLocalStats() {
     const orders = currentSalesState.orders;
     const today = new Date().toDateString();
     
-    console.log('📈 Calculando estadísticas locales...');
-    console.log('📋 Total de órdenes:', orders.length);
+    console.log('📈 CALCULANDO ESTADÍSTICAS - TODAS LAS ÓRDENES:', orders.length);
+    
+    // Mostrar todas las órdenes para debug
+    orders.forEach((order, i) => {
+        console.log(`  Órden ${i+1}: #${order.id} - ${order.status} - $${order.total}`);
+    });
     
     // Filtrar órdenes de hoy
     const todayOrders = orders.filter(order => {
         try {
             if (!order.created_at) return false;
             const orderDate = new Date(order.created_at).toDateString();
-            return orderDate === today;
+            const isToday = orderDate === today;
+            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy`);
+            return isToday;
         } catch (error) {
             console.warn('Error procesando fecha de orden:', order);
             return false;
@@ -446,7 +500,14 @@ function calculateLocalStats() {
         cancelledOrders: orders.filter(o => o.status === 'cancelled').length
     };
     
-    console.log('📊 Estadísticas calculadas:', stats);
+    console.log('📊 ESTADÍSTICAS CALCULADAS:', {
+        totalOrders: stats.totalOrders,
+        pendingOrders: stats.pendingOrders,
+        preparingOrders: stats.preparingOrders,
+        soldOrders: stats.soldOrders,
+        activeOrders: stats.activeOrders
+    });
+    
     currentSalesState.stats = stats;
     
     return stats;
@@ -484,6 +545,9 @@ function updateStatsDisplay() {
         const element = document.getElementById(id);
         if (element) {
             element.textContent = value;
+            console.log(`✅ Actualizado ${id}: ${value}`);
+        } else {
+            console.warn(`⚠️ Elemento no encontrado: ${id}`);
         }
     });
 }
@@ -522,8 +586,7 @@ async function handleOrderSubmit(e) {
             return;
         }
 
-        // OBTENER EL USER_ID/CLEINT_ID DEL USUARIO AUTENTICADO
-        // Buscar el userId en diferentes ubicaciones posibles
+        // OBTENER EL USER_ID/CLIENT_ID DEL USUARIO AUTENTICADO
         const userId = getAuthenticatedUserId();
         
         if (!userId) {
@@ -830,7 +893,7 @@ function renderOrderSummary() {
     orderTotal.value = `$${total.toFixed(2)}`;
 }
 
-// Renderizar órdenes recientes - VERSIÓN CORREGIDA
+// Renderizar órdenes recientes - VERSIÓN MEJORADA
 function renderRecentOrders() {
     const ordersTable = document.getElementById('orders-table');
     if (!ordersTable) return;
@@ -839,7 +902,7 @@ function renderRecentOrders() {
     
     console.log('🔍 Debug: Todas las órdenes en estado:', currentSalesState.orders.map(o => ({id: o.id, status: o.status})));
     
-    // Filtro corregido para incluir órdenes activas correctamente
+    // Modificar para incluir órdenes activas correctamente
     const activeOrders = currentSalesState.orders.filter(order => 
         order.status && 
         (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
@@ -1741,6 +1804,7 @@ function showTab(tabName) {
                 updateTableSelect();
                 break;
             case 'reports':
+                // generateReport(); // Si tienes esta función
                 break;
         }
     }
@@ -1884,7 +1948,7 @@ function selectTableForOrder(table) {
 // FUNCIONES PARA GESTIÓN DE MESAS - CORREGIDAS
 // =============================================
 
-// Manejar el envío del formulario de agregar mesa - VERSIÓN CORREGIDA
+// Manejar el envío del formulario de agregar mesa
 function handleAddTableForm(event) {
     try {
         // ✅ PREVENIR LA RECARGA DE PÁGINA
@@ -2599,6 +2663,8 @@ async function printOrder(orderId) {
                         window.onload = function() {
                             setTimeout(() => {
                                 window.print();
+                                // Cerrar después de imprimir (opcional)
+                                // setTimeout(() => window.close(), 1000);
                             }, 500);
                         };
                     </script>
@@ -2620,8 +2686,52 @@ async function printOrder(orderId) {
 }
 
 // =============================================
-// FUNCIONES GLOBALES
+// FUNCIONES GLOBALES Y DIAGNÓSTICO
 // =============================================
+
+// Función para mostrar todas las órdenes (modo prueba)
+function renderRecentOrders_TEST() {
+    const ordersTable = document.getElementById('orders-table');
+    if (!ordersTable) return;
+    
+    ordersTable.innerHTML = '';
+    
+    console.log('🧪 MODO PRUEBA: Mostrando TODAS las órdenes cargadas');
+    
+    if (currentSalesState.orders.length === 0) {
+        ordersTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <i class="fas fa-receipt"></i>
+                    <p>No hay órdenes en absoluto</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    // Mostrar TODAS las órdenes sin filtrar
+    currentSalesState.orders.forEach(order => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name}</td>
+            <td>${order.table_number || 'N/A'}</td>
+            <td>${order.items ? order.items.length : 0} items</td>
+            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+            <td><span class="order-status-badge">${order.status || 'sin estado'}</span></td>
+            <td>${getTimeElapsed(order.created_at)}</td>
+            <td>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                </div>
+            </td>
+        `;
+        ordersTable.appendChild(row);
+    });
+}
 
 // Hacer funciones disponibles globalmente
 window.addProductToOrder = addProductToOrder;
@@ -2653,6 +2763,8 @@ window.exportOrderHistory = exportOrderHistory;
 window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
 window.getAuthenticatedUserId = getAuthenticatedUserId;
+window.debugCurrentOrders = debugCurrentOrders;
+window.showAllOrders = renderRecentOrders_TEST;
 
 // Función para reinicialización
 window.reinitializeSalesModule = function() {
