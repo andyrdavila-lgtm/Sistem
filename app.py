@@ -9270,24 +9270,35 @@ def create_order():
         if total == 0 and data.get('items'):
             total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
         
-        # 1. Insertar la orden principal
-        order_insert_query = text("""
-            INSERT INTO orders (
-                customer_name, customer_phone, delivery_address, 
-                table_number, total, payment_method, status, 
-                created_by, created_at, updated_at
-            ) VALUES (
-                :customer_name, :customer_phone, :delivery_address,
-                :table_number, :total, :payment_method, 'pending',
-                :created_by, NOW(), NOW()
-            ) RETURNING id
-        """)
-        
         # Obtener ID del usuario actual
         user_id = getattr(g, 'user', None)
         created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
         
-        # Ejecutar inserción de orden
+        # ✅ OBTENER EL CLIENT_ID DEL JSON (ENVIADO DESDE EL FRONTEND)
+        client_id = data.get('client_id')
+        if not client_id:
+            # Si no se envía, intentar obtener del usuario o usar 1 por defecto
+            if user_id and hasattr(user_id, 'client_id'):
+                client_id = user_id.client_id
+            else:
+                client_id = 1  # Valor por defecto
+                
+        print(f"🏢 Usando client_id: {client_id} (enviado: {data.get('client_id')})")
+        
+        # ✅ ACTUALIZAR LA CONSULTA SQL PARA INCLUIR CLIENT_ID
+        order_insert_query = text("""
+            INSERT INTO orders (
+                customer_name, customer_phone, delivery_address, 
+                table_number, total, payment_method, status, 
+                created_by, created_at, updated_at, client_id
+            ) VALUES (
+                :customer_name, :customer_phone, :delivery_address,
+                :table_number, :total, :payment_method, 'pending',
+                :created_by, NOW(), NOW(), :client_id
+            ) RETURNING id
+        """)
+        
+        # Ejecutar inserción de orden con client_id
         result = db.session.execute(
             order_insert_query,
             {
@@ -9297,12 +9308,13 @@ def create_order():
                 'table_number': data.get('table_number', ''),
                 'total': float(total),
                 'payment_method': data['payment_method'],
-                'created_by': created_by
+                'created_by': created_by,
+                'client_id': client_id  
             }
         )
         
         order_id = result.scalar()
-        print(f"✅ Orden creada con ID: {order_id}")
+        print(f"✅ Orden creada con ID: {order_id}, client_id: {client_id}")
         
         # 2. Insertar items de la orden
         if data.get('items') and isinstance(data['items'], list):
@@ -9343,7 +9355,8 @@ def create_order():
         return jsonify({
             'success': True,
             'message': 'Orden creada exitosamente',
-            'order_id': order_id
+            'order_id': order_id,
+            'client_id': client_id  
         })
         
     except Exception as e:
@@ -14500,11 +14513,12 @@ def order_detail_api2(order_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en order_detail_api para orden {order_id}: {str(e)}")
+        print(f"❌ Error en order_detail_api2 para orden {order_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500        
+        
 @app.route('/api/debug/tables')
 def debug_tables():
     """Endpoint para diagnosticar la estructura de tablas"""
@@ -25144,6 +25158,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
