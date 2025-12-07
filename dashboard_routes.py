@@ -1,13 +1,21 @@
 # dashboard_routes.py - APIs específicas para el dashboard
-from flask import Blueprint, jsonify, request, current_app
+from flask import Blueprint, jsonify, request
 from flask_login import login_required, current_user
 from sqlalchemy import text
 import json
 from datetime import datetime, timedelta
-from app import db  # Asegúrate de importar db
 
 # Blueprint único con nombre específico
 dashboard_bp = Blueprint('dashboard_api', __name__, url_prefix='/api/dashboard')
+
+# =============================================================================
+# FUNCIÓN PARA IMPORTACIÓN DIFERIDA DE DB
+# =============================================================================
+
+def get_db():
+    """Importación diferida para evitar circular imports"""
+    from app import db
+    return db
 
 # =============================================================================
 # FUNCIONES AUXILIARES
@@ -16,6 +24,7 @@ dashboard_bp = Blueprint('dashboard_api', __name__, url_prefix='/api/dashboard')
 def get_user_department(user_id):
     """Obtener el department del usuario"""
     try:
+        db = get_db()  # Obtener db aquí
         result = db.session.execute(
             text("SELECT department FROM users WHERE id = :user_id"),
             {'user_id': user_id}
@@ -63,6 +72,8 @@ def get_dashboard_orders():
     - limit: Límite de resultados
     """
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         # Obtener parámetros de filtro
         client_id = request.args.get('client_id')
         start_date = request.args.get('start_date')
@@ -184,6 +195,8 @@ def get_dashboard_products():
     - client_id: ID del cliente (opcional)
     """
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         # Obtener parámetros de filtro
         client_id = request.args.get('client_id')
         
@@ -277,6 +290,8 @@ def get_dashboard_summary():
     - end_date: Fecha fin (YYYY-MM-DD)
     """
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         client_id = request.args.get('client_id')
         start_date = request.args.get('start_date')
         end_date = request.args.get('end_date')
@@ -413,7 +428,7 @@ def get_current_user_info():
 def get_clients_by_owner():
     """Obtiene clientes por owner_names (solo para GeneralAdmin)"""
     try:
-        from sqlalchemy import text
+        db = get_db()  # ← Obtener db al inicio de cada función
         
         # Verificar si el usuario es GeneralAdmin
         if not is_general_admin():
@@ -472,7 +487,7 @@ def get_clients_by_owner():
 def get_client_by_id(client_id):
     """Obtiene un cliente específico por ID"""
     try:
-        from sqlalchemy import text
+        db = get_db()  # ← Obtener db al inicio de cada función
         
         # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
         if not is_general_admin() and getattr(current_user, 'client_id', None) != client_id:
@@ -534,6 +549,8 @@ def get_client_by_id(client_id):
 def get_client_metrics(client_id):
     """Obtiene métricas de un cliente específico"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         from datetime import datetime, timedelta
         
         # Verificar permisos
@@ -618,6 +635,8 @@ def get_client_metrics(client_id):
 def get_client_products_count(client_id):
     """Obtiene el conteo de productos de un cliente"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         # Verificar permisos
         if not check_permissions(client_id):
             return jsonify({
@@ -667,6 +686,8 @@ def get_client_products_count(client_id):
 def get_client_activity(client_id):
     """Obtiene actividad reciente de un cliente"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         from datetime import datetime, timedelta
         
         # Verificar permisos
@@ -787,6 +808,8 @@ def get_client_activity(client_id):
 def get_consolidated_analytics():
     """Obtiene análisis consolidado (solo para usuarios con department = 'GeneralAdmin')"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         from datetime import datetime, timedelta
         
         # Solo usuarios con department = 'GeneralAdmin' pueden ver análisis consolidado
@@ -892,6 +915,8 @@ def get_consolidated_analytics():
 def get_client_analytics(client_id):
     """Obtiene análisis detallado de un cliente específico"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         from datetime import datetime, timedelta
         
         # Verificar permisos
@@ -1047,6 +1072,8 @@ def get_client_analytics(client_id):
 def get_sales_stats():
     """Obtiene estadísticas de ventas para el día"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         from datetime import datetime, date
         
         today = date.today()
@@ -1181,6 +1208,8 @@ def get_sales_stats():
 def get_critical_stock_products():
     """Obtiene lista de productos con stock crítico"""
     try:
+        db = get_db()  # ← Obtener db al inicio de cada función
+        
         # Umbral de stock crítico (puede ser parametrizado)
         critical_threshold = request.args.get('threshold', 10, type=int)
         
