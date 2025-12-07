@@ -14338,7 +14338,7 @@ def debug_products_structure():
 # =============================================
 @app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT', 'DELETE'])
 @login_required
-def order_detail_api(order_id):
+def order_detail_api2(order_id):
     try:
         if request.method == 'GET':
             # Obtener orden específica
@@ -25144,6 +25144,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
