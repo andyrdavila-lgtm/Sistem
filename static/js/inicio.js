@@ -1,5 +1,6 @@
 // =============================================================================
 // DASHBOARD COMPLETO - VERSIÓN CORREGIDA (SÓLO CLIENTES ASIGNADOS)
+// CON BOTÓN DE EXPORTAR EXCEL
 // =============================================================================
 
 // =============================================================================
@@ -54,6 +55,9 @@ async function initializeDashboard() {
         
         // Luego cargar datos del dashboard
         await loadDashboardData();
+        
+        // Agregar botón de exportar Excel
+        agregarBotonExportarExcel();
         
         console.log('✅ Dashboard inicializado correctamente');
     } catch (error) {
@@ -176,6 +180,8 @@ function setupDashboardEventListeners() {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', logout);
     }
+    
+    // Nota: El botón de exportar se agrega dinámicamente en agregarBotonExportarExcel
 }
 
 function updateDateFilters() {
@@ -1254,6 +1260,509 @@ function formatearRangoFechas(inicio, fin) {
 }
 
 // =============================================================================
+// BOTÓN DE EXPORTACIÓN EXCEL
+// =============================================================================
+
+function agregarBotonExportarExcel() {
+    const dateFilters = document.querySelector('.date-filters');
+    if (!dateFilters) return;
+    
+    // Verificar si ya existe el botón
+    if (document.getElementById('export-excel-btn')) return;
+    
+    const exportBtn = document.createElement('button');
+    exportBtn.id = 'export-excel-btn';
+    exportBtn.className = 'btn btn-success export-excel-btn';
+    exportBtn.innerHTML = '<i class="fas fa-file-excel"></i> Exportar Excel';
+    
+    // Insertar antes del botón de actualizar
+    const updateBtn = dateFilters.querySelector('.update-btn');
+    if (updateBtn) {
+        dateFilters.insertBefore(exportBtn, updateBtn);
+    } else {
+        dateFilters.appendChild(exportBtn);
+    }
+    
+    // Agregar evento click
+    exportBtn.addEventListener('click', exportarExcel);
+}
+
+// =============================================================================
+// FUNCIÓN PRINCIPAL DE EXPORTACIÓN EXCEL
+// =============================================================================
+
+async function exportarExcel() {
+    try {
+        console.log('📊 Exportando a Excel...');
+        
+        showLoadingState();
+        
+        // Verificar si SheetJS está disponible
+        if (typeof XLSX === 'undefined') {
+            throw new Error('La biblioteca SheetJS no está cargada. Asegúrate de incluir: <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>');
+        }
+        
+        // Obtener datos según filtros actuales
+        const datos = await obtenerDatosParaExportacion();
+        
+        // Crear workbook con la plantilla
+        const workbook = XLSX.utils.book_new();
+        
+        // Crear hoja principal con el formato
+        const hoja1 = crearHojaReporte(datos);
+        XLSX.utils.book_append_sheet(workbook, hoja1, 'Reporte Semanal');
+        
+        // Crear hoja adicional con detalles
+        const hoja2 = crearHojaDetalles(datos);
+        XLSX.utils.book_append_sheet(workbook, hoja2, 'Detalles');
+        
+        // Generar nombre del archivo
+        const nombreArchivo = generarNombreArchivo();
+        
+        // Descargar archivo
+        XLSX.writeFile(workbook, nombreArchivo);
+        
+        hideLoadingState();
+        showNotification('✅ Reporte exportado correctamente', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error exportando a Excel:', error);
+        hideLoadingState();
+        showNotification(`❌ Error al exportar: ${error.message}`, 'error');
+    }
+}
+
+// =============================================================================
+// FUNCIONES AUXILIARES PARA LA EXPORTACIÓN
+// =============================================================================
+
+async function obtenerDatosParaExportacion() {
+    const fechaInicio = dashboardState.fechaFiltros.inicio;
+    const fechaFin = dashboardState.fechaFiltros.fin;
+    const clienteId = dashboardState.clienteFiltro;
+    
+    const datos = {
+        ventas: [],
+        compras: [],
+        proveedores: [],
+        productos: [],
+        periodo: {
+            inicio: fechaInicio,
+            fin: fechaFin,
+            cliente: null
+        }
+    };
+    
+    // Determinar cliente(s) para el reporte
+    let clientesReporte = [];
+    
+    if (dashboardState.esGeneralAdmin && clienteId === 'all') {
+        // Todos los clientes asignados
+        clientesReporte = dashboardState.clientes;
+        datos.periodo.cliente = 'TODOS LOS CLIENTES ASIGNADOS';
+    } else if (clienteId && clienteId !== 'all' && dashboardState.clienteSeleccionado) {
+        // Cliente específico
+        clientesReporte = [dashboardState.clienteSeleccionado];
+        datos.periodo.cliente = dashboardState.clienteSeleccionado.business_name;
+    } else if (dashboardState.clientes.length > 0) {
+        // Primer cliente por defecto
+        clientesReporte = [dashboardState.clientes[0]];
+        datos.periodo.cliente = dashboardState.clientes[0].business_name;
+    }
+    
+    // Obtener ventas (órdenes)
+    datos.ventas = await obtenerVentasPeriodo(fechaInicio, fechaFin, clientesReporte);
+    
+    // Obtener compras
+    datos.compras = await obtenerComprasPeriodo(fechaInicio, fechaFin, clientesReporte);
+    
+    // Obtener proveedores
+    datos.proveedores = await obtenerProveedores(clientesReporte);
+    
+    // Obtener productos
+    datos.productos = await obtenerProductos(clientesReporte);
+    
+    return datos;
+}
+
+async function obtenerVentasPeriodo(fechaInicio, fechaFin, clientes) {
+    const ventas = [];
+    
+    // Para cada cliente, obtener sus ventas
+    for (const cliente of clientes) {
+        try {
+            const url = `/api/orders?status=sold&fecha_inicio=${fechaInicio}&fecha_fin=${fechaFin}&client_id=${cliente.id}`;
+            const response = await fetch(url);
+            
+            if (response.ok) {
+                const data = await response.json();
+                if (data.success && data.orders) {
+                    data.orders.forEach(orden => {
+                        ventas.push({
+                            fecha: orden.created_at.split('T')[0],
+                            dia: obtenerNombreDia(orden.created_at),
+                            cliente_id: cliente.id,
+                            cliente_nombre: cliente.business_name,
+                            numero_orden: orden.order_number || orden.id,
+                            total: parseFloat(orden.total) || 0,
+                            metodo_pago: orden.payment_method || 'efectivo',
+                            cliente_nombre_orden: orden.customer_name || 'N/A'
+                        });
+                    });
+                }
+            }
+        } catch (error) {
+            console.warn(`⚠️ Error obteniendo ventas para cliente ${cliente.id}:`, error);
+        }
+    }
+    
+    return ventas;
+}
+
+async function obtenerComprasPeriodo(fechaInicio, fechaFin, clientes) {
+    const compras = [];
+    
+    for (const cliente of clientes) {
+        try {
+            const url = `/api/compras/ordenes?fecha_inicio=${fechaInicio}&fecha_fin=${fechaFin}&client_id=${cliente.id}`;
+            const response = await fetch(url);
+            
+            if (response.ok) {
+                const data = await response.json();
+                if (data.success && data.orders) {
+                    data.orders.forEach(orden => {
+                        if (orden.items) {
+                            orden.items.forEach(item => {
+                                compras.push({
+                                    fecha: orden.created_at.split('T')[0],
+                                    producto: item.product_name,
+                                    cantidad: parseInt(item.quantity) || 0,
+                                    total: parseFloat(item.total) || 0,
+                                    proveedor_id: orden.proveedor_id,
+                                    proveedor_nombre: orden.proveedor_name,
+                                    cliente_id: cliente.id
+                                });
+                            });
+                        }
+                    });
+                }
+            }
+        } catch (error) {
+            console.warn(`⚠️ Error obteniendo compras para cliente ${cliente.id}:`, error);
+        }
+    }
+    
+    return compras;
+}
+
+async function obtenerProveedores(clientes) {
+    const proveedores = [];
+    const proveedoresMap = new Map();
+    
+    // Primero obtener todos los proveedores del sistema
+    try {
+        const response = await fetch('/api/compras/proveedores');
+        if (response.ok) {
+            const data = await response.json();
+            if (data.success && data.proveedores) {
+                data.proveedores.forEach(proveedor => {
+                    proveedoresMap.set(proveedor.id, {
+                        id: proveedor.id,
+                        nombre: proveedor.nombre || proveedor.name,
+                        contacto: proveedor.contacto || proveedor.contact,
+                        telefono: proveedor.telefono || proveedor.phone,
+                        email: proveedor.email,
+                        activo: proveedor.activo || proveedor.is_active
+                    });
+                });
+            }
+        }
+    } catch (error) {
+        console.warn('⚠️ Error obteniendo proveedores:', error);
+    }
+    
+    // Obtener cuentas por pagar para los clientes
+    for (const cliente of clientes) {
+        try {
+            const response = await fetch(`/api/contabilidad/cuentas-por-pagar?client_id=${cliente.id}`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.success && data.cuentas) {
+                    data.cuentas.forEach(cuenta => {
+                        if (proveedoresMap.has(cuenta.proveedor_id)) {
+                            const proveedor = proveedoresMap.get(cuenta.proveedor_id);
+                            proveedores.push({
+                                ...proveedor,
+                                cliente_id: cliente.id,
+                                saldo_pendiente: cuenta.saldo || cuenta.monto || 0
+                            });
+                        }
+                    });
+                }
+            }
+        } catch (error) {
+            console.warn(`⚠️ Error obteniendo cuentas por pagar para cliente ${cliente.id}:`, error);
+        }
+    }
+    
+    return proveedores;
+}
+
+async function obtenerProductos(clientes) {
+    const productos = [];
+    
+    for (const cliente of clientes) {
+        try {
+            const url = `/api/products?client_id=${cliente.id}`;
+            const response = await fetch(url);
+            
+            if (response.ok) {
+                const data = await response.json();
+                if (data.success && data.products) {
+                    data.products.forEach(producto => {
+                        productos.push({
+                            nombre: producto.nombre || producto.name,
+                            categoria: producto.categoria || producto.category,
+                            precio: parseFloat(producto.precio) || 0,
+                            costo: parseFloat(producto.costo) || 0,
+                            stock: parseInt(producto.stock) || 0,
+                            stock_minimo: parseInt(producto.stock_minimo) || 5,
+                            cliente_id: cliente.id
+                        });
+                    });
+                }
+            }
+        } catch (error) {
+            console.warn(`⚠️ Error obteniendo productos para cliente ${cliente.id}:`, error);
+        }
+    }
+    
+    return productos;
+}
+
+function obtenerNombreDia(fechaStr) {
+    const dias = ['DOMINGO', 'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO'];
+    const fecha = new Date(fechaStr);
+    return dias[fecha.getDay()];
+}
+
+function formatearFechaExcel(fechaStr) {
+    const fecha = new Date(fechaStr);
+    const dia = fecha.getDate().toString().padStart(2, '0');
+    const mes = (fecha.getMonth() + 1).toString().padStart(2, '0');
+    const anio = fecha.getFullYear();
+    return `${dia}/${mes}/${anio}`;
+}
+
+function generarNombreArchivo() {
+    const fechaInicio = dashboardState.fechaFiltros.inicio;
+    const fechaFin = dashboardState.fechaFiltros.fin;
+    let clienteNombre = 'Reporte';
+    
+    if (dashboardState.clienteSeleccionado) {
+        clienteNombre = dashboardState.clienteSeleccionado.business_name.replace(/[^a-z0-9]/gi, '_');
+    } else if (dashboardState.clientes.length > 0) {
+        clienteNombre = dashboardState.clientes[0].business_name.replace(/[^a-z0-9]/gi, '_');
+    }
+    
+    return `Reporte_${clienteNombre}_${fechaInicio}_a_${fechaFin}.xlsx`;
+}
+
+// =============================================================================
+// CREACIÓN DE HOJAS EXCEL
+// =============================================================================
+
+function crearHojaReporte(datos) {
+    // Crear estructura base según la plantilla
+    const hoja = [];
+    
+    // Título del reporte
+    const fechaInicio = new Date(datos.periodo.inicio);
+    const fechaFin = new Date(datos.periodo.fin);
+    const mesInicio = fechaInicio.toLocaleDateString('es-ES', { month: 'short' }).toUpperCase();
+    const mesFin = fechaFin.toLocaleDateString('es-ES', { month: 'short' }).toUpperCase();
+    
+    hoja[0] = [`SEMANA DEL ${fechaInicio.getDate()} - ${mesInicio} - ${fechaInicio.getFullYear()} AL ${fechaFin.getDate()} - ${mesFin} - ${fechaFin.getFullYear()}`];
+    hoja[1] = [];
+    hoja[2] = ['', '', 'VENTAS', '', '', 'CATEGORIA 1', '', '', 'CATEGORIA 2', '', ''];
+    hoja[3] = ['FECHA', 'DIA', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL', 'EFECTIVO', 'TRANSFERENCIA', 'TOTAL'];
+    
+    // Agrupar ventas por día y método de pago
+    const ventasPorDia = {};
+    
+    datos.ventas.forEach(venta => {
+        const fechaKey = venta.fecha;
+        if (!ventasPorDia[fechaKey]) {
+            ventasPorDia[fechaKey] = {
+                dia: venta.dia,
+                efectivo: 0,
+                transferencia: 0,
+                efectivo_cat1: 0,
+                transferencia_cat1: 0,
+                efectivo_cat2: 0,
+                transferencia_cat2: 0
+            };
+        }
+        
+        if (venta.metodo_pago === 'efectivo') {
+            // Distribuir entre categorías (ejemplo: 60% categoría 1, 40% categoría 2)
+            ventasPorDia[fechaKey].efectivo += venta.total;
+            ventasPorDia[fechaKey].efectivo_cat1 += venta.total * 0.6;
+            ventasPorDia[fechaKey].efectivo_cat2 += venta.total * 0.4;
+        } else if (venta.metodo_pago === 'transferencia') {
+            ventasPorDia[fechaKey].transferencia += venta.total;
+            ventasPorDia[fechaKey].transferencia_cat1 += venta.total * 0.6;
+            ventasPorDia[fechaKey].transferencia_cat2 += venta.total * 0.4;
+        }
+    });
+    
+    // Llenar datos día por día
+    let filaActual = 4;
+    const fechasOrdenadas = Object.keys(ventasPorDia).sort();
+    
+    fechasOrdenadas.forEach(fecha => {
+        const ventaDia = ventasPorDia[fecha];
+        const totalDia = ventaDia.efectivo + ventaDia.transferencia;
+        const totalCat1 = ventaDia.efectivo_cat1 + ventaDia.transferencia_cat1;
+        const totalCat2 = ventaDia.efectivo_cat2 + ventaDia.transferencia_cat2;
+        
+        hoja[filaActual] = [
+            formatearFechaExcel(fecha),
+            ventaDia.dia,
+            ventaDia.efectivo.toFixed(2),
+            ventaDia.transferencia.toFixed(2),
+            totalDia.toFixed(2),
+            ventaDia.efectivo_cat1.toFixed(2),
+            ventaDia.transferencia_cat1.toFixed(2),
+            totalCat1.toFixed(2),
+            ventaDia.efectivo_cat2.toFixed(2),
+            ventaDia.transferencia_cat2.toFixed(2),
+            totalCat2.toFixed(2)
+        ];
+        filaActual++;
+    });
+    
+    // Fila de totales
+    const filaTotales = filaActual;
+    const filaInicio = 4;
+    const filaFin = filaActual - 1;
+    
+    hoja[filaActual] = [
+        '',
+        '',
+        `=SUM(C${filaInicio}:C${filaFin})`,
+        `=SUM(D${filaInicio}:D${filaFin})`,
+        `=SUM(E${filaInicio}:E${filaFin})`,
+        `=SUM(F${filaInicio}:F${filaFin})`,
+        `=SUM(G${filaInicio}:G${filaFin})`,
+        `=SUM(H${filaInicio}:H${filaFin})`,
+        `=SUM(I${filaInicio}:I${filaFin})`,
+        `=SUM(J${filaInicio}:J${filaFin})`,
+        `=SUM(K${filaInicio}:K${filaFin})`
+    ];
+    
+    filaActual += 2;
+    
+    // Sección de compras
+    hoja[filaActual] = ['DINERO COMPRAS', '', '', '', '', 'PROVEEDORES', 'TOTAL', '', '', '', ''];
+    filaActual++;
+    hoja[filaActual] = ['PRODUCTO', 'TOTAL', 'CANTIDAD', '', '', 'PROVEEDOR 1', 'Cuentas por Pagar', '', '', '', ''];
+    filaActual++;
+    
+    // Agrupar compras por producto
+    const comprasPorProducto = {};
+    datos.compras.forEach(compra => {
+        if (!comprasPorProducto[compra.producto]) {
+            comprasPorProducto[compra.producto] = {
+                total: 0,
+                cantidad: 0
+            };
+        }
+        comprasPorProducto[compra.producto].total += compra.total;
+        comprasPorProducto[compra.producto].cantidad += compra.cantidad;
+    });
+    
+    // Llenar productos comprados
+    let contadorProductos = 0;
+    Object.entries(comprasPorProducto).forEach(([producto, datosProducto]) => {
+        if (contadorProductos < 8) { // Máximo 8 productos como en la plantilla
+            hoja[filaActual] = [
+                producto,
+                datosProducto.total.toFixed(2),
+                datosProducto.cantidad
+            ];
+            filaActual++;
+            contadorProductos++;
+        }
+    });
+    
+    // Llenar proveedores con cuentas por pagar
+    const proveedoresConSaldo = datos.proveedores.filter(p => p.saldo_pendiente > 0);
+    
+    proveedoresConSaldo.forEach((proveedor, index) => {
+        if (index < 2) { // Máximo 2 proveedores como en la plantilla
+            hoja[filaActual] = [
+                '', '', '', '', '',
+                `PROVEEDOR ${index + 1}: ${proveedor.nombre}`,
+                proveedor.saldo_pendiente.toFixed(2)
+            ];
+            filaActual++;
+        }
+    });
+    
+    return XLSX.utils.aoa_to_sheet(hoja);
+}
+
+function crearHojaDetalles(datos) {
+    const hoja = [];
+    
+    // Encabezados
+    hoja[0] = ['DETALLE DE VENTAS POR DÍA'];
+    hoja[1] = ['Cliente', datos.periodo.cliente];
+    hoja[2] = ['Periodo', `${datos.periodo.inicio} al ${datos.periodo.fin}`];
+    hoja[3] = [];
+    hoja[4] = ['FECHA', 'DÍA', 'NÚMERO ORDEN', 'CLIENTE', 'MÉTODO PAGO', 'TOTAL'];
+    
+    // Detalles de ventas
+    let filaActual = 5;
+    datos.ventas.forEach(venta => {
+        hoja[filaActual] = [
+            formatearFechaExcel(venta.fecha),
+            venta.dia,
+            venta.numero_orden,
+            venta.cliente_nombre_orden,
+            venta.metodo_pago.toUpperCase(),
+            venta.total.toFixed(2)
+        ];
+        filaActual++;
+    });
+    
+    filaActual += 2;
+    
+    // Sección de productos
+    hoja[filaActual] = ['PRODUCTOS EN INVENTARIO'];
+    filaActual++;
+    hoja[filaActual] = ['NOMBRE', 'CATEGORÍA', 'PRECIO', 'COSTO', 'STOCK', 'STOCK MÍNIMO', 'ESTADO'];
+    filaActual++;
+    
+    datos.productos.forEach(producto => {
+        const estado = producto.stock <= producto.stock_minimo ? 'CRÍTICO' : 'NORMAL';
+        hoja[filaActual] = [
+            producto.nombre,
+            producto.categoria || 'SIN CATEGORÍA',
+            producto.precio.toFixed(2),
+            producto.costo.toFixed(2),
+            producto.stock,
+            producto.stock_minimo,
+            estado
+        ];
+        filaActual++;
+    });
+    
+    return XLSX.utils.aoa_to_sheet(hoja);
+}
+
+// =============================================================================
 // FUNCIONES DE UTILIDAD
 // =============================================================================
 
@@ -1410,8 +1919,9 @@ window.seleccionarCliente = seleccionarCliente;
 window.logout = logout;
 window.toggleSidebar = toggleSidebar;
 window.closeSidebar = closeSidebar;
+window.exportarExcel = exportarExcel;
 
-console.log('✅ Dashboard cargado - Sólo clientes asignados');
+console.log('✅ Dashboard cargado - Sólo clientes asignados - Con exportación Excel');
 
 // =============================================================================
 // ESTILOS CSS
@@ -1663,6 +2173,41 @@ estilosCSS.textContent = `
         color: #f44336;
     }
     
+    .export-excel-btn {
+        background: linear-gradient(135deg, #1e7e34 0%, #145a32 100%);
+        border: none;
+        color: white;
+        padding: 10px 20px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .export-excel-btn:hover {
+        background: linear-gradient(135deg, #145a32 0%, #0e4a28 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    
+    .export-excel-btn:active {
+        transform: translateY(0);
+    }
+    
+    .export-excel-btn i {
+        font-size: 16px;
+    }
+    
+    .export-excel-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
     @keyframes slideIn {
         from {
             transform: translateX(100%);
@@ -1689,6 +2234,22 @@ estilosCSS.textContent = `
         .client-select {
             min-width: unset;
             width: 100%;
+        }
+        
+        .export-excel-btn {
+            padding: 8px 16px;
+            font-size: 14px;
+        }
+        
+        .filters-row {
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .export-excel-btn,
+        .update-btn {
+            flex: 1;
+            min-width: 140px;
         }
     }
 `;
