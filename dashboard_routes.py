@@ -58,7 +58,6 @@ def check_permissions(client_id):
 # =============================================================================
 # RUTAS PRINCIPALES DEL DASHBOARD
 # =============================================================================
-
 @dashboard_bp.route('/orders', methods=['GET'])
 @login_required
 def get_dashboard_orders():
@@ -86,6 +85,7 @@ def get_dashboard_orders():
         print(f"  start_date: {start_date}")
         print(f"  end_date: {end_date}")
         print(f"  status: {status}")
+        print(f"  limit: {limit}, tipo: {type(limit)}")
         print(f"  usuario: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
         
         # Construir consulta base
@@ -130,11 +130,30 @@ def get_dashboard_orders():
             query += " AND status = :status"
             params['status'] = status
         
-        # Ordenar y limitar
+        # Ordenar
         query += " ORDER BY created_at DESC"
         
-        if limit and limit.isdigit():
-            query += f" LIMIT {int(limit)}"
+        # CORRECCIÓN: Manejar limit correctamente
+        try:
+            if limit:
+                # Convertir limit a entero
+                if isinstance(limit, str):
+                    limit_int = int(limit)
+                else:
+                    limit_int = int(limit)
+                
+                if limit_int > 0:
+                    query += f" LIMIT {limit_int}"
+                    print(f"  ✅ Aplicando LIMIT: {limit_int}")
+                else:
+                    print(f"  ⚠️ Limit no válido: {limit}, usando valor por defecto")
+                    query += " LIMIT 50"
+            else:
+                print(f"  ⚠️ Limit no proporcionado, usando valor por defecto")
+                query += " LIMIT 50"
+        except (ValueError, TypeError) as e:
+            print(f"  ⚠️ Error con parámetro limit '{limit}': {e}, usando valor por defecto")
+            query += " LIMIT 50"
         
         print(f"  📋 Query SQL: {query}")
         print(f"  📋 Params: {params}")
@@ -185,7 +204,6 @@ def get_dashboard_orders():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
 @dashboard_bp.route('/products/list', methods=['GET'])
 @login_required
 def get_dashboard_products():
