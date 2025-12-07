@@ -229,7 +229,7 @@ def get_dashboard_products():
                 category, brand, sku, barcode, unit, client_id, is_active,
                 created_at, updated_at
             FROM products 
-            WHERE is_active = 1
+            WHERE is_active = TRUE
         """
         params = {}
         
@@ -370,7 +370,7 @@ def get_dashboard_summary():
                 COUNT(*) as total_products,
                 COUNT(CASE WHEN stock <= low_stock_threshold THEN 1 END) as critical_stock
             FROM products 
-            WHERE is_active = 1
+            WHERE is_active = TRUE
         """
         products_params = {}
         
