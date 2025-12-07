@@ -601,7 +601,7 @@ async function handleOrderSubmit(e) {
             return;
         }
 
-        // Preparar datos para enviar - INCLUIR USER_ID Y CLIENT_ID
+        // Preparar datos para enviar - INCLUIR USER_ID Y CLIENT_ID (con guión bajo)
         const orderData = {
             customer_name: customerName.value.trim(),
             customer_phone: customerPhone.value.trim(),
@@ -610,7 +610,7 @@ async function handleOrderSubmit(e) {
             payment_method: paymentMethod.value,
             total: currentSalesState.currentOrder.total,
             user_id: userId,
-            client_id: clientId,
+            client_id: clientId, // CORREGIDO: client_id (con guión bajo)
             items: currentSalesState.currentOrder.items.map(item => ({
                 product_id: item.product.id,
                 quantity: item.quantity,
@@ -3056,3 +3056,4 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
