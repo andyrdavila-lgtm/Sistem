@@ -14336,148 +14336,175 @@ def debug_products_structure():
 # =============================================
 # RUTAS PARA GESTIÓN DE ÓRDENES
 # =============================================
-@app.route('/api/orders', methods=['GET', 'POST'])
-def orders_api():
+@app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT', 'DELETE'])
+@login_required
+def order_detail_api(order_id):
     try:
         if request.method == 'GET':
-            # ... código existente para GET ...
+            # Obtener orden específica
+            query = text("SELECT * FROM orders WHERE id = :order_id")
+            order = db.session.execute(query, {'order_id': order_id}).first()
             
-        elif request.method == 'POST':
-            data = request.get_json()
-            print(f"📥 Datos recibidos para nueva orden: {data}")
-            
-            # Validar datos requeridos
-            required_fields = ['customer_name', 'customer_phone', 'payment_method']
-            for field in required_fields:
-                if not data.get(field):
-                    return jsonify({
-                        'success': False,
-                        'message': f'Campo requerido faltante: {field}'
-                    }), 400
-            
-            # Calcular total si no se proporciona
-            total = data.get('total', 0)
-            if total == 0 and data.get('items'):
-                total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
-            
-            # Obtener user_id y client_id de los datos
-            user_id = data.get('user_id')
-            client_id = data.get('client_id')
-            
-            print(f"👤 IDs recibidos: user_id={user_id}, client_id={client_id}")
-            
-            # Validar que se tengan los IDs
-            if not user_id:
+            if not order:
                 return jsonify({
                     'success': False,
-                    'message': 'user_id es requerido'
+                    'message': 'Orden no encontrada'
+                }), 404
+            
+            # Verificar permisos
+            current_user_id = current_user.id
+            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
+            
+            if not is_admin and order.created_by != current_user_id and order.client_id != getattr(current_user, 'client_id', None):
+                return jsonify({
+                    'success': False,
+                    'message': 'No tienes permisos para ver esta orden'
+                }), 403
+            
+            # Obtener items
+            items_query = text("""
+                SELECT oi.*, p.name as product_name, p.category 
+                FROM order_items oi
+                LEFT JOIN products p ON p.id = oi.product_id
+                WHERE order_id = :order_id
+            """)
+            items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
+            
+            # Obtener creador
+            created_by_name = 'Sistema'
+            if order.created_by:
+                user_query = text("SELECT username, full_name FROM users WHERE id = :user_id")
+                user_result = db.session.execute(user_query, {'user_id': order.created_by}).first()
+                if user_result:
+                    created_by_name = user_result.full_name or user_result.username
+            
+            order_data = {
+                'id': order.id,
+                'order_number': order.order_number or f"ORD-{order.id}",
+                'customer_name': order.customer_name,
+                'customer_phone': order.customer_phone,
+                'delivery_address': order.delivery_address or '',
+                'table_number': order.table_number or '',
+                'total': float(order.total) if order.total else 0.0,
+                'payment_method': order.payment_method,
+                'status': order.status or 'pending',
+                'created_by': order.created_by,
+                'created_by_name': created_by_name,
+                'client_id': order.client_id,
+                'created_at': order.created_at.isoformat() if order.created_at else None,
+                'updated_at': order.updated_at.isoformat() if order.updated_at else None,
+                'payment_status': order.payment_status or 'pending',
+                'delivery_status': order.delivery_status or 'pending',
+                'notes': getattr(order, 'notes', ''),
+                'items': [dict(item._mapping) for item in items]
+            }
+            
+            return jsonify({
+                'success': True,
+                'order': order_data
+            })
+            
+        elif request.method == 'PUT':
+            # Actualizar orden
+            data = request.get_json()
+            print(f"📝 Actualizando orden {order_id}: {data}")
+            
+            # Obtener orden actual
+            query = text("SELECT * FROM orders WHERE id = :order_id")
+            order = db.session.execute(query, {'order_id': order_id}).first()
+            
+            if not order:
+                return jsonify({
+                    'success': False,
+                    'message': 'Orden no encontrada'
+                }), 404
+            
+            # Verificar permisos
+            current_user_id = current_user.id
+            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
+            
+            if not is_admin and order.created_by != current_user_id:
+                return jsonify({
+                    'success': False,
+                    'message': 'No tienes permisos para actualizar esta orden'
+                }), 403
+            
+            # Construir actualización
+            update_fields = []
+            params = {'order_id': order_id}
+            
+            allowed_fields = ['status', 'payment_status', 'delivery_status', 'notes']
+            for field in allowed_fields:
+                if field in data:
+                    update_fields.append(f"{field} = :{field}")
+                    params[field] = data[field]
+            
+            if not update_fields:
+                return jsonify({
+                    'success': False,
+                    'message': 'No hay campos para actualizar'
                 }), 400
             
-            # Si no viene client_id, intentar obtenerlo del usuario
-            if not client_id:
-                try:
-                    # Obtener usuario para saber su client_id
-                    user_query = text("SELECT client_id FROM users WHERE id = :user_id")
-                    user_result = db.session.execute(user_query, {'user_id': user_id}).first()
-                    if user_result and user_result.client_id:
-                        client_id = user_result.client_id
-                        print(f"✅ Client_id obtenido de la BD: {client_id}")
-                    else:
-                        client_id = 1  # Fallback a client_id = 1 (general)
-                        print(f"⚠️ Usando client_id por defecto: {client_id}")
-                except Exception as e:
-                    print(f"❌ Error obteniendo client_id del usuario: {str(e)}")
-                    client_id = 1
+            # Agregar fecha de actualización
+            update_fields.append("updated_at = NOW()")
             
-            print(f"📝 Usando client_id: {client_id}")
-            
-            # 1. Insertar la orden principal CON client_id
-            order_insert_query = text("""
-                INSERT INTO orders (
-                    customer_name, customer_phone, delivery_address, 
-                    table_number, total, payment_method, status, 
-                    created_by, created_at, updated_at, client_id
-                ) VALUES (
-                    :customer_name, :customer_phone, :delivery_address,
-                    :table_number, :total, :payment_method, 'pending',
-                    :created_by, NOW(), NOW(), :client_id
-                ) RETURNING id
+            update_query = text(f"""
+                UPDATE orders 
+                SET {', '.join(update_fields)}
+                WHERE id = :order_id
             """)
             
-            # Ejecutar inserción de orden
-            result = db.session.execute(
-                order_insert_query,
-                {
-                    'customer_name': data['customer_name'],
-                    'customer_phone': data['customer_phone'],
-                    'delivery_address': data.get('delivery_address', ''),
-                    'table_number': data.get('table_number', ''),
-                    'total': float(total),
-                    'payment_method': data['payment_method'],
-                    'created_by': user_id,
-                    'client_id': client_id
-                }
-            )
+            db.session.execute(update_query, params)
+            db.session.commit()
             
-            order_id = result.scalar()
-            print(f"✅ Orden creada con ID: {order_id}, user_id: {user_id}, client_id: {client_id}")
+            return jsonify({
+                'success': True,
+                'message': 'Orden actualizada exitosamente'
+            })
             
-            # 2. Insertar items de la orden
-            if data.get('items') and isinstance(data['items'], list):
-                items_created = 0
-                for item in data['items']:
-                    try:
-                        item_insert_query = text("""
-                            INSERT INTO order_items (
-                                order_id, product_id, quantity, price, created_at
-                            ) VALUES (
-                                :order_id, :product_id, :quantity, :price, NOW()
-                            )
-                        """)
-                        
-                        db.session.execute(
-                            item_insert_query,
-                            {
-                                'order_id': order_id,
-                                'product_id': item.get('product_id'),
-                                'quantity': item.get('quantity', 1),
-                                'price': float(item.get('price', 0))
-                            }
-                        )
-                        items_created += 1
-                        print(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
-                    except Exception as e:
-                        print(f"  ❌ Error agregando item: {str(e)}")
-                        continue
-                
-                print(f"📦 Total de items creados: {items_created}")
+        elif request.method == 'DELETE':
+            # Eliminar orden (solo admin o creador)
+            query = text("SELECT created_by FROM orders WHERE id = :order_id")
+            order = db.session.execute(query, {'order_id': order_id}).first()
+            
+            if not order:
+                return jsonify({
+                    'success': False,
+                    'message': 'Orden no encontrada'
+                }), 404
+            
+            # Verificar permisos
+            current_user_id = current_user.id
+            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
+            
+            if not is_admin and order.created_by != current_user_id:
+                return jsonify({
+                    'success': False,
+                    'message': 'No tienes permisos para eliminar esta orden'
+                }), 403
+            
+            # Eliminar items primero
+            delete_items_query = text("DELETE FROM order_items WHERE order_id = :order_id")
+            db.session.execute(delete_items_query, {'order_id': order_id})
+            
+            # Eliminar orden
+            delete_order_query = text("DELETE FROM orders WHERE id = :order_id")
+            db.session.execute(delete_order_query, {'order_id': order_id})
             
             db.session.commit()
             
             return jsonify({
                 'success': True,
-                'message': 'Orden creada exitosamente',
-                'order_id': order_id,
-                'order': {
-                    'id': order_id,
-                    'customer_name': data['customer_name'],
-                    'status': 'pending',
-                    'total': float(total),
-                    'client_id': client_id,
-                    'user_id': user_id
-                }
+                'message': 'Orden eliminada exitosamente'
             })
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error crítico en orders_api: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        print(f"❌ Error en order_detail_api para orden {order_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
-        }), 500
-        
+        }), 500        
 @app.route('/api/debug/tables')
 def debug_tables():
     """Endpoint para diagnosticar la estructura de tablas"""
@@ -25117,6 +25144,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
