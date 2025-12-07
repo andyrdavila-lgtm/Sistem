@@ -348,6 +348,9 @@ async function loadDashboardData() {
             crearFiltroCliente();
         }
         
+        // Actualizar el filtro si existe
+        actualizarFiltroClienteUI();
+        
         // Cargar métricas, actividad y alertas
         await cargarMetricasReales();
         await cargarActividadReciente();
@@ -400,13 +403,12 @@ function crearFiltroCliente() {
                 const option = document.createElement('option');
                 option.value = cliente.id;
                 option.textContent = cliente.business_name;
+                option.dataset.clienteId = cliente.id;
                 clientFilter.appendChild(option);
             });
             
             // Establecer valor actual
-            if (dashboardState.clienteFiltro && dashboardState.clienteFiltro !== 'all') {
-                clientFilter.value = dashboardState.clienteFiltro;
-            }
+            actualizarFiltroClienteUI();
             
             clientFilter.addEventListener('change', function() {
                 const clienteId = this.value;
@@ -422,6 +424,17 @@ function crearFiltroCliente() {
                 
                 loadDashboardData();
             });
+        }
+    }
+}
+
+function actualizarFiltroClienteUI() {
+    const clientFilter = document.getElementById('client-filter');
+    if (clientFilter) {
+        // Actualizar el valor del filtro
+        if (dashboardState.clienteFiltro) {
+            clientFilter.value = dashboardState.clienteFiltro;
+            console.log('🔍 Filtro actualizado en UI:', dashboardState.clienteFiltro);
         }
     }
 }
@@ -813,12 +826,6 @@ function seleccionarCliente(cliente) {
     dashboardState.clienteSeleccionado = cliente;
     dashboardState.clienteFiltro = cliente.id.toString();
     
-    // Actualizar filtro si existe
-    const clientFilter = document.getElementById('client-filter');
-    if (clientFilter) {
-        clientFilter.value = cliente.id;
-    }
-    
     // Recargar datos
     loadDashboardData();
 }
@@ -843,6 +850,7 @@ function renderMetricasPrincipales() {
                 clientNameElement.textContent = `Panel General (${dashboardState.clientes.length} clientes)`;
             } else if (dashboardState.clienteSeleccionado) {
                 clientNameElement.textContent = dashboardState.clienteSeleccionado.business_name;
+                console.log('🔍 Actualizando título a:', dashboardState.clienteSeleccionado.business_name);
             }
         } else if (dashboardState.clienteSeleccionado) {
             clientNameElement.textContent = dashboardState.clienteSeleccionado.business_name;
@@ -1136,6 +1144,8 @@ async function inicializarGraficaVentas() {
                         ventas: totalVentas,
                         ordenes: ordenes.length
                     });
+                    
+                    console.log(`📊 Ventas para ${cliente.business_name}: $${totalVentas} (${ordenes.length} órdenes)`);
                 }
             }
         }
@@ -1177,10 +1187,10 @@ function renderGraficaVentas(container, datos) {
     // Calcular máximo para escalar barras
     const maxVentas = Math.max(...datos.map(d => d.ventas));
     
-    // Formatear rango de fechas
+    // Formatear rango de fechas CORRECTAMENTE
     const fechaInicio = dashboardState.fechaFiltros.inicio;
     const fechaFin = dashboardState.fechaFiltros.fin;
-    const rangoFechas = formatearRangoFechas(fechaInicio, fechaFin);
+    const rangoFechas = formatearRangoFechasCorrectamente(fechaInicio, fechaFin);
     
     // Crear HTML de la gráfica
     container.innerHTML = `
@@ -1321,40 +1331,28 @@ function renderGraficaVentas(container, datos) {
     container.appendChild(style);
 }
 
-function formatearRangoFechas(inicio, fin) {
+function formatearRangoFechasCorrectamente(inicio, fin) {
     if (!inicio || !fin) return 'Sin filtro de fecha';
     
     try {
-        const fechaInicio = new Date(inicio);
-        const fechaFin = new Date(fin);
+        // Asegurarse de que las fechas se interpreten correctamente
+        const fechaInicio = new Date(inicio + 'T00:00:00');
+        const fechaFin = new Date(fin + 'T23:59:59');
         
-        // Si es el mismo día
-        if (inicio === fin) {
-            return formatearFecha(inicio);
-        }
+        // Formatear correctamente en español
+        const opciones = { 
+            day: 'numeric', 
+            month: 'short'
+        };
         
-        const opciones = { day: 'numeric', month: 'short' };
+        // Asegurarse de usar locale correcto
         const inicioStr = fechaInicio.toLocaleDateString('es-ES', opciones);
         const finStr = fechaFin.toLocaleDateString('es-ES', opciones);
         
         return `${inicioStr} - ${finStr}`;
     } catch (error) {
+        console.error('❌ Error formateando fechas:', error);
         return `${inicio} - ${fin}`;
-    }
-}
-
-function formatearFecha(fechaStr) {
-    try {
-        const fecha = new Date(fechaStr);
-        const opciones = { 
-            weekday: 'long', 
-            year: 'numeric', 
-            month: 'long', 
-            day: 'numeric' 
-        };
-        return fecha.toLocaleDateString('es-ES', opciones);
-    } catch (error) {
-        return fechaStr;
     }
 }
 
