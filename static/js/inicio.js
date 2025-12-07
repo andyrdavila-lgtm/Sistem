@@ -1,6 +1,6 @@
 // =============================================================================
 // DASHBOARD COMPLETO - VERSIÓN CORREGIDA (SÓLO CLIENTES ASIGNADOS)
-// CON BOTÓN DE EXPORTAR EXCEL
+// CON BOTÓN DE EXPORTAR EXCEL - VERSIÓN CORREGIDA
 // =============================================================================
 
 // =============================================================================
@@ -55,9 +55,6 @@ async function initializeDashboard() {
         
         // Luego cargar datos del dashboard
         await loadDashboardData();
-        
-        // Agregar botón de exportar Excel
-        agregarBotonExportarExcel();
         
         console.log('✅ Dashboard inicializado correctamente');
     } catch (error) {
@@ -180,8 +177,6 @@ function setupDashboardEventListeners() {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', logout);
     }
-    
-    // Nota: El botón de exportar se agrega dinámicamente en agregarBotonExportarExcel
 }
 
 function updateDateFilters() {
@@ -1260,12 +1255,13 @@ function formatearRangoFechas(inicio, fin) {
 }
 
 // =============================================================================
-// BOTÓN DE EXPORTACIÓN EXCEL
+// BOTÓN DE EXPORTACIÓN EXCEL - VERSIÓN CORREGIDA
 // =============================================================================
 
 function agregarBotonExportarExcel() {
-    const dateFilters = document.querySelector('.date-filters');
-    if (!dateFilters) return;
+    // Buscar el contenedor correcto
+    const filtersRow = document.querySelector('.filters-row');
+    if (!filtersRow) return;
     
     // Verificar si ya existe el botón
     if (document.getElementById('export-excel-btn')) return;
@@ -1275,12 +1271,14 @@ function agregarBotonExportarExcel() {
     exportBtn.className = 'btn btn-success export-excel-btn';
     exportBtn.innerHTML = '<i class="fas fa-file-excel"></i> Exportar Excel';
     
-    // Insertar antes del botón de actualizar
-    const updateBtn = dateFilters.querySelector('.update-btn');
+    // Insertar después del botón de actualizar o al final del contenedor
+    const updateBtn = filtersRow.querySelector('.update-btn');
     if (updateBtn) {
-        dateFilters.insertBefore(exportBtn, updateBtn);
+        // Insertar antes del botón de actualizar
+        updateBtn.parentNode.insertBefore(exportBtn, updateBtn);
     } else {
-        dateFilters.appendChild(exportBtn);
+        // Si no hay botón de actualizar, agregar al final
+        filtersRow.appendChild(exportBtn);
     }
     
     // Agregar evento click
@@ -1909,6 +1907,55 @@ window.addEventListener('resize', function() {
         closeSidebar();
     }
 });
+
+// =============================================================================
+// AGREGAR BOTÓN DE EXPORTAR EXCEL DESPUÉS DE CARGAR EL DASHBOARD
+// =============================================================================
+
+// Modificamos loadDashboardData para agregar el botón después de cargar los datos
+async function loadDashboardData() {
+    try {
+        console.log('📥 Cargando datos del dashboard...');
+        
+        showLoadingState();
+        
+        // Renderizar clientes en el sidebar
+        renderClientesAsignados();
+        
+        // Crear filtro de cliente si es GeneralAdmin
+        if (dashboardState.esGeneralAdmin && dashboardState.clientes.length > 1 && !document.getElementById('client-filter')) {
+            crearFiltroCliente();
+        }
+        
+        // Actualizar el filtro si existe
+        actualizarFiltroClienteUI();
+        
+        // Cargar datos
+        await cargarMetricasReales();
+        await cargarActividadReciente();
+        await cargarAlertasReales();
+        
+        // Actualizar UI
+        renderMetricasPrincipales();
+        renderActividadReciente();
+        renderAlertas();
+        renderMetricasClave();
+        
+        // Inicializar gráfica
+        await inicializarGraficaVentas();
+        
+        // Agregar botón de exportar Excel después de cargar los datos
+        agregarBotonExportarExcel();
+        
+        hideLoadingState();
+        console.log('✅ Datos del dashboard cargados correctamente');
+        
+    } catch (error) {
+        console.error('❌ Error cargando datos del dashboard:', error);
+        showNotification('Error al cargar datos del dashboard', 'error');
+        hideLoadingState();
+    }
+}
 
 // =============================================================================
 // FUNCIONES GLOBALES
