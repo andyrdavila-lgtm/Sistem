@@ -38,6 +38,13 @@ let dashboardState = {
     datosGrafica: []
 };
 
+// Cache para evitar recargas innecesarias de la gráfica
+let ultimaGrafica = {
+    clienteId: null,
+    fechaInicio: null,
+    fechaFin: null
+};
+
 // =============================================================================
 // FUNCIONES DE INICIALIZACIÓN DEL DASHBOARD
 // =============================================================================
@@ -195,6 +202,14 @@ function updateDateFilters() {
     }
 }
 
+function resetearCacheGrafica() {
+    ultimaGrafica = {
+        clienteId: null,
+        fechaInicio: null,
+        fechaFin: null
+    };
+}
+
 // =============================================================================
 // FUNCIONES PARA OBTENER CLIENTES SEGÚN LÓGICA DEL SISTEMA
 // =============================================================================
@@ -339,6 +354,9 @@ async function loadDashboardData() {
         });
         
         showLoadingState();
+        
+        // Resetear cache de gráfica
+        resetearCacheGrafica();
         
         // Renderizar clientes en el sidebar
         renderClientesAsignados();
@@ -1053,6 +1071,11 @@ function renderAlertas() {
 
 async function inicializarGraficaVentas() {
     console.log('📊 Inicializando gráfica de ventas...');
+    console.log('🔍 Estado actual:', {
+        clienteFiltro: dashboardState.clienteFiltro,
+        clienteSeleccionado: dashboardState.clienteSeleccionado?.business_name,
+        fechaFiltros: dashboardState.fechaFiltros
+    });
     
     const chartContainer = document.getElementById('negocios-chart');
     if (!chartContainer) {
@@ -1060,14 +1083,31 @@ async function inicializarGraficaVentas() {
         return;
     }
     
+    // Verificar si ya se cargó la gráfica con estos mismos parámetros
+    const parametrosActuales = {
+        clienteId: dashboardState.clienteFiltro,
+        fechaInicio: dashboardState.fechaFiltros.inicio,
+        fechaFin: dashboardState.fechaFiltros.fin
+    };
+    
+    if (JSON.stringify(parametrosActuales) === JSON.stringify(ultimaGrafica)) {
+        console.log('🔄 Gráfica ya está actualizada con estos parámetros, omitiendo...');
+        return;
+    }
+    
+    // Actualizar registro de última gráfica
+    ultimaGrafica = { ...parametrosActuales };
+    
     try {
         let ventasPorCliente = [];
         
-        if (dashboardState.clienteFiltro === 'all') {
-            // Para todos los clientes, obtener ventas desde la API
-            console.log('🔍 Obteniendo ventas para todos los clientes...');
+        // SIEMPRE usar el clienteFiltro del estado, no buscar por otro medio
+        const clienteId = dashboardState.clienteFiltro;
+        
+        if (clienteId === 'all') {
+            console.log('🔍 Obteniendo ventas para TODOS los clientes...');
             
-            // Primero, obtener todas las órdenes vendidas en el período
+            // Para "todos los clientes", obtener ventas agrupadas
             const params = new URLSearchParams();
             params.append('status', 'sold');
             
@@ -1077,7 +1117,7 @@ async function inicializarGraficaVentas() {
             }
             
             const url = `/api/orders${params.toString() ? '?' + params.toString() : ''}`;
-            console.log('🔍 URL ventas:', url);
+            console.log('🔍 URL consulta:', url);
             
             const response = await fetch(url);
             if (response.ok) {
@@ -1086,86 +1126,108 @@ async function inicializarGraficaVentas() {
                 
                 console.log(`📈 ${ordenes.length} órdenes vendidas obtenidas`);
                 
-                // Agrupar ventas por cliente
-                const ventasMap = {};
-                
+                // Agrupar por cliente
+                const ventasPorClienteMap = {};
                 ordenes.forEach(orden => {
-                    const clientId = orden.client_id;
-                    if (!ventasMap[clientId]) {
-                        ventasMap[clientId] = {
+                    const clienteOrdenId = orden.client_id;
+                    if (!ventasPorClienteMap[clienteOrdenId]) {
+                        ventasPorClienteMap[clienteOrdenId] = {
                             ventas: 0,
                             ordenes: 0
                         };
                     }
-                    ventasMap[clientId].ventas += parseFloat(orden.total) || 0;
-                    ventasMap[clientId].ordenes += 1;
+                    ventasPorClienteMap[clienteOrdenId].ventas += parseFloat(orden.total) || 0;
+                    ventasPorClienteMap[clienteOrdenId].ordenes += 1;
                 });
                 
-                // Convertir a array y agregar nombres de clientes
-                ventasPorCliente = Object.keys(ventasMap).map(clientId => {
-                    const cliente = dashboardState.clientes.find(c => c.id == clientId);
+                // Convertir a array con nombres de clientes
+                ventasPorCliente = Object.entries(ventasPorClienteMap).map(([clienteId, datos]) => {
+                    const cliente = dashboardState.clientes.find(c => c.id == clienteId);
                     return {
-                        id: clientId,
-                        nombre: cliente ? cliente.business_name : `Cliente ${clientId}`,
-                        ventas: ventasMap[clientId].ventas,
-                        ordenes: ventasMap[clientId].ordenes
+                        id: clienteId,
+                        nombre: cliente ? cliente.business_name : `Cliente ${clienteId}`,
+                        ventas: datos.ventas,
+                        ordenes: datos.ordenes
                     };
                 });
             }
         } else {
             // Para un cliente específico
-            const clienteId = dashboardState.clienteFiltro;
+            console.log(`🔍 Obteniendo ventas para cliente ID: ${clienteId}`);
+            
+            // Encontrar el cliente correcto en la lista
             const cliente = dashboardState.clientes.find(c => c.id == clienteId);
             
-            if (cliente) {
-                console.log(`🔍 Obteniendo ventas para cliente: ${cliente.business_name}`);
+            if (!cliente) {
+                console.error('❌ Cliente no encontrado en la lista:', clienteId);
+                chartContainer.innerHTML = `
+                    <div class="chart-placeholder">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <p>Cliente no encontrado</p>
+                        <small>ID: ${clienteId}</small>
+                    </div>
+                `;
+                return;
+            }
+            
+            console.log(`🔍 Cliente encontrado: ${cliente.business_name}`);
+            
+            const params = new URLSearchParams();
+            params.append('client_id', clienteId);
+            params.append('status', 'sold');
+            
+            if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                params.append('start_date', dashboardState.fechaFiltros.inicio);
+                params.append('end_date', dashboardState.fechaFiltros.fin);
+            }
+            
+            const url = `/api/orders${params.toString() ? '?' + params.toString() : ''}`;
+            console.log('🔍 URL consulta:', url);
+            
+            const response = await fetch(url);
+            if (response.ok) {
+                const data = await response.json();
+                const ordenes = data.orders || data || [];
                 
-                const params = new URLSearchParams();
-                params.append('client_id', clienteId);
-                params.append('status', 'sold');
+                const totalVentas = ordenes.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
                 
-                if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
-                    params.append('start_date', dashboardState.fechaFiltros.inicio);
-                    params.append('end_date', dashboardState.fechaFiltros.fin);
-                }
+                ventasPorCliente.push({
+                    id: cliente.id,
+                    nombre: cliente.business_name,
+                    ventas: totalVentas,
+                    ordenes: ordenes.length
+                });
                 
-                const url = `/api/orders${params.toString() ? '?' + params.toString() : ''}`;
-                const response = await fetch(url);
-                
-                if (response.ok) {
-                    const data = await response.json();
-                    const ordenes = data.orders || data || [];
-                    
-                    const totalVentas = ordenes.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
-                    
-                    ventasPorCliente.push({
-                        id: cliente.id,
-                        nombre: cliente.business_name,
-                        ventas: totalVentas,
-                        ordenes: ordenes.length
-                    });
-                    
-                    console.log(`📊 Ventas para ${cliente.business_name}: $${totalVentas} (${ordenes.length} órdenes)`);
-                }
+                console.log(`📊 Ventas obtenidas: $${totalVentas} (${ordenes.length} órdenes)`);
             }
         }
         
-        // Ordenar por ventas (mayor a menor)
+        // Si no hay datos, mostrar mensaje
+        if (ventasPorCliente.length === 0) {
+            chartContainer.innerHTML = `
+                <div class="chart-placeholder">
+                    <i class="fas fa-chart-bar"></i>
+                    <p>No hay ventas en el período</p>
+                    <small>${dashboardState.fechaFiltros.inicio} al ${dashboardState.fechaFiltros.fin}</small>
+                </div>
+            `;
+            return;
+        }
+        
+        // Ordenar por ventas
         ventasPorCliente.sort((a, b) => b.ventas - a.ventas);
         
-        console.log('📊 Ventas por cliente:', ventasPorCliente);
+        console.log('📊 Datos para gráfica:', ventasPorCliente);
         
         // Renderizar gráfica
         renderGraficaVentas(chartContainer, ventasPorCliente);
         
     } catch (error) {
-        console.error('❌ Error en gráfica de ventas:', error);
-        
-        // Mostrar datos de ejemplo con mensaje de error
+        console.error('❌ Error en gráfica:', error);
         chartContainer.innerHTML = `
             <div class="chart-placeholder">
                 <i class="fas fa-exclamation-triangle"></i>
-                <p>Error cargando datos de ventas</p>
+                <p>Error cargando ventas</p>
                 <small>${error.message}</small>
             </div>
         `;
