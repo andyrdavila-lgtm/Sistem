@@ -334,7 +334,8 @@ async function loadDashboardData() {
         console.log('🔍 Configuración actual:', {
             clienteFiltro: dashboardState.clienteFiltro,
             clienteSeleccionado: dashboardState.clienteSeleccionado?.business_name,
-            esGeneralAdmin: dashboardState.esGeneralAdmin
+            esGeneralAdmin: dashboardState.esGeneralAdmin,
+            fechaFiltros: dashboardState.fechaFiltros
         });
         
         showLoadingState();
@@ -360,8 +361,8 @@ async function loadDashboardData() {
         renderAnalisisClientesUI();
         renderMetricasClave();
         
-        // Inicializar gráfica
-        inicializarGraficaVentas();
+        // Inicializar gráfica con datos reales
+        await inicializarGraficaVentas();
         
         hideLoadingState();
         console.log('✅ Datos del dashboard cargados correctamente');
@@ -428,7 +429,11 @@ function crearFiltroCliente() {
 async function cargarMetricasReales() {
     try {
         console.log('📊 Cargando métricas reales...');
-        console.log('🔍 Filtro actual:', dashboardState.clienteFiltro);
+        console.log('🔍 Filtro actual:', {
+            cliente: dashboardState.clienteFiltro,
+            fechaInicio: dashboardState.fechaFiltros.inicio,
+            fechaFin: dashboardState.fechaFiltros.fin
+        });
         
         const hoy = new Date().toISOString().split('T')[0];
         const metricas = {
@@ -451,14 +456,25 @@ async function cargarMetricasReales() {
         // ===== 1. OBTENER ÓRDENES PARA CÁLCULOS =====
         try {
             let urlOrdenes = '/api/orders';
+            const params = [];
+            
+            // Agregar parámetros de fecha
+            if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                params.push(`start_date=${dashboardState.fechaFiltros.inicio}`);
+                params.push(`end_date=${dashboardState.fechaFiltros.fin}`);
+            }
             
             // Si hay un cliente específico seleccionado, filtrar por él
             if (dashboardState.clienteFiltro !== 'all' && dashboardState.clienteFiltro) {
-                urlOrdenes += `?client_id=${dashboardState.clienteFiltro}`;
+                params.push(`client_id=${dashboardState.clienteFiltro}`);
                 console.log('🔍 Obteniendo órdenes para cliente:', dashboardState.clienteFiltro);
             } else if (dashboardState.clienteSeleccionado) {
-                urlOrdenes += `?client_id=${dashboardState.clienteSeleccionado.id}`;
+                params.push(`client_id=${dashboardState.clienteSeleccionado.id}`);
                 console.log('🔍 Obteniendo órdenes para cliente:', dashboardState.clienteSeleccionado.id);
+            }
+            
+            if (params.length > 0) {
+                urlOrdenes += '?' + params.join('&');
             }
             
             const responseOrdenes = await fetch(urlOrdenes);
@@ -471,6 +487,8 @@ async function cargarMetricasReales() {
                 // Calcular métricas desde órdenes
                 const ordenesVendidas = ordenes.filter(o => o.status === 'sold');
                 const ordenesPendientes = ordenes.filter(o => o.status === 'pending');
+                
+                // Filtrar órdenes del día actual
                 const ordenesHoy = ordenesVendidas.filter(o => {
                     const fechaOrden = o.created_at ? o.created_at.split('T')[0] : '';
                     return fechaOrden === hoy;
@@ -498,14 +516,19 @@ async function cargarMetricasReales() {
         // ===== 2. OBTENER PRODUCTOS PARA STOCK =====
         try {
             let urlProductos = '/api/products';
+            const params = [];
             
             // Si hay un cliente específico seleccionado, filtrar por él
             if (dashboardState.clienteFiltro !== 'all' && dashboardState.clienteFiltro) {
-                urlProductos += `?client_id=${dashboardState.clienteFiltro}`;
+                params.push(`client_id=${dashboardState.clienteFiltro}`);
                 console.log('🔍 Obteniendo productos para cliente:', dashboardState.clienteFiltro);
             } else if (dashboardState.clienteSeleccionado) {
-                urlProductos += `?client_id=${dashboardState.clienteSeleccionado.id}`;
+                params.push(`client_id=${dashboardState.clienteSeleccionado.id}`);
                 console.log('🔍 Obteniendo productos para cliente:', dashboardState.clienteSeleccionado.id);
+            }
+            
+            if (params.length > 0) {
+                urlProductos += '?' + params.join('&');
             }
             
             const responseProductos = await fetch(urlProductos);
@@ -535,7 +558,6 @@ async function cargarMetricasReales() {
         
         // ===== 3. CALCULAR RENDIMIENTO =====
         if (metricas.ingresos > 0) {
-            // Rendimiento basado en ventas (podría ser más sofisticado)
             metricas.rendimiento = Math.min(Math.max((metricas.transaccionesDia / 10) * 100, 0), 100);
         }
         
@@ -564,52 +586,43 @@ async function cargarActividadReciente() {
         console.log('🔄 Cargando actividad reciente...');
         
         let actividad = [];
+        let url = '/api/orders';
+        const params = ['limit=10', 'order_by=created_at', 'order=desc'];
+        
+        // Agregar filtros de fecha
+        if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+            params.push(`start_date=${dashboardState.fechaFiltros.inicio}`);
+            params.push(`end_date=${dashboardState.fechaFiltros.fin}`);
+        }
         
         // Si hay un cliente específico seleccionado, filtrar por él
         if (dashboardState.clienteFiltro !== 'all' && dashboardState.clienteFiltro) {
+            params.push(`client_id=${dashboardState.clienteFiltro}`);
             console.log('🔍 Cargando actividad para cliente:', dashboardState.clienteFiltro);
-            
-            try {
-                const response = await fetch(`/api/orders?client_id=${dashboardState.clienteFiltro}&limit=10&order_by=created_at&order=desc`);
-                if (response.ok) {
-                    const data = await response.json();
-                    const ordenes = data.orders || data || [];
-                    
-                    actividad = ordenes.map(orden => ({
-                        type: 'order',
-                        description: `Orden #${orden.order_number || orden.id} ${orden.status === 'sold' ? 'completada' : 'pendiente'}`,
-                        customer_name: orden.customer_name,
-                        total: orden.total,
-                        created_at: orden.created_at,
-                        status: orden.status
-                    }));
-                }
-            } catch (error) {
-                console.warn('⚠️ No se pudieron obtener órdenes como actividad:', error);
+        } else if (!dashboardState.esGeneralAdmin && dashboardState.clienteSeleccionado) {
+            params.push(`client_id=${dashboardState.clienteSeleccionado.id}`);
+        }
+        
+        url += '?' + params.join('&');
+        
+        try {
+            const response = await fetch(url);
+            if (response.ok) {
+                const data = await response.json();
+                const ordenes = data.orders || data || [];
+                
+                actividad = ordenes.map(orden => ({
+                    type: 'order',
+                    description: `Orden #${orden.order_number || orden.id} ${orden.status === 'sold' ? 'completada' : 'pendiente'}`,
+                    customer_name: orden.customer_name,
+                    total: orden.total,
+                    created_at: orden.created_at,
+                    status: orden.status,
+                    client_id: orden.client_id
+                }));
             }
-        } else if (dashboardState.esGeneralAdmin && dashboardState.clienteFiltro === 'all') {
-            console.log('🔍 Cargando actividad para TODOS los clientes');
-            
-            // Para vista general, obtener actividad de todos los clientes
-            try {
-                const response = await fetch('/api/orders?limit=10&order_by=created_at&order=desc');
-                if (response.ok) {
-                    const data = await response.json();
-                    const ordenes = data.orders || data || [];
-                    
-                    actividad = ordenes.map(orden => ({
-                        type: 'order',
-                        description: `Orden #${orden.order_number || orden.id} ${orden.status === 'sold' ? 'completada' : 'pendiente'}`,
-                        customer_name: orden.customer_name,
-                        total: orden.total,
-                        created_at: orden.created_at,
-                        status: orden.status,
-                        client_id: orden.client_id
-                    }));
-                }
-            } catch (error) {
-                console.warn('⚠️ No se pudieron obtener órdenes para todos los clientes:', error);
-            }
+        } catch (error) {
+            console.warn('⚠️ No se pudieron obtener órdenes como actividad:', error);
         }
         
         dashboardState.actividadReciente = actividad;
@@ -630,14 +643,17 @@ async function cargarAlertasReales() {
         // 1. Alerta de stock crítico
         try {
             let url = '/api/products';
+            const params = [];
             
             // Si hay un cliente específico seleccionado, filtrar por él
             if (dashboardState.clienteFiltro !== 'all' && dashboardState.clienteFiltro) {
-                url += `?client_id=${dashboardState.clienteFiltro}`;
-                console.log('🔍 Verificando stock para cliente:', dashboardState.clienteFiltro);
+                params.push(`client_id=${dashboardState.clienteFiltro}`);
             } else if (dashboardState.clienteSeleccionado) {
-                url += `?client_id=${dashboardState.clienteSeleccionado.id}`;
-                console.log('🔍 Verificando stock para cliente:', dashboardState.clienteSeleccionado.id);
+                params.push(`client_id=${dashboardState.clienteSeleccionado.id}`);
+            }
+            
+            if (params.length > 0) {
+                url += '?' + params.join('&');
             }
             
             const response = await fetch(url);
@@ -671,7 +687,14 @@ async function cargarAlertasReales() {
         if (dashboardState.clienteFiltro !== 'all' && dashboardState.clienteFiltro) {
             const clienteId = dashboardState.clienteFiltro;
             try {
-                const response = await fetch(`/api/orders?client_id=${clienteId}&status=pending`);
+                let urlOrdenes = `/api/orders?client_id=${clienteId}&status=pending`;
+                
+                // Agregar filtros de fecha
+                if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                    urlOrdenes += `&start_date=${dashboardState.fechaFiltros.inicio}&end_date=${dashboardState.fechaFiltros.fin}`;
+                }
+                
+                const response = await fetch(urlOrdenes);
                 if (response.ok) {
                     const data = await response.json();
                     const ordenesPendientes = data.orders || data || [];
@@ -699,6 +722,11 @@ async function cargarAlertasReales() {
                 mensajeFiltro = `Viendo datos de: ${dashboardState.clienteSeleccionado.business_name}`;
             } else {
                 mensajeFiltro = 'Viendo datos del dashboard';
+            }
+            
+            // Agregar información de fechas
+            if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                mensajeFiltro += ` (${dashboardState.fechaFiltros.inicio} al ${dashboardState.fechaFiltros.fin})`;
             }
             
             alertas.push({
@@ -1019,11 +1047,11 @@ function renderAlertas() {
 }
 
 // =============================================================================
-// GRÁFICA DE VENTAS
+// GRÁFICA DE VENTAS - AHORA CON DATOS REALES
 // =============================================================================
 
-function inicializarGraficaVentas() {
-    console.log('📊 Inicializando gráfica de ventas...');
+async function inicializarGraficaVentas() {
+    console.log('📊 Inicializando gráfica de ventas con datos reales...');
     
     const chartContainer = document.getElementById('negocios-chart');
     if (!chartContainer) {
@@ -1031,64 +1059,101 @@ function inicializarGraficaVentas() {
         return;
     }
     
-    // Obtener la fecha del día actual del filtro
-    const fechaActual = dashboardState.fechaFiltros.fin || new Date().toISOString().split('T')[0];
-    console.log('📅 Fecha para gráfica:', fechaActual);
-    
-    // Calcular ventas del día por cliente
-    const ventasPorCliente = [];
-    
-    if (dashboardState.clienteFiltro === 'all') {
-        // Para todos los clientes activos
-        const clientesActivos = dashboardState.clientes.filter(c => c.estado === 'Activo');
+    try {
+        const ventasPorCliente = [];
         
-        clientesActivos.forEach(cliente => {
-            // Para simulación, usar métricas calculadas
-            // En un sistema real, esto vendría de una API
-            let ventasCliente = 0;
+        if (dashboardState.clienteFiltro === 'all') {
+            // Para todos los clientes, obtener ventas reales
+            console.log('🔍 Obteniendo ventas reales para todos los clientes...');
             
-            // Si este es el cliente seleccionado, usar sus ventas de hoy
-            if (dashboardState.clienteSeleccionado && cliente.id === dashboardState.clienteSeleccionado.id) {
-                ventasCliente = dashboardState.metricas.ventasHoy;
-            } else {
-                // Para otros clientes, simular ventas
-                ventasCliente = Math.random() * 100;
+            for (const cliente of dashboardState.clientes) {
+                try {
+                    // Construir URL con filtros de fecha
+                    let url = `/api/orders?client_id=${cliente.id}&status=sold`;
+                    
+                    if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                        url += `&start_date=${dashboardState.fechaFiltros.inicio}&end_date=${dashboardState.fechaFiltros.fin}`;
+                    }
+                    
+                    const response = await fetch(url);
+                    if (response.ok) {
+                        const data = await response.json();
+                        const ordenes = data.orders || data || [];
+                        
+                        // Sumar total de ventas
+                        const totalVentas = ordenes.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
+                        
+                        ventasPorCliente.push({
+                            id: cliente.id,
+                            nombre: cliente.business_name,
+                            ventas: totalVentas,
+                            ordenesCount: ordenes.length
+                        });
+                        
+                        console.log(`   - Cliente ${cliente.business_name}: $${totalVentas.toFixed(2)} (${ordenes.length} órdenes)`);
+                    }
+                } catch (error) {
+                    console.warn(`⚠️ Error obteniendo ventas para cliente ${cliente.id}:`, error);
+                }
             }
+        } else {
+            // Para un cliente específico
+            const clienteId = dashboardState.clienteFiltro;
+            const cliente = dashboardState.clientes.find(c => c.id == clienteId);
             
-            ventasPorCliente.push({
-                id: cliente.id,
-                nombre: cliente.business_name,
-                ventas: ventasCliente
-            });
-        });
-    } else {
-        // Para un cliente específico
-        const clienteId = dashboardState.clienteFiltro;
-        const cliente = dashboardState.clientes.find(c => c.id == clienteId);
-        
-        if (cliente) {
-            ventasPorCliente.push({
-                id: cliente.id,
-                nombre: cliente.business_name,
-                ventas: dashboardState.metricas.ventasHoy
-            });
+            if (cliente) {
+                console.log(`🔍 Obteniendo ventas reales para cliente: ${cliente.business_name}`);
+                
+                let url = `/api/orders?client_id=${clienteId}&status=sold`;
+                
+                if (dashboardState.fechaFiltros.inicio && dashboardState.fechaFiltros.fin) {
+                    url += `&start_date=${dashboardState.fechaFiltros.inicio}&end_date=${dashboardState.fechaFiltros.fin}`;
+                }
+                
+                const response = await fetch(url);
+                if (response.ok) {
+                    const data = await response.json();
+                    const ordenes = data.orders || data || [];
+                    
+                    const totalVentas = ordenes.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
+                    
+                    ventasPorCliente.push({
+                        id: cliente.id,
+                        nombre: cliente.business_name,
+                        ventas: totalVentas,
+                        ordenesCount: ordenes.length
+                    });
+                    
+                    console.log(`   - Ventas: $${totalVentas.toFixed(2)} (${ordenes.length} órdenes)`);
+                }
+            }
         }
+        
+        // Ordenar por ventas (mayor a menor)
+        ventasPorCliente.sort((a, b) => b.ventas - a.ventas);
+        
+        // Renderizar gráfica
+        renderGraficaVentas(chartContainer, ventasPorCliente);
+        
+    } catch (error) {
+        console.error('❌ Error inicializando gráfica:', error);
+        chartContainer.innerHTML = `
+            <div class="chart-placeholder">
+                <i class="fas fa-exclamation-triangle"></i>
+                <p>Error cargando datos</p>
+                <small>No se pudieron cargar las ventas</small>
+            </div>
+        `;
     }
-    
-    // Ordenar por ventas (mayor a menor)
-    ventasPorCliente.sort((a, b) => b.ventas - a.ventas);
-    
-    // Renderizar gráfica
-    renderGraficaVentas(chartContainer, ventasPorCliente, fechaActual);
 }
 
-function renderGraficaVentas(container, datos, fecha) {
+function renderGraficaVentas(container, datos) {
     if (!datos || datos.length === 0) {
         container.innerHTML = `
             <div class="chart-placeholder">
                 <i class="fas fa-chart-bar"></i>
                 <p>No hay datos de ventas</p>
-                <small>No se encontraron ventas para ${formatearFecha(fecha)}</small>
+                <small>No se encontraron ventas en el período seleccionado</small>
             </div>
         `;
         return;
@@ -1097,14 +1162,16 @@ function renderGraficaVentas(container, datos, fecha) {
     // Calcular máximo para escalar barras
     const maxVentas = Math.max(...datos.map(d => d.ventas));
     
-    // Formatear fecha
-    const fechaFormateada = formatearFecha(fecha);
+    // Formatear rango de fechas
+    const fechaInicio = dashboardState.fechaFiltros.inicio;
+    const fechaFin = dashboardState.fechaFiltros.fin;
+    const rangoFechas = formatearRangoFechas(fechaInicio, fechaFin);
     
     // Crear HTML de la gráfica
     container.innerHTML = `
         <div class="chart-header">
-            <h4>Ventas del Día por Cliente</h4>
-            <div class="chart-date">${fechaFormateada}</div>
+            <h4>Ventas del Período por Cliente</h4>
+            <div class="chart-date">${rangoFechas}</div>
         </div>
         <div class="chart-bars-container">
             ${datos.map(cliente => {
@@ -1119,6 +1186,9 @@ function renderGraficaVentas(container, datos, fecha) {
                         <div class="bar-container">
                             <div class="bar-fill" style="width: ${porcentaje}%"></div>
                         </div>
+                        <div class="bar-details">
+                            <small>${cliente.ordenesCount || 0} órdenes</small>
+                        </div>
                     </div>
                 `;
             }).join('')}
@@ -1126,7 +1196,7 @@ function renderGraficaVentas(container, datos, fecha) {
         <div class="chart-footer">
             <div class="total-ventas">
                 <i class="fas fa-dollar-sign"></i>
-                <span>Total del día: $${datos.reduce((sum, c) => sum + c.ventas, 0).toFixed(2)}</span>
+                <span>Total del período: $${datos.reduce((sum, c) => sum + c.ventas, 0).toFixed(2)}</span>
             </div>
             <div class="clientes-con-ventas">
                 <i class="fas fa-store"></i>
@@ -1190,6 +1260,12 @@ function renderGraficaVentas(container, datos, fecha) {
             border-radius: 10px;
             transition: width 0.5s ease-in-out;
         }
+        .bar-details {
+            text-align: right;
+            margin-top: 3px;
+            font-size: 10px;
+            color: #999;
+        }
         .chart-footer {
             display: flex;
             justify-content: space-between;
@@ -1242,6 +1318,25 @@ function formatearFecha(fechaStr) {
         return fecha.toLocaleDateString('es-ES', opciones);
     } catch (error) {
         return fechaStr;
+    }
+}
+
+function formatearRangoFechas(inicio, fin) {
+    if (!inicio || !fin) return 'Sin filtro de fecha';
+    
+    try {
+        const fechaInicio = new Date(inicio);
+        const fechaFin = new Date(fin);
+        
+        // Si es el mismo día
+        if (inicio === fin) {
+            return formatearFecha(inicio);
+        }
+        
+        const opcionesCorta = { month: 'short', day: 'numeric' };
+        return `${fechaInicio.toLocaleDateString('es-ES', opcionesCorta)} - ${fechaFin.toLocaleDateString('es-ES', opcionesCorta)}`;
+    } catch (error) {
+        return `${inicio} - ${fin}`;
     }
 }
 
