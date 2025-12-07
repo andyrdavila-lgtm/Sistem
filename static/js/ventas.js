@@ -553,6 +553,210 @@ function updateStatsDisplay() {
 }
 
 // =============================================
+// FUNCIONES PARA OBTENER USER_ID Y CLIENT_ID
+// =============================================
+
+// FUNCIÓN PARA OBTENER EL USER_ID DEL USUARIO AUTENTICADO - VERSIÓN CORREGIDA
+function getAuthenticatedUserId() {
+    try {
+        // Buscar el userId en diferentes ubicaciones posibles
+        let userId = null;
+        
+        console.log('🔍 Buscando user_id del usuario autenticado...');
+        
+        // 1. Buscar en el localStorage (donde se guarda al hacer login)
+        const storedUser = localStorage.getItem('currentUser');
+        if (storedUser) {
+            try {
+                const userData = JSON.parse(storedUser);
+                if (userData && userData.id) {
+                    userId = parseInt(userData.id);
+                    console.log('✅ User ID encontrado en localStorage:', userId, 'Datos:', userData);
+                }
+            } catch (e) {
+                console.error('❌ Error parseando user de localStorage:', e);
+            }
+        }
+        
+        // 2. Buscar en sessionStorage
+        if (!userId) {
+            const sessionUser = sessionStorage.getItem('currentUser');
+            if (sessionUser) {
+                try {
+                    const userData = JSON.parse(sessionUser);
+                    if (userData && userData.id) {
+                        userId = parseInt(userData.id);
+                        console.log('✅ User ID encontrado en sessionStorage:', userId);
+                    }
+                } catch (e) {
+                    console.error('❌ Error parseando user de sessionStorage:', e);
+                }
+            }
+        }
+        
+        // 3. Buscar en atributos data del body o contenedor principal
+        if (!userId) {
+            const body = document.body;
+            if (body && body.dataset && body.dataset.userId) {
+                userId = parseInt(body.dataset.userId);
+                console.log('✅ User ID encontrado en body data:', userId);
+            }
+        }
+        
+        // 4. Buscar en meta tags
+        if (!userId) {
+            const metaUserId = document.querySelector('meta[name="user-id"]');
+            if (metaUserId && metaUserId.content) {
+                userId = parseInt(metaUserId.content);
+                console.log('✅ User ID encontrado en meta tag:', userId);
+            }
+        }
+        
+        // 5. Buscar en variable global inyectada por el backend
+        if (!userId && window.currentUser && window.currentUser.id) {
+            userId = parseInt(window.currentUser.id);
+            console.log('✅ User ID encontrado en window.currentUser:', userId);
+        }
+        
+        // 6. Buscar en cookies (último recurso)
+        if (!userId) {
+            const cookies = document.cookie.split(';');
+            for (const cookie of cookies) {
+                const [name, value] = cookie.trim().split('=');
+                if (name === 'user_id' || name === 'userId') {
+                    userId = parseInt(value);
+                    console.log('✅ User ID encontrado en cookies:', userId);
+                    break;
+                }
+            }
+        }
+        
+        if (userId) {
+            console.log('✅ User ID final obtenido:', userId);
+            return userId;
+        } else {
+            console.error('❌ No se pudo encontrar el user_id en ninguna ubicación');
+            console.log('ℹ️ Lugares verificados: localStorage, sessionStorage, body data, meta tags, window.currentUser, cookies');
+            
+            // Mostrar todos los datos disponibles para debug
+            console.log('🔍 Datos disponibles en localStorage:', localStorage.getItem('currentUser'));
+            console.log('🔍 Datos disponibles en sessionStorage:', sessionStorage.getItem('currentUser'));
+            console.log('🔍 Datos en body dataset:', document.body.dataset);
+            console.log('🔍 Meta tags user-id:', document.querySelector('meta[name="user-id"]')?.content);
+            console.log('🔍 window.currentUser:', window.currentUser);
+            
+            return null;
+        }
+        
+    } catch (error) {
+        console.error('❌ Error obteniendo user_id:', error);
+        return null;
+    }
+}
+
+// FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO
+function getAuthenticatedClientId() {
+    try {
+        console.log('🔍 Buscando client_id del usuario autenticado...');
+        
+        let clientId = null;
+        
+        // 1. Buscar en localStorage/sessionStorage (estructura completa del usuario)
+        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
+        if (storedUser) {
+            try {
+                const userData = JSON.parse(storedUser);
+                if (userData && userData.client_id) {
+                    clientId = parseInt(userData.client_id);
+                    console.log('✅ Client ID encontrado en storage:', clientId, 'Usuario:', userData);
+                } else if (userData && userData.clientId) {
+                    clientId = parseInt(userData.clientId);
+                    console.log('✅ Client ID encontrado en storage (clientId):', clientId);
+                }
+            } catch (e) {
+                console.error('❌ Error parseando user para client_id:', e);
+            }
+        }
+        
+        // 2. Buscar en variable global
+        if (!clientId && window.currentUser) {
+            if (window.currentUser.client_id) {
+                clientId = parseInt(window.currentUser.client_id);
+                console.log('✅ Client ID encontrado en window.currentUser (client_id):', clientId);
+            } else if (window.currentUser.clientId) {
+                clientId = parseInt(window.currentUser.clientId);
+                console.log('✅ Client ID encontrado en window.currentUser (clientId):', clientId);
+            }
+        }
+        
+        // 3. Buscar en meta tags específicos
+        if (!clientId) {
+            const metaClientId = document.querySelector('meta[name="client-id"]');
+            if (metaClientId && metaClientId.content) {
+                clientId = parseInt(metaClientId.content);
+                console.log('✅ Client ID encontrado en meta tag:', clientId);
+            }
+        }
+        
+        // 4. Buscar en body data attributes
+        if (!clientId) {
+            const body = document.body;
+            if (body && body.dataset && body.dataset.clientId) {
+                clientId = parseInt(body.dataset.clientId);
+                console.log('✅ Client ID encontrado en body data:', clientId);
+            }
+        }
+        
+        if (clientId) {
+            console.log('✅ Client ID final obtenido:', clientId);
+            return clientId;
+        } else {
+            console.warn('⚠️ No se pudo encontrar el client_id, usando user_id como fallback');
+            
+            // Obtener user_id
+            const userId = getAuthenticatedUserId();
+            console.log(`ℹ️ User ID disponible: ${userId}, pero client_id no encontrado`);
+            
+            return null;
+        }
+        
+    } catch (error) {
+        console.error('❌ Error obteniendo client_id:', error);
+        return null;
+    }
+}
+
+// Función para debug del usuario actual
+function debugCurrentUser() {
+    console.log('🔍 DEBUG - USUARIO ACTUAL:');
+    console.log('📱 localStorage currentUser:', localStorage.getItem('currentUser'));
+    console.log('📱 sessionStorage currentUser:', sessionStorage.getItem('currentUser'));
+    console.log('🏷️ Meta tag user-id:', document.querySelector('meta[name="user-id"]')?.content);
+    console.log('🏷️ Meta tag client-id:', document.querySelector('meta[name="client-id"]')?.content);
+    console.log('📝 Body dataset:', document.body.dataset);
+    console.log('🌐 window.currentUser:', window.currentUser);
+    
+    // Parsear y mostrar datos del usuario si existen
+    try {
+        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
+        if (storedUser) {
+            const userData = JSON.parse(storedUser);
+            console.log('👤 Datos parseados del usuario:', userData);
+            console.log('📊 user_id:', userData?.id);
+            console.log('🏢 client_id:', userData?.client_id || userData?.clientId);
+            console.log('👤 username:', userData?.username);
+            console.log('👥 full_name:', userData?.full_name);
+        }
+    } catch (e) {
+        console.error('❌ Error parseando datos del usuario:', e);
+    }
+    
+    // Obtener IDs usando las funciones
+    console.log('🔑 getAuthenticatedUserId():', getAuthenticatedUserId());
+    console.log('🏢 getAuthenticatedClientId():', getAuthenticatedClientId());
+}
+
+// =============================================
 // FUNCIÓN HANDLE ORDER SUBMIT CORREGIDA
 // =============================================
 
@@ -586,15 +790,22 @@ async function handleOrderSubmit(e) {
             return;
         }
 
-        // OBTENER EL USER_ID/CLIENT_ID DEL USUARIO AUTENTICADO
+        // OBTENER EL USER_ID Y CLIENT_ID DEL USUARIO AUTENTICADO
         const userId = getAuthenticatedUserId();
+        const clientId = getAuthenticatedClientId();
+        
+        console.log('👤 IDs obtenidos:', { userId, clientId });
         
         if (!userId) {
             showNotification('Error: No se pudo identificar al usuario. Vuelve a iniciar sesión.', 'error');
             return;
         }
 
-        // Preparar datos para enviar - INCLUIR USER_ID
+        if (!clientId) {
+            console.warn('⚠️ No se encontró client_id, se enviará solo user_id');
+        }
+
+        // Preparar datos para enviar - INCLUIR USER_ID Y CLIENT_ID
         const orderData = {
             customer_name: customerName.value.trim(),
             customer_phone: customerPhone.value.trim(),
@@ -603,6 +814,7 @@ async function handleOrderSubmit(e) {
             payment_method: paymentMethod.value,
             total: currentSalesState.currentOrder.total,
             user_id: userId,
+            client_id: clientId, // Agregar client_id si está disponible
             items: currentSalesState.currentOrder.items.map(item => ({
                 product_id: item.product.id,
                 quantity: item.quantity,
@@ -612,7 +824,6 @@ async function handleOrderSubmit(e) {
         };
 
         console.log('📤 Enviando pedido al servidor:', orderData);
-        console.log('👤 User ID enviado:', userId);
 
         // Enviar pedido al backend
         const result = await apiCall('/api/orders', {
@@ -645,65 +856,6 @@ async function handleOrderSubmit(e) {
     } catch (error) {
         console.error('❌ Error creando pedido:', error);
         showNotification('Error al crear pedido: ' + error.message, 'error');
-    }
-}
-
-// FUNCIÓN PARA OBTENER EL USER_ID DEL USUARIO AUTENTICADO
-function getAuthenticatedUserId() {
-    try {
-        // Buscar el userId en diferentes ubicaciones posibles
-        let userId = null;
-        
-        // 1. Buscar en atributos data del body o contenedor principal
-        const body = document.body;
-        if (body && body.dataset && body.dataset.userId) {
-            userId = parseInt(body.dataset.userId);
-            console.log('✅ User ID encontrado en body data:', userId);
-        }
-        
-        // 2. Buscar en meta tags
-        if (!userId) {
-            const metaUserId = document.querySelector('meta[name="user-id"]');
-            if (metaUserId && metaUserId.content) {
-                userId = parseInt(metaUserId.content);
-                console.log('✅ User ID encontrado en meta tag:', userId);
-            }
-        }
-        
-        // 3. Buscar en input hidden
-        if (!userId) {
-            const hiddenUserId = document.getElementById('user-id');
-            if (hiddenUserId && hiddenUserId.value) {
-                userId = parseInt(hiddenUserId.value);
-                console.log('✅ User ID encontrado en input hidden:', userId);
-            }
-        }
-        
-        // 4. Buscar en variable global (si el backend la inyecta)
-        if (!userId && window.currentUser && window.currentUser.id) {
-            userId = parseInt(window.currentUser.id);
-            console.log('✅ User ID encontrado en window.currentUser:', userId);
-        }
-        
-        // 5. Buscar en localStorage o sessionStorage (como último recurso)
-        if (!userId) {
-            const storedUserId = localStorage.getItem('user_id') || sessionStorage.getItem('user_id');
-            if (storedUserId) {
-                userId = parseInt(storedUserId);
-                console.log('✅ User ID encontrado en storage:', userId);
-            }
-        }
-        
-        if (userId) {
-            return userId;
-        } else {
-            console.error('❌ No se pudo encontrar el user_id en ninguna ubicación');
-            return null;
-        }
-        
-    } catch (error) {
-        console.error('❌ Error obteniendo user_id:', error);
-        return null;
     }
 }
 
@@ -958,6 +1110,50 @@ function renderRecentOrders() {
                     </button>
                     <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
                         <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </td>
+        `;
+        ordersTable.appendChild(row);
+    });
+}
+
+// Función para mostrar todas las órdenes (modo prueba)
+function renderRecentOrders_TEST() {
+    const ordersTable = document.getElementById('orders-table');
+    if (!ordersTable) return;
+    
+    ordersTable.innerHTML = '';
+    
+    console.log('🧪 MODO PRUEBA: Mostrando TODAS las órdenes cargadas');
+    
+    if (currentSalesState.orders.length === 0) {
+        ordersTable.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <i class="fas fa-receipt"></i>
+                    <p>No hay órdenes en absoluto</p>
+                </td>
+            </tr>
+        `;
+        return;
+    }
+    
+    // Mostrar TODAS las órdenes sin filtrar
+    currentSalesState.orders.forEach(order => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name}</td>
+            <td>${order.table_number || 'N/A'}</td>
+            <td>${order.items ? order.items.length : 0} items</td>
+            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
+            <td><span class="order-status-badge">${order.status || 'sin estado'}</span></td>
+            <td>${getTimeElapsed(order.created_at)}</td>
+            <td>
+                <div class="order-actions">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})">
+                        <i class="fas fa-eye"></i>
                     </button>
                 </div>
             </td>
@@ -2689,50 +2885,6 @@ async function printOrder(orderId) {
 // FUNCIONES GLOBALES Y DIAGNÓSTICO
 // =============================================
 
-// Función para mostrar todas las órdenes (modo prueba)
-function renderRecentOrders_TEST() {
-    const ordersTable = document.getElementById('orders-table');
-    if (!ordersTable) return;
-    
-    ordersTable.innerHTML = '';
-    
-    console.log('🧪 MODO PRUEBA: Mostrando TODAS las órdenes cargadas');
-    
-    if (currentSalesState.orders.length === 0) {
-        ordersTable.innerHTML = `
-            <tr>
-                <td colspan="8" class="empty-state">
-                    <i class="fas fa-receipt"></i>
-                    <p>No hay órdenes en absoluto</p>
-                </td>
-            </tr>
-        `;
-        return;
-    }
-    
-    // Mostrar TODAS las órdenes sin filtrar
-    currentSalesState.orders.forEach(order => {
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td><strong>#${order.id}</strong></td>
-            <td>${order.customer_name}</td>
-            <td>${order.table_number || 'N/A'}</td>
-            <td>${order.items ? order.items.length : 0} items</td>
-            <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-            <td><span class="order-status-badge">${order.status || 'sin estado'}</span></td>
-            <td>${getTimeElapsed(order.created_at)}</td>
-            <td>
-                <div class="order-actions">
-                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                </div>
-            </td>
-        `;
-        ordersTable.appendChild(row);
-    });
-}
-
 // Hacer funciones disponibles globalmente
 window.addProductToOrder = addProductToOrder;
 window.printOrder = printOrder;
@@ -2763,6 +2915,8 @@ window.exportOrderHistory = exportOrderHistory;
 window.reprintOrder = reprintOrder;
 window.updateTableSelect = updateTableSelect;
 window.getAuthenticatedUserId = getAuthenticatedUserId;
+window.getAuthenticatedClientId = getAuthenticatedClientId;
+window.debugCurrentUser = debugCurrentUser;
 window.debugCurrentOrders = debugCurrentOrders;
 window.showAllOrders = renderRecentOrders_TEST;
 
