@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN COMPLETA CON CLIENTE DESDE API
+// static/js/productos.js - VERSIÓN COMPLETA CORREGIDA
 
 // Variables globales
 let currentProducts = [];
@@ -364,6 +364,8 @@ async function loadProducts() {
             
             currentProducts = filteredProducts;
             renderProductsTable(currentProducts);
+            // CORREGIDO: Llamar a fixTableLayout después de renderizar
+            fixTableLayout();
             updateInventoryStats();
             updateSidebarStats();
             
@@ -442,23 +444,25 @@ function renderProductsTable(products) {
     });
 }
 
-// 7. Crear fila de producto
+// 7. Crear fila de producto - CORREGIDO
 function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
-    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyIiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzkgMTQgMzcuNjNTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
+    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNjkxOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
     const imageUrl = product.image_url || product.imagen_url || defaultImage;
     const productName = product.name || product.nombre || 'Sin nombre';
     const productDescription = product.description || product.descripcion || '';
     const productPrice = product.price || product.precio || 0;
     const productStock = product.stock || 0;
-    const productMinStock = product.min_stock || product.minStock || 0;
+    // CORREGIDO: Usar low_stock_threshold en lugar de min_stock
+    const productMinStock = product.low_stock_threshold || product.min_stock || product.minStock || 0;
     const productCategory = product.category || product.categoria || 'Sin categoría';
     const productUnit = product.unidad || product.unit || 'unidad';
-    const stockStatus = getStockStatus(productStock, productMinStock);
-    const stockClass = getStockClass(productStock, productMinStock);
+    // CORREGIDO: Pasar low_stock_threshold a las funciones
+    const stockStatus = getStockStatus(productStock, product.low_stock_threshold || productMinStock);
+    const stockClass = getStockClass(productStock, product.low_stock_threshold || productMinStock);
     
     row.innerHTML = `
         <td>
@@ -501,7 +505,7 @@ function createProductRow(product) {
     return row;
 }
 
-// 8. Clase CSS según stock
+// 8. Clase CSS según stock - CORREGIDO
 function getStockClass(stock, minStock = 0) {
     const stockNum = parseFloat(stock) || 0;
     const minStockNum = parseFloat(minStock) || 0;
@@ -511,7 +515,7 @@ function getStockClass(stock, minStock = 0) {
     return 'badge badge-success';
 }
 
-// 9. Texto de estado de stock
+// 9. Texto de estado de stock - CORREGIDO
 function getStockStatus(stock, minStock = 0) {
     const stockNum = parseFloat(stock) || 0;
     const minStockNum = parseFloat(minStock) || 0;
@@ -741,7 +745,7 @@ function updateInventoryStats() {
         
         const lowStockCount = clientProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            const minStock = parseFloat(p.min_stock || p.minStock || 0);
+            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
             return stock > 0 && stock <= minStock;
         }).length;
         
@@ -1024,7 +1028,7 @@ function getAdjustTypeText(type) {
     return texts[type] || type;
 }
 
-// 23. Manejar envío del formulario de producto - VERSIÓN SIMPLIFICADA
+// 23. Manejar envío del formulario de producto - VERSIÓN CORREGIDA
 async function handleProductSubmit(e) {
     e.preventDefault();
     console.log('Enviando formulario de producto...');
@@ -1033,7 +1037,7 @@ async function handleProductSubmit(e) {
     const name = document.getElementById('product-name').value.trim();
     const price = parseFloat(document.getElementById('product-price').value);
     const stock = parseInt(document.getElementById('product-stock').value);
-    const minStock = parseInt(document.getElementById('product-min-stock').value);
+    const minStock = parseInt(document.getElementById('product-min-stock').value) || 5; // Valor por defecto si está vacío
     const unit = document.getElementById('product-unit').value;
     const imageUrl = document.getElementById('product-image-url').value.trim();
     const description = document.getElementById('product-description').value.trim();
@@ -1059,7 +1063,7 @@ async function handleProductSubmit(e) {
                           categoryName.toLowerCase().includes('insumo') ||
                           categoryName.toLowerCase().includes('raw material');
 
-    // Preparar datos del producto para el backend
+    // Preparar datos del producto para el backend - CORREGIDO: Usar low_stock_threshold
     const productData = {
         name: name,
         price: price,
@@ -1067,10 +1071,12 @@ async function handleProductSubmit(e) {
         unit: unit,
         description: description,
         image_url: imageUrl,
-        low_stock_threshold: minStock,
+        low_stock_threshold: minStock,  // CORREGIDO: Usar low_stock_threshold
         category: categoryName,
         client_id: currentClient.id  // Agregar client_id
     };
+
+    console.log('📤 Enviando datos del producto:', productData);
 
     // Si es materia prima, marcar como tal (pero sin campos adicionales)
     if (isMateriaPrima) {
@@ -1169,7 +1175,7 @@ function resetForm() {
     }
 }
 
-// 26. Funciones de edición y eliminación
+// 26. Funciones de edición y eliminación - CORREGIDAS
 function editProduct(productId) {
     console.log('✏️ Editando producto:', productId);
     
@@ -1187,7 +1193,8 @@ function editProduct(productId) {
     document.getElementById('product-name').value = product.name || '';
     document.getElementById('product-price').value = product.price || '';
     document.getElementById('product-stock').value = product.stock || '';
-    document.getElementById('product-min-stock').value = product.min_stock || product.low_stock_threshold || '';
+    // CORREGIDO: Usar low_stock_threshold en lugar de min_stock
+    document.getElementById('product-min-stock').value = product.low_stock_threshold || product.min_stock || product.minStock || '';
     document.getElementById('product-unit').value = product.unit || 'unidad';
     document.getElementById('product-image-url').value = product.image_url || '';
     document.getElementById('product-description').value = product.description || '';
@@ -1329,7 +1336,7 @@ async function updateSidebarStats() {
         
         const lowStockCount = currentProducts ? currentProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            const minStock = parseFloat(p.min_stock || p.minStock || 0);
+            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
             return stock > 0 && stock <= minStock;
         }).length : 0;
         
@@ -1391,7 +1398,7 @@ function syncMobileSidebar() {
     
     const lowStockCount = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
     }).length;
     
@@ -1409,7 +1416,7 @@ function syncMobileSidebar() {
     
     currentProducts.forEach(product => {
         const stock = parseFloat(product.stock) || 0;
-        const minStock = parseFloat(product.min_stock || product.minStock || 0);
+        const minStock = parseFloat(product.low_stock_threshold || product.min_stock || product.minStock || 0);
         const productName = product.name || product.nombre || 'Producto sin nombre';
         
         if (stock === 0) {
@@ -1676,7 +1683,7 @@ async function exportProducts() {
                 product.category || product.categoria || 'General',
                 product.price || product.precio || 0,
                 product.stock || 0,
-                product.min_stock || product.minStock || 0,
+                product.low_stock_threshold || product.min_stock || product.minStock || 0,
                 product.unidad || product.unit || 'unidad',
                 valorTotal.toFixed(2),
                 estado,
@@ -1775,7 +1782,7 @@ async function exportProducts() {
             ['ALERTAS Y ESTADO'],
             ['Productos con Stock Bajo', getLowStockCount()],
             ['Productos Sin Stock', getOutOfStockCount()],
-            ['Productos con Exceso de Stock', currentProducts.filter(p => p.stock > (p.min_stock || p.minStock || 0) * 3).length],
+            ['Productos con Exceso de Stock', currentProducts.filter(p => p.stock > (p.low_stock_threshold || p.min_stock || p.minStock || 0) * 3).length],
             [],
             ['DISTRIBUCIÓN POR CATEGORÍA'],
             ['Categoría', 'Cantidad', 'Valor Total', '%']
@@ -1842,7 +1849,7 @@ async function exportProductsCSV() {
             const fechaCreacion = product.created_at ? 
                 new Date(product.created_at).toLocaleDateString('es-ES') : 'N/A';
             
-            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.description || product.descripcion || '')}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}","${fechaCreacion}","","",""\n`;
+            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.description || product.descripcion || '')}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.low_stock_threshold || product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}","${fechaCreacion}","","",""\n`;
         });
         
         csvContent += `"\n"`;
@@ -2052,12 +2059,26 @@ async function importProducts(products) {
                     product.client_id = currentClient.id;
                 }
                 
+                // CORREGIDO: Enviar low_stock_threshold en lugar de min_stock
+                const productData = {
+                    name: product.nombre,
+                    description: product.descripcion,
+                    price: product.precio,
+                    stock: product.stock,
+                    category: product.categoria,
+                    low_stock_threshold: product.min_stock, // Cambiado a low_stock_threshold
+                    sku: product.sku,
+                    unit: product.unidad,
+                    image_url: product.imagen_url,
+                    client_id: currentClient.id
+                };
+                
                 const response = await fetch('/api/products', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify(product)
+                    body: JSON.stringify(productData)
                 });
                 
                 const result = await response.json();
@@ -2194,7 +2215,7 @@ function getStockAlerts() {
     
     const lowStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
     }).length;
     
@@ -2205,7 +2226,7 @@ function getStockAlerts() {
     
     const overStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
         return stock > minStock * 3;
     }).length;
     
@@ -2233,7 +2254,7 @@ function getLowStockCount() {
     
     return currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
         return stock > 0 && stock <= minStock;
     }).length;
 }
@@ -2310,6 +2331,87 @@ function fixInventoryTableStyles() {
     console.log('✅ Estilos aplicados');
 }
 
+// CORREGIDO: Función para arreglar el layout de las tablas
+function fixTableLayout() {
+    console.log('🔧 Ajustando layout de tablas...');
+    
+    // Contenedor para tabla de productos
+    const productsTable = document.querySelector('#products-body')?.closest('table');
+    if (productsTable && !productsTable.parentElement.classList.contains('table-container')) {
+        const container = document.createElement('div');
+        container.className = 'table-container';
+        productsTable.parentElement.insertBefore(container, productsTable);
+        container.appendChild(productsTable);
+    }
+    
+    // Contenedor para tabla de categorías
+    const categoriesTable = document.querySelector('#categories-body')?.closest('table');
+    if (categoriesTable && !categoriesTable.parentElement.classList.contains('table-container')) {
+        const container = document.createElement('div');
+        container.className = 'table-container';
+        categoriesTable.parentElement.insertBefore(container, categoriesTable);
+        container.appendChild(categoriesTable);
+    }
+    
+    // Contenedor para tabla de inventario
+    const inventoryTable = document.querySelector('#inventory-history-body')?.closest('table');
+    if (inventoryTable && !inventoryTable.parentElement.classList.contains('table-container')) {
+        const container = document.createElement('div');
+        container.className = 'table-container';
+        inventoryTable.parentElement.insertBefore(container, inventoryTable);
+        container.appendChild(inventoryTable);
+    }
+    
+    // Aplicar estilos inline
+    const style = document.createElement('style');
+    style.textContent = `
+        .table-container {
+            overflow-x: auto;
+            max-width: 100%;
+            margin: 0 -15px;
+            padding: 0 15px;
+            border-radius: 8px;
+            background: white;
+        }
+        
+        .table-container table {
+            min-width: 1000px;
+            width: 100%;
+        }
+        
+        @media (max-width: 768px) {
+            .table-container {
+                margin: 0 -10px;
+                padding: 0 10px;
+            }
+            
+            .hidden-mobile {
+                display: none;
+            }
+            
+            .action-buttons {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+            
+            .action-btn {
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+            
+            .action-btn .btn-text {
+                display: none;
+            }
+            
+            .action-btn i {
+                margin-right: 0;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 function debugSearch() {
     console.log('🔍 Diagnóstico del buscador global...');
     
@@ -2355,7 +2457,6 @@ function initializeMobileSidebar() {
         sidebar.classList.remove('mobile-open');
         overlay.classList.remove('active');
         document.body.style.overflow = '';
-;
         toggleIcon.className = 'fas fa-bars';
     }
     
@@ -2498,9 +2599,9 @@ async function exportInventory() {
         
         currentProducts.forEach(product => {
             const valorTotal = (product.price || product.precio || 0) * (product.stock || 0);
-            const estado = getStockStatus(product.stock, product.min_stock || product.minStock || 0);
+            const estado = getStockStatus(product.stock, product.low_stock_threshold || product.min_stock || product.minStock || 0);
             
-            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}"\n`;
+            csvContent += `"${product.id}","${escapeCSV(product.name || product.nombre)}","${escapeCSV(product.category || product.categoria || 'General')}","${product.price || product.precio || 0}","${product.stock || 0}","${product.low_stock_threshold || product.min_stock || product.minStock || 0}","${product.unidad || product.unit || 'unidad'}","${valorTotal.toFixed(2)}","${estado}"\n`;
         });
         
         downloadCSV(csvContent, `reporte_inventario_${fecha.replace(/\//g, '-')}.csv`);
@@ -2624,4 +2725,3 @@ window.allProducts = allProducts;
 // Funciones de debug para cliente
 window.debugClientInfo = debugClientInfo;
 window.reloadClientData = reloadClientData;
-
