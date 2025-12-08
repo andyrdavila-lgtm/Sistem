@@ -500,6 +500,48 @@ def get_clients_by_owner():
             'error': f'Error obteniendo clientes: {str(e)}'
         }), 500
 
+# En dashboard_routes.py, añade esta ruta:
+@dashboard_bp.route('/products/client/<int:client_id>', methods=['GET'])
+@login_required
+def get_client_products(client_id):
+    """Obtener productos de un cliente específico"""
+    try:
+        # Verificar permisos
+        if not check_permissions(client_id):
+            return jsonify({
+                'success': False,
+                'message': 'No autorizado para ver productos de este cliente'
+            }), 403
+        
+        query = text("""
+            SELECT p.*, c.name as category,
+                   CASE WHEN c.name LIKE '%materia prima%' OR c.name LIKE '%raw material%' THEN 1 ELSE 0 END as is_raw_material
+            FROM products p
+            LEFT JOIN categories c ON p.category_id = c.id
+            WHERE p.client_id = :client_id
+            ORDER BY p.name
+        """)
+        
+        products = db.session.execute(query, {'client_id': client_id}).fetchall()
+        
+        # Convertir a diccionario
+        products_list = []
+        for product in products:
+            product_dict = dict(product._mapping)
+            products_list.append(product_dict)
+        
+        return jsonify({
+            'success': True,
+            'products': products_list
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo productos del cliente: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error obteniendo productos: {str(e)}'
+        }), 500
+
 @dashboard_bp.route('/clients/<int:client_id>', methods=['GET'])
 @login_required
 def get_client_by_id(client_id):
