@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN CON FILTRO POR CLIENTE
+// static/js/productos.js - VERSIÓN COMPLETA CON CLIENTE DESDE API
 
 // Variables globales
 let currentProducts = [];
@@ -11,13 +11,24 @@ let currentTab = 'productos';
 let editingProductId = null;
 let editingProductTable = null;
 
-// 1. Inicialización
-function initializeProductsModule() {
+// 1. Inicialización - MODIFICADA PARA SER ASÍNCRONA
+async function initializeProductsModule() {
     console.log('Inicializando módulo de productos...');
-    loadUserData();
+    
+    // Esperar a que se carguen los datos del usuario primero
+    await loadUserData();
+    
     setupEventListeners();
     loadCategories();
-    loadProducts();
+    
+    // Solo cargar productos si hay un cliente identificado
+    if (currentClient) {
+        loadProducts();
+    } else {
+        console.error('No se puede cargar productos: cliente no identificado');
+        showNotification('No se puede cargar productos sin un cliente identificado', 'error');
+    }
+    
     updateSidebarStats();
     initializeMobileSidebar();
     
@@ -157,25 +168,162 @@ function showTab(tabName) {
     }
 }
 
-// 4. Cargar datos del usuario
-function loadUserData() {
-    console.log('Datos de usuario cargados desde sesión');
-    if (typeof window.currentUser !== 'undefined') {
-        currentUser = window.currentUser;
+// 4. Cargar datos del usuario - MODIFICADA COMPLETAMENTE
+async function loadUserData() {
+    console.log('🔍 Cargando datos de usuario desde sesión...');
+    
+    try {
+        // PRIMERO: Intentar obtener usuario actual desde API
+        console.log('🔄 Solicitando usuario desde /api/dashboard/current-user');
+        const userResponse = await fetch('/api/dashboard/current-user');
+        
+        if (userResponse.ok) {
+            const userResult = await userResponse.json();
+            if (userResult.success) {
+                currentUser = userResult.user;
+                console.log('✅ Usuario obtenido desde API:', currentUser);
+                
+                // Ahora obtener el cliente usando el client_id del usuario
+                if (currentUser.client_id) {
+                    console.log('🔄 Obteniendo cliente desde API usando client_id:', currentUser.client_id);
+                    
+                    const clientResponse = await fetch(`/api/dashboard/clients/${currentUser.client_id}`);
+                    
+                    if (clientResponse.ok) {
+                        const clientResult = await clientResponse.json();
+                        if (clientResult.success) {
+                            currentClient = clientResult.client;
+                            console.log('✅ Cliente obtenido desde API:', currentClient);
+                        } else {
+                            console.warn('⚠️ Cliente no encontrado o error:', clientResult.message);
+                            // Intentar obtener cliente alternativamente
+                            await tryAlternativeClientSource();
+                        }
+                    } else {
+                        console.warn('⚠️ Error al obtener cliente:', clientResponse.status);
+                        await tryAlternativeClientSource();
+                    }
+                } else {
+                    console.warn('⚠️ Usuario no tiene client_id asignado');
+                    await tryAlternativeClientSource();
+                }
+            } else {
+                console.warn('⚠️ Error al obtener usuario:', userResult.message);
+                await tryAlternativeClientSource();
+            }
+        } else {
+            console.warn('⚠️ Error de red al obtener usuario:', userResponse.status);
+            await tryAlternativeClientSource();
+        }
+    } catch (error) {
+        console.error('❌ Error en loadUserData:', error);
+        await tryAlternativeClientSource();
     }
-    if (typeof window.currentClient !== 'undefined') {
-        currentClient = window.currentClient;
-        console.log('Cliente actual:', currentClient);
+    
+    // Si aún no hay cliente, mostrar error
+    if (!currentClient) {
+        console.error('❌ No hay cliente identificado después de todos los intentos');
+        showNotification('Error: No se pudo identificar el cliente. Por favor, inicie sesión nuevamente.', 'error');
+    } else {
+        console.log('✅ Cliente identificado:', currentClient.id, '-', currentClient.business_name || currentClient.name);
     }
 }
 
-// 5. Cargar productos desde la API - MODIFICADA: Filtrar por cliente en frontend
+// Función auxiliar para intentar obtener cliente de fuentes alternativas
+async function tryAlternativeClientSource() {
+    console.log('🔄 Intentando fuentes alternativas para obtener cliente...');
+    
+    // 1. Intentar desde variables globales
+    if (typeof window.currentUser !== 'undefined') {
+        currentUser = window.currentUser;
+        console.log('✅ Usuario cargado desde window.currentUser');
+    }
+    
+    if (typeof window.currentClient !== 'undefined') {
+        currentClient = window.currentClient;
+        console.log('✅ Cliente cargado desde window.currentClient');
+        return;
+    }
+    
+    // 2. Intentar desde window.user (formato alternativo)
+    if (typeof window.user !== 'undefined') {
+        currentUser = window.user;
+        console.log('✅ Usuario cargado desde window.user');
+    }
+    
+    if (typeof window.client !== 'undefined') {
+        currentClient = window.client;
+        console.log('✅ Cliente cargado desde window.client');
+        return;
+    }
+    
+    // 3. Si currentUser tiene client_id, intentar obtener cliente por ID
+    if (currentUser && currentUser.client_id) {
+        try {
+            console.log('🔄 Obteniendo cliente por ID:', currentUser.client_id);
+            const response = await fetch(`/api/clients/${currentUser.client_id}`);
+            
+            if (response.ok) {
+                const result = await response.json();
+                if (result.success) {
+                    currentClient = result.client;
+                    console.log('✅ Cliente obtenido por ID:', currentClient);
+                }
+            }
+        } catch (error) {
+            console.warn('⚠️ Error obteniendo cliente por ID:', error);
+        }
+    }
+    
+    // 4. Si todo falla, intentar obtener cliente desde dashboard/products/list
+    if (!currentClient && currentUser) {
+        try {
+            console.log('🔄 Intentando obtener cliente desde /api/dashboard/products/list...');
+            const response = await fetch('/api/dashboard/products/list');
+            
+            if (response.ok) {
+                const result = await response.json();
+                if (result.success && result.products && result.products.length > 0) {
+                    // El primer producto debería tener el client_id
+                    const product = result.products[0];
+                    if (product.client_id) {
+                        console.log('🔄 Obteniendo detalles del cliente:', product.client_id);
+                        const clientResponse = await fetch(`/api/dashboard/clients/${product.client_id}`);
+                        
+                        if (clientResponse.ok) {
+                            const clientResult = await clientResponse.json();
+                            if (clientResult.success) {
+                                currentClient = clientResult.client;
+                                console.log('✅ Cliente obtenido desde productos:', currentClient);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (error) {
+            console.warn('⚠️ Error obteniendo cliente desde productos:', error);
+        }
+    }
+}
+
+// 5. Cargar productos desde la API - MODIFICADA PARA FILTRAR POR CLIENTE
 async function loadProducts() {
     try {
-        console.log('Cargando productos...');
+        console.log('📦 Cargando productos...');
         
-        // Cargar todos los productos (sin filtrar)
-        const response = await fetch('/api/products/with-materia-prima');
+        // Verificar que tenemos cliente
+        if (!currentClient || !currentClient.id) {
+            console.error('❌ No hay cliente identificado para cargar productos');
+            showNotification('Error: No se pudo identificar el cliente para cargar productos', 'error');
+            return;
+        }
+        
+        const clientId = currentClient.id;
+        console.log(`🔄 Cargando productos del cliente ID: ${clientId}`);
+        
+        // Usar el endpoint que ya tienes para productos con materia prima
+        // Primero intentar con parámetro client_id
+        const response = await fetch(`/api/products/with-materia-prima?client_id=${clientId}`);
         
         if (!response.ok) {
             throw new Error(`Error HTTP: ${response.status}`);
@@ -184,21 +332,8 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
-            // Primero filtrar por cliente
-            const clientId = currentClient ? currentClient.id : null;
-            if (!clientId) {
-                console.error('No hay cliente identificado');
-                showNotification('Error: No se pudo identificar el cliente', 'error');
-                return;
-            }
-            
-            // Filtrar productos del cliente actual
-            const clientProducts = (result.products || []).filter(product => {
-                return product.client_id == clientId;
-            });
-            
             // Guardar todos los productos del cliente
-            allProducts = clientProducts;
+            allProducts = result.products || [];
             
             // Filtrar para EXCLUIR solo en la visualización de la tabla
             const filteredProducts = allProducts.filter(product => {
@@ -219,7 +354,7 @@ async function loadProducts() {
             updateInventoryStats();
             updateSidebarStats();
             
-            console.log(`✅ Productos cargados: ${result.products.length} totales, ${clientProducts.length} del cliente ${clientId}, ${currentProducts.length} mostrados (excluyendo materia prima)`);
+            console.log(`✅ Productos cargados del cliente ${clientId}: ${allProducts.length} totales, ${currentProducts.length} mostrados (excluyendo materia prima)`);
             
             syncMobileSidebar();
             
@@ -229,6 +364,42 @@ async function loadProducts() {
     } catch (error) {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
+    }
+}
+
+async function loadAdjustmentProducts() {
+    const select = document.getElementById('adjust-product');
+    if (!select) {
+        console.error('No se encontró el select de ajustes');
+        return;
+    }
+    
+    try {
+        console.log('Cargando productos para ajustes...');
+        
+        select.innerHTML = '<option value="">Seleccionar producto</option>';
+        
+        if (allProducts && allProducts.length > 0) {
+            allProducts.forEach(product => {
+                const option = document.createElement('option');
+                option.value = product.id;
+                const productName = product.name || product.nombre || 'Producto sin nombre';
+                const productStock = parseFloat(product.stock) || 0;
+                const productUnit = product.unidad || product.unit || 'unidad';
+                option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
+                option.dataset.table = product.table_name || 'products';
+                select.appendChild(option);
+            });
+            
+            console.log('✅ Productos para ajustes cargados:', allProducts.length);
+        } else {
+            console.log('📭 No hay productos para cargar en ajustes');
+            select.innerHTML = '<option value="">No hay productos disponibles</option>';
+        }
+        
+    } catch (error) {
+        console.error('Error al cargar productos para ajustes:', error);
+        select.innerHTML = '<option value="">Error cargando productos</option>';
     }
 }
 
@@ -246,7 +417,7 @@ function renderProductsTable(products) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="9" style="text-align: center; padding: 20px;">
-                    No hay productos registrados
+                    No hay productos registrados para este cliente
                 </td>
             </tr>
         `;
@@ -264,7 +435,7 @@ function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
-    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
+    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyIiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzkgMTQgMzcuNjNTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
     const imageUrl = product.image_url || product.imagen_url || defaultImage;
     const productName = product.name || product.nombre || 'Sin nombre';
@@ -512,9 +683,16 @@ async function addCategory() {
     }
 }
 
-// 15. Cargar datos de inventario
+// 15. Cargar datos de inventario - MODIFICADA
 function loadInventoryData() {
     console.log('📊 Iniciando carga completa de datos de inventario...');
+    
+    // Solo cargar si tenemos cliente
+    if (!currentClient) {
+        console.error('❌ No hay cliente para cargar inventario');
+        showNotification('Error: No hay cliente identificado para cargar inventario', 'error');
+        return;
+    }
     
     updateInventoryStats();
     
@@ -525,31 +703,36 @@ function loadInventoryData() {
     });
 }
 
-// 16. Actualizar estadísticas de inventario
+// 16. Actualizar estadísticas de inventario - MODIFICADA
 function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
     try {
-        // Usar allProducts (que ya está filtrado por cliente) para estadísticas
+        // Usar allProducts para estadísticas (incluyendo materia prima)
         if (!allProducts || !Array.isArray(allProducts)) {
             console.log('📊 No hay productos para calcular estadísticas');
             setInventoryStats(0, 0, 0);
             return;
         }
         
-        const totalValue = allProducts.reduce((sum, product) => {
+        // Filtrar productos del cliente actual
+        const clientProducts = allProducts.filter(product => 
+            !currentClient || product.client_id == currentClient.id
+        );
+        
+        const totalValue = clientProducts.reduce((sum, product) => {
             const price = product.price || product.precio || 0;
             const stock = parseFloat(product.stock) || 0;
             return sum + (price * stock);
         }, 0);
         
-        const lowStockCount = allProducts.filter(p => {
+        const lowStockCount = clientProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
             const minStock = parseFloat(p.min_stock || p.minStock || 0);
             return stock > 0 && stock <= minStock;
         }).length;
         
-        const outOfStockCount = allProducts.filter(p => {
+        const outOfStockCount = clientProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
             return stock === 0;
         }).length;
@@ -582,7 +765,7 @@ function setInventoryStats(totalValue, lowStockCount, outOfStockCount) {
     }
 }
 
-// 17. Cargar productos para ajustes - MODIFICADA: Filtrar por cliente
+// 17. Cargar productos para ajustes - MODIFICADA
 function loadAdjustmentProducts() {
     const select = document.getElementById('adjust-product');
     if (!select) {
@@ -592,27 +775,28 @@ function loadAdjustmentProducts() {
     
     select.innerHTML = '<option value="">Seleccionar producto</option>';
     
-    // Usar allProducts (ya filtrado por cliente)
-    if (allProducts && allProducts.length > 0) {
-        allProducts.forEach(product => {
+    // Filtrar productos del cliente actual
+    const clientProducts = allProducts.filter(product => 
+        !currentClient || product.client_id == currentClient.id
+    );
+    
+    if (clientProducts && clientProducts.length > 0) {
+        clientProducts.forEach(product => {
             const option = document.createElement('option');
             option.value = product.id;
             const productName = product.name || product.nombre || 'Producto sin nombre';
             const productStock = parseFloat(product.stock) || 0;
-            const productUnit = product.unidad || product.unit || 'unidad';
-            option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
-            option.dataset.table = product.table_name || 'products';
+            option.textContent = `${productName} (Stock: ${productStock})`;
             select.appendChild(option);
         });
         
-        console.log('✅ Productos para ajustes cargados:', allProducts.length);
+        console.log('✅ Productos para ajustes cargados:', clientProducts.length);
     } else {
         console.log('📭 No hay productos para cargar en ajustes');
-        select.innerHTML = '<option value="">No hay productos disponibles</option>';
     }
 }
 
-// 18. Ajustar inventario
+// 18. Ajustar inventario - MODIFICADA
 async function adjustInventory() {
     const productSelect = document.getElementById('adjust-product');
     const adjustTypeSelect = document.getElementById('adjust-type');
@@ -634,8 +818,20 @@ async function adjustInventory() {
         return;
     }
     
+    // Verificar que tenemos cliente
+    if (!currentClient) {
+        showNotification('Error: No hay cliente identificado', 'error');
+        return;
+    }
+    
     try {
-        console.log('Ajustando inventario...', { productId, adjustType, quantity, reason });
+        console.log('Ajustando inventario...', { 
+            productId, 
+            adjustType, 
+            quantity, 
+            reason,
+            clientId: currentClient.id 
+        });
         
         const response = await fetch('/api/products/inventory/adjust', {
             method: 'POST',
@@ -646,7 +842,8 @@ async function adjustInventory() {
                 product_id: productId,
                 adjustment_type: adjustType,
                 quantity: quantity,
-                reason: reason
+                reason: reason,
+                client_id: currentClient.id  // Agregar client_id
             })
         });
         
@@ -668,10 +865,17 @@ async function adjustInventory() {
     }
 }
 
-// 19. Cargar historial de ajustes
+// 19. Cargar historial de ajustes - MODIFICADA
 async function loadInventoryHistory() {
     try {
         console.log('📋 Solicitando historial de ajustes de inventario...');
+        
+        // Si no hay cliente, no podemos cargar historial
+        if (!currentClient) {
+            console.error('❌ No hay cliente para cargar historial');
+            renderInventoryHistory([]);
+            return;
+        }
         
         const response = await fetch('/api/products/inventory/history');
         
@@ -687,7 +891,11 @@ async function loadInventoryHistory() {
             
             if (result.history && result.history.length > 0) {
                 console.log('📊 Ejemplo del primer registro:', result.history[0]);
-                renderInventoryHistory(result.history);
+                // Filtrar historial por cliente
+                const clientHistory = result.history.filter(record => 
+                    record.client_id == currentClient.id
+                );
+                renderInventoryHistory(clientHistory);
             } else {
                 console.log('📭 El historial está vacío');
                 renderInventoryHistory([]);
@@ -823,6 +1031,12 @@ async function handleProductSubmit(e) {
         showNotification('Por favor, complete los campos requeridos correctamente', 'error');
         return;
     }
+    
+    // Verificar que tenemos cliente
+    if (!currentClient) {
+        showNotification('Error: No hay cliente identificado', 'error');
+        return;
+    }
 
     // Determinar si es materia prima basado en la categoría seleccionada
     const categorySelect = document.getElementById('product-category');
@@ -841,7 +1055,8 @@ async function handleProductSubmit(e) {
         description: description,
         image_url: imageUrl,
         low_stock_threshold: minStock,
-        category: categoryName
+        category: categoryName,
+        client_id: currentClient.id  // Agregar client_id
     };
 
     // Si es materia prima, marcar como tal (pero sin campos adicionales)
@@ -1093,25 +1308,33 @@ async function deleteCategory(categoryId) {
     }
 }
 
-// 27. Actualizar estadísticas del sidebar
+// 27. Actualizar estadísticas del sidebar - MODIFICADA
 async function updateSidebarStats() {
     try {
-        const response = await fetch('/api/products/stats');
-        const result = await response.json();
+        // Usar los productos que ya tenemos (filtrados por cliente)
+        const totalProducts = currentProducts ? currentProducts.length : 0;
         
-        if (result.success) {
-            const stats = result.stats;
-            
-            const totalElement = document.getElementById('sidebar-total-products');
-            const lowStockElement = document.getElementById('sidebar-low-stock');
-            const outOfStockElement = document.getElementById('sidebar-out-of-stock');
-            
-            if (totalElement) totalElement.textContent = stats.total_products || 0;
-            if (lowStockElement) lowStockElement.textContent = stats.low_stock_count || 0;
-            if (outOfStockElement) outOfStockElement.textContent = stats.out_of_stock_count || 0;
-            
-            syncMobileSidebar();
-        }
+        const lowStockCount = currentProducts ? currentProducts.filter(p => {
+            const stock = parseFloat(p.stock) || 0;
+            const minStock = parseFloat(p.min_stock || p.minStock || 0);
+            return stock > 0 && stock <= minStock;
+        }).length : 0;
+        
+        const outOfStockCount = currentProducts ? currentProducts.filter(p => {
+            const stock = parseFloat(p.stock) || 0;
+            return stock === 0;
+        }).length : 0;
+        
+        const totalElement = document.getElementById('sidebar-total-products');
+        const lowStockElement = document.getElementById('sidebar-low-stock');
+        const outOfStockElement = document.getElementById('sidebar-out-of-stock');
+        
+        if (totalElement) totalElement.textContent = totalProducts || 0;
+        if (lowStockElement) lowStockElement.textContent = lowStockCount || 0;
+        if (outOfStockElement) outOfStockElement.textContent = outOfStockCount || 0;
+        
+        syncMobileSidebar();
+        
     } catch (error) {
         console.error('Error al actualizar estadísticas:', error);
         
@@ -1314,7 +1537,12 @@ async function searchInventoryHistory(searchTerm) {
             }
         }
         
+        // Filtrar por cliente actual y por término de búsqueda
         const filteredHistory = cachedInventoryHistory.filter(record => {
+            // Primero filtrar por cliente
+            if (record.client_id != currentClient.id) return false;
+            
+            // Luego por término de búsqueda
             const searchFields = [
                 record.product_name,
                 record.reason,
@@ -1402,8 +1630,8 @@ async function exportProducts() {
 
         ws_data.push(['REPORTE DE PRODUCTOS - SISTEMACOM']);
         ws_data.push(['Fecha de generación:', `${fecha} ${hora}`]);
-        ws_data.push(['Cliente:', currentClient || 'Sistema Principal']);
-        ws_data.push(['Usuario:', currentUser || 'Administrador']);
+        ws_data.push(['Cliente:', currentClient ? currentClient.business_name || currentClient.name : 'No identificado']);
+        ws_data.push(['Usuario:', currentUser ? currentUser.username || 'Administrador' : 'Administrador']);
         ws_data.push([]);
 
         ws_data.push(['RESUMEN EJECUTIVO']);
@@ -1580,8 +1808,8 @@ async function exportProductsCSV() {
         
         let csvContent = `"REPORTE DE PRODUCTOS - SISTEMACOM"\n`;
         csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
-        csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
-        csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;
+        csvContent += `"Cliente: ${currentClient ? currentClient.business_name || currentClient.name : 'No identificado'}"\n`;
+        csvContent += `"Usuario: ${currentUser ? currentUser.username || 'Administrador' : 'Administrador'}"\n`;
         csvContent += `"\n"`;
         csvContent += `"RESUMEN EJECUTIVO"\n`;
         csvContent += `"Total de Productos: ${currentProducts.length}"\n`;
@@ -1805,6 +2033,11 @@ async function importProducts(products) {
             
             try {
                 console.log(`📦 Importando producto ${i + 1}/${products.length}: ${product.nombre}`);
+                
+                // Agregar client_id al producto
+                if (currentClient) {
+                    product.client_id = currentClient.id;
+                }
                 
                 const response = await fetch('/api/products', {
                     method: 'POST',
@@ -2109,6 +2342,7 @@ function initializeMobileSidebar() {
         sidebar.classList.remove('mobile-open');
         overlay.classList.remove('active');
         document.body.style.overflow = '';
+;
         toggleIcon.className = 'fas fa-bars';
     }
     
@@ -2273,11 +2507,52 @@ function generateReport() {
 }
 
 // =============================================================================
+// FUNCIONES DE DEBUG ESPECÍFICAS PARA CLIENTE
+// =============================================================================
+
+function debugClientInfo() {
+    console.log('🔍 Debug de información de cliente:');
+    console.log('- currentUser:', currentUser);
+    console.log('- currentClient:', currentClient);
+    console.log('- window.currentUser:', window.currentUser);
+    console.log('- window.currentClient:', window.currentClient);
+    console.log('- allProducts count:', allProducts ? allProducts.length : 0);
+    console.log('- currentProducts count:', currentProducts ? currentProducts.length : 0);
+    
+    // Verificar si los productos tienen client_id
+    if (allProducts && allProducts.length > 0) {
+        const uniqueClientIds = [...new Set(allProducts.map(p => p.client_id))];
+        console.log('- Client IDs en productos:', uniqueClientIds);
+    }
+}
+
+// Función para forzar recarga de datos de cliente
+async function reloadClientData() {
+    console.log('🔄 Recargando datos de cliente...');
+    await loadUserData();
+    
+    if (currentClient) {
+        console.log('✅ Cliente recargado:', currentClient);
+        // Recargar productos con el nuevo cliente
+        loadProducts();
+    } else {
+        console.error('❌ No se pudo recargar cliente');
+    }
+}
+
+// =============================================================================
 // INICIALIZACIÓN
 // =============================================================================
 
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de productos...');
+    
+    // Verificar variables globales de debug
+    console.log('🔍 Verificando variables globales disponibles:');
+    console.log('- window.currentUser:', typeof window.currentUser !== 'undefined' ? '✅ Disponible' : '❌ No disponible');
+    console.log('- window.currentClient:', typeof window.currentClient !== 'undefined' ? '✅ Disponible' : '❌ No disponible');
+    console.log('- window.user:', typeof window.user !== 'undefined' ? '✅ Disponible' : '❌ No disponible');
+    console.log('- window.client:', typeof window.client !== 'undefined' ? '✅ Disponible' : '❌ No disponible');
     
     setTimeout(() => {
         initializeProductsModule();
@@ -2287,6 +2562,13 @@ document.addEventListener('DOMContentLoaded', function() {
             console.log('✅ Módulo de productos inicializado completamente');
             console.log('📊 Productos cargados:', currentProducts ? currentProducts.length : 0);
             console.log('📂 Categorías cargadas:', currentCategories ? currentCategories.length : 0);
+            console.log('👤 Usuario actual:', currentUser ? `${currentUser.id} - ${currentUser.username}` : 'No disponible');
+            console.log('🏢 Cliente actual:', currentClient ? `${currentClient.id} - ${currentClient.business_name || currentClient.name}` : 'No disponible');
+            
+            // Mostrar alerta si no hay cliente
+            if (!currentClient) {
+                console.error('❌ ATENCIÓN: No hay cliente identificado. Los productos no se cargarán.');
+            }
         }, 1000);
     }, 100);
 });
@@ -2325,3 +2607,7 @@ window.debugInventory = debugInventory;
 window.clearInventoryHistoryCache = clearInventoryHistoryCache;
 window.currentProducts = currentProducts;
 window.allProducts = allProducts;
+
+// Funciones de debug para cliente
+window.debugClientInfo = debugClientInfo;
+window.reloadClientData = reloadClientData;
