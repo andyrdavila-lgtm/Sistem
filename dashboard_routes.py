@@ -24,7 +24,7 @@ def get_db():
 def get_user_department(user_id):
     """Obtener el department del usuario"""
     try:
-        db = get_db()  # Obtener db aquí
+        db = get_db()
         result = db.session.execute(
             text("SELECT department FROM users WHERE id = :user_id"),
             {'user_id': user_id}
@@ -54,7 +54,7 @@ def check_permissions(client_id):
         return True
     
     return False
-
+    
 # =============================================================================
 # RUTAS PRINCIPALES DEL DASHBOARD
 # =============================================================================
@@ -518,22 +518,19 @@ def get_client_products(client_id):
                 'message': 'No autorizado para ver productos de este cliente'
             }), 403
         
-        # PRIMERO: Verificar la estructura de la tabla products
-        print("🔍 Verificando estructura de la tabla products...")
-        
-        # Consulta simplificada para debugging
+        # Consulta CORREGIDA según la estructura real de la tabla
         query = text("""
             SELECT 
-                id, name, description, price, cost, stock, 
-                low_stock_threshold, category, brand, sku, 
-                barcode, unit, client_id, is_active,
-                created_at, updated_at
+                id, name, description, price, cost_price, stock, 
+                low_stock_threshold, category, brand, code, 
+                sku, unit, client_id, is_active,
+                created_at, updated_at, image_url
             FROM products 
             WHERE client_id = :client_id
             ORDER BY name
         """)
         
-        print(f"📋 Ejecutando consulta: {query}")
+        print(f"📋 Ejecutando consulta para cliente {client_id}")
         
         products = db.session.execute(query, {'client_id': client_id}).fetchall()
         
@@ -543,32 +540,28 @@ def get_client_products(client_id):
         products_list = []
         for product in products:
             try:
-                # Convertir objeto Row a dict
-                if hasattr(product, '_asdict'):
-                    product_dict = product._asdict()
-                else:
-                    # Crear dict manualmente
-                    product_dict = {
-                        'id': product[0],
-                        'name': product[1],
-                        'description': product[2],
-                        'price': product[3],
-                        'cost': product[4],
-                        'stock': product[5],
-                        'low_stock_threshold': product[6],
-                        'category': product[7],
-                        'brand': product[8],
-                        'sku': product[9],
-                        'barcode': product[10],
-                        'unit': product[11],
-                        'client_id': product[12],
-                        'is_active': product[13],
-                        'created_at': product[14].isoformat() if product[14] else None,
-                        'updated_at': product[15].isoformat() if product[15] else None
-                    }
+                product_dict = {
+                    'id': product[0],
+                    'name': product[1],
+                    'description': product[2] or '',
+                    'price': float(product[3]) if product[3] else 0.0,
+                    'cost_price': float(product[4]) if product[4] else 0.0,
+                    'stock': int(product[5]) if product[5] else 0,
+                    'low_stock_threshold': int(product[6]) if product[6] else 5,
+                    'category': product[7] or '',
+                    'brand': product[8] or '',
+                    'code': product[9] or '',
+                    'sku': product[10] or '',
+                    'unit': product[11] or 'unidad',
+                    'client_id': product[12],
+                    'is_active': bool(product[13]),
+                    'created_at': product[14].isoformat() if product[14] else None,
+                    'updated_at': product[15].isoformat() if product[15] else None,
+                    'image_url': product[16] or ''
+                }
                 
                 # Determinar si es materia prima basado en el nombre de la categoría
-                category_name = product_dict.get('category', '').lower()
+                category_name = (product_dict.get('category') or '').lower()
                 product_dict['is_raw_material'] = (
                     'materia prima' in category_name or
                     'raw material' in category_name or
@@ -596,10 +589,9 @@ def get_client_products(client_id):
         
         return jsonify({
             'success': False,
-            'message': f'Error obteniendo productos: {str(e)}',
-            'error_details': error_details[:200]  # Solo primeros 200 caracteres
+            'message': f'Error obteniendo productos: {str(e)}'
         }), 500
-
+        
 @dashboard_bp.route('/clients/<int:client_id>', methods=['GET'])
 @login_required
 def get_client_by_id(client_id):
@@ -1319,6 +1311,45 @@ def get_sales_stats():
         return jsonify({
             'success': False,
             'error': f'Error obteniendo estadísticas: {str(e)}'
+        }), 500
+
+@dashboard_bp.route('/debug/test-client-products/<int:client_id>', methods=['GET'])
+@login_required
+def test_client_products(client_id):
+    """Endpoint de prueba para productos del cliente"""
+    try:
+        db = get_db()
+        
+        # Prueba 1: Verificar que la tabla existe
+        table_check = db.session.execute(
+            text("SHOW TABLES LIKE 'products'")
+        ).fetchone()
+        
+        # Prueba 2: Contar productos del cliente
+        count_query = text("SELECT COUNT(*) FROM products WHERE client_id = :client_id")
+        count_result = db.session.execute(count_query, {'client_id': client_id}).fetchone()
+        
+        # Prueba 3: Obtener algunos productos
+        sample_query = text("SELECT id, name, category FROM products WHERE client_id = :client_id LIMIT 5")
+        sample_results = db.session.execute(sample_query, {'client_id': client_id}).fetchall()
+        
+        return jsonify({
+            'success': True,
+            'client_id': client_id,
+            'table_exists': table_check is not None,
+            'product_count': count_result[0] if count_result else 0,
+            'sample_products': [
+                {'id': row[0], 'name': row[1], 'category': row[2]}
+                for row in sample_results
+            ]
+        })
+        
+    except Exception as e:
+        import traceback
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
         }), 500
 
 @dashboard_bp.route('/products/critical', methods=['GET'])
