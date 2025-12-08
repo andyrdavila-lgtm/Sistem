@@ -306,7 +306,7 @@ async function tryAlternativeClientSource() {
     }
 }
 
-// 5. Cargar productos desde la API - MODIFICADA PARA FILTRAR POR CLIENTE
+// 5. Cargar productos desde la API - MODIFICADA PARA FILTRAR POR CLIENTE EN FRONTEND
 async function loadProducts() {
     try {
         console.log('📦 Cargando productos...');
@@ -322,8 +322,8 @@ async function loadProducts() {
         console.log(`🔄 Cargando productos del cliente ID: ${clientId}`);
         
         // Usar el endpoint que ya tienes para productos con materia prima
-        // Primero intentar con parámetro client_id
-        const response = await fetch(`/api/products/with-materia-prima?client_id=${clientId}`);
+        // NOTA: El backend no está filtrando por client_id, así que filtraremos en el frontend
+        const response = await fetch(`/api/dashboard/products/client/${clientId}`);
         
         if (!response.ok) {
             throw new Error(`Error HTTP: ${response.status}`);
@@ -332,8 +332,21 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
+            // FILTRAR EN EL FRONTEND: Solo productos del cliente actual
+            const allProductsFromServer = result.products || [];
+            
+            // Filtrar por client_id
+            const clientProducts = allProductsFromServer.filter(product => {
+                // Convertir a número para comparación estricta
+                const productClientId = parseInt(product.client_id);
+                const currentClientId = parseInt(clientId);
+                return productClientId === currentClientId;
+            });
+            
+            console.log(`📊 Productos recibidos: ${allProductsFromServer.length} totales, ${clientProducts.length} del cliente ${clientId}`);
+            
             // Guardar todos los productos del cliente
-            allProducts = result.products || [];
+            allProducts = clientProducts;
             
             // Filtrar para EXCLUIR solo en la visualización de la tabla
             const filteredProducts = allProducts.filter(product => {
@@ -366,7 +379,6 @@ async function loadProducts() {
         showNotification('Error al cargar productos: ' + error.message, 'error');
     }
 }
-
 async function loadAdjustmentProducts() {
     const select = document.getElementById('adjust-product');
     if (!select) {
@@ -708,17 +720,18 @@ function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
     try {
-        // Usar allProducts para estadísticas (incluyendo materia prima)
-        if (!allProducts || !Array.isArray(allProducts)) {
-            console.log('📊 No hay productos para calcular estadísticas');
+        // Filtrar productos del cliente actual
+        const clientProducts = allProducts.filter(product => {
+            const productClientId = parseInt(product.client_id);
+            const currentClientId = currentClient ? parseInt(currentClient.id) : null;
+            return productClientId === currentClientId;
+        });
+        
+        if (!clientProducts || !Array.isArray(clientProducts) || clientProducts.length === 0) {
+            console.log('📊 No hay productos del cliente para calcular estadísticas');
             setInventoryStats(0, 0, 0);
             return;
         }
-        
-        // Filtrar productos del cliente actual
-        const clientProducts = allProducts.filter(product => 
-            !currentClient || product.client_id == currentClient.id
-        );
         
         const totalValue = clientProducts.reduce((sum, product) => {
             const price = product.price || product.precio || 0;
@@ -746,7 +759,6 @@ function updateInventoryStats() {
         setInventoryStats(0, 0, 0);
     }
 }
-
 function setInventoryStats(totalValue, lowStockCount, outOfStockCount) {
     const totalValueElement = document.getElementById('total-inventory-value');
     const lowStockElement = document.getElementById('low-stock-count');
@@ -776,9 +788,11 @@ function loadAdjustmentProducts() {
     select.innerHTML = '<option value="">Seleccionar producto</option>';
     
     // Filtrar productos del cliente actual
-    const clientProducts = allProducts.filter(product => 
-        !currentClient || product.client_id == currentClient.id
-    );
+    const clientProducts = allProducts.filter(product => {
+        const productClientId = parseInt(product.client_id);
+        const currentClientId = currentClient ? parseInt(currentClient.id) : null;
+        return productClientId === currentClientId;
+    });
     
     if (clientProducts && clientProducts.length > 0) {
         clientProducts.forEach(product => {
@@ -795,7 +809,6 @@ function loadAdjustmentProducts() {
         console.log('📭 No hay productos para cargar en ajustes');
     }
 }
-
 // 18. Ajustar inventario - MODIFICADA
 async function adjustInventory() {
     const productSelect = document.getElementById('adjust-product');
@@ -2611,3 +2624,4 @@ window.allProducts = allProducts;
 // Funciones de debug para cliente
 window.debugClientInfo = debugClientInfo;
 window.reloadClientData = reloadClientData;
+
