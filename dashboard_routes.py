@@ -500,7 +500,6 @@ def get_clients_by_owner():
             'error': f'Error obteniendo clientes: {str(e)}'
         }), 500
 
-# En dashboard_routes.py, añade esta ruta:
 @dashboard_bp.route('/products/client/<int:client_id>', methods=['GET'])
 @login_required
 def get_client_products(client_id):
@@ -513,6 +512,8 @@ def get_client_products(client_id):
                 'message': 'No autorizado para ver productos de este cliente'
             }), 403
         
+        # FALTA: db = get_db() aquí!
+        
         query = text("""
             SELECT p.*, c.name as category,
                    CASE WHEN c.name LIKE '%materia prima%' OR c.name LIKE '%raw material%' THEN 1 ELSE 0 END as is_raw_material
@@ -522,6 +523,7 @@ def get_client_products(client_id):
             ORDER BY p.name
         """)
         
+        # ERROR: 'db' no está definido en este contexto
         products = db.session.execute(query, {'client_id': client_id}).fetchall()
         
         # Convertir a diccionario
@@ -541,7 +543,6 @@ def get_client_products(client_id):
             'success': False,
             'message': f'Error obteniendo productos: {str(e)}'
         }), 500
-
 @dashboard_bp.route('/clients/<int:client_id>', methods=['GET'])
 @login_required
 def get_client_by_id(client_id):
