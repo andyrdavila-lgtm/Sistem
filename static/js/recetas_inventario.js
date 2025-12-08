@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN FINAL SIN DATOS DE EJEMPLO
+// recetas_inventario.js - VERSIÓN CON FILTRADO POR CLIENT_ID
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -10,6 +10,7 @@ let rawMaterials = [];
 let currentRecipeIngredients = [];
 let editingRecipeId = null;
 let inventoryHistory = [];
+let currentClientId = 4; // Hardcodeado temporalmente hasta que obtengamos del auth
 
 // =============================================
 // INICIALIZACIÓN DE LA APLICACIÓN
@@ -17,6 +18,16 @@ let inventoryHistory = [];
 
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 Inicializando módulo de Recetas e Inventario...');
+    
+    // Intentar obtener client_id del localStorage o de la sesión
+    const storedClientId = localStorage.getItem('currentClientId') || sessionStorage.getItem('currentClientId');
+    if (storedClientId) {
+        currentClientId = parseInt(storedClientId);
+        console.log(`🔑 Client ID obtenido del storage: ${currentClientId}`);
+    } else {
+        console.log(`⚠️  No se encontró client_id en storage, usando valor por defecto: ${currentClientId}`);
+    }
+    
     initializeApp();
 });
 
@@ -99,11 +110,22 @@ async function apiCall(url, options = {}) {
 async function loadProducts() {
     try {
         console.log('📦 Cargando productos...');
+        console.log(`👤 Filtro activo: Solo productos del cliente ${currentClientId}`);
         
         const result = await apiCall('/api/products/with-materia-prima');
         
         if (result.success && result.products) {
-            products = result.products || [];
+            // ✅ FILTRAR POR CLIENT_ID - Solo productos del cliente actual
+            const allProducts = result.products || [];
+            
+            // Filtrar productos del cliente actual
+            products = allProducts.filter(p => p.client_id === currentClientId);
+            
+            if (products.length === 0) {
+                console.log('⚠️  No se encontraron productos para este cliente');
+                console.log(`ℹ️  Total productos recibidos: ${allProducts.length}`);
+                console.log(`ℹ️  Client IDs encontrados: ${[...new Set(allProducts.map(p => p.client_id))]}`);
+            }
             
             // ✅ FILTRO CORREGIDO - Solo productos con categoría EXPLÍCITA de materia prima
             rawMaterials = products.filter(p => {
@@ -127,21 +149,23 @@ async function loadProducts() {
                 return isRawMaterial && !isFoodOrDrink;
             });
             
-            console.log(`✅ Productos cargados: ${products.length}`);
+            console.log(`✅ Productos cargados (filtrados por cliente ${currentClientId}): ${products.length}/${allProducts.length}`);
             console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
             
-            // Mostrar debug de productos
-            console.log('📊 Debug productos cargados (primeros 10):');
-            products.slice(0, 10).forEach((p, i) => {
+            // Mostrar debug de productos filtrados
+            console.log('📊 Debug productos filtrados (primeros 10):');
+            products.slice(0, Math.min(10, products.length)).forEach((p, i) => {
                 const isRawMaterial = rawMaterials.some(rm => rm.id === p.id);
-                console.log(`  ${i+1}. ID: ${p.id}, Nombre: "${p.name}", Categoría: "${p.category}", ¿Es MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
+                console.log(`  ${i+1}. ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}", ¿Es MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
             });
             
-            // Mostrar materias primas específicamente
-            console.log('📦 Materias primas identificadas:');
-            rawMaterials.forEach((rm, i) => {
-                console.log(`  ${i+1}. ID: ${rm.id}, Nombre: "${rm.name}", Categoría: "${rm.category}"`);
-            });
+            // Mostrar advertencia si hay productos de otros clientes
+            const otherClientProducts = allProducts.filter(p => p.client_id !== currentClientId);
+            if (otherClientProducts.length > 0) {
+                console.log(`⚠️  Se omitieron ${otherClientProducts.length} productos de otros clientes`);
+                const otherClients = [...new Set(otherClientProducts.map(p => p.client_id))];
+                console.log(`   Clientes omitidos: ${otherClients.join(', ')}`);
+            }
             
             updateProductSelectors();
             updateInventoryTable();
@@ -181,8 +205,23 @@ async function loadRecipes() {
         const result = await apiCall('/api/recipes');
         
         if (result.success && result.recipes) {
-            recipes = result.recipes || [];
-            console.log(`✅ Recetas cargadas desde API: ${recipes.length}`);
+            // ✅ FILTRAR RECETAS POR CLIENT_ID
+            const allRecipes = result.recipes || [];
+            
+            // Asumimos que las recetas tienen client_id o están asociadas a productos del cliente
+            // Si no hay client_id en las recetas, usamos los productos filtrados
+            const filteredRecipeIds = products.map(p => p.id);
+            
+            recipes = allRecipes.filter(recipe => {
+                // Si la receta tiene client_id, filtrar por eso
+                if (recipe.client_id !== undefined) {
+                    return recipe.client_id === currentClientId;
+                }
+                // Si no, filtrar por si el producto asociado está en nuestros productos filtrados
+                return filteredRecipeIds.includes(recipe.product_id);
+            });
+            
+            console.log(`✅ Recetas cargadas desde API (filtradas): ${recipes.length}/${allRecipes.length}`);
             
             // Guardar en localStorage como respaldo
             localStorage.setItem('recipes_backup', JSON.stringify(recipes));
@@ -232,8 +271,16 @@ async function loadInventoryHistory() {
         const result = await apiCall('/api/inventory/history');
         
         if (result.success && result.history) {
-            inventoryHistory = result.history || [];
-            console.log(`✅ Historial cargado: ${inventoryHistory.length} registros`);
+            // ✅ FILTRAR HISTORIAL POR CLIENT_ID
+            const allHistory = result.history || [];
+            
+            // Filtrar historial por productos del cliente actual
+            const productIds = products.map(p => p.id);
+            inventoryHistory = allHistory.filter(record => 
+                productIds.includes(record.product_id)
+            );
+            
+            console.log(`✅ Historial cargado (filtrado): ${inventoryHistory.length}/${allHistory.length} registros`);
         } else {
             console.log('ℹ️  No hay historial disponible');
             inventoryHistory = [];
@@ -326,6 +373,20 @@ function setupEventListeners() {
         });
     }
     
+    // Botón para cambiar cliente (solo para debugging)
+    const clientDebugBtn = document.getElementById('client-debug-btn');
+    if (clientDebugBtn) {
+        clientDebugBtn.addEventListener('click', function() {
+            const newClientId = prompt('Ingrese el nuevo client_id (actual: ' + currentClientId + '):', currentClientId);
+            if (newClientId && !isNaN(newClientId)) {
+                currentClientId = parseInt(newClientId);
+                localStorage.setItem('currentClientId', currentClientId);
+                showNotification(`Client ID cambiado a: ${currentClientId}. Recargando...`, 'info');
+                setTimeout(() => location.reload(), 1000);
+            }
+        });
+    }
+    
     // Configurar cierre de modal
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
@@ -349,6 +410,7 @@ async function runDiagnostic() {
         
         // Mostrar estado actual
         console.log('📊 ESTADO ACTUAL DEL SISTEMA:');
+        console.log(`  Client ID actual: ${currentClientId}`);
         console.log(`  Total productos: ${products.length}`);
         console.log(`  Materias primas: ${rawMaterials.length}`);
         console.log(`  Productos finales: ${products.length - rawMaterials.length}`);
@@ -368,7 +430,7 @@ async function runDiagnostic() {
         const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
         console.log('📊 PRODUCTOS FINALES DISPONIBLES:');
         finalProducts.forEach(p => {
-            console.log(`  ID: ${p.id}, Nombre: "${p.name}", Categoría: "${p.category}"`);
+            console.log(`  ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}"`);
         });
         
         showNotification('Diagnóstico completado. Ver consola para detalles.', 'success');
@@ -588,6 +650,7 @@ async function saveRecipe(e) {
         // Preparar datos para la API
         const recipeData = {
             product_id: productId,
+            client_id: currentClientId, // ✅ Incluir client_id en la petición
             chef: chef,
             prep_time: prepTime,
             ingredients: currentRecipeIngredients.map(ing => ({
@@ -619,6 +682,7 @@ async function saveRecipe(e) {
             const newRecipe = {
                 id: productId,
                 product_id: productId,
+                client_id: currentClientId, // ✅ Incluir client_id localmente
                 product_name: productName,
                 name: productName,
                 chef: chef,
@@ -832,6 +896,7 @@ async function simulateSale() {
             inventoryHistory.push({
                 product_id: rawMaterial.id,
                 product_name: rawMaterial.name,
+                client_id: currentClientId,
                 movement_type: 'sale',
                 quantity: -requiredQuantity,
                 previous_quantity: previousStock,
@@ -854,7 +919,8 @@ async function simulateSale() {
                     method: 'PUT',
                     body: JSON.stringify({
                         stock: rawMaterial.stock,
-                        reason: `Venta de ${recipe.name || recipe.product_name}`
+                        reason: `Venta de ${recipe.name || recipe.product_name}`,
+                        client_id: currentClientId
                     })
                 });
             } catch (apiError) {
@@ -917,7 +983,8 @@ async function saveInventoryProduct(e) {
         price: parseFloat(costInput.value) || 0,
         payment_status: paymentStatusSelect ? paymentStatusSelect.value : 'Pendiente',
         notes: notesInput ? notesInput.value.trim() : '',
-        category: 'Materia Prima'
+        category: 'Materia Prima',
+        client_id: currentClientId // ✅ Incluir client_id
     };
     
     // Validaciones
@@ -1041,7 +1108,8 @@ async function adjustInventory() {
                 method: 'PUT',
                 body: JSON.stringify({
                     stock: newStock,
-                    reason: reason
+                    reason: reason,
+                    client_id: currentClientId
                 })
             });
             
@@ -1060,6 +1128,7 @@ async function adjustInventory() {
         inventoryHistory.push({
             product_id: product.id,
             product_name: product.name,
+            client_id: currentClientId,
             movement_type: 'adjustment',
             quantity: adjustmentType === 'add' ? quantity : -quantity,
             previous_quantity: previousStock,
@@ -1688,12 +1757,13 @@ window.debugProductFilter = function() {
     console.log('🔍 DEBUG: Análisis de filtrado de productos');
     console.log('===========================================');
     
+    console.log(`Client ID actual: ${currentClientId}`);
     console.log(`Total productos: ${products.length}`);
     
     // Mostrar todos los productos con su categorización
     products.forEach(p => {
         const isRawMaterial = rawMaterials.some(rm => rm.id === p.id);
-        console.log(`${p.id}: "${p.name}" | Categoría: "${p.category}" | ¿MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
+        console.log(`${p.id}: Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}", ¿MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
     });
     
     console.log('===========================================');
@@ -1703,4 +1773,14 @@ window.debugProductFilter = function() {
     // Mostrar categorías únicas
     const categories = [...new Set(products.map(p => p.category))];
     console.log('Categorías únicas:', categories);
+};
+
+// Función para cambiar el client_id dinámicamente (solo para debugging)
+window.changeClientId = function(newClientId) {
+    if (newClientId && !isNaN(newClientId)) {
+        currentClientId = parseInt(newClientId);
+        localStorage.setItem('currentClientId', currentClientId);
+        showNotification(`Client ID cambiado a: ${currentClientId}. Recargando...`, 'info');
+        setTimeout(() => location.reload(), 1000);
+    }
 };
