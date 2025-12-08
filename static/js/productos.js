@@ -1,4 +1,4 @@
-// static/js/productos.js - VERSIÓN SIN CAMPOS ESPECÍFICOS DE MATERIA PRIMA
+// static/js/productos.js - VERSIÓN CON FILTRO POR CLIENTE
 
 // Variables globales
 let currentProducts = [];
@@ -165,15 +165,16 @@ function loadUserData() {
     }
     if (typeof window.currentClient !== 'undefined') {
         currentClient = window.currentClient;
+        console.log('Cliente actual:', currentClient);
     }
 }
 
-// 5. Cargar productos desde la API
+// 5. Cargar productos desde la API - MODIFICADA: Filtrar por cliente en frontend
 async function loadProducts() {
     try {
         console.log('Cargando productos...');
         
-        // Cargar todos los productos
+        // Cargar todos los productos (sin filtrar)
         const response = await fetch('/api/products/with-materia-prima');
         
         if (!response.ok) {
@@ -183,8 +184,21 @@ async function loadProducts() {
         const result = await response.json();
         
         if (result.success) {
-            // Guardar todos los productos
-            allProducts = result.products || [];
+            // Primero filtrar por cliente
+            const clientId = currentClient ? currentClient.id : null;
+            if (!clientId) {
+                console.error('No hay cliente identificado');
+                showNotification('Error: No se pudo identificar el cliente', 'error');
+                return;
+            }
+            
+            // Filtrar productos del cliente actual
+            const clientProducts = (result.products || []).filter(product => {
+                return product.client_id == clientId;
+            });
+            
+            // Guardar todos los productos del cliente
+            allProducts = clientProducts;
             
             // Filtrar para EXCLUIR solo en la visualización de la tabla
             const filteredProducts = allProducts.filter(product => {
@@ -205,7 +219,7 @@ async function loadProducts() {
             updateInventoryStats();
             updateSidebarStats();
             
-            console.log(`✅ Productos cargados: ${allProducts.length} totales, ${currentProducts.length} mostrados (excluyendo materia prima)`);
+            console.log(`✅ Productos cargados: ${result.products.length} totales, ${clientProducts.length} del cliente ${clientId}, ${currentProducts.length} mostrados (excluyendo materia prima)`);
             
             syncMobileSidebar();
             
@@ -215,42 +229,6 @@ async function loadProducts() {
     } catch (error) {
         console.error('Error al cargar productos:', error);
         showNotification('Error al cargar productos: ' + error.message, 'error');
-    }
-}
-
-async function loadAdjustmentProducts() {
-    const select = document.getElementById('adjust-product');
-    if (!select) {
-        console.error('No se encontró el select de ajustes');
-        return;
-    }
-    
-    try {
-        console.log('Cargando productos para ajustes...');
-        
-        select.innerHTML = '<option value="">Seleccionar producto</option>';
-        
-        if (allProducts && allProducts.length > 0) {
-            allProducts.forEach(product => {
-                const option = document.createElement('option');
-                option.value = product.id;
-                const productName = product.name || product.nombre || 'Producto sin nombre';
-                const productStock = parseFloat(product.stock) || 0;
-                const productUnit = product.unidad || product.unit || 'unidad';
-                option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
-                option.dataset.table = product.table_name || 'products';
-                select.appendChild(option);
-            });
-            
-            console.log('✅ Productos para ajustes cargados:', allProducts.length);
-        } else {
-            console.log('📭 No hay productos para cargar en ajustes');
-            select.innerHTML = '<option value="">No hay productos disponibles</option>';
-        }
-        
-    } catch (error) {
-        console.error('Error al cargar productos para ajustes:', error);
-        select.innerHTML = '<option value="">Error cargando productos</option>';
     }
 }
 
@@ -286,7 +264,7 @@ function createProductRow(product) {
     const row = document.createElement('tr');
     
     const defaultImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
-    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyIiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
+    const fallbackImage = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjRjVGNUY1Ii8+CjxwYXRoIGQ9Ik0zMCAyMEMzMCAyMi4yMDkxIDI4LjIwOTEgMjQgMjYgMjRDMjMuNzkwOSAyNCAyMiAyMi4yMDkxIDIyIDIwQzIyIDE3Ljc5MDkgMjMuNzkwOSAxNiAyNiAxNkMyOC4yMDkxIDE2IDMwIDE3Ljc5MDkgMzAgMjBaIiBmaWxsPSIjQ0VDRUNFIi8+CjxwYXRoIGQ9Ik0zNiAzNkMzNiAzNy42NTY5IDM0LjY1NjkgMzkgMzMgMzlIMTdDMTUuMzQzMSAzOSAxNCAzNy42NTY5IDE0IDM2VjIyQzE0IDIwLjM0MzEgMTUuMzQzMSAxOSAxNyAxOUgzM0MzNC42NTY5IDE5IDM2IDIwLjM0MzEgMzYgMjJWMzZaIiBmaWxsPSIjQ0VDRUNFIi8+Cjwvc3ZnPgo=';
     
     const imageUrl = product.image_url || product.imagen_url || defaultImage;
     const productName = product.name || product.nombre || 'Sin nombre';
@@ -552,7 +530,7 @@ function updateInventoryStats() {
     console.log('📈 Actualizando estadísticas de inventario...');
     
     try {
-        // Usar allProducts para estadísticas (incluyendo materia prima)
+        // Usar allProducts (que ya está filtrado por cliente) para estadísticas
         if (!allProducts || !Array.isArray(allProducts)) {
             console.log('📊 No hay productos para calcular estadísticas');
             setInventoryStats(0, 0, 0);
@@ -604,7 +582,7 @@ function setInventoryStats(totalValue, lowStockCount, outOfStockCount) {
     }
 }
 
-// 17. Cargar productos para ajustes
+// 17. Cargar productos para ajustes - MODIFICADA: Filtrar por cliente
 function loadAdjustmentProducts() {
     const select = document.getElementById('adjust-product');
     if (!select) {
@@ -614,19 +592,23 @@ function loadAdjustmentProducts() {
     
     select.innerHTML = '<option value="">Seleccionar producto</option>';
     
+    // Usar allProducts (ya filtrado por cliente)
     if (allProducts && allProducts.length > 0) {
         allProducts.forEach(product => {
             const option = document.createElement('option');
             option.value = product.id;
             const productName = product.name || product.nombre || 'Producto sin nombre';
             const productStock = parseFloat(product.stock) || 0;
-            option.textContent = `${productName} (Stock: ${productStock})`;
+            const productUnit = product.unidad || product.unit || 'unidad';
+            option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
+            option.dataset.table = product.table_name || 'products';
             select.appendChild(option);
         });
         
         console.log('✅ Productos para ajustes cargados:', allProducts.length);
     } else {
         console.log('📭 No hay productos para cargar en ajustes');
+        select.innerHTML = '<option value="">No hay productos disponibles</option>';
     }
 }
 
@@ -1384,7 +1366,7 @@ function loadSheetJSLibrary() {
 
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
+        script.integrity = 'sha512-1ulF+Q9eH8WJ2Xg0WnXkS/3uDHRQvFzR1x6S7L7Hl5t3G1qF5L5L5l5l5Q5F5F5F5F5F5F5F5F5F5F5F5F5F5F5F5';
         script.crossOrigin = 'anonymous';
         script.onload = resolve;
         script.onerror = reject;
