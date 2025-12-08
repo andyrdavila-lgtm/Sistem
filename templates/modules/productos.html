@@ -774,6 +774,9 @@
                 });
             });
 
+            window.currentUser = {{ current_user|tojson|safe }};
+            window.currentClient = {{ current_client|tojson|safe }};
+
             // Función global para cambiar pestañas
             window.showTab = function(tabName) {
                 const tabs = document.querySelectorAll('.tab');
@@ -851,4 +854,5 @@
         });
     </script>
 {% endblock %}
+
 
