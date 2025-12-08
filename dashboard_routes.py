@@ -505,44 +505,101 @@ def get_clients_by_owner():
 def get_client_products(client_id):
     """Obtener productos de un cliente específico"""
     try:
+        db = get_db()  # Obtener la conexión a la base de datos
+        
+        print(f"📦 Obteniendo productos para cliente ID: {client_id}")
+        print(f"👤 Usuario actual: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
+        
         # Verificar permisos
         if not check_permissions(client_id):
+            print(f"❌ Permiso denegado para cliente {client_id}")
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver productos de este cliente'
             }), 403
         
-        # FALTA: db = get_db() aquí!
+        # PRIMERO: Verificar la estructura de la tabla products
+        print("🔍 Verificando estructura de la tabla products...")
         
+        # Consulta simplificada para debugging
         query = text("""
-            SELECT p.*, c.name as category,
-                   CASE WHEN c.name LIKE '%materia prima%' OR c.name LIKE '%raw material%' THEN 1 ELSE 0 END as is_raw_material
-            FROM products p
-            LEFT JOIN categories c ON p.category_id = c.id
-            WHERE p.client_id = :client_id
-            ORDER BY p.name
+            SELECT 
+                id, name, description, price, cost, stock, 
+                low_stock_threshold, category, brand, sku, 
+                barcode, unit, client_id, is_active,
+                created_at, updated_at
+            FROM products 
+            WHERE client_id = :client_id
+            ORDER BY name
         """)
         
-        # ERROR: 'db' no está definido en este contexto
+        print(f"📋 Ejecutando consulta: {query}")
+        
         products = db.session.execute(query, {'client_id': client_id}).fetchall()
+        
+        print(f"✅ {len(products)} productos encontrados para cliente {client_id}")
         
         # Convertir a diccionario
         products_list = []
         for product in products:
-            product_dict = dict(product._mapping)
-            products_list.append(product_dict)
+            try:
+                # Convertir objeto Row a dict
+                if hasattr(product, '_asdict'):
+                    product_dict = product._asdict()
+                else:
+                    # Crear dict manualmente
+                    product_dict = {
+                        'id': product[0],
+                        'name': product[1],
+                        'description': product[2],
+                        'price': product[3],
+                        'cost': product[4],
+                        'stock': product[5],
+                        'low_stock_threshold': product[6],
+                        'category': product[7],
+                        'brand': product[8],
+                        'sku': product[9],
+                        'barcode': product[10],
+                        'unit': product[11],
+                        'client_id': product[12],
+                        'is_active': product[13],
+                        'created_at': product[14].isoformat() if product[14] else None,
+                        'updated_at': product[15].isoformat() if product[15] else None
+                    }
+                
+                # Determinar si es materia prima basado en el nombre de la categoría
+                category_name = product_dict.get('category', '').lower()
+                product_dict['is_raw_material'] = (
+                    'materia prima' in category_name or
+                    'raw material' in category_name or
+                    'insumo' in category_name
+                )
+                
+                products_list.append(product_dict)
+                
+            except Exception as e:
+                print(f"⚠️ Error procesando producto: {e}")
+                continue
         
         return jsonify({
             'success': True,
-            'products': products_list
+            'products': products_list,
+            'count': len(products_list),
+            'client_id': client_id
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo productos del cliente: {str(e)}")
+        print(f"❌ Error crítico obteniendo productos del cliente {client_id}: {str(e)}")
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"🔍 Detalles del error:\n{error_details}")
+        
         return jsonify({
             'success': False,
-            'message': f'Error obteniendo productos: {str(e)}'
+            'message': f'Error obteniendo productos: {str(e)}',
+            'error_details': error_details[:200]  # Solo primeros 200 caracteres
         }), 500
+
 @dashboard_bp.route('/clients/<int:client_id>', methods=['GET'])
 @login_required
 def get_client_by_id(client_id):
