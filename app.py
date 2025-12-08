@@ -1575,7 +1575,6 @@ def index():
         import traceback
         traceback.print_exc()
         return render_template('index.html')  # Fallback seguro
-
 def redirigir_segun_rol():
     """Función auxiliar para redirigir usuarios autenticados según su rol"""
     try:
@@ -1618,8 +1617,32 @@ def redirigir_segun_rol():
                 print("⚠️ User no tiene módulos activos, redirigiendo al dashboard")
                 return redirect(url_for('dashboard.dashboard'))
             
-            # Ordenar y buscar el primero con ruta válida
-            active_modules.sort(key=lambda x: x.get('id', 0), reverse=True)
+            # **CORRECCIÓN: Ordenar para priorizar inicio/dashboard**
+            # Primero buscar específicamente módulos llamados 'dashboard' o 'inicio'
+            for module in active_modules:
+                module_name = module.get('name', '').lower()
+                if module_name in ['dashboard', 'inicio', 'home']:
+                    module_route = module.get('route', '')
+                    if module_route:
+                        print(f"✅ Priorizando módulo de inicio: {module['name']}")
+                        if not module_route.startswith('/'):
+                            module_route = '/' + module_route
+                        return redirect(module_route)
+            
+            # Si no encuentra dashboard/inicio, buscar por categoría 'core' o 'general'
+            for module in active_modules:
+                module_category = module.get('category', '').lower()
+                if module_category in ['core', 'general', 'principal']:
+                    module_route = module.get('route', '')
+                    if module_route:
+                        print(f"✅ Priorizando módulo core: {module['name']}")
+                        if not module_route.startswith('/'):
+                            module_route = '/' + module_route
+                        return redirect(module_route)
+            
+            # Si no encuentra ninguno prioritario, usar el primero con ruta válida
+            # Ordenar por is_core primero (módulos core van primero)
+            active_modules.sort(key=lambda x: (not x.get('is_core', False), x.get('id', 0)))
             
             for module in active_modules:
                 module_route = module.get('route', '')
@@ -1645,7 +1668,7 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
-
+        
 @app.route('/api/debug/full-table-diagnosis')
 def full_table_diagnosis():
     """Diagnóstico completo de la base de datos - VERSIÓN CORREGIDA"""
