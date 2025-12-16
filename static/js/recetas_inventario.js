@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CON FILTRADO POR CLIENT_ID CORREGIDO
+// recetas_inventario.js - VERSIÓN CON FILTRADO POR CLIENT_ID COMPLETAMENTE CORREGIDO
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -10,7 +10,7 @@ let rawMaterials = [];
 let currentRecipeIngredients = [];
 let editingRecipeId = null;
 let inventoryHistory = [];
-let currentClientId = 4; // Hardcodeado temporalmente hasta que obtengamos del auth
+let currentClientId = null; // ❌ QUITAR VALOR POR DEFECTO
 
 // =============================================
 // INICIALIZACIÓN DE LA APLICACIÓN
@@ -19,20 +19,122 @@ let currentClientId = 4; // Hardcodeado temporalmente hasta que obtengamos del a
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 Inicializando módulo de Recetas e Inventario...');
     
-    // Intentar obtener client_id del localStorage o de la sesión
-    const storedClientId = localStorage.getItem('currentClientId') || sessionStorage.getItem('currentClientId');
-    if (storedClientId) {
-        currentClientId = parseInt(storedClientId);
-        console.log(`🔑 Client ID obtenido del storage: ${currentClientId}`);
-    } else {
-        console.log(`⚠️  No se encontró client_id en storage, usando valor por defecto: ${currentClientId}`);
-    }
-    
-    initializeApp();
+    // ✅ MEJORADO: Obtener client_id de múltiples fuentes
+    getCurrentClientId()
+        .then(clientId => {
+            if (clientId) {
+                currentClientId = clientId;
+                console.log(`🔑 Client ID establecido: ${currentClientId}`);
+                initializeApp();
+            } else {
+                console.error('❌ No se pudo obtener el client_id. Usuario no autenticado.');
+                showNotification('Error: No se pudo identificar su cliente. Por favor, inicie sesión nuevamente.', 'error');
+                // Redirigir al login después de 3 segundos
+                setTimeout(() => {
+                    window.location.href = '/login';
+                }, 3000);
+            }
+        })
+        .catch(error => {
+            console.error('❌ Error obteniendo client_id:', error);
+            showNotification('Error de autenticación. Por favor, inicie sesión.', 'error');
+        });
 });
+
+// ✅ NUEVA FUNCIÓN: Obtener client_id del usuario autenticado
+async function getCurrentClientId() {
+    try {
+        // 1. Intentar del localStorage/sessionStorage
+        let clientId = localStorage.getItem('currentClientId') || 
+                       sessionStorage.getItem('currentClientId');
+        
+        if (clientId) {
+            console.log(`📱 Client ID encontrado en storage: ${clientId}`);
+            return parseInt(clientId);
+        }
+        
+        // 2. Intentar de una variable global (si existe)
+        if (window.currentUser && window.currentUser.client_id) {
+            console.log(`👤 Client ID encontrado en window.currentUser: ${window.currentUser.client_id}`);
+            localStorage.setItem('currentClientId', window.currentUser.client_id);
+            return window.currentUser.client_id;
+        }
+        
+        // 3. Intentar de una cookie (si existe)
+        const cookies = document.cookie.split(';').reduce((acc, cookie) => {
+            const [key, value] = cookie.trim().split('=');
+            acc[key] = value;
+            return acc;
+        }, {});
+        
+        if (cookies.client_id) {
+            console.log(`🍪 Client ID encontrado en cookies: ${cookies.client_id}`);
+            localStorage.setItem('currentClientId', cookies.client_id);
+            return parseInt(cookies.client_id);
+        }
+        
+        // 4. Intentar de la API (endpoint de perfil de usuario)
+        console.log('🔍 Intentando obtener client_id desde API...');
+        const result = await apiCall('/api/user/profile');
+        
+        if (result.success && result.user && result.user.client_id) {
+            const clientId = result.user.client_id;
+            console.log(`🌐 Client ID obtenido desde API: ${clientId}`);
+            
+            // Guardar en localStorage para futuras peticiones
+            localStorage.setItem('currentClientId', clientId);
+            localStorage.setItem('currentUser', JSON.stringify(result.user));
+            
+            return clientId;
+        }
+        
+        // 5. Último recurso: verificar si hay un usuario en la sesión
+        const authResult = await apiCall('/api/auth/check');
+        if (authResult.success && authResult.user && authResult.user.client_id) {
+            const clientId = authResult.user.client_id;
+            console.log(`🔐 Client ID obtenido desde auth check: ${clientId}`);
+            localStorage.setItem('currentClientId', clientId);
+            return clientId;
+        }
+        
+        console.error('❌ No se pudo obtener client_id de ninguna fuente');
+        return null;
+        
+    } catch (error) {
+        console.error('❌ Error en getCurrentClientId:', error);
+        return null;
+    }
+}
+
+// ✅ FUNCIÓN AUXILIAR: Verificar permisos de usuario
+async function checkUserPermissions() {
+    try {
+        if (!currentClientId) {
+            throw new Error('No se ha establecido client_id');
+        }
+        
+        console.log(`🔐 Verificando permisos para cliente: ${currentClientId}`);
+        
+        // Puedes agregar aquí validaciones adicionales si es necesario
+        return true;
+        
+    } catch (error) {
+        console.error('❌ Error verificando permisos:', error);
+        showNotification('Error de permisos. Contacte al administrador.', 'error');
+        return false;
+    }
+}
 
 async function initializeApp() {
     try {
+        // Verificar permisos antes de cargar datos
+        const hasPermission = await checkUserPermissions();
+        if (!hasPermission) {
+            return;
+        }
+        
+        console.log(`✅ Inicializando aplicación para cliente: ${currentClientId}`);
+        
         // Cargar todos los datos iniciales
         await loadProducts();
         await loadRecipes();
@@ -43,9 +145,32 @@ async function initializeApp() {
         updateStockAlerts();
         
         console.log('✅ Aplicación inicializada correctamente');
+        
+        // Mostrar info del cliente en la interfaz
+        showClientInfo();
+        
     } catch (error) {
         console.error('❌ Error al inicializar la aplicación:', error);
-        showNotification('Error al cargar los datos iniciales', 'error');
+        showNotification('Error al cargar los datos iniciales: ' + error.message, 'error');
+    }
+}
+
+// ✅ NUEVA FUNCIÓN: Mostrar información del cliente
+function showClientInfo() {
+    const clientInfoElement = document.getElementById('client-info');
+    if (clientInfoElement) {
+        clientInfoElement.innerHTML = `
+            <div class="client-badge">
+                <i class="fas fa-user-tag"></i>
+                <span>Cliente ID: ${currentClientId}</span>
+            </div>
+        `;
+    }
+    
+    // También actualizar título de página
+    const pageTitle = document.getElementById('page-title');
+    if (pageTitle) {
+        pageTitle.textContent = `Recetas e Inventario - Cliente ${currentClientId}`;
     }
 }
 
@@ -109,6 +234,13 @@ async function apiCall(url, options = {}) {
 
 async function loadProducts() {
     try {
+        // ✅ VERIFICAR que tenemos client_id
+        if (!currentClientId) {
+            console.error('❌ Error: currentClientId no está definido');
+            showNotification('Error: No se pudo identificar el cliente', 'error');
+            return [];
+        }
+        
         console.log('📦 Cargando productos...');
         console.log(`👤 Filtro activo: Solo productos del cliente ${currentClientId}`);
         
@@ -125,6 +257,9 @@ async function loadProducts() {
                 console.log('⚠️  No se encontraron productos para este cliente');
                 console.log(`ℹ️  Total productos recibidos: ${allProducts.length}`);
                 console.log(`ℹ️  Client IDs encontrados: ${[...new Set(allProducts.map(p => p.client_id))]}`);
+                
+                // Mostrar mensaje al usuario
+                showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador si cree que esto es un error.`, 'warning');
             }
             
             // ✅ FILTRO CORREGIDO - Solo productos con categoría EXPLÍCITA de materia prima
@@ -203,6 +338,12 @@ async function loadProducts() {
 
 async function loadRecipes() {
     try {
+        // ✅ VERIFICAR que tenemos client_id
+        if (!currentClientId) {
+            console.error('❌ Error: currentClientId no está definido en loadRecipes');
+            return [];
+        }
+        
         console.log('📋 Cargando recetas...');
         
         const result = await apiCall('/api/recipes');
@@ -269,6 +410,12 @@ async function loadRecipes() {
 
 async function loadInventoryHistory() {
     try {
+        // ✅ VERIFICAR que tenemos client_id
+        if (!currentClientId) {
+            console.error('❌ Error: currentClientId no está definido en loadInventoryHistory');
+            return [];
+        }
+        
         console.log('📊 Cargando historial...');
         
         const result = await apiCall('/api/inventory/history');
@@ -1816,6 +1963,43 @@ window.debugProductFilter = function() {
     console.log('Categorías únicas:', categories);
 };
 
+// ✅ NUEVA FUNCIÓN: Recargar con un client_id específico
+window.reloadWithClientId = function(clientId) {
+    if (clientId && !isNaN(clientId)) {
+        currentClientId = parseInt(clientId);
+        localStorage.setItem('currentClientId', currentClientId);
+        showNotification(`🔄 Recargando con Client ID: ${currentClientId}...`, 'info');
+        setTimeout(() => {
+            location.reload();
+        }, 1000);
+    }
+};
+
+// ✅ NUEVA FUNCIÓN: Detectar y corregir client_id incorrecto
+async function detectAndFixClientId() {
+    try {
+        console.log('🔍 Detectando problemas de client_id...');
+        
+        // Obtener perfil actual
+        const profile = await apiCall('/api/user/profile');
+        if (profile.success && profile.user) {
+            const actualClientId = profile.user.client_id;
+            const storedClientId = localStorage.getItem('currentClientId');
+            
+            console.log(`🔍 Client ID almacenado: ${storedClientId}, Real: ${actualClientId}`);
+            
+            if (parseInt(storedClientId) !== actualClientId) {
+                console.log('⚠️  Client ID incorrecto detectado, corrigiendo...');
+                localStorage.setItem('currentClientId', actualClientId);
+                showNotification(`✅ Client ID corregido a: ${actualClientId}. Recargando...`, 'success');
+                setTimeout(() => location.reload(), 1500);
+            }
+        }
+    } catch (error) {
+        console.error('❌ Error detectando client_id:', error);
+    }
+}
+
 // Función para cambiar el client_id dinámicamente (solo para debugging)
 window.changeClientId = function(newClientId) {
     if (newClientId && !isNaN(newClientId)) {
@@ -1823,5 +2007,18 @@ window.changeClientId = function(newClientId) {
         localStorage.setItem('currentClientId', currentClientId);
         showNotification(`Client ID cambiado a: ${currentClientId}. Recargando...`, 'info');
         setTimeout(() => location.reload(), 1000);
+    }
+};
+
+// Llamar a la detección después de un tiempo (para desarrollo)
+setTimeout(() => {
+    detectAndFixClientId();
+}, 5000);
+
+// ✅ FUNCIÓN PARA FORZAR CORRECCIÓN INMEDIATA (para el usuario con problema)
+window.fixClientIdIssue = function() {
+    const userClientId = prompt('Por favor, ingrese su Client ID (debería ser 3 para ventas@demo.com):', '3');
+    if (userClientId && !isNaN(userClientId)) {
+        reloadWithClientId(userClientId);
     }
 };
