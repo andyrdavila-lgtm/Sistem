@@ -15756,7 +15756,7 @@ def debug_recipes():
         
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
-def delete_recipe(recipe_id):
+def delete_recipe2(recipe_id):
     """Eliminar una receta"""
     try:
         client_id = current_user.client_id
@@ -24563,6 +24563,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
