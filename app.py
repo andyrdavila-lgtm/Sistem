@@ -15354,48 +15354,52 @@ def test_conectividad_sri():
 @login_required
 def get_recipes():
     try:
-        # ✅ CONSULTA SIN COMENTARIOS, SIN is_raw_material
+        client_id = current_user.client_id
+        print(f"👤 Obteniendo recetas para cliente: {client_id}")
+        
+        # ✅ CONSULTA CORREGIDA: Filtrar por client_id
         query = text("""
             SELECT 
-                p.id as product_id,
+                r.id as recipe_id,
+                r.product_id,
+                r.name as recipe_name,
+                r.cost_price,
+                r.created_at,
                 p.name as product_name,
                 p.category as product_category,
                 p.price as product_price,
                 p.unit as product_unit,
-                COUNT(DISTINCT r.ingredient_id) as ingredient_count,
-                MIN(r.created_at) as created_at
+                p.client_id as product_client_id
             FROM recipes r
             JOIN products p ON r.product_id = p.id
-            WHERE (p.category IS NULL OR 
-                  (p.category NOT ILIKE '%materia%' AND 
-                   p.category NOT ILIKE '%raw%' AND 
-                   p.category NOT ILIKE '%insumo%'))
-            GROUP BY p.id, p.name, p.category, p.price, p.unit
-            ORDER BY p.name
+            WHERE p.client_id = :client_id OR r.client_id = :client_id
+            ORDER BY r.created_at DESC
         """)
         
-        result = db.session.execute(query)
+        result = db.session.execute(query, {'client_id': client_id})
         
         recipes_list = []
         for row in result:
+            print(f"📋 Receta encontrada: {row.recipe_name}, Producto ID: {row.product_id}")
+            
             # Obtener ingredientes de la receta
             ing_query = text("""
                 SELECT 
-                    r.id,
-                    r.ingredient_id,
+                    ri.id,
+                    ri.ingredient_id,
                     mp.name as ingredient_name,
                     mp.category as ingredient_category,
                     mp.price as ingredient_price,
                     mp.unit as ingredient_unit,
-                    r.quantity,
-                    r.unit as recipe_unit
-                FROM recipes r
-                LEFT JOIN products mp ON r.ingredient_id = mp.id
-                WHERE r.product_id = :product_id
+                    ri.quantity,
+                    ri.unit as recipe_unit
+                FROM recipe_ingredients ri
+                LEFT JOIN products mp ON ri.ingredient_id = mp.id
+                WHERE ri.recipe_id = :recipe_id
             """)
             
             ingredients_result = db.session.execute(
-                ing_query, {'product_id': row.product_id}
+                ing_query, {'recipe_id': row.recipe_id}
             )
             
             ingredients = []
@@ -15408,6 +15412,7 @@ def get_recipes():
                 ingredients.append({
                     'id': ing.id,
                     'ingredient_id': ing.ingredient_id,
+                    'name': ing.ingredient_name,
                     'ingredient_name': ing.ingredient_name,
                     'category': ing.ingredient_category,
                     'quantity': float(ing.quantity),
@@ -15416,20 +15421,22 @@ def get_recipes():
                 })
             
             recipes_list.append({
-                'id': row.product_id,
-                'name': row.product_name,
+                'id': row.recipe_id,
+                'name': row.recipe_name,
                 'category': row.product_category,
                 'product_id': row.product_id,
                 'product_name': row.product_name,
                 'product_price': float(row.product_price) if row.product_price else 0,
                 'product_unit': row.product_unit,
-                'cost_price': total_cost,
+                'cost_price': float(row.cost_price) if row.cost_price else total_cost,
                 'sale_price': float(row.product_price) if row.product_price else 0,
-                'ingredient_count': row.ingredient_count,
+                'ingredient_count': len(ingredients),
                 'ingredients': ingredients,
-                'created_at': row.created_at.isoformat() if row.created_at else None
+                'created_at': row.created_at.isoformat() if row.created_at else None,
+                'client_id': row.product_client_id
             })
         
+        print(f"✅ Recetas cargadas: {len(recipes_list)} para cliente {client_id}")
         return jsonify({'success': True, 'recipes': recipes_list})
     
     except Exception as e:
@@ -15440,7 +15447,7 @@ def get_recipes():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
+        
 @app.route('/api/debug/recipes-detail', methods=['GET'])
 @login_required
 def debug_recipes_detail():
@@ -15515,42 +15522,89 @@ def debug_recipes_detail():
 def create_recipe():
     try:
         data = request.json
+        print(f"📥 Datos recibidos para crear receta: {data}")
         
         if not data.get('product_id'):
             return jsonify({'success': False, 'message': 'product_id es requerido'}), 400
         
+        client_id = current_user.client_id
         product_id = data.get('product_id')
         ingredients = data.get('ingredients', [])
         
-        if data.get('replace_existing', False):
-            delete_query = text("DELETE FROM recipes WHERE product_id = :product_id")
-            db.session.execute(delete_query, {'product_id': product_id})
+        # Verificar que el producto pertenece al cliente
+        product = Product.query.get(product_id)
+        if not product:
+            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
         
-        # Insertar nuevos ingredientes
+        if product.client_id != client_id:
+            return jsonify({'success': False, 'message': 'Producto no pertenece a su cliente'}), 403
+        
+        # Verificar si ya existe una receta para este producto
+        existing_recipe = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
+        
+        if existing_recipe:
+            # Eliminar ingredientes existentes
+            RecipeIngredient.query.filter_by(recipe_id=existing_recipe.id).delete()
+            recipe = existing_recipe
+        else:
+            # Crear nueva receta
+            recipe = Recipe(
+                name=product.name,
+                product_id=product_id,
+                client_id=client_id,
+                cost_price=0.0
+            )
+            db.session.add(recipe)
+            db.session.flush()  # Para obtener el ID
+        
+        # Calcular costo total y agregar ingredientes
+        total_cost = 0
         for ingredient in ingredients:
-            insert_query = text("""
-                INSERT INTO recipes (product_id, ingredient_id, quantity, unit, created_at, updated_at)
-                VALUES (:product_id, :ingredient_id, :quantity, :unit, NOW(), NOW())
-            """)
+            ingredient_id = ingredient.get('ingredient_id')
+            quantity = ingredient.get('quantity')
+            unit = ingredient.get('unit', 'unidad')
             
-            db.session.execute(insert_query, {
-                'product_id': product_id,
-                'ingredient_id': ingredient.get('ingredient_id'),
-                'quantity': ingredient.get('quantity'),
-                'unit': ingredient.get('unit', 'unidad')
-            })
+            # Verificar que el ingrediente pertenece al cliente
+            ingredient_product = Product.query.get(ingredient_id)
+            if not ingredient_product:
+                continue
+            
+            if ingredient_product.client_id != client_id:
+                continue
+            
+            # Calcular costo del ingrediente
+            ingredient_cost = ingredient_product.price * quantity if ingredient_product.price else 0
+            total_cost += ingredient_cost
+            
+            # Crear relación ingrediente-receta
+            recipe_ingredient = RecipeIngredient(
+                recipe_id=recipe.id,
+                ingredient_id=ingredient_id,
+                quantity=quantity,
+                unit=unit
+            )
+            db.session.add(recipe_ingredient)
+        
+        # Actualizar costo de la receta
+        recipe.cost_price = total_cost
         
         db.session.commit()
+        
+        print(f"✅ Receta creada/actualizada: ID {recipe.id}, Costo: {total_cost}")
         
         return jsonify({
             'success': True, 
             'message': 'Receta creada exitosamente',
-            'product_id': product_id
+            'recipe_id': recipe.id,
+            'product_id': product_id,
+            'cost_price': total_cost
         })
         
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error en create_recipe: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({
             'success': False,
             'message': f'Error al crear receta: {str(e)}'
@@ -15667,49 +15721,44 @@ def debug_recipes():
             'success': False,
             'error': str(e)
         }), 500
+        
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(recipe_id):
     """Eliminar una receta"""
     try:
         client_id = current_user.client_id
+        print(f"🗑️ Eliminando receta {recipe_id} para cliente {client_id}")
         
-        # ✅ CORREGIDO: Usar nombres correctos en inglés
-        check_query = text("""
-            SELECT r.id 
-            FROM recipes r
-            LEFT JOIN products p ON r.product_id = p.id
-            WHERE r.id = :recipe_id 
-            AND (p.client_id = :client_id OR r.client_id = :client_id)
-        """)
-        
-        recipe = db.session.execute(
-            check_query, {'recipe_id': recipe_id, 'client_id': client_id}
-        ).fetchone()
+        # Buscar receta
+        recipe = Recipe.query.get(recipe_id)
         
         if not recipe:
             return jsonify({
                 'success': False,
-                'message': 'Receta no encontrada o no autorizada'
+                'message': 'Receta no encontrada'
             }), 404
         
-        # ✅ CORREGIDO: La tabla es 'recipes', no 'recipe_ingredients'
-        # Como no hay tabla separada de ingredientes, eliminamos directamente
-        delete_query = text("DELETE FROM recipes WHERE id = :recipe_id")
-        result = db.session.execute(delete_query, {'recipe_id': recipe_id})
-        
-        db.session.commit()
-        
-        if result.rowcount > 0:
-            return jsonify({
-                'success': True,
-                'message': 'Receta eliminada exitosamente'
-            })
-        else:
+        # Verificar que la receta pertenece al cliente
+        if recipe.client_id != client_id:
             return jsonify({
                 'success': False,
-                'message': 'No se pudo eliminar la receta'
-            }), 400
+                'message': 'No tiene permiso para eliminar esta receta'
+            }), 403
+        
+        # Eliminar ingredientes primero (cascade debería funcionar, pero lo hacemos explícito)
+        RecipeIngredient.query.filter_by(recipe_id=recipe_id).delete()
+        
+        # Eliminar receta
+        db.session.delete(recipe)
+        db.session.commit()
+        
+        print(f"✅ Receta {recipe_id} eliminada")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Receta eliminada exitosamente'
+        })
             
     except Exception as e:
         db.session.rollback()
@@ -15718,7 +15767,7 @@ def delete_recipe(recipe_id):
             'success': False,
             'message': f'Error al eliminar receta: {str(e)}'
         }), 500
-
+        
 @app.route('/api/sales/process-recipe', methods=['POST'])
 def process_recipe_sale():
     data = request.json
@@ -24485,6 +24534,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
