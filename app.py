@@ -195,25 +195,31 @@ class Recipe(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
-    product_id = db.Column(db.Integer, db.ForeignKey('products.id'))
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     cost_price = db.Column(db.Float, default=0.0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relaciones
-    product = db.relationship('Product', backref='recipes')
-    ingredients = db.relationship('RecipeIngredient', backref='recipe', cascade='all, delete-orphan')
-    
+    product = db.relationship('Product', foreign_keys=[product_id])
+    client = db.relationship('Client', backref='recipes')
+    ingredients = db.relationship('RecipeIngredient', backref='recipe', cascade='all, delete-orphan', lazy='dynamic')
+
 class RecipeIngredient(db.Model):
-    __tablename__ = 'recipe_ingredients'
+    __tablename__ = 'recipe_ingredients'  # ✅ Nombre correcto: plural
+    
     id = db.Column(db.Integer, primary_key=True)
     recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'), nullable=False)
     ingredient_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     quantity = db.Column(db.Float, nullable=False)
-    unit = db.Column(db.String(20), default='gr')
+    unit = db.Column(db.String(20), default='unidad')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
+    # Relaciones
     ingredient = db.relationship('Product', foreign_keys=[ingredient_id])
-
+    
 class InventoryHistory(db.Model):
     __tablename__ = 'inventory_history'
     id = db.Column(db.Integer, primary_key=True)
@@ -15357,83 +15363,51 @@ def get_recipes():
         client_id = current_user.client_id
         print(f"👤 Obteniendo recetas para cliente: {client_id}")
         
-        # ✅ CONSULTA CORREGIDA: Filtrar por client_id
-        query = text("""
-            SELECT 
-                r.id as recipe_id,
-                r.product_id,
-                r.name as recipe_name,
-                r.cost_price,
-                r.created_at,
-                p.name as product_name,
-                p.category as product_category,
-                p.price as product_price,
-                p.unit as product_unit,
-                p.client_id as product_client_id
-            FROM recipes r
-            JOIN products p ON r.product_id = p.id
-            WHERE p.client_id = :client_id OR r.client_id = :client_id
-            ORDER BY r.created_at DESC
-        """)
-        
-        result = db.session.execute(query, {'client_id': client_id})
+        # ✅ CONSULTA SIMPLIFICADA Y CORRECTA usando el ORM
+        recipes = Recipe.query.filter_by(client_id=client_id).all()
         
         recipes_list = []
-        for row in result:
-            print(f"📋 Receta encontrada: {row.recipe_name}, Producto ID: {row.product_id}")
-            
-            # Obtener ingredientes de la receta
-            ing_query = text("""
-                SELECT 
-                    ri.id,
-                    ri.ingredient_id,
-                    mp.name as ingredient_name,
-                    mp.category as ingredient_category,
-                    mp.price as ingredient_price,
-                    mp.unit as ingredient_unit,
-                    ri.quantity,
-                    ri.unit as recipe_unit
-                FROM recipe_ingredients ri
-                LEFT JOIN products mp ON ri.ingredient_id = mp.id
-                WHERE ri.recipe_id = :recipe_id
-            """)
-            
-            ingredients_result = db.session.execute(
-                ing_query, {'recipe_id': row.recipe_id}
-            )
-            
-            ingredients = []
+        for recipe in recipes:
+            # Obtener ingredientes usando la relación
+            ingredients_data = []
             total_cost = 0
-            for ing in ingredients_result:
-                ingredient_price = ing.ingredient_price or 0
-                cost = ing.quantity * ingredient_price
-                total_cost += cost
-                
-                ingredients.append({
-                    'id': ing.id,
-                    'ingredient_id': ing.ingredient_id,
-                    'name': ing.ingredient_name,
-                    'ingredient_name': ing.ingredient_name,
-                    'category': ing.ingredient_category,
-                    'quantity': float(ing.quantity),
-                    'unit': ing.recipe_unit or ing.ingredient_unit or 'unidad',
-                    'cost': cost
-                })
+            
+            for ri in recipe.ingredients:
+                ingredient = ri.ingredient
+                if ingredient:
+                    ingredient_cost = ingredient.price * ri.quantity if ingredient.price else 0
+                    total_cost += ingredient_cost
+                    
+                    ingredients_data.append({
+                        'id': ri.id,
+                        'ingredient_id': ri.ingredient_id,
+                        'name': ingredient.name,
+                        'ingredient_name': ingredient.name,
+                        'category': ingredient.category,
+                        'quantity': float(ri.quantity),
+                        'unit': ri.unit or ingredient.unit or 'unidad',
+                        'cost': ingredient_cost
+                    })
+            
+            # Obtener producto asociado
+            product = recipe.product
             
             recipes_list.append({
-                'id': row.recipe_id,
-                'name': row.recipe_name,
-                'category': row.product_category,
-                'product_id': row.product_id,
-                'product_name': row.product_name,
-                'product_price': float(row.product_price) if row.product_price else 0,
-                'product_unit': row.product_unit,
-                'cost_price': float(row.cost_price) if row.cost_price else total_cost,
-                'sale_price': float(row.product_price) if row.product_price else 0,
-                'ingredient_count': len(ingredients),
-                'ingredients': ingredients,
-                'created_at': row.created_at.isoformat() if row.created_at else None,
-                'client_id': row.product_client_id
+                'id': recipe.id,
+                'name': recipe.name,
+                'description': recipe.description,
+                'product_id': recipe.product_id,
+                'product_name': product.name if product else 'Producto desconocido',
+                'product_category': product.category if product else '',
+                'product_price': float(product.price) if product and product.price else 0,
+                'product_unit': product.unit if product else 'unidad',
+                'cost_price': float(recipe.cost_price) if recipe.cost_price else total_cost,
+                'sale_price': float(product.price) if product and product.price else 0,
+                'ingredient_count': len(ingredients_data),
+                'ingredients': ingredients_data,
+                'client_id': recipe.client_id,
+                'created_at': recipe.created_at.isoformat() if recipe.created_at else None,
+                'updated_at': recipe.updated_at.isoformat() if recipe.updated_at else None
             })
         
         print(f"✅ Recetas cargadas: {len(recipes_list)} para cliente {client_id}")
@@ -15524,10 +15498,11 @@ def create_recipe():
         data = request.json
         print(f"📥 Datos recibidos para crear receta: {data}")
         
+        client_id = current_user.client_id
+        
         if not data.get('product_id'):
             return jsonify({'success': False, 'message': 'product_id es requerido'}), 400
         
-        client_id = current_user.client_id
         product_id = data.get('product_id')
         ingredients = data.get('ingredients', [])
         
@@ -15543,9 +15518,11 @@ def create_recipe():
         existing_recipe = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
         
         if existing_recipe:
-            # Eliminar ingredientes existentes
-            RecipeIngredient.query.filter_by(recipe_id=existing_recipe.id).delete()
+            # Usar receta existente
             recipe = existing_recipe
+            # Limpiar ingredientes antiguos
+            RecipeIngredient.query.filter_by(recipe_id=recipe.id).delete()
+            recipe.updated_at = datetime.utcnow()
         else:
             # Crear nueva receta
             recipe = Recipe(
@@ -15555,21 +15532,25 @@ def create_recipe():
                 cost_price=0.0
             )
             db.session.add(recipe)
-            db.session.flush()  # Para obtener el ID
+        
+        db.session.flush()  # Para obtener el ID
         
         # Calcular costo total y agregar ingredientes
         total_cost = 0
-        for ingredient in ingredients:
-            ingredient_id = ingredient.get('ingredient_id')
-            quantity = ingredient.get('quantity')
-            unit = ingredient.get('unit', 'unidad')
+        for ingredient_data in ingredients:
+            ingredient_id = ingredient_data.get('ingredient_id')
+            quantity = ingredient_data.get('quantity')
+            unit = ingredient_data.get('unit', 'unidad')
             
-            # Verificar que el ingrediente pertenece al cliente
+            # Verificar que el ingrediente existe
             ingredient_product = Product.query.get(ingredient_id)
             if not ingredient_product:
+                print(f"⚠️ Ingrediente {ingredient_id} no encontrado")
                 continue
             
+            # Verificar que el ingrediente pertenece al cliente
             if ingredient_product.client_id != client_id:
+                print(f"⚠️ Ingrediente {ingredient_id} no pertenece al cliente {client_id}")
                 continue
             
             # Calcular costo del ingrediente
@@ -15584,13 +15565,15 @@ def create_recipe():
                 unit=unit
             )
             db.session.add(recipe_ingredient)
+            print(f"✅ Ingrediente agregado: {ingredient_product.name} ({quantity} {unit})")
         
         # Actualizar costo de la receta
         recipe.cost_price = total_cost
+        recipe.updated_at = datetime.utcnow()
         
         db.session.commit()
         
-        print(f"✅ Receta creada/actualizada: ID {recipe.id}, Costo: {total_cost}")
+        print(f"✅ Receta creada/actualizada: ID {recipe.id}, Producto: {product.name}, Costo: {total_cost}")
         
         return jsonify({
             'success': True, 
@@ -15746,10 +15729,7 @@ def delete_recipe(recipe_id):
                 'message': 'No tiene permiso para eliminar esta receta'
             }), 403
         
-        # Eliminar ingredientes primero (cascade debería funcionar, pero lo hacemos explícito)
-        RecipeIngredient.query.filter_by(recipe_id=recipe_id).delete()
-        
-        # Eliminar receta
+        # Eliminar la receta (los ingredientes se eliminarán por cascade)
         db.session.delete(recipe)
         db.session.commit()
         
@@ -24534,6 +24514,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
