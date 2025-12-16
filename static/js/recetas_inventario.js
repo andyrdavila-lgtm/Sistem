@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CON FILTRADO POR CLIENT_ID
+// recetas_inventario.js - VERSIÓN CON FILTRADO POR CLIENT_ID CORREGIDO
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -149,8 +149,11 @@ async function loadProducts() {
                 return isRawMaterial && !isFoodOrDrink;
             });
             
+            // ✅ FILTRAR MATERIAS PRIMAS POR CLIENT_ID TAMBIÉN (seguridad adicional)
+            rawMaterials = rawMaterials.filter(rm => rm.client_id === currentClientId);
+            
             console.log(`✅ Productos cargados (filtrados por cliente ${currentClientId}): ${products.length}/${allProducts.length}`);
-            console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
+            console.log(`✅ Materias primas identificadas (del cliente ${currentClientId}): ${rawMaterials.length}`);
             
             // Mostrar debug de productos filtrados
             console.log('📊 Debug productos filtrados (primeros 10):');
@@ -417,6 +420,41 @@ async function runDiagnostic() {
         console.log(`  Recetas: ${recipes.length}`);
         console.log(`  Historial: ${inventoryHistory.length}`);
         
+        // Verificar que todos los productos sean del cliente actual
+        const wrongClientProducts = products.filter(p => p.client_id !== currentClientId);
+        if (wrongClientProducts.length > 0) {
+            console.error('❌ ERROR: Hay productos de otros clientes en la lista:');
+            wrongClientProducts.forEach(p => {
+                console.error(`    ID: ${p.id}, Nombre: "${p.name}", Cliente: ${p.client_id}, Categoría: "${p.category}"`);
+            });
+        } else {
+            console.log('✅ Todos los productos son del cliente actual');
+        }
+        
+        // Verificar materias primas
+        const wrongClientRawMaterials = rawMaterials.filter(rm => rm.client_id !== currentClientId);
+        if (wrongClientRawMaterials.length > 0) {
+            console.error('❌ ERROR: Hay materias primas de otros clientes:');
+            wrongClientRawMaterials.forEach(rm => {
+                console.error(`    ID: ${rm.id}, Nombre: "${rm.name}", Cliente: ${rm.client_id}`);
+            });
+        } else {
+            console.log('✅ Todas las materias primas son del cliente actual');
+        }
+        
+        // Mostrar productos finales disponibles
+        const rawMaterialIds = rawMaterials.map(rm => rm.id);
+        const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
+        
+        console.log('📊 PRODUCTOS FINALES DISPONIBLES PARA ESTE CLIENTE:');
+        if (finalProducts.length === 0) {
+            console.log('   No hay productos finales disponibles');
+        } else {
+            finalProducts.forEach(p => {
+                console.log(`  ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}"`);
+            });
+        }
+        
         // Mostrar categorías únicas
         const categories = [...new Set(products.map(p => p.category))];
         console.log('📊 CATEGORÍAS ÚNICAS:');
@@ -424,13 +462,6 @@ async function runDiagnostic() {
             const count = products.filter(p => p.category === cat).length;
             const mpCount = rawMaterials.filter(p => p.category === cat).length;
             console.log(`  "${cat}": ${count} productos (${mpCount} materias primas)`);
-        });
-        
-        // Mostrar productos finales
-        const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
-        console.log('📊 PRODUCTOS FINALES DISPONIBLES:');
-        finalProducts.forEach(p => {
-            console.log(`  ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}"`);
         });
         
         showNotification('Diagnóstico completado. Ver consola para detalles.', 'success');
@@ -643,7 +674,8 @@ async function saveRecipe(e) {
     
     try {
         // Buscar producto para obtener su nombre
-        const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
+        const rawMaterialIds = rawMaterials.map(rm => rm.id);
+        const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
         const product = finalProducts.find(p => p.id === productId);
         const productName = product ? product.name : `Producto ${productId}`;
         
@@ -1197,13 +1229,16 @@ function updateProductSelectors() {
         }
     }
     
-    // ✅ Obtener IDs de materias primas
+    // ✅ CORRECCIÓN: Solo productos finales del cliente actual
+    // Primero identificamos qué IDs son materias primas
     const rawMaterialIds = rawMaterials.map(rm => rm.id);
     
-    // ✅ Filtrar productos que NO son materias primas (productos finales)
+    // Luego filtramos productos que:
+    // 1. Pertenecen al cliente actual (products ya está filtrado por client_id)
+    // 2. NO son materias primas (no están en rawMaterialIds)
     const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
     
-    console.log(`🔍 Productos finales encontrados para selectores: ${finalProducts.length}`);
+    console.log(`🔍 Productos finales para cliente ${currentClientId}: ${finalProducts.length}`);
     
     // Agregar productos finales (NO materias primas) al selector de recetas
     finalProducts.forEach(product => {
@@ -1223,8 +1258,14 @@ function updateProductSelectors() {
         }
     });
     
-    // Agregar SOLO materias primas al selector de ingredientes y ajustes
+    // Agregar SOLO materias primas del cliente actual al selector de ingredientes y ajustes
     rawMaterials.forEach(product => {
+        // ✅ VERIFICAR que la materia prima pertenezca al cliente actual
+        if (product.client_id !== currentClientId) {
+            console.warn(`⚠️ Materia prima ${product.id} (${product.name}) no pertenece al cliente ${currentClientId}, se omite`);
+            return; // Saltar esta iteración
+        }
+        
         if (ingredientSelect && rawMaterials.length > 0) {
             const option = document.createElement('option');
             option.value = product.id;
@@ -1244,7 +1285,7 @@ function updateProductSelectors() {
         }
     });
     
-    console.log(`✅ Selectores actualizados: ${finalProducts.length} productos finales, ${rawMaterials.length} materias primas`);
+    console.log(`✅ Selectores actualizados: ${finalProducts.length} productos finales, ${rawMaterials.length} materias primas (todas del cliente ${currentClientId})`);
 }
 
 function updateRecipesTable() {
