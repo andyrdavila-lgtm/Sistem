@@ -338,34 +338,21 @@ async function loadProducts() {
 
 async function loadRecipes() {
     try {
-        // ✅ VERIFICAR que tenemos client_id
         if (!currentClientId) {
-            console.error('❌ Error: currentClientId no está definido en loadRecipes');
+            console.error('❌ Error: currentClientId no está definido');
             return [];
         }
         
         console.log('📋 Cargando recetas...');
+        console.log(`👤 Filtro activo: Solo recetas del cliente ${currentClientId}`);
         
         const result = await apiCall('/api/recipes');
         
         if (result.success && result.recipes) {
-            // ✅ FILTRAR RECETAS POR CLIENT_ID
-            const allRecipes = result.recipes || [];
+            // Ya viene filtrado por cliente desde el backend
+            recipes = result.recipes || [];
             
-            // Asumimos que las recetas tienen client_id o están asociadas a productos del cliente
-            // Si no hay client_id en las recetas, usamos los productos filtrados
-            const filteredRecipeIds = products.map(p => p.id);
-            
-            recipes = allRecipes.filter(recipe => {
-                // Si la receta tiene client_id, filtrar por eso
-                if (recipe.client_id !== undefined) {
-                    return recipe.client_id === currentClientId;
-                }
-                // Si no, filtrar por si el producto asociado está en nuestros productos filtrados
-                return filteredRecipeIds.includes(recipe.product_id);
-            });
-            
-            console.log(`✅ Recetas cargadas desde API (filtradas): ${recipes.length}/${allRecipes.length}`);
+            console.log(`✅ Recetas cargadas desde API: ${recipes.length}`);
             
             // Guardar en localStorage como respaldo
             localStorage.setItem('recipes_backup', JSON.stringify(recipes));
@@ -373,7 +360,6 @@ async function loadRecipes() {
             updateRecipesTable();
             
             return recipes;
-            
         } else {
             console.warn('⚠️  No se pudieron cargar recetas de la API:', result.message);
             
@@ -1459,29 +1445,45 @@ function updateRecipesTable() {
     }
     
     recipes.forEach(recipe => {
+        console.log('📋 Mostrando receta:', recipe);
         const row = document.createElement('tr');
         
         const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
         const ingredients = recipe.ingredients || [];
         
+        // Preparar texto de ingredientes
+        let ingredientsText = '';
+        if (ingredients.length > 0) {
+            ingredientsText = ingredients.slice(0, 3).map(ing => {
+                const name = ing.name || ing.ingredient_name || 'Sin nombre';
+                return `${name} (${ing.quantity} ${ing.unit})`;
+            }).join(', ');
+            
+            if (ingredients.length > 3) {
+                ingredientsText += `... +${ingredients.length - 3} más`;
+            }
+        } else {
+            ingredientsText = 'Sin ingredientes';
+        }
+        
+        // Calcular costo estimado
+        const costPrice = recipe.cost_price || 
+                         ingredients.reduce((total, ing) => total + (ing.cost || 0), 0);
+        
         row.innerHTML = `
             <td>${recipeName}</td>
             <td>
                 <div class="ingredients-preview">
-                    ${ingredients.slice(0, 3).map(ing => 
-                        `${ing.name} (${ing.quantity} ${ing.unit})`
-                    ).join(', ')}
-                    ${ingredients.length > 3 ? `... +${ingredients.length - 3} más` : ''}
-                    ${ingredients.length === 0 ? 'Sin ingredientes' : ''}
+                    ${ingredientsText}
                 </div>
             </td>
-            <td>${ingredients.length} ingredientes</td>
+            <td>$${costPrice.toFixed(2)}</td>
             <td>
                 <div class="action-buttons">
-                    <button class="action-btn primary" onclick="editRecipe(${recipe.product_id || recipe.id})" title="Editar receta">
+                    <button class="action-btn primary" onclick="editRecipe(${recipe.id})" title="Editar receta">
                         <i class="fas fa-edit"></i> Editar
                     </button>
-                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.product_id || recipe.id})" title="Eliminar receta">
+                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})" title="Eliminar receta">
                         <i class="fas fa-trash"></i> Eliminar
                     </button>
                 </div>
