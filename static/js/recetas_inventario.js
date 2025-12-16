@@ -1466,9 +1466,15 @@ function updateRecipesTable() {
             ingredientsText = 'Sin ingredientes';
         }
         
-        // Calcular costo estimado
-        const costPrice = recipe.cost_price || 
-                         ingredients.reduce((total, ing) => total + (ing.cost || 0), 0);
+        // Calcular costo estimado (manejar null/undefined)
+        let costPrice = 0;
+        if (recipe.cost_price !== null && recipe.cost_price !== undefined) {
+            costPrice = parseFloat(recipe.cost_price) || 0;
+        } else if (ingredients.length > 0) {
+            costPrice = ingredients.reduce((total, ing) => {
+                return total + (parseFloat(ing.cost) || 0);
+            }, 0);
+        }
         
         row.innerHTML = `
             <td>${recipeName}</td>
