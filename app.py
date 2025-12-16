@@ -10259,6 +10259,184 @@ def superadmin_create_user():
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
 
+# =============================================================================
+# RUTAS DE USUARIO Y AUTENTICACIÓN (FALTANTES)
+# =============================================================================
+
+@app.route('/api/user/profile', methods=['GET'])
+@login_required
+def get_user_profile():
+    """Obtener perfil del usuario actual"""
+    try:
+        user_data = {
+            'id': current_user.id,
+            'username': current_user.username,
+            'email': current_user.email,
+            'full_name': getattr(current_user, 'full_name', ''),
+            'role': current_user.role,
+            'client_id': getattr(current_user, 'client_id', None),
+            'department': getattr(current_user, 'department', ''),
+            'is_active': current_user.is_active,
+            'created_at': current_user.created_at.isoformat() if current_user.created_at else None
+        }
+        
+        return jsonify({
+            'success': True,
+            'user': user_data
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo perfil de usuario: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': 'Error obteniendo perfil de usuario'
+        }), 500
+
+@app.route('/api/auth/check', methods=['GET'])
+@login_required
+def check_auth_status():
+    """Verificar estado de autenticación"""
+    try:
+        return jsonify({
+            'success': True,
+            'authenticated': True,
+            'user': {
+                'id': current_user.id,
+                'username': current_user.username,
+                'email': current_user.email,
+                'role': current_user.role,
+                'client_id': getattr(current_user, 'client_id', None)
+            }
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'authenticated': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/auth/current-user', methods=['GET'])
+@login_required
+def get_current_user_api():
+    """Endpoint alternativo para obtener usuario actual"""
+    try:
+        user_data = {
+            'id': current_user.id,
+            'username': current_user.username,
+            'email': current_user.email,
+            'role': current_user.role,
+            'client_id': getattr(current_user, 'client_id', None),
+            'full_name': getattr(current_user, 'full_name', ''),
+            'is_active': current_user.is_active
+        }
+        
+        return jsonify({
+            'success': True,
+            'user': user_data
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo usuario actual: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': 'Error obteniendo información del usuario'
+        }), 500
+
+# =============================================================================
+# RUTA PARA OBTENER CLIENT_ID (PARA JS)
+# =============================================================================
+
+@app.route('/api/user/client-id', methods=['GET'])
+@login_required
+def get_client_id():
+    """Obtener client_id del usuario actual - ESPECÍFICO PARA JS"""
+    try:
+        client_id = getattr(current_user, 'client_id', None)
+        
+        if not client_id:
+            # Intentar obtener de alguna otra forma
+            from sqlalchemy import text
+            result = db.session.execute(
+                text("SELECT client_id FROM users WHERE id = :user_id"),
+                {'user_id': current_user.id}
+            ).fetchone()
+            
+            if result:
+                client_id = result[0]
+        
+        return jsonify({
+            'success': True,
+            'client_id': client_id,
+            'user_id': current_user.id,
+            'username': current_user.username
+        })
+        
+    except Exception as e:
+        print(f"❌ Error obteniendo client_id: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'client_id': None
+        }), 500
+
+# =============================================================================
+# RUTAS DE AUTH (SI NO EXISTEN)
+# =============================================================================
+
+# Si no tienes blueprint de auth, puedes agregar estas rutas básicas
+@app.route('/api/auth/login', methods=['POST'])
+def auth_login():
+    """Inicio de sesión básico"""
+    try:
+        from werkzeug.security import check_password_hash
+        
+        data = request.get_json()
+        email = data.get('email')
+        password = data.get('password')
+        
+        if not email or not password:
+            return jsonify({'success': False, 'message': 'Email y contraseña requeridos'}), 400
+        
+        # Buscar usuario
+        user = User.query.filter_by(email=email).first()
+        
+        if not user or not check_password_hash(user.password_hash, password):
+            return jsonify({'success': False, 'message': 'Credenciales inválidas'}), 401
+        
+        if not user.is_active:
+            return jsonify({'success': False, 'message': 'Usuario inactivo'}), 401
+        
+        # Iniciar sesión con Flask-Login
+        from flask_login import login_user
+        login_user(user, remember=data.get('remember', False))
+        
+        return jsonify({
+            'success': True,
+            'message': 'Login exitoso',
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'role': user.role,
+                'client_id': user.client_id
+            }
+        })
+        
+    except Exception as e:
+        print(f"❌ Error en login: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
+
+@app.route('/api/auth/logout', methods=['POST'])
+@login_required
+def auth_logout():
+    """Cerrar sesión"""
+    try:
+        from flask_login import logout_user
+        logout_user()
+        return jsonify({'success': True, 'message': 'Logout exitoso'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
 @app.route('/api/debug/fix-users-table-postgres', methods=['POST'])
 def fix_users_table_postgres():
     """Reparar la tabla users para PostgreSQL"""
@@ -24307,6 +24485,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
