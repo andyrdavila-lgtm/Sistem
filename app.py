@@ -15363,9 +15363,9 @@ def get_recipes():
         client_id = current_user.client_id
         print(f"👤 Obteniendo recetas para cliente: {client_id}")
         
-        # ✅ CONSULTA CORRECTA para la estructura ACTUAL de tu tabla
+        # ✅ CONSULTA MÁS SIMPLE - Primero obtenemos productos únicos con recetas
         query = text("""
-            SELECT DISTINCT ON (r.product_id)
+            SELECT DISTINCT 
                 r.product_id,
                 r.client_id,
                 r.name as recipe_name,
@@ -15373,16 +15373,11 @@ def get_recipes():
                 p.name as product_name,
                 p.category as product_category,
                 p.price as product_price,
-                p.unit as product_unit,
-                COUNT(DISTINCT r.ingredient_id) as ingredient_count,
-                SUM(r.quantity) as total_quantity,
-                MIN(r.created_at) as created_at
+                p.unit as product_unit
             FROM recipes r
             JOIN products p ON r.product_id = p.id
             WHERE r.client_id = :client_id
-            GROUP BY r.product_id, r.client_id, r.name, r.description, 
-                     p.name, p.category, p.price, p.unit
-            ORDER BY r.product_id, r.created_at DESC
+            ORDER BY r.product_id
         """)
         
         result = db.session.execute(query, {'client_id': client_id})
@@ -15400,11 +15395,13 @@ def get_recipes():
                     mp.unit as ingredient_unit,
                     r.quantity,
                     r.unit as recipe_unit,
-                    r.description as ingredient_note
+                    r.description as ingredient_note,
+                    r.created_at
                 FROM recipes r
                 LEFT JOIN products mp ON r.ingredient_id = mp.id
                 WHERE r.product_id = :product_id 
                 AND r.client_id = :client_id
+                ORDER BY r.created_at
             """)
             
             ingredients_result = db.session.execute(
@@ -15413,11 +15410,18 @@ def get_recipes():
             
             ingredients = []
             total_cost = 0
+            ingredient_count = 0
+            earliest_date = None
             
             for ing in ingredients_result:
+                ingredient_count += 1
                 ingredient_price = ing.ingredient_price or 0
                 cost = ing.quantity * ingredient_price
                 total_cost += cost
+                
+                # Guardar la fecha más temprana
+                if not earliest_date or (ing.created_at and ing.created_at < earliest_date):
+                    earliest_date = ing.created_at
                 
                 ingredients.append({
                     'id': ing.id,
@@ -15428,11 +15432,12 @@ def get_recipes():
                     'quantity': float(ing.quantity),
                     'unit': ing.recipe_unit or ing.ingredient_unit or 'unidad',
                     'cost': cost,
-                    'note': ing.ingredient_note
+                    'note': ing.ingredient_note,
+                    'created_at': ing.created_at.isoformat() if ing.created_at else None
                 })
             
             recipes_list.append({
-                'id': row.product_id,  # Usamos product_id como ID temporal
+                'id': row.product_id,
                 'name': row.recipe_name or row.product_name,
                 'description': row.description,
                 'product_id': row.product_id,
@@ -15442,11 +15447,11 @@ def get_recipes():
                 'product_unit': row.product_unit,
                 'cost_price': total_cost,
                 'sale_price': float(row.product_price) if row.product_price else 0,
-                'ingredient_count': row.ingredient_count,
-                'total_quantity': float(row.total_quantity) if row.total_quantity else 0,
+                'ingredient_count': ingredient_count,
+                'total_quantity': sum([ing['quantity'] for ing in ingredients]),
                 'ingredients': ingredients,
                 'client_id': row.client_id,
-                'created_at': row.created_at.isoformat() if row.created_at else None
+                'created_at': earliest_date.isoformat() if earliest_date else None
             })
         
         print(f"✅ Recetas cargadas: {len(recipes_list)} para cliente {client_id}")
