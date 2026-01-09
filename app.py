@@ -15534,6 +15534,302 @@ def debug_recipes_detail():
         })
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/facturacion/enviar-email', methods=['POST'])
+def enviar_factura_email():
+    """Enviar factura por email usando Resend API"""
+    try:
+        import requests
+        import base64
+        import os
+        import json
+        from datetime import datetime
+        
+        print("🚀 RESEND API - Enviando factura por email...")
+        
+        # 1. OBTENER DATOS
+        data = request.get_json()
+        if not data:
+            return jsonify({'success': False, 'error': 'No se recibieron datos JSON'}), 400
+            
+        # Manejar diferentes nombres de campos del frontend
+        clave_acceso = data.get('clave_acceso') or data.get('claveAcceso')
+        email_cliente = data.get('email_cliente') or data.get('emailCliente')
+        nombre_cliente = data.get('nombre_cliente') or data.get('clienteNombre')
+        estado = data.get('estado') or data.get('estadoSRI', 'PENDIENTE')
+        
+        print(f"📧 Datos: {clave_acceso[:20]}... para {email_cliente}")
+        
+        if not all([clave_acceso, email_cliente]):
+            return jsonify({
+                'success': False,
+                'error': 'Faltan datos requeridos'
+            }), 400
+        
+        # 2. OBTENER FACTURA
+        from sqlalchemy import text
+        factura = db.session.execute(
+            text("""
+                SELECT id, numero_factura, fecha_emision, cliente_razon_social, 
+                       total, xml_firmado, cliente_email,
+                       estado_sri, numero_autorizacion, subtotal, iva,
+                       cliente_identificacion, cliente_direccion, cliente_telefono
+                FROM facturas
+                WHERE clave_acceso = :clave_acceso
+            """),
+            {'clave_acceso': clave_acceso}
+        ).fetchone()
+        
+        if not factura:
+            return jsonify({'success': False, 'error': 'Factura no encontrada'}), 404
+        
+        print(f"✅ Factura encontrada: {factura[1]}")
+        
+        # 3. CONFIGURACIÓN RESEND API
+        # Tu API Key: re_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD
+        RESEND_API_KEY = os.environ.get('RESEND_API_KEY', 're_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD')
+        
+        if not RESEND_API_KEY.startswith('re_'):
+            return jsonify({
+                'success': False,
+                'error': 'API Key de Resend inválida',
+                'solution': 'Configura RESEND_API_KEY en Railway Variables con tu clave real'
+            }), 500
+        
+        # 4. PREPARAR DATOS DEL EMAIL
+        fecha_str = factura[2].strftime('%d/%m/%Y') if factura[2] else 'N/A'
+        subtotal = float(factura[9]) if factura[9] else 0.0
+        iva = float(factura[10]) if factura[10] else 0.0
+        total = float(factura[4]) if factura[4] else 0.0
+        
+        # Usar nombre del cliente de la BD si no viene del frontend
+        if not nombre_cliente and factura[3]:
+            nombre_cliente = factura[3]
+        
+        # Asunto
+        if estado == 'AUTORIZADO':
+            subject = f'✅ FACTURA AUTORIZADA - {factura[1]}'
+        else:
+            subject = f'⚠️ FACTURA PENDIENTE - {factura[1]}'
+        
+        # HTML del email
+        html_content = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }}
+                .header {{ background: #2c3e50; color: white; padding: 20px; text-align: center; border-radius: 5px 5px 0 0; }}
+                .content {{ background: #f9f9f9; padding: 20px; border: 1px solid #ddd; }}
+                .details {{ background: white; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #3498db; }}
+                .warning {{ background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; margin: 15px 0; }}
+                .footer {{ margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px; }}
+                .button {{ display: inline-block; background: #3498db; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; margin: 10px 0; }}
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h2>📄 Factura Electrónica</h2>
+                <p>PAISA - Sistema de Facturación</p>
+            </div>
+            
+            <div class="content">
+                <p>Estimado/a <strong>{nombre_cliente or 'Cliente'}</strong>,</p>
+                
+                <p>Adjunto encontrará su factura electrónica con los siguientes detalles:</p>
+                
+                <div class="details">
+                    <h3>📋 Detalles de la Factura</h3>
+                    <p><strong>Número:</strong> {factura[1] or 'N/A'}</p>
+                    <p><strong>Clave de Acceso:</strong> <code>{clave_acceso}</code></p>
+                    <p><strong>Estado:</strong> {estado}</p>
+                    <p><strong>Fecha de emisión:</strong> {fecha_str}</p>
+                    <p><strong>Subtotal:</strong> ${subtotal:.2f}</p>
+                    <p><strong>IVA:</strong> ${iva:.2f}</p>
+                    <p><strong>Total:</strong> ${total:.2f}</p>
+                    {f'<p><strong>Número de autorización:</strong> {factura[8]}</p>' if estado == 'AUTORIZADO' and factura[8] else ''}
+                </div>
+                
+                <div class="warning">
+                    <h4>⚠️ Importante</h4>
+                    <p>Esta factura electrónica es <strong>VÁLIDA</strong> ante el SRI de Ecuador.</p>
+                    <p>Conserve el archivo XML adjunto para sus registros.</p>
+                </div>
+                
+                <p>El archivo XML de la factura está adjunto a este correo.</p>
+                
+                <a href="https://paisa.adcompanyglobal.com" class="button">
+                    Ir al sistema de facturación
+                </a>
+                
+                <div class="footer">
+                    <p><strong>📞 Para consultas:</strong></p>
+                    <p>• Email: gestion@adcompanyglobal.com</p>
+                    <p>• Teléfono: 0983880761</p>
+                    <p>• Sitio web: https://paisa.adcompanyglobal.com</p>
+                    
+                    <p style="margin-top: 20px;">
+                        Saludos cordiales,<br>
+                        <strong>Sistema de Facturación Electrónica</strong><br>
+                        PAISA - Punto de Venta
+                    </p>
+                </div>
+            </div>
+        </body>
+        </html>
+        """
+        
+        # 5. PREPARAR DATOS PARA RESEND API
+        email_data = {
+            "from": "Facturación Electrónica <onboarding@resend.dev>",
+            "to": [email_cliente],
+            "subject": subject,
+            "html": html_content,
+            "tags": [
+                {"name": "category", "value": "facturacion"},
+                {"name": "tipo", "value": "factura_electronica"},
+                {"name": "ambiente", "value": "produccion"}
+            ]
+        }
+        
+        # 6. ADJUNTAR XML SI EXISTE
+        xml_firmado = factura[5]
+        if xml_firmado:
+            try:
+                # Codificar XML en base64 (Resend requiere base64)
+                xml_base64 = base64.b64encode(xml_firmado.encode('utf-8')).decode('utf-8')
+                
+                email_data["attachments"] = [{
+                    "filename": f"factura_{clave_acceso}.xml",
+                    "content": xml_base64,
+                    "content_type": "application/xml"
+                }]
+                print("✅ XML preparado para adjuntar")
+            except Exception as e:
+                print(f"⚠️ Error preparando XML: {e}")
+        
+        # 7. ENVIAR CON RESEND API
+        headers = {
+            "Authorization": f"Bearer {RESEND_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        print(f"🚀 Enviando a través de Resend API...")
+        
+        try:
+            response = requests.post(
+                "https://api.resend.com/emails",
+                headers=headers,
+                json=email_data,
+                timeout=15  # Timeout corto para evitar problemas en Railway
+            )
+            
+            print(f"📤 Respuesta Resend: {response.status_code}")
+            
+            if response.status_code == 200:
+                response_data = response.json()
+                print(f"✅ Email enviado con ID: {response_data.get('id')}")
+                
+                # 8. ACTUALIZAR BASE DE DATOS
+                try:
+                    # Actualizar email del cliente si no está guardado
+                    if not factura[6]:  # cliente_email
+                        db.session.execute(
+                            text("UPDATE facturas SET cliente_email = :email WHERE clave_acceso = :clave"),
+                            {'email': email_cliente, 'clave': clave_acceso}
+                        )
+                    
+                    # Registrar en log
+                    db.session.execute(
+                        text("""
+                            INSERT INTO email_logs (factura_id, email_destino, estado, mensaje_id, enviado_at)
+                            SELECT id, :email, 'ENVIADO', :msg_id, NOW()
+                            FROM facturas WHERE clave_acceso = :clave
+                        """),
+                        {
+                            'email': email_cliente,
+                            'msg_id': response_data.get('id', ''),
+                            'clave': clave_acceso
+                        }
+                    )
+                    
+                    db.session.commit()
+                    print("✅ Base de datos actualizada")
+                    
+                except Exception as db_error:
+                    print(f"⚠️ Error en BD (pero email enviado): {db_error}")
+                    db.session.rollback()
+                
+                return jsonify({
+                    'success': True,
+                    'message': f'Factura enviada correctamente a {email_cliente}',
+                    'clave_acceso': clave_acceso,
+                    'email_id': response_data.get('id'),
+                    'timestamp': datetime.now().isoformat()
+                })
+                
+            else:
+                # Error de Resend API
+                try:
+                    error_data = response.json()
+                    error_msg = error_data.get('message', 'Error desconocido en Resend API')
+                except:
+                    error_msg = f"HTTP {response.status_code}: {response.text}"
+                
+                print(f"❌ Error Resend API: {error_msg}")
+                
+                # Errores comunes y soluciones
+                if "unauthorized" in error_msg.lower():
+                    return jsonify({
+                        'success': False,
+                        'error': 'API Key de Resend inválida o no autorizada',
+                        'solution': 'Verifica tu API Key en https://resend.com/api-keys',
+                        'debug': 'Tu API Key parece ser: re_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD'
+                    }), 500
+                
+                elif "domain" in error_msg.lower():
+                    return jsonify({
+                        'success': False,
+                        'error': 'Dominio no verificado en Resend',
+                        'solution': 'Verifica tu dominio adcompanyglobal.com en https://resend.com/domains',
+                        'alternative': 'Usa un dominio verificado de Resend: onboarding@resend.dev'
+                    }), 500
+                
+                else:
+                    return jsonify({
+                        'success': False,
+                        'error': f'Error en servicio de email: {error_msg}',
+                        'solution': 'Revisa la documentación de Resend: https://resend.com/docs'
+                    }), 500
+                
+        except requests.exceptions.Timeout:
+            print("❌ Timeout al conectar con Resend API")
+            return jsonify({
+                'success': False,
+                'error': 'Timeout al conectar con el servicio de email',
+                'solution': 'Intenta nuevamente en unos momentos'
+            }), 500
+            
+        except requests.exceptions.RequestException as e:
+            print(f"❌ Error de conexión: {str(e)}")
+            return jsonify({
+                'success': False,
+                'error': f'Error de conexión: {str(e)}',
+                'solution': 'Verifica tu conexión a internet y la API Key'
+            }), 500
+            
+    except Exception as e:
+        print(f"❌ ERROR CRÍTICO: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        return jsonify({
+            'success': False,
+            'error': f'Error interno: {str(e)}',
+            'clave_acceso': clave_acceso if 'clave_acceso' in locals() else 'DESCONOCIDO'
+        }), 500
+
         
 @app.route('/api/recipes', methods=['POST'])
 @login_required
@@ -24568,6 +24864,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
