@@ -4706,6 +4706,10 @@ generarListaPedidosHTML(pedidos) {
                             <i class="fas fa-sync"></i> Consultar
                         </button>`
                     }
+                    <!-- AGREGAR BOTÓN DE CORREO -->
+                    <button class="action-btn warning" onclick="facturacionSRI.enviarCorreoRapido('${factura.clave_acceso}')" title="Enviar por correo">
+                        <i class="fas fa-envelope"></i> Correo
+                    </button>
                 </td>
             </tr>
         `).join('');
@@ -5359,7 +5363,7 @@ generarListaPedidosHTML(pedidos) {
         }
     }
 
-    async registrarDescarga(claveAcceso, tipo) {
+      async registrarDescarga(claveAcceso, tipo) {
         try {
             await fetch('/api/facturacion/registrar-descarga', {
                 method: 'POST',
@@ -5376,46 +5380,46 @@ generarListaPedidosHTML(pedidos) {
             console.log('No se pudo registrar descarga:', error.message);
         }
     }
-
+    
     // ========== MÉTODOS DE VALIDACIÓN (Adaptados de Java) ==========
-
+    
     validarCampoGuia1(texto) {
         return this.validarNumeroLongitud(texto, 3);
     }
-
+    
     validarCampoGuia2(texto) {
         return this.validarNumeroLongitud(texto, 3);
     }
-
+    
     validarCampoGuia3(texto) {
         return this.validarNumeroLongitud(texto, 9);
     }
-
+    
     formatearCampoGuia1(texto) {
         return this.formatearNumero(texto, 3);
     }
-
+    
     formatearCampoGuia2(texto) {
         return this.formatearNumero(texto, 3);
     }
-
+    
     formatearCampoGuia3(texto) {
         return this.formatearNumero(texto, 9);
     }
-
+    
     validarDecimales(valor, numeroDecimales) {
         if (!valor || valor.indexOf(".") < 0) return true;
         const partes = valor.split(".");
         return partes[1].length <= numeroDecimales;
     }
-
+    
     validarNumeroLongitud(texto, longitudMaxima) {
         if (!texto) return false;
         const soloNumeros = /^\d+$/.test(texto);
         const longitudValida = texto.length <= longitudMaxima;
         return soloNumeros && longitudValida;
     }
-
+    
     formatearNumero(texto, longitud, relleno = '0') {
         try {
             const numero = parseInt(texto);
@@ -5424,7 +5428,7 @@ generarListaPedidosHTML(pedidos) {
             return texto.padStart(longitud, relleno);
         }
     }
-
+    
     validarTipoDocumento(tipoIdentificacion, numeroIdentificacion) {
         const tipo = Object.keys(FacturacionSRI.TipoIdentificacionEnum)
             .find(key => FacturacionSRI.TipoIdentificacionEnum[key].code === tipoIdentificacion);
@@ -5446,9 +5450,9 @@ generarListaPedidosHTML(pedidos) {
                 return true;
         }
     }
-
+    
     // ========== UTILIDADES ==========
-
+    
     escapeXML(texto) {
         if (!texto) return '';
         const textoLimpio = texto.toString()
@@ -5463,7 +5467,7 @@ generarListaPedidosHTML(pedidos) {
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&apos;');
     }
-
+    
     mostrarNotificacion(mensaje, tipo = 'info') {
         // Eliminar notificaciones existentes
         document.querySelectorAll('.notification').forEach(notif => notif.remove());
@@ -5479,16 +5483,16 @@ generarListaPedidosHTML(pedidos) {
                 </button>
             </div>
         `;
-
+    
         document.body.appendChild(notification);
-
+    
         setTimeout(() => {
             if (notification.parentElement) {
                 notification.remove();
             }
         }, 5000);
     }
-
+    
     getIconoNotificacion(tipo) {
         const iconos = {
             success: 'check-circle',
@@ -5498,27 +5502,358 @@ generarListaPedidosHTML(pedidos) {
         };
         return iconos[tipo] || 'info-circle';
     }
-}
-
-// Enumeración para tipos de identificación
-FacturacionSRI.TipoIdentificacionEnum = {
-    C: { code: '05', description: 'Cédula' },
-    R: { code: '04', description: 'RUC' },
-    P: { code: '06', description: 'Pasaporte' },
-    I: { code: '08', description: 'Identificación del exterior' },
-    L: { code: '07', description: 'Consumidor final' }
-};
-
-// Inicializar cuando el DOM esté listo
-document.addEventListener('DOMContentLoaded', function() {
-    try {
-        window.facturacionSRI = new FacturacionSRI();
-        console.log('✅ Sistema de Facturación SRI PRODUCCIÓN REAL inicializado correctamente');
-    } catch (error) {
-        console.error('❌ Error inicializando sistema de facturación:', error);
-        alert('Error crítico: ' + error.message + '\n\nConfigure la firma digital y datos del emisor primero.');
+    
+    // ========== MÉTODO PARA ENVÍO DE CORREO ==========
+    
+    async enviarFacturaPorCorreo(claveAcceso, emailCliente, nombreCliente = null, estado = 'AUTORIZADO') {
+        try {
+            console.log(`📧 Iniciando envío de factura ${claveAcceso} por correo a: ${emailCliente}`);
+            
+            this.mostrarNotificacion('📤 Preparando envío por correo...', 'info');
+            
+            // Verificar que haya al menos un email
+            if (!emailCliente || emailCliente.trim() === '') {
+                throw new Error('Debe proporcionar al menos un correo electrónico');
+            }
+            
+            // Validar formato de email
+            const emails = emailCliente.split(',').map(email => email.trim()).filter(email => email);
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            
+            const emailsInvalidos = emails.filter(email => !emailRegex.test(email));
+            if (emailsInvalidos.length > 0) {
+                throw new Error(`Correos inválidos: ${emailsInvalidos.join(', ')}`);
+            }
+            
+            console.log(`📧 Correos válidos detectados: ${emails.join(', ')}`);
+            
+            // Preparar datos para enviar
+            const datosEnvio = {
+                clave_acceso: claveAcceso,
+                email_cliente: emails[0], // Enviar solo el primero (Resend solo acepta uno)
+                nombre_cliente: nombreCliente,
+                estado: estado
+            };
+            
+            // Si hay más de un email, enviar individualmente
+            if (emails.length > 1) {
+                console.log(`📧 Enviando a ${emails.length} correos...`);
+                
+                // Mostrar progreso
+                this.mostrarNotificacion(`Enviando a ${emails.length} destinatarios...`, 'info');
+                
+                const resultados = [];
+                for (let i = 0; i < emails.length; i++) {
+                    const emailActual = emails[i];
+                    try {
+                        this.mostrarNotificacion(`Enviando a ${emailActual} (${i + 1}/${emails.length})...`, 'info');
+                        
+                        const datosEnvioIndividual = {
+                            ...datosEnvio,
+                            email_cliente: emailActual
+                        };
+                        
+                        const response = await fetch('/api/facturacion/enviar-email', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': this.getCSRFToken()
+                            },
+                            body: JSON.stringify(datosEnvioIndividual)
+                        });
+                        
+                        if (!response.ok) {
+                            const errorData = await response.json();
+                            resultados.push({
+                                email: emailActual,
+                                success: false,
+                                error: errorData.error || `Error HTTP ${response.status}`
+                            });
+                        } else {
+                            const result = await response.json();
+                            resultados.push({
+                                email: emailActual,
+                                success: true,
+                                id: result.email_id
+                            });
+                        }
+                        
+                        // Pequeña pausa entre envíos para no saturar
+                        await new Promise(resolve => setTimeout(resolve, 500));
+                        
+                    } catch (error) {
+                        resultados.push({
+                            email: emailActual,
+                            success: false,
+                            error: error.message
+                        });
+                    }
+                }
+                
+                // Resumen de resultados
+                const exitosos = resultados.filter(r => r.success).length;
+                const fallidos = resultados.filter(r => !r.success);
+                
+                if (fallidos.length > 0) {
+                    console.warn(`⚠️ ${fallidos.length} envíos fallaron:`, fallidos);
+                }
+                
+                this.mostrarNotificacion(
+                    `✅ Envío completado: ${exitosos}/${emails.length} correos enviados exitosamente`,
+                    exitosos === emails.length ? 'success' : 'warning'
+                );
+                
+                return {
+                    success: exitosos > 0,
+                    resultados: resultados
+                };
+                
+            } else {
+                // Envío simple a un solo correo
+                console.log('📤 Enviando solicitud a la API...');
+                
+                const response = await fetch('/api/facturacion/enviar-email', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': this.getCSRFToken()
+                    },
+                    body: JSON.stringify(datosEnvio)
+                });
+                
+                if (!response.ok) {
+                    let errorMessage = 'Error al enviar correo';
+                    try {
+                        const errorData = await response.json();
+                        errorMessage = errorData.error || errorMessage;
+                        
+                        // Mostrar solución si está disponible
+                        if (errorData.solution) {
+                            errorMessage += ` (${errorData.solution})`;
+                        }
+                    } catch (e) {
+                        errorMessage = `Error HTTP ${response.status}`;
+                    }
+                    throw new Error(errorMessage);
+                }
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    console.log('✅ Correo enviado exitosamente:', result);
+                    this.mostrarNotificacion(`✅ Factura enviada a ${emailCliente}`, 'success');
+                    return result;
+                } else {
+                    throw new Error(result.error || 'Error desconocido al enviar correo');
+                }
+            }
+            
+        } catch (error) {
+            console.error('❌ Error enviando correo:', error);
+            this.mostrarNotificacion(`❌ Error al enviar correo: ${error.message}`, 'error');
+            
+            // Mostrar sugerencias específicas
+            if (error.message.includes('API Key')) {
+                this.mostrarNotificacion(
+                    '🔧 Configure RESEND_API_KEY en Railway Variables con su clave real de Resend.com',
+                    'warning'
+                );
+            } else if (error.message.includes('dominio')) {
+                this.mostrarNotificacion(
+                    '🌐 Verifique su dominio adcompanyglobal.com en Resend.com o use onboarding@resend.dev',
+                    'warning'
+                );
+            }
+            
+            return {
+                success: false,
+                error: error.message
+            };
+        }
     }
-
-});
-
-
+    
+    // ========== MÉTODO PARA MOSTRAR MODAL DE ENVÍO DE CORREO ==========
+    
+    mostrarModalEnvioCorreo(claveAcceso, emailExistente = null, nombreCliente = null, estado = null) {
+        const modalHTML = `
+            <div class="modal-overlay active" id="modal-envio-correo">
+                <div class="modal" style="max-width: 500px;">
+                    <div class="modal-header">
+                        <h3><i class="fas fa-envelope"></i> Enviar Factura por Correo</h3>
+                        <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalEnvioCorreo()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            <strong>Resend API:</strong> El envío usa Resend.com (configurado en Railway)
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Correo(s) electrónico(s) del cliente *</label>
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="email-cliente-correo" 
+                                   value="${emailExistente || ''}"
+                                   placeholder="cliente@ejemplo.com, otro@ejemplo.com">
+                            <small class="form-text">Puede ingresar múltiples correos separados por comas</small>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Nombre del cliente (opcional)</label>
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="nombre-cliente-correo" 
+                                   value="${nombreCliente || ''}"
+                                   placeholder="Nombre del cliente">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Estado a mostrar en el correo</label>
+                            <select class="form-control" id="estado-correo">
+                                <option value="AUTORIZADO" ${estado === 'AUTORIZADO' ? 'selected' : ''}>✅ AUTORIZADO</option>
+                                <option value="PENDIENTE" ${estado === 'PENDIENTE' ? 'selected' : ''}>⏳ PENDIENTE</option>
+                                <option value="EN_PROCESO" ${estado === 'EN_PROCESO' ? 'selected' : ''}>🔄 EN PROCESO</option>
+                                <option value="RECHAZADO" ${estado === 'RECHAZADO' ? 'selected' : ''}>❌ RECHAZADO</option>
+                            </select>
+                        </div>
+                        
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <small>• Se adjuntará el archivo XML de la factura</small><br>
+                            <small>• El PDF debe ser descargado desde el sistema</small><br>
+                            <small>• El correo se envía desde: <strong>Facturación Electrónica &lt;onboarding@resend.dev&gt;</strong></small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" 
+                                onclick="facturacionSRI.cerrarModalEnvioCorreo()">
+                            <i class="fas fa-times"></i> Cancelar
+                        </button>
+                        <button type="button" class="btn btn-primary" 
+                                onclick="facturacionSRI.confirmarEnvioCorreo('${claveAcceso}')">
+                            <i class="fas fa-paper-plane"></i> Enviar Factura
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        const modalExistente = document.getElementById('modal-envio-correo');
+        if (modalExistente) {
+            modalExistente.remove();
+        }
+        
+        document.body.insertAdjacentHTML('beforeend', modalHTML);
+    }
+    
+    // ========== MÉTODO PARA CONFIRMAR Y ENVIAR CORREO ==========
+    
+    async confirmarEnvioCorreo(claveAcceso) {
+        try {
+            const emailCliente = document.getElementById('email-cliente-correo').value.trim();
+            const nombreCliente = document.getElementById('nombre-cliente-correo').value.trim() || null;
+            const estado = document.getElementById('estado-correo').value;
+            
+            if (!emailCliente) {
+                this.mostrarNotificacion('❌ Debe ingresar al menos un correo electrónico', 'error');
+                return;
+            }
+            
+            // Deshabilitar botón mientras se envía
+            const btnEnviar = document.querySelector('#modal-envio-correo .btn-primary');
+            if (btnEnviar) {
+                btnEnviar.disabled = true;
+                btnEnviar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
+            }
+            
+            // Llamar al método de envío
+            const resultado = await this.enviarFacturaPorCorreo(claveAcceso, emailCliente, nombreCliente, estado);
+            
+            // Rehabilitar botón
+            if (btnEnviar) {
+                btnEnviar.disabled = false;
+                btnEnviar.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar Factura';
+            }
+            
+            if (resultado.success) {
+                // Cerrar modal después de 2 segundos
+                setTimeout(() => {
+                    this.cerrarModalEnvioCorreo();
+                }, 2000);
+            }
+            
+        } catch (error) {
+            console.error('Error confirmando envío:', error);
+            
+            // Rehabilitar botón si hubo error
+            const btnEnviar = document.querySelector('#modal-envio-correo .btn-primary');
+            if (btnEnviar) {
+                btnEnviar.disabled = false;
+                btnEnviar.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar Factura';
+            }
+        }
+    }
+    
+    // ========== MÉTODO PARA CERRAR MODAL DE CORREO ==========
+    
+    cerrarModalEnvioCorreo() {
+        const modal = document.getElementById('modal-envio-correo');
+        if (modal) {
+            modal.remove();
+        }
+    }
+    
+    // ========== MÉTODO PARA ENVÍO RÁPIDO DESDE HISTORIAL ==========
+    
+    async enviarCorreoRapido(claveAcceso) {
+        try {
+            // Obtener información de la factura para pre-llenar el email
+            const response = await fetch(`/api/facturacion/factura/${claveAcceso}`);
+            if (response.ok) {
+                const result = await response.json();
+                if (result.success && result.data) {
+                    const factura = result.data.factura;
+                    const cliente = result.data.factura.cliente || {};
+                    
+                    // Mostrar modal pre-llenado
+                    this.mostrarModalEnvioCorreo(
+                        claveAcceso,
+                        factura.cliente_email || cliente.email || '',
+                        factura.cliente_razon_social || cliente.razon_social || '',
+                        factura.estado_sri || 'AUTORIZADO'
+                    );
+                    return;
+                }
+            }
+            
+            // Si no se puede obtener la info, mostrar modal vacío
+            this.mostrarModalEnvioCorreo(claveAcceso);
+            
+        } catch (error) {
+            console.error('Error obteniendo datos para envío rápido:', error);
+            this.mostrarModalEnvioCorreo(claveAcceso);
+        }
+    }
+    } // ← CIERRE DE LA CLASE FacturacionSRI
+    
+    // Enumeración para tipos de identificación
+    FacturacionSRI.TipoIdentificacionEnum = {
+        C: { code: '05', description: 'Cédula' },
+        R: { code: '04', description: 'RUC' },
+        P: { code: '06', description: 'Pasaporte' },
+        I: { code: '08', description: 'Identificación del exterior' },
+        L: { code: '07', description: 'Consumidor final' }
+    };
+    
+    // Inicializar cuando el DOM esté listo
+    document.addEventListener('DOMContentLoaded', function() {
+        try {
+            window.facturacionSRI = new FacturacionSRI();
+            console.log('✅ Sistema de Facturación SRI PRODUCCIÓN REAL inicializado correctamente');
+        } catch (error) {
+            console.error('❌ Error inicializando sistema de facturación:', error);
+            alert('Error crítico: ' + error.message + '\n\nConfigure la firma digital y datos del emisor primero.');
+        }
+}); 
