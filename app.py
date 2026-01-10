@@ -8406,6 +8406,7 @@ def debug_order_structure():
         }), 500
 
 @app.route('/api/orders', methods=['POST'])
+@login_required
 def create_order():
     try:
         data = request.get_json()
