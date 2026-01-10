@@ -736,93 +736,56 @@ function getAuthenticatedUserId() {
 }
 
 // FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO - USANDO LA API
+// Función para obtener el client_id del usuario autenticado - SIN CACHÉ
 async function getAuthenticatedClientId() {
     try {
-        console.log('🔍 Buscando client_id del usuario autenticado...');
+        console.log('🔍 Obteniendo client_id del usuario...');
         
-        let clientId = null;
+        // 1. OBTENER USER_ID PRIMERO
+        const userId = getAuthenticatedUserId();
+        if (!userId) {
+            console.error('❌ No se pudo obtener user_id');
+            return null;
+        }
         
-        // 1. Primero intentar obtener de localStorage/sessionStorage (caché)
+        // 2. LLAMAR A LA API PARA OBTENER DATOS ACTUALIZADOS (NO usar caché)
+        console.log('📡 Llamando a API para obtener client_id actualizado...');
+        
+        const response = await fetch('/api/dashboard/current-user');
+        if (response.ok) {
+            const result = await response.json();
+            
+            if (result.success && result.user && result.user.client_id) {
+                const clientId = parseInt(result.user.client_id);
+                console.log('✅ Client ID obtenido desde API (actualizado):', clientId);
+                return clientId;
+            }
+        }
+        
+        // 3. FALLBACK: Buscar en localStorage/sessionStorage SOLO como último recurso
+        console.log('⚠️ API no respondió, usando fallback...');
         const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
         if (storedUser) {
             try {
                 const userData = JSON.parse(storedUser);
                 if (userData && userData.client_id) {
-                    clientId = parseInt(userData.client_id);
-                    console.log('✅ Client ID encontrado en storage (caché):', clientId);
+                    const clientId = parseInt(userData.client_id);
+                    console.log('⚠️ Client ID obtenido de caché (fallback):', clientId);
                     return clientId;
                 }
             } catch (e) {
-                console.error('❌ Error parseando user para client_id:', e);
+                console.error('❌ Error parseando user:', e);
             }
         }
         
-        // 2. Si no está en caché, llamar a la API
-        console.log('📡 Llamando a API para obtener datos del usuario...');
-        try {
-            const response = await fetch('/api/dashboard/current-user');
-            if (response.ok) {
-                const result = await response.json();
-                
-                if (result.success && result.user && result.user.client_id) {
-                    clientId = parseInt(result.user.client_id);
-                    console.log('✅ Client ID obtenido desde API:', clientId);
-                    
-                    // Guardar en caché para futuras solicitudes
-                    const userDataToCache = {
-                        id: result.user.id,
-                        username: result.user.username,
-                        client_id: clientId,
-                        full_name: result.user.full_name,
-                        role: result.user.role
-                    };
-                    
-                    localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
-                    console.log('💾 Datos del usuario guardados en caché');
-                    
-                    return clientId;
-                } else {
-                    console.error('❌ API no devolvió client_id válido:', result);
-                }
-            } else {
-                console.error('❌ Error en respuesta de API:', response.status, response.statusText);
-            }
-        } catch (apiError) {
-            console.error('❌ Error llamando a API /api/dashboard/current-user:', apiError);
-        }
-        
-        // 3. Fallback: buscar en meta tags
-        if (!clientId) {
-            const metaClientId = document.querySelector('meta[name="client-id"]');
-            if (metaClientId && metaClientId.content) {
-                clientId = parseInt(metaClientId.content);
-                console.log('✅ Client ID encontrado en meta tag (fallback):', clientId);
-                return clientId;
-            }
-        }
-        
-        // 4. Fallback hardcodeado para desarrollo
-        const userId = getAuthenticatedUserId();
-        if (!clientId && userId === 15) {
-            console.log('⚠️ Usando client_id hardcodeado para usuario 15 (solo desarrollo)');
-            clientId = 4;
-            return clientId;
-        }
-        
-        if (clientId) {
-            console.log('✅ Client ID final obtenido:', clientId);
-            return clientId;
-        } else {
-            console.error('❌ No se pudo obtener el client_id de ninguna fuente');
-            return null;
-        }
+        console.error('❌ No se pudo obtener client_id');
+        return null;
         
     } catch (error) {
         console.error('❌ Error obteniendo client_id:', error);
         return null;
     }
 }
-
 // Función para probar la API de usuario
 async function testUserAPI() {
     try {
@@ -3056,4 +3019,5 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
