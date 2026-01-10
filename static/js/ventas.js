@@ -735,57 +735,96 @@ function getAuthenticatedUserId() {
     }
 }
 
-// FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO - USANDO LA API
-// Función para obtener el client_id del usuario autenticado - SIN CACHÉ
-async function getAuthenticatedClientId() {
+async function getAuthenticatedClientId(forceRefresh = false) {
     try {
         console.log('🔍 Obteniendo client_id del usuario...');
         
-        // 1. OBTENER USER_ID PRIMERO
-        const userId = getAuthenticatedUserId();
-        if (!userId) {
-            console.error('❌ No se pudo obtener user_id');
-            return null;
-        }
-        
-        // 2. LLAMAR A LA API PARA OBTENER DATOS ACTUALIZADOS (NO usar caché)
-        console.log('📡 Llamando a API para obtener client_id actualizado...');
-        
-        const response = await fetch('/api/dashboard/current-user');
-        if (response.ok) {
-            const result = await response.json();
-            
-            if (result.success && result.user && result.user.client_id) {
-                const clientId = parseInt(result.user.client_id);
-                console.log('✅ Client ID obtenido desde API (actualizado):', clientId);
-                return clientId;
+        // Si forceRefresh es true, ignorar caché
+        if (!forceRefresh) {
+            // Primero intentar desde localStorage
+            const storedUser = localStorage.getItem('currentUser');
+            if (storedUser) {
+                try {
+                    const userData = JSON.parse(storedUser);
+                    if (userData && userData.client_id) {
+                        console.log('✅ Client ID encontrado en localStorage:', userData.client_id);
+                        return parseInt(userData.client_id);
+                    }
+                } catch (e) {
+                    console.error('❌ Error parseando localStorage:', e);
+                }
             }
         }
         
-        // 3. FALLBACK: Buscar en localStorage/sessionStorage SOLO como último recurso
-        console.log('⚠️ API no respondió, usando fallback...');
-        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
-        if (storedUser) {
-            try {
-                const userData = JSON.parse(storedUser);
-                if (userData && userData.client_id) {
-                    const clientId = parseInt(userData.client_id);
-                    console.log('⚠️ Client ID obtenido de caché (fallback):', clientId);
+        // Llamar a API para obtener datos actualizados
+        console.log('📡 Llamando a API para obtener client_id actualizado...');
+        try {
+            const response = await fetch('/api/dashboard/current-user');
+            if (response.ok) {
+                const result = await response.json();
+                
+                if (result.success && result.user && result.user.client_id) {
+                    const clientId = parseInt(result.user.client_id);
+                    console.log('✅ Client ID obtenido desde API:', clientId);
+                    
+                    // Actualizar localStorage con los datos correctos
+                    const userDataToCache = {
+                        id: result.user.id,
+                        username: result.user.username,
+                        client_id: clientId,
+                        full_name: result.user.full_name,
+                        role: result.user.role,
+                        department: result.user.department,
+                        email: result.user.email
+                    };
+                    
+                    localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
+                    console.log('💾 Datos del usuario actualizados en localStorage');
+                    
                     return clientId;
                 }
-            } catch (e) {
-                console.error('❌ Error parseando user:', e);
             }
+        } catch (apiError) {
+            console.error('❌ Error llamando a API:', apiError);
         }
         
         console.error('❌ No se pudo obtener client_id');
         return null;
         
     } catch (error) {
-        console.error('❌ Error obteniendo client_id:', error);
+        console.error('❌ Error en getAuthenticatedClientId:', error);
         return null;
     }
 }
+// Función para sincronizar datos del usuario
+async function syncUserData() {
+    try {
+        console.log('🔄 Sincronizando datos del usuario...');
+        
+        // Forzar obtener datos actualizados
+        const clientId = await getAuthenticatedClientId(true);
+        
+        if (clientId) {
+            console.log('✅ Datos sincronizados. Client ID:', clientId);
+            return clientId;
+        }
+        
+        console.error('❌ No se pudieron sincronizar datos');
+        return null;
+    } catch (error) {
+        console.error('❌ Error sincronizando datos:', error);
+        return null;
+    }
+}
+
+// Llamar esta función al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('📄 DOM cargado, sincronizando usuario...');
+    syncUserData().then(clientId => {
+        console.log('👤 Usuario listo. Client ID:', clientId);
+    });
+});
+
 // Función para probar la API de usuario
 async function testUserAPI() {
     try {
@@ -3019,5 +3058,6 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
 
