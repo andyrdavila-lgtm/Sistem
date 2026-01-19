@@ -449,33 +449,24 @@ function updateTodayStats() {
 }
 
 // Calcular estadísticas locales
-// Calcular estadísticas locales - VERSIÓN QUE EXCLUYE ÓRDENES CANCELADAS
 function calculateLocalStats() {
-    const currentClientId = getAuthenticatedClientId();
-    
-    console.log('🔍 Filtrando órdenes por client_id:', currentClientId);
-    
-    // Filtrar órdenes por client_id del usuario actual Y excluir canceladas
-    const clientOrders = currentSalesState.orders.filter(order => {
-        // Verificar si la orden tiene client_id y coincide con el usuario actual
-        // Y NO es una orden cancelada
-        return order.client_id === currentClientId && order.status !== 'cancelled';
-    });
-    
-    console.log(`📊 Órdenes del cliente ${currentClientId} (excluyendo canceladas):`, clientOrders.length);
-    
-    const orders = clientOrders; // Usar solo las órdenes del cliente actual NO canceladas
+    const orders = currentSalesState.orders;
     const today = new Date().toDateString();
     
-    console.log('📈 CALCULANDO ESTADÍSTICAS - ÓRDENES VÁLIDAS:', orders.length);
+    console.log('📈 CALCULANDO ESTADÍSTICAS - TODAS LAS ÓRDENES:', orders.length);
     
-    // Filtrar órdenes de hoy (y no canceladas)
+    // Mostrar todas las órdenes para debug
+    orders.forEach((order, i) => {
+        console.log(`  Órden ${i+1}: #${order.id} - ${order.status} - $${order.total}`);
+    });
+    
+    // Filtrar órdenes de hoy
     const todayOrders = orders.filter(order => {
         try {
             if (!order.created_at) return false;
             const orderDate = new Date(order.created_at).toDateString();
             const isToday = orderDate === today;
-            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy (no cancelada)`);
+            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy`);
             return isToday;
         } catch (error) {
             console.warn('Error procesando fecha de orden:', order);
@@ -483,9 +474,9 @@ function calculateLocalStats() {
         }
     });
     
-    console.log('📅 Órdenes hoy (no canceladas):', todayOrders.length);
+    console.log('📅 Órdenes hoy:', todayOrders.length);
     
-    // Calcular todas las métricas (ya excluyendo canceladas)
+    // Calcular todas las métricas
     const stats = {
         // Estadísticas de hoy (sidebar)
         totalSales: todayOrders.length,
@@ -497,7 +488,7 @@ function calculateLocalStats() {
             return sum + (parseFloat(order.total) || 0);
         }, 0),
         
-        // Estadísticas totales (tarjetas principales) - SIN canceladas
+        // Estadísticas totales (tarjetas principales)
         totalOrders: orders.length,
         totalRevenue: orders.reduce((sum, order) => {
             return sum + (parseFloat(order.total) || 0);
@@ -505,30 +496,27 @@ function calculateLocalStats() {
         avgOrderValue: orders.length > 0 ? 
             orders.reduce((sum, order) => sum + (parseFloat(order.total) || 0), 0) / orders.length : 0,
         
-        // Desglose por estado (para referencia, pero canceladas ya están excluidas)
+        // Desglose por estado
         pendingOrders: orders.filter(o => o.status === 'pending').length,
         preparingOrders: orders.filter(o => o.status === 'preparing').length,
         soldOrders: orders.filter(o => o.status === 'sold').length,
         deliveredOrders: orders.filter(o => o.status === 'delivered').length,
-        cancelledOrders: currentSalesState.orders.filter(o => 
-            o.client_id === currentClientId && o.status === 'cancelled'
-        ).length // Solo para referencia
+        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
     };
     
-    console.log('📊 ESTADÍSTICAS CALCULADAS (sin canceladas):', {
+    console.log('📊 ESTADÍSTICAS CALCULADAS:', {
         totalOrders: stats.totalOrders,
-        totalRevenue: stats.totalRevenue,
         pendingOrders: stats.pendingOrders,
         preparingOrders: stats.preparingOrders,
         soldOrders: stats.soldOrders,
-        activeOrders: stats.activeOrders,
-        cancelledOrdersExcluded: stats.cancelledOrders
+        activeOrders: stats.activeOrders
     });
     
     currentSalesState.stats = stats;
     
     return stats;
 }
+
 // Actualizar display de estadísticas
 function updateStatsDisplay() {
     const stats = currentSalesState.stats;
@@ -3070,6 +3058,4 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
-
-
 
