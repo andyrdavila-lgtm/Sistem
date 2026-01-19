@@ -364,55 +364,39 @@ function debugCurrentOrders() {
     console.log(`📊 Total de órdenes activas según filtro: ${activeOrders.length}`);
 }
 
-// Cargar estadísticas de ventas
+// Cargar estadísticas de ventas - VERSIÓN QUE SIEMPRE CALCULA LOCALMENTE
 async function loadSalesStats() {
     try {
         console.log('📊 Cargando estadísticas de ventas...');
         
-        // Primero intentar cargar desde el backend
-        const result = await apiCall('/api/sales/stats');
-        
-        console.log('📊 Estadísticas desde API:', result);
-        
-        if (result.success && result.stats) {
-            // Solo usar estadísticas del API si tenemos pocos datos locales
-            if (currentSalesState.orders.length < 3) {
-                console.log('⚠️ Pocas órdenes locales, usando estadísticas del API');
-                currentSalesState.stats = { 
-                    ...currentSalesState.stats, 
-                    ...result.stats 
-                };
-            } else {
-                console.log('✅ Usando estadísticas calculadas localmente (más confiables)');
-                calculateLocalStats();
-            }
-        } else {
-            // Si no hay datos del backend, calcular solo locales
-            calculateLocalStats();
-            console.log('ℹ️ Usando estadísticas calculadas localmente');
-        }
+        // ❌ NO USAR ESTADÍSTICAS DEL API - siempre calcular localmente
+        // Esto asegura que se filtren por client_id y se excluyan canceladas
+        console.log('⚠️ Usando estadísticas calculadas localmente (más confiables)');
+        calculateLocalStats();
         
         // Actualizar display
         updateStatsDisplay();
         
     } catch (error) {
-        console.log('⚠️ No se pudieron cargar estadísticas del API, calculando localmente');
+        console.log('⚠️ Error calculando estadísticas locales, usando valores por defecto');
+        // Si hay error, al menos actualizar con valores por defecto
         calculateLocalStats();
         updateStatsDisplay();
     }
 }
-
-// Función para actualizar rápidamente las estadísticas de hoy
+// Función para actualizar rápidamente las estadísticas de hoy - EXCLUYENDO CANCELADAS
 function updateTodayStats() {
     console.log('🔄 Actualizando estadísticas de hoy...');
     
+    const currentClientId = getAuthenticatedClientId();
     const today = new Date().toDateString();
-    const orders = currentSalesState.orders;
     
-    // Filtrar órdenes de hoy
-    const todayOrders = orders.filter(order => {
+    // Filtrar órdenes de hoy, del cliente actual, y NO canceladas
+    const todayOrders = currentSalesState.orders.filter(order => {
         try {
-            if (!order.created_at) return false;
+            if (!order.created_at || order.client_id !== currentClientId) return false;
+            if (order.status === 'cancelled') return false; // Excluir canceladas
+            
             const orderDate = new Date(order.created_at).toDateString();
             return orderDate === today;
         } catch (error) {
@@ -420,7 +404,7 @@ function updateTodayStats() {
         }
     });
     
-    // Calcular estadísticas de hoy
+    // Calcular estadísticas de hoy (sin canceladas)
     const todayStats = {
         totalSales: todayOrders.length,
         todayRevenue: todayOrders.reduce((sum, order) => {
@@ -445,28 +429,35 @@ function updateTodayStats() {
         }
     });
     
-    console.log('✅ Estadísticas de hoy actualizadas:', todayStats);
+    console.log('✅ Estadísticas de hoy actualizadas (sin canceladas):', todayStats);
 }
-
-// Calcular estadísticas locales
+// Calcular estadísticas locales - VERSIÓN QUE EXCLUYE ÓRDENES CANCELADAS
 function calculateLocalStats() {
-    const orders = currentSalesState.orders;
-    const today = new Date().toDateString();
+    const currentClientId = getAuthenticatedClientId();
     
-    console.log('📈 CALCULANDO ESTADÍSTICAS - TODAS LAS ÓRDENES:', orders.length);
+    console.log('🔍 Filtrando órdenes por client_id:', currentClientId);
     
-    // Mostrar todas las órdenes para debug
-    orders.forEach((order, i) => {
-        console.log(`  Órden ${i+1}: #${order.id} - ${order.status} - $${order.total}`);
+    // Filtrar órdenes por client_id del usuario actual Y excluir canceladas
+    const clientOrders = currentSalesState.orders.filter(order => {
+        // Verificar si la orden tiene client_id y coincide con el usuario actual
+        // Y NO es una orden cancelada
+        return order.client_id === currentClientId && order.status !== 'cancelled';
     });
     
-    // Filtrar órdenes de hoy
+    console.log(`📊 Órdenes del cliente ${currentClientId} (excluyendo canceladas):`, clientOrders.length);
+    
+    const orders = clientOrders; // Usar solo las órdenes del cliente actual NO canceladas
+    const today = new Date().toDateString();
+    
+    console.log('📈 CALCULANDO ESTADÍSTICAS - ÓRDENES VÁLIDAS:', orders.length);
+    
+    // Filtrar órdenes de hoy (y no canceladas)
     const todayOrders = orders.filter(order => {
         try {
             if (!order.created_at) return false;
             const orderDate = new Date(order.created_at).toDateString();
             const isToday = orderDate === today;
-            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy`);
+            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy (no cancelada)`);
             return isToday;
         } catch (error) {
             console.warn('Error procesando fecha de orden:', order);
@@ -474,9 +465,9 @@ function calculateLocalStats() {
         }
     });
     
-    console.log('📅 Órdenes hoy:', todayOrders.length);
+    console.log('📅 Órdenes hoy (no canceladas):', todayOrders.length);
     
-    // Calcular todas las métricas
+    // Calcular todas las métricas (ya excluyendo canceladas)
     const stats = {
         // Estadísticas de hoy (sidebar)
         totalSales: todayOrders.length,
@@ -488,7 +479,7 @@ function calculateLocalStats() {
             return sum + (parseFloat(order.total) || 0);
         }, 0),
         
-        // Estadísticas totales (tarjetas principales)
+        // Estadísticas totales (tarjetas principales) - SIN canceladas
         totalOrders: orders.length,
         totalRevenue: orders.reduce((sum, order) => {
             return sum + (parseFloat(order.total) || 0);
@@ -496,27 +487,30 @@ function calculateLocalStats() {
         avgOrderValue: orders.length > 0 ? 
             orders.reduce((sum, order) => sum + (parseFloat(order.total) || 0), 0) / orders.length : 0,
         
-        // Desglose por estado
+        // Desglose por estado (para referencia, pero canceladas ya están excluidas)
         pendingOrders: orders.filter(o => o.status === 'pending').length,
         preparingOrders: orders.filter(o => o.status === 'preparing').length,
         soldOrders: orders.filter(o => o.status === 'sold').length,
         deliveredOrders: orders.filter(o => o.status === 'delivered').length,
-        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
+        cancelledOrders: currentSalesState.orders.filter(o => 
+            o.client_id === currentClientId && o.status === 'cancelled'
+        ).length // Solo para referencia
     };
     
-    console.log('📊 ESTADÍSTICAS CALCULADAS:', {
+    console.log('📊 ESTADÍSTICAS CALCULADAS (sin canceladas):', {
         totalOrders: stats.totalOrders,
+        totalRevenue: stats.totalRevenue,
         pendingOrders: stats.pendingOrders,
         preparingOrders: stats.preparingOrders,
         soldOrders: stats.soldOrders,
-        activeOrders: stats.activeOrders
+        activeOrders: stats.activeOrders,
+        cancelledOrdersExcluded: stats.cancelledOrders
     });
     
     currentSalesState.stats = stats;
     
     return stats;
 }
-
 // Actualizar display de estadísticas
 function updateStatsDisplay() {
     const stats = currentSalesState.stats;
@@ -1066,8 +1060,10 @@ function renderRecentOrders() {
         
         // Modificar para incluir órdenes activas correctamente
         const activeOrders = currentSalesState.orders.filter(order => 
+            order.client_id === getAuthenticatedClientId() && // Solo del cliente actual
             order.status && 
-            (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
+            (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready') &&
+            order.status !== 'cancelled' // Asegurar que no sean canceladas
         );
         
         console.log('🔍 Debug: Órdenes activas después del filtro:', activeOrders.length);
@@ -3058,6 +3054,7 @@ document.addEventListener('click', function(e) {
         e.target.classList.remove('active');
     }
 });
+
 
 
 
