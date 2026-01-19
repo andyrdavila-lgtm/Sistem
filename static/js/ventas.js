@@ -18,12 +18,7 @@ let currentSalesState = {
         todayRevenue: 0,
         totalOrders: 0,
         totalRevenue: 0,
-        avgOrderValue: 0,
-        pendingOrders: 0,
-        preparingOrders: 0,
-        soldOrders: 0,
-        deliveredOrders: 0,
-        cancelledOrders: 0
+        avgOrderValue: 0
     }
 };
 
@@ -242,7 +237,7 @@ async function loadInitialData() {
             órdenes: results[2].status
         });
         
-        // Cargar estadísticas (opcional) - ¡AHORA CON AWAIT!
+        // Cargar estadísticas (opcional)
         await loadSalesStats();
         
         hideLoadingState();
@@ -356,7 +351,6 @@ function debugCurrentOrders() {
         console.log(`  Total: $${order.total}`);
         console.log(`  Items: ${order.items ? order.items.length : 0}`);
         console.log(`  Fecha: ${order.created_at}`);
-        console.log(`  Client ID: ${order.client_id}`);
         console.log(`  ¿Es activa? ${order.status && (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready') ? 'SÍ' : 'NO'}`);
         console.log('---');
     });
@@ -370,215 +364,157 @@ function debugCurrentOrders() {
     console.log(`📊 Total de órdenes activas según filtro: ${activeOrders.length}`);
 }
 
-// =============================================
-// FUNCIONES DE ESTADÍSTICAS - VERSIÓN ASÍNCRONA Y FILTRADA
-// =============================================
-
-// Cargar estadísticas de ventas - VERSIÓN ASÍNCRONA
+// Cargar estadísticas de ventas
 async function loadSalesStats() {
     try {
         console.log('📊 Cargando estadísticas de ventas...');
         
-        // Siempre calcular localmente para asegurar filtrado por client_id
-        await calculateLocalStats();
+        // Primero intentar cargar desde el backend
+        const result = await apiCall('/api/sales/stats');
+        
+        console.log('📊 Estadísticas desde API:', result);
+        
+        if (result.success && result.stats) {
+            // Solo usar estadísticas del API si tenemos pocos datos locales
+            if (currentSalesState.orders.length < 3) {
+                console.log('⚠️ Pocas órdenes locales, usando estadísticas del API');
+                currentSalesState.stats = { 
+                    ...currentSalesState.stats, 
+                    ...result.stats 
+                };
+            } else {
+                console.log('✅ Usando estadísticas calculadas localmente (más confiables)');
+                calculateLocalStats();
+            }
+        } else {
+            // Si no hay datos del backend, calcular solo locales
+            calculateLocalStats();
+            console.log('ℹ️ Usando estadísticas calculadas localmente');
+        }
         
         // Actualizar display
         updateStatsDisplay();
         
     } catch (error) {
-        console.log('⚠️ Error calculando estadísticas locales, usando valores por defecto');
-        // Resetear estadísticas
-        currentSalesState.stats = {
-            totalSales: 0,
-            activeOrders: 0,
-            todayRevenue: 0,
-            totalOrders: 0,
-            totalRevenue: 0,
-            avgOrderValue: 0,
-            pendingOrders: 0,
-            preparingOrders: 0,
-            soldOrders: 0,
-            deliveredOrders: 0,
-            cancelledOrders: 0
-        };
+        console.log('⚠️ No se pudieron cargar estadísticas del API, calculando localmente');
+        calculateLocalStats();
         updateStatsDisplay();
     }
 }
 
-// Calcular estadísticas locales - VERSIÓN ASÍNCRONA
-async function calculateLocalStats() {
-    try {
-        const currentClientId = await getAuthenticatedClientId();
-        
-        if (!currentClientId) {
-            console.error('❌ No se pudo obtener client_id');
-            // Resetear estadísticas a cero
-            currentSalesState.stats = {
-                totalSales: 0,
-                activeOrders: 0,
-                todayRevenue: 0,
-                totalOrders: 0,
-                totalRevenue: 0,
-                avgOrderValue: 0,
-                pendingOrders: 0,
-                preparingOrders: 0,
-                soldOrders: 0,
-                deliveredOrders: 0,
-                cancelledOrders: 0
-            };
-            return;
+// Función para actualizar rápidamente las estadísticas de hoy
+function updateTodayStats() {
+    console.log('🔄 Actualizando estadísticas de hoy...');
+    
+    const today = new Date().toDateString();
+    const orders = currentSalesState.orders;
+    
+    // Filtrar órdenes de hoy
+    const todayOrders = orders.filter(order => {
+        try {
+            if (!order.created_at) return false;
+            const orderDate = new Date(order.created_at).toDateString();
+            return orderDate === today;
+        } catch (error) {
+            return false;
         }
-        
-        console.log('🔍 Filtrando órdenes por client_id:', currentClientId);
-        
-        // Filtrar órdenes por client_id del usuario actual Y excluir canceladas
-        const clientOrders = currentSalesState.orders.filter(order => {
-            // Verificar si la orden tiene client_id y coincide con el usuario actual
-            // Y NO es una orden cancelada
-            return order.client_id === currentClientId && order.status !== 'cancelled';
-        });
-        
-        console.log(`📊 Órdenes del cliente ${currentClientId} (excluyendo canceladas):`, clientOrders.length);
-        
-        const orders = clientOrders;
-        const today = new Date().toDateString();
-        
-        console.log('📈 CALCULANDO ESTADÍSTICAS - ÓRDENES VÁLIDAS:', orders.length);
-        
-        // Filtrar órdenes de hoy (y no canceladas)
-        const todayOrders = orders.filter(order => {
-            try {
-                if (!order.created_at) return false;
-                const orderDate = new Date(order.created_at).toDateString();
-                const isToday = orderDate === today;
-                return isToday;
-            } catch (error) {
-                console.warn('Error procesando fecha de orden:', order);
-                return false;
-            }
-        });
-        
-        console.log('📅 Órdenes hoy (no canceladas):', todayOrders.length);
-        
-        // Calcular todas las métricas (ya excluyendo canceladas)
-        const stats = {
-            // Estadísticas de hoy (sidebar)
-            totalSales: todayOrders.length,
-            activeOrders: orders.filter(o => 
-                o.status && 
-                (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready')
-            ).length,
-            todayRevenue: todayOrders.reduce((sum, order) => {
-                return sum + (parseFloat(order.total) || 0);
-            }, 0),
-            
-            // Estadísticas totales (tarjetas principales) - SIN canceladas
-            totalOrders: orders.length,
-            totalRevenue: orders.reduce((sum, order) => {
-                return sum + (parseFloat(order.total) || 0);
-            }, 0),
-            avgOrderValue: orders.length > 0 ? 
-                orders.reduce((sum, order) => sum + (parseFloat(order.total) || 0), 0) / orders.length : 0,
-            
-            // Desglose por estado
-            pendingOrders: orders.filter(o => o.status === 'pending').length,
-            preparingOrders: orders.filter(o => o.status === 'preparing').length,
-            soldOrders: orders.filter(o => o.status === 'sold').length,
-            deliveredOrders: orders.filter(o => o.status === 'delivered').length,
-            cancelledOrders: currentSalesState.orders.filter(o => 
-                o.client_id === currentClientId && o.status === 'cancelled'
-            ).length
-        };
-        
-        console.log('📊 ESTADÍSTICAS CALCULADAS (sin canceladas):', {
-            totalOrders: stats.totalOrders,
-            totalRevenue: stats.totalRevenue,
-            pendingOrders: stats.pendingOrders,
-            preparingOrders: stats.preparingOrders,
-            soldOrders: stats.soldOrders,
-            activeOrders: stats.activeOrders,
-            cancelledOrdersExcluded: stats.cancelledOrders
-        });
-        
-        currentSalesState.stats = stats;
-        
-    } catch (error) {
-        console.error('❌ Error en calculateLocalStats:', error);
-        // Resetear estadísticas a cero en caso de error
-        currentSalesState.stats = {
-            totalSales: 0,
-            activeOrders: 0,
-            todayRevenue: 0,
-            totalOrders: 0,
-            totalRevenue: 0,
-            avgOrderValue: 0,
-            pendingOrders: 0,
-            preparingOrders: 0,
-            soldOrders: 0,
-            deliveredOrders: 0,
-            cancelledOrders: 0
-        };
-    }
+    });
+    
+    // Calcular estadísticas de hoy
+    const todayStats = {
+        totalSales: todayOrders.length,
+        todayRevenue: todayOrders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0)
+    };
+    
+    // Actualizar estado
+    currentSalesState.stats.totalSales = todayStats.totalSales;
+    currentSalesState.stats.todayRevenue = todayStats.todayRevenue;
+    
+    // Actualizar solo elementos de hoy en el sidebar
+    const todayElements = {
+        'total-ventas': todayStats.totalSales || 0,
+        'ingresos-hoy': todayStats.todayRevenue ? `$${todayStats.todayRevenue.toFixed(2)}` : '$0.00'
+    };
+    
+    Object.entries(todayElements).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    });
+    
+    console.log('✅ Estadísticas de hoy actualizadas:', todayStats);
 }
 
-// Función para actualizar rápidamente las estadísticas de hoy - VERSIÓN ASÍNCRONA
-async function updateTodayStats() {
-    try {
-        console.log('🔄 Actualizando estadísticas de hoy...');
-        
-        const currentClientId = await getAuthenticatedClientId();
-        const today = new Date().toDateString();
-        
-        if (!currentClientId) {
-            console.error('❌ No se pudo obtener client_id en updateTodayStats');
-            return;
+// Calcular estadísticas locales
+function calculateLocalStats() {
+    const orders = currentSalesState.orders;
+    const today = new Date().toDateString();
+    
+    console.log('📈 CALCULANDO ESTADÍSTICAS - TODAS LAS ÓRDENES:', orders.length);
+    
+    // Mostrar todas las órdenes para debug
+    orders.forEach((order, i) => {
+        console.log(`  Órden ${i+1}: #${order.id} - ${order.status} - $${order.total}`);
+    });
+    
+    // Filtrar órdenes de hoy
+    const todayOrders = orders.filter(order => {
+        try {
+            if (!order.created_at) return false;
+            const orderDate = new Date(order.created_at).toDateString();
+            const isToday = orderDate === today;
+            if (isToday) console.log(`  ✅ Órden #${order.id} es de hoy`);
+            return isToday;
+        } catch (error) {
+            console.warn('Error procesando fecha de orden:', order);
+            return false;
         }
+    });
+    
+    console.log('📅 Órdenes hoy:', todayOrders.length);
+    
+    // Calcular todas las métricas
+    const stats = {
+        // Estadísticas de hoy (sidebar)
+        totalSales: todayOrders.length,
+        activeOrders: orders.filter(o => 
+            o.status && 
+            (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready')
+        ).length,
+        todayRevenue: todayOrders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0),
         
-        // Filtrar órdenes de hoy, del cliente actual, y NO canceladas
-        const todayOrders = currentSalesState.orders.filter(order => {
-            try {
-                if (!order.created_at || order.client_id !== currentClientId) return false;
-                if (order.status === 'cancelled') return false;
-                
-                const orderDate = new Date(order.created_at).toDateString();
-                return orderDate === today;
-            } catch (error) {
-                return false;
-            }
-        });
+        // Estadísticas totales (tarjetas principales)
+        totalOrders: orders.length,
+        totalRevenue: orders.reduce((sum, order) => {
+            return sum + (parseFloat(order.total) || 0);
+        }, 0),
+        avgOrderValue: orders.length > 0 ? 
+            orders.reduce((sum, order) => sum + (parseFloat(order.total) || 0), 0) / orders.length : 0,
         
-        // Calcular estadísticas de hoy (sin canceladas)
-        const todayStats = {
-            totalSales: todayOrders.length,
-            todayRevenue: todayOrders.reduce((sum, order) => {
-                return sum + (parseFloat(order.total) || 0);
-            }, 0)
-        };
-        
-        // Actualizar estado
-        currentSalesState.stats.totalSales = todayStats.totalSales;
-        currentSalesState.stats.todayRevenue = todayStats.todayRevenue;
-        
-        // Actualizar solo elementos de hoy en el sidebar
-        const todayElements = {
-            'total-ventas': todayStats.totalSales || 0,
-            'pedidos-activos': currentSalesState.stats.activeOrders || 0,
-            'ingresos-hoy': todayStats.todayRevenue ? `$${todayStats.todayRevenue.toFixed(2)}` : '$0.00'
-        };
-        
-        Object.entries(todayElements).forEach(([id, value]) => {
-            const element = document.getElementById(id);
-            if (element) {
-                element.textContent = value;
-            } else {
-                console.warn(`⚠️ Elemento no encontrado en updateTodayStats: ${id}`);
-            }
-        });
-        
-        console.log('✅ Estadísticas de hoy actualizadas (sin canceladas):', todayStats);
-    } catch (error) {
-        console.error('❌ Error en updateTodayStats:', error);
-    }
+        // Desglose por estado
+        pendingOrders: orders.filter(o => o.status === 'pending').length,
+        preparingOrders: orders.filter(o => o.status === 'preparing').length,
+        soldOrders: orders.filter(o => o.status === 'sold').length,
+        deliveredOrders: orders.filter(o => o.status === 'delivered').length,
+        cancelledOrders: orders.filter(o => o.status === 'cancelled').length
+    };
+    
+    console.log('📊 ESTADÍSTICAS CALCULADAS:', {
+        totalOrders: stats.totalOrders,
+        pendingOrders: stats.pendingOrders,
+        preparingOrders: stats.preparingOrders,
+        soldOrders: stats.soldOrders,
+        activeOrders: stats.activeOrders
+    });
+    
+    currentSalesState.stats = stats;
+    
+    return stats;
 }
 
 // Actualizar display de estadísticas
@@ -702,7 +638,7 @@ async function handleOrderSubmit(e) {
             ]);
             
             // Actualizar estadísticas de hoy específicamente
-            await updateTodayStats();
+            updateTodayStats();
             
             renderRecentOrders();
             updateOrderCounters();
@@ -799,93 +735,95 @@ function getAuthenticatedUserId() {
     }
 }
 
-// FUNCIÓN PARA OBTENER EL CLIENT_ID DEL USUARIO AUTENTICADO - USANDO LA API
-async function getAuthenticatedClientId() {
+async function getAuthenticatedClientId(forceRefresh = false) {
     try {
-        console.log('🔍 Buscando client_id del usuario autenticado...');
+        console.log('🔍 Obteniendo client_id del usuario...');
         
-        let clientId = null;
-        
-        // 1. Primero intentar obtener de localStorage/sessionStorage (caché)
-        const storedUser = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
-        if (storedUser) {
-            try {
-                const userData = JSON.parse(storedUser);
-                if (userData && userData.client_id) {
-                    clientId = parseInt(userData.client_id);
-                    console.log('✅ Client ID encontrado en storage (caché):', clientId);
-                    return clientId;
+        // Si forceRefresh es true, ignorar caché
+        if (!forceRefresh) {
+            // Primero intentar desde localStorage
+            const storedUser = localStorage.getItem('currentUser');
+            if (storedUser) {
+                try {
+                    const userData = JSON.parse(storedUser);
+                    if (userData && userData.client_id) {
+                        console.log('✅ Client ID encontrado en localStorage:', userData.client_id);
+                        return parseInt(userData.client_id);
+                    }
+                } catch (e) {
+                    console.error('❌ Error parseando localStorage:', e);
                 }
-            } catch (e) {
-                console.error('❌ Error parseando user para client_id:', e);
             }
         }
         
-        // 2. Si no está en caché, llamar a la API
-        console.log('📡 Llamando a API para obtener datos del usuario...');
+        // Llamar a API para obtener datos actualizados
+        console.log('📡 Llamando a API para obtener client_id actualizado...');
         try {
             const response = await fetch('/api/dashboard/current-user');
             if (response.ok) {
                 const result = await response.json();
                 
                 if (result.success && result.user && result.user.client_id) {
-                    clientId = parseInt(result.user.client_id);
+                    const clientId = parseInt(result.user.client_id);
                     console.log('✅ Client ID obtenido desde API:', clientId);
                     
-                    // Guardar en caché para futuras solicitudes
+                    // Actualizar localStorage con los datos correctos
                     const userDataToCache = {
                         id: result.user.id,
                         username: result.user.username,
                         client_id: clientId,
                         full_name: result.user.full_name,
-                        role: result.user.role
+                        role: result.user.role,
+                        department: result.user.department,
+                        email: result.user.email
                     };
                     
                     localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
-                    console.log('💾 Datos del usuario guardados en caché');
+                    console.log('💾 Datos del usuario actualizados en localStorage');
                     
                     return clientId;
-                } else {
-                    console.error('❌ API no devolvió client_id válido:', result);
                 }
-            } else {
-                console.error('❌ Error en respuesta de API:', response.status, response.statusText);
             }
         } catch (apiError) {
-            console.error('❌ Error llamando a API /api/dashboard/current-user:', apiError);
+            console.error('❌ Error llamando a API:', apiError);
         }
         
-        // 3. Fallback: buscar en meta tags
-        if (!clientId) {
-            const metaClientId = document.querySelector('meta[name="client-id"]');
-            if (metaClientId && metaClientId.content) {
-                clientId = parseInt(metaClientId.content);
-                console.log('✅ Client ID encontrado en meta tag (fallback):', clientId);
-                return clientId;
-            }
-        }
-        
-        // 4. Fallback hardcodeado para desarrollo
-        const userId = getAuthenticatedUserId();
-        if (!clientId && userId === 15) {
-            console.log('⚠️ Usando client_id hardcodeado para usuario 15 (solo desarrollo)');
-            clientId = 4;
-            return clientId;
-        }
-        
-        if (clientId) {
-            console.log('✅ Client ID final obtenido:', clientId);
-            return clientId;
-        } else {
-            console.error('❌ No se pudo obtener el client_id de ninguna fuente');
-            return null;
-        }
+        console.error('❌ No se pudo obtener client_id');
+        return null;
         
     } catch (error) {
-        console.error('❌ Error obteniendo client_id:', error);
+        console.error('❌ Error en getAuthenticatedClientId:', error);
         return null;
     }
 }
+// Función para sincronizar datos del usuario
+async function syncUserData() {
+    try {
+        console.log('🔄 Sincronizando datos del usuario...');
+        
+        // Forzar obtener datos actualizados
+        const clientId = await getAuthenticatedClientId(true);
+        
+        if (clientId) {
+            console.log('✅ Datos sincronizados. Client ID:', clientId);
+            return clientId;
+        }
+        
+        console.error('❌ No se pudieron sincronizar datos');
+        return null;
+    } catch (error) {
+        console.error('❌ Error sincronizando datos:', error);
+        return null;
+    }
+}
+
+// Llamar esta función al cargar la página
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('📄 DOM cargado, sincronizando usuario...');
+    syncUserData().then(clientId => {
+        console.log('👤 Usuario listo. Client ID:', clientId);
+    });
+});
 
 // Función para probar la API de usuario
 async function testUserAPI() {
@@ -1111,8 +1049,8 @@ function renderOrderSummary() {
     orderTotal.value = `$${total.toFixed(2)}`;
 }
 
-// Renderizar órdenes recientes - VERSIÓN MEJORADA CON FILTRADO POR CLIENT_ID
-async function renderRecentOrders() {
+// Renderizar órdenes recientes - VERSIÓN MEJORADA CON MANEJO DE ERRORES
+function renderRecentOrders() {
     try {
         console.log('🎯 Iniciando renderRecentOrders...');
         
@@ -1124,17 +1062,12 @@ async function renderRecentOrders() {
         
         ordersTable.innerHTML = '';
         
-        // Obtener client_id para filtrar
-        const currentClientId = await getAuthenticatedClientId();
+        console.log('🔍 Debug: Todas las órdenes en estado:', currentSalesState.orders.map(o => ({id: o.id, status: o.status})));
         
-        console.log('🔍 Debug: Todas las órdenes en estado:', currentSalesState.orders.map(o => ({id: o.id, status: o.status, client_id: o.client_id})));
-        
-        // Filtrar órdenes activas del cliente actual
+        // Modificar para incluir órdenes activas correctamente
         const activeOrders = currentSalesState.orders.filter(order => 
-            order.client_id === currentClientId &&
             order.status && 
-            (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready') &&
-            order.status !== 'cancelled'
+            (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready')
         );
         
         console.log('🔍 Debug: Órdenes activas después del filtro:', activeOrders.length);
@@ -1286,22 +1219,14 @@ async function loadOrderHistory() {
     }
 }
 
-// Renderizar historial de pedidos - CON FILTRADO POR CLIENT_ID
-async function renderOrderHistory() {
+// Renderizar historial de pedidos
+function renderOrderHistory() {
     const orderHistoryTable = document.getElementById('order-history-table');
     if (!orderHistoryTable) return;
     
     orderHistoryTable.innerHTML = '';
     
-    // Obtener client_id para filtrar
-    const currentClientId = await getAuthenticatedClientId();
-    
-    // Filtrar órdenes por client_id
-    const clientOrders = currentSalesState.orders.filter(order => 
-        order.client_id === currentClientId
-    );
-    
-    if (clientOrders.length === 0) {
+    if (currentSalesState.orders.length === 0) {
         orderHistoryTable.innerHTML = `
             <tr>
                 <td colspan="8" class="empty-state">
@@ -1315,7 +1240,7 @@ async function renderOrderHistory() {
     }
     
     // Ordenar pedidos por fecha (más reciente primero)
-    const sortedOrders = [...clientOrders].sort((a, b) => 
+    const sortedOrders = [...currentSalesState.orders].sort((a, b) => 
         new Date(b.created_at) - new Date(a.created_at)
     );
     
@@ -1370,16 +1295,9 @@ function filterOrders() {
 }
 
 // Exportar historial
-async function exportOrderHistory() {
+function exportOrderHistory() {
     try {
-        const currentClientId = await getAuthenticatedClientId();
-        
-        // Filtrar órdenes por client_id
-        const clientOrders = currentSalesState.orders.filter(order => 
-            order.client_id === currentClientId
-        );
-        
-        if (clientOrders.length === 0) {
+        if (currentSalesState.orders.length === 0) {
             showNotification('No hay datos para exportar', 'warning');
             return;
         }
@@ -1387,7 +1305,7 @@ async function exportOrderHistory() {
         // Crear CSV
         let csv = 'ID,Cliente,Mesa,Items,Total,Estado,Fecha\n';
         
-        clientOrders.forEach(order => {
+        currentSalesState.orders.forEach(order => {
             csv += `"${order.id}","${order.customer_name || ''}","${order.table_number || ''}",`;
             csv += `"${order.items ? order.items.length : 0}","${order.total || 0}","${getStatusText(order.status)}",`;
             csv += `"${formatOrderDate(order.created_at)}"\n`;
@@ -2121,7 +2039,7 @@ function updateTableSelect() {
             tableSelect.value = currentValue;
         }
 
-        console.log(`✅ Select de mesas actualizado con ${tables.length} mesas encontradas');
+        console.log(`✅ Select de mesas actualizado con ${tables.length} mesas encontradas`);
     } catch (error) {
         console.error('❌ Error actualizando select de mesas:', error);
     }
