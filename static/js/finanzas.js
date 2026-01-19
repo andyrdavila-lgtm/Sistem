@@ -236,6 +236,56 @@ function actualizarEstadoPorMora(prestamo, fechaActual = new Date()) {
     return prestamo;
 }
 
+// Función para aplicar intereses por mora automáticamente
+function aplicarInteresMoraAutomatico() {
+    console.log('💰 Aplicando interés por mora automáticamente...');
+    const fechaActual = new Date();
+    
+    appState.prestamos.forEach(prestamo => {
+        // Solo aplicar a préstamos activos con saldo pendiente
+        if (prestamo.estado !== 'Pagado' && prestamo.saldoPendiente > 0) {
+            const diasMora = calcularDiasMora(prestamo.proximoVencimiento, fechaActual);
+            
+            if (diasMora > 0) {
+                // Calcular interés de mora
+                const tasaMoraDiaria = prestamo.tasaMora || CONFIG_MORA.tasaMoraDiaria;
+                const interesDiario = prestamo.saldoPendiente * tasaMoraDiaria;
+                const interesAcumulado = interesDiario * diasMora;
+                
+                // Actualizar el préstamo
+                prestamo.interesMoraAcumulado = (prestamo.interesMoraAcumulado || 0) + interesAcumulado;
+                prestamo.estado = 'En mora';
+                prestamo.diasMora = diasMora;
+                
+                // Registrar movimiento automático de interés por mora
+                registrarMovimientoInteresMora(prestamo, interesAcumulado, fechaActual);
+                
+                console.log(`📈 Interés aplicado: ${prestamo.prestamo} - $${interesAcumulado.toFixed(2)} por ${diasMora} días`);
+            }
+        }
+    });
+    
+    // Actualizar la interfaz
+    actualizarUI();
+}
+
+// Función para registrar movimiento de interés por mora
+function registrarMovimientoInteresMora(prestamo, montoInteres, fecha) {
+    const movimiento = {
+        id: Date.now(),
+        fecha: fecha.toISOString().split('T')[0],
+        cliente: prestamo.cliente,
+        tipo: 'interes_mora',
+        concepto: `Interés por mora - ${prestamo.prestamo} (${prestamo.diasMora} días)`,
+        monto: montoInteres,
+        saldo: prestamo.saldoPendiente + (prestamo.interesMoraAcumulado || 0),
+        estado: 'completado'
+    };
+    
+    appState.movimientos.unshift(movimiento);
+    console.log('📝 Movimiento de interés por mora registrado:', movimiento);
+}
+
 // Función para aplicar actualización de mora a todos los préstamos
 function aplicarActualizacionMora() {
     console.log('🔄 Aplicando actualización de mora...');
@@ -500,6 +550,10 @@ async function inicializarApp() {
             }
             
             await cargarDatosIniciales();
+            
+            // Aplicar interés por mora automáticamente al cargar
+            aplicarInteresMoraAutomatico();
+            
         } else {
             throw new Error('Usuario no autenticado');
         }
@@ -511,7 +565,12 @@ async function inicializarApp() {
     
     await cargarProximosVencimientos();
     actualizarTimestamp();
-    setInterval(aplicarActualizacionMora, 60 * 60 * 1000);
+    
+    // Ejecutar cada hora para aplicar intereses automáticos
+    setInterval(() => {
+        aplicarInteresMoraAutomatico();
+        aplicarActualizacionMora();
+    }, 60 * 60 * 1000);
     
     setTimeout(() => {
         console.log('🔁 Forzando re-renderización final...');
@@ -1840,6 +1899,7 @@ function formatearTipoMovimiento(tipo) {
         'desembolso_prestamo': 'Desembolso Préstamo',
         'pago_prestamo': 'Pago Préstamo',
         'interes': 'Interés',
+        'interes_mora': 'Interés por Mora',
         'completed': 'Completado',
         'pending': 'Pendiente'
     };
@@ -2308,6 +2368,304 @@ function generarAnalisisMoraCompleto() {
             moraMasAntigua: Math.max(...prestamosEnMora.map(p => p.diasMora || 0))
         }
     };
+}
+
+// ========== FUNCIONES PARA HOJA DE CÁLCULO DE CAPITAL E INTERÉS ==========
+
+function generarHojaCalculoCapitalInteres() {
+    try {
+        console.log('📊 Generando hoja de cálculo de capital e interés...');
+        
+        if (typeof XLSX === 'undefined') {
+            mostrarNotificacion('❌ Error: Biblioteca Excel no disponible', 'error');
+            return;
+        }
+        
+        const wb = XLSX.utils.book_new();
+        const fechaActual = new Date();
+        const fechaFormato = fechaActual.toISOString().split('T')[0];
+        
+        // ========== HOJA 1: RESUMEN POR CLIENTE ==========
+        const resumenClientes = calcularResumenPorCliente();
+        const wsResumen = XLSX.utils.json_to_sheet(resumenClientes);
+        XLSX.utils.book_append_sheet(wb, wsResumen, "Resumen Clientes");
+        
+        // ========== HOJA 2: DETALLE DE AHORROS POR CLIENTE ==========
+        const detalleAhorros = generarDetalleAhorrosPorCliente();
+        const wsAhorros = XLSX.utils.json_to_sheet(detalleAhorros);
+        XLSX.utils.book_append_sheet(wb, wsAhorros, "Detalle Ahorros");
+        
+        // ========== HOJA 3: DETALLE DE PRÉSTAMOS DESEMBOLSADOS ==========
+        const detallePrestamos = generarDetallePrestamosDesembolsados();
+        const wsPrestamos = XLSX.utils.json_to_sheet(detallePrestamos);
+        XLSX.utils.book_append_sheet(wb, wsPrestamos, "Préstamos Desembolsados");
+        
+        // ========== HOJA 4: INTERESES GENERADOS ==========
+        const detalleIntereses = generarDetalleInteresesGenerados();
+        const wsIntereses = XLSX.utils.json_to_sheet(detalleIntereses);
+        XLSX.utils.book_append_sheet(wb, wsIntereses, "Intereses Generados");
+        
+        // ========== HOJA 5: CALCULO DE CAPITAL E INTERÉS ==========
+        const calculoCapitalInteres = generarCalculoCapitalInteres();
+        const wsCalculo = XLSX.utils.json_to_sheet(calculoCapitalInteres);
+        XLSX.utils.book_append_sheet(wb, wsCalculo, "Cálculo Capital/Interés");
+        
+        // ========== HOJA 6: RESUMEN GENERAL ==========
+        const resumenGeneral = generarResumenGeneral();
+        const wsGeneral = XLSX.utils.aoa_to_sheet(resumenGeneral);
+        XLSX.utils.book_append_sheet(wb, wsGeneral, "Resumen General");
+        
+        // Generar archivo
+        const nombreArchivo = `Calculo_Capital_Interes_${fechaFormato}.xlsx`;
+        XLSX.writeFile(wb, nombreArchivo);
+        
+        mostrarNotificacion('✅ Hoja de cálculo generada exitosamente', 'success');
+        
+    } catch (error) {
+        console.error('❌ Error generando hoja de cálculo:', error);
+        mostrarNotificacion('❌ Error al generar hoja de cálculo: ' + error.message, 'error');
+    }
+}
+
+function calcularResumenPorCliente() {
+    const resumen = {};
+    
+    // Inicializar resumen para cada cliente
+    appState.clientes.forEach(cliente => {
+        resumen[cliente.id] = {
+            'ID CLIENTE': cliente.id,
+            'NOMBRE': cliente.nombre,
+            'IDENTIFICACIÓN': cliente.identificacion,
+            'TOTAL AHORRADO': 0,
+            'TOTAL PRESTAMOS DESEMBOLSADOS': 0,
+            'SALDO PRESTAMOS PENDIENTE': 0,
+            'INTERESES GENERADOS': 0,
+            'INTERESES MORA': 0,
+            'SALDO NETO': 0,
+            'FECHA ÚLTIMO MOVIMIENTO': ''
+        };
+    });
+    
+    // Calcular ahorros por cliente
+    appState.ahorros.forEach(ahorro => {
+        const cliente = appState.clientes.find(c => c.nombre === ahorro.cliente);
+        if (cliente && resumen[cliente.id]) {
+            resumen[cliente.id]['TOTAL AHORRADO'] += ahorro.saldoActual || 0;
+        }
+    });
+    
+    // Calcular préstamos desembolsados y saldos pendientes
+    appState.prestamos.forEach(prestamo => {
+        const cliente = appState.clientes.find(c => c.nombre === prestamo.cliente);
+        if (cliente && resumen[cliente.id]) {
+            resumen[cliente.id]['TOTAL PRESTAMOS DESEMBOLSADOS'] += prestamo.montoOriginal || 0;
+            resumen[cliente.id]['SALDO PRESTAMOS PENDIENTE'] += prestamo.saldoPendiente || 0;
+            resumen[cliente.id]['INTERESES MORA'] += prestamo.interesMoraAcumulado || 0;
+        }
+    });
+    
+    // Calcular intereses generados (de movimientos)
+    appState.movimientos.forEach(movimiento => {
+        if (movimiento.tipo === 'interes' || movimiento.tipo === 'pago_prestamo') {
+            const cliente = appState.clientes.find(c => c.nombre === movimiento.cliente);
+            if (cliente && resumen[cliente.id]) {
+                // Estimar que el 30% del pago es interés (esto es una estimación)
+                if (movimiento.tipo === 'pago_prestamo' && movimiento.monto > 0) {
+                    resumen[cliente.id]['INTERESES GENERADOS'] += movimiento.monto * 0.3;
+                } else if (movimiento.tipo === 'interes') {
+                    resumen[cliente.id]['INTERESES GENERADOS'] += movimiento.monto || 0;
+                }
+                
+                // Actualizar fecha último movimiento
+                if (movimiento.fecha > (resumen[cliente.id]['FECHA ÚLTIMO MOVIMIENTO'] || '')) {
+                    resumen[cliente.id]['FECHA ÚLTIMO MOVIMIENTO'] = movimiento.fecha;
+                }
+            }
+        }
+    });
+    
+    // Calcular saldo neto
+    Object.keys(resumen).forEach(clienteId => {
+        const item = resumen[clienteId];
+        item['SALDO NETO'] = item['TOTAL AHORRADO'] - item['SALDO PRESTAMOS PENDIENTE'];
+    });
+    
+    return Object.values(resumen);
+}
+
+function generarDetalleAhorrosPorCliente() {
+    return appState.ahorros.map(ahorro => {
+        const cliente = appState.clientes.find(c => c.nombre === ahorro.cliente);
+        return {
+            'ID CLIENTE': cliente ? cliente.id : 'N/A',
+            'CLIENTE': ahorro.cliente,
+            'CUENTA': ahorro.cuenta,
+            'FECHA APERTURA': ahorro.fechaApertura,
+            'SALDO INICIAL': ahorro.saldoInicial || ahorro.saldoActual || 0,
+            'SALDO ACTUAL': ahorro.saldoActual || 0,
+            'INTERESES ACUMULADOS': ahorro.interesAcumulado || 0,
+            'TASA INTERÉS': ahorro.tasaInteres ? `${ahorro.tasaInteres}%` : 'N/A',
+            'DÍAS ACTIVO': Math.floor((new Date() - new Date(ahorro.fechaApertura)) / (1000 * 60 * 60 * 24)),
+            'ESTADO': ahorro.estado
+        };
+    });
+}
+
+function generarDetallePrestamosDesembolsados() {
+    return appState.prestamos.map(prestamo => {
+        const cliente = appState.clientes.find(c => c.nombre === prestamo.cliente);
+        return {
+            'PRÉSTAMO': prestamo.prestamo,
+            'ID CLIENTE': cliente ? cliente.id : 'N/A',
+            'CLIENTE': prestamo.cliente,
+            'FECHA DESEMBOLSO': prestamo.fechaDesembolso,
+            'MONTO DESEMBOLSADO': prestamo.montoOriginal || 0,
+            'SALDO CAPITAL': prestamo.saldoPendiente || 0,
+            'INTERESES PAGADOS': (prestamo.montoOriginal || 0) - (prestamo.saldoPendiente || 0),
+            'TASA INTERÉS': `${(prestamo.tasaInteres || 0).toFixed(2)}%`,
+            'PLAZO': `${prestamo.plazoTotal || 0} ${prestamo.unidadTiempo || 'meses'}`,
+            'CUOTAS PAGADAS': prestamo.cuotasPagadas || 0,
+            'CUOTAS PENDIENTES': (prestamo.plazoTotal || 0) - (prestamo.cuotasPagadas || 0),
+            'ESTADO': prestamo.estado
+        };
+    });
+}
+
+function generarDetalleInteresesGenerados() {
+    // Filtrar movimientos de interés
+    const movimientosInteres = appState.movimientos.filter(m => 
+        m.tipo === 'interes' || m.tipo === 'interes_mora' || m.tipo === 'pago_prestamo'
+    );
+    
+    return movimientosInteres.map(movimiento => {
+        // Para pagos de préstamos, estimar el interés
+        let interesCalculado = movimiento.monto || 0;
+        let tipoInteres = movimiento.tipo;
+        
+        if (movimiento.tipo === 'pago_prestamo') {
+            // Estimación: 30% del pago es interés
+            interesCalculado = movimiento.monto * 0.3;
+            tipoInteres = 'interes_prestamo_estimado';
+        }
+        
+        return {
+            'FECHA': movimiento.fecha,
+            'CLIENTE': movimiento.cliente,
+            'CONCEPTO': movimiento.concepto,
+            'TIPO INTERÉS': tipoInteres,
+            'MONTO INTERÉS': interesCalculado,
+            'MONTO TOTAL': movimiento.monto || 0,
+            'SALDO POSTERIOR': movimiento.saldo || 0,
+            'ESTADO': movimiento.estado
+        };
+    });
+}
+
+function generarCalculoCapitalInteres() {
+    const calculos = [];
+    
+    appState.prestamos.forEach(prestamo => {
+        const cliente = appState.clientes.find(c => c.nombre === prestamo.cliente);
+        
+        // Calcular interés total del préstamo
+        const interesTotalEsperado = prestamo.montoOriginal * (prestamo.tasaInteres / 100) * (prestamo.plazoTotal / 12);
+        
+        // Calcular interés pagado hasta ahora
+        const capitalPagado = prestamo.montoOriginal - prestamo.saldoPendiente;
+        const interesPagadoEstimado = capitalPagado * (prestamo.tasaInteres / 100);
+        
+        // Calcular interés pendiente
+        const interesPendiente = interesTotalEsperado - interesPagadoEstimado;
+        
+        calculos.push({
+            'PRÉSTAMO': prestamo.prestamo,
+            'ID CLIENTE': cliente ? cliente.id : 'N/A',
+            'CLIENTE': prestamo.cliente,
+            'CAPITAL INICIAL': prestamo.montoOriginal,
+            'CAPITAL PAGADO': capitalPagado,
+            'CAPITAL PENDIENTE': prestamo.saldoPendiente,
+            'TASA INTERÉS ANUAL': `${prestamo.tasaInteres}%`,
+            'INTERÉS TOTAL ESPERADO': interesTotalEsperado,
+            'INTERÉS PAGADO ESTIMADO': interesPagadoEstimado,
+            'INTERÉS PENDIENTE': interesPendiente,
+            'INTERÉS MORA ACUMULADO': prestamo.interesMoraAcumulado || 0,
+            'TOTAL A PAGAR': prestamo.saldoPendiente + interesPendiente + (prestamo.interesMoraAcumulado || 0),
+            'PRÓXIMO VENCIMIENTO': prestamo.proximoVencimiento || 'N/A'
+        });
+    });
+    
+    return calculos;
+}
+
+function generarResumenGeneral() {
+    const totalAhorrado = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
+    const totalPrestamosDesembolsados = appState.prestamos.reduce((sum, p) => sum + (p.montoOriginal || 0), 0);
+    const totalSaldoPendiente = appState.prestamos.reduce((sum, p) => sum + (p.saldoPendiente || 0), 0);
+    const totalInteresMora = appState.prestamos.reduce((sum, p) => sum + (p.interesMoraAcumulado || 0), 0);
+    
+    const hoy = new Date();
+    const mesActual = hoy.toISOString().substring(0, 7);
+    const ingresosMes = appState.movimientos
+        .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
+        .reduce((sum, m) => sum + (m.monto || 0), 0);
+    
+    return [
+        ['RESUMEN GENERAL DEL SISTEMA'],
+        [''],
+        ['CONCEPTO', 'VALOR', 'OBSERVACIONES'],
+        ['Total Ahorrado por Clientes', `$${totalAhorrado.toLocaleString('es-ES', {minimumFractionDigits: 2})}`, 'Suma de todos los ahorros'],
+        ['Total Préstamos Desembolsados', `$${totalPrestamosDesembolsados.toLocaleString('es-ES', {minimumFractionDigits: 2})}`, 'Histórico de desembolsos'],
+        ['Saldo de Préstamos Pendiente', `$${totalSaldoPendiente.toLocaleString('es-ES', {minimumFractionDigits: 2})}`, 'Capital por cobrar'],
+        ['Intereses por Mora Acumulados', `$${totalInteresMora.toLocaleString('es-ES', {minimumFractionDigits: 2})}`, 'Intereses generados por mora'],
+        ['Ingresos del Mes Actual', `$${ingresosMes.toLocaleString('es-ES', {minimumFractionDigits: 2})}`, 'Pagos recibidos este mes'],
+        ['Número Total de Clientes', appState.clientes.length, 'Clientes registrados'],
+        ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado').length, 'Préstamos vigentes'],
+        ['Cuentas de Ahorro Activas', appState.ahorros.length, 'Cuentas activas'],
+        [''],
+        ['FECHA DE GENERACIÓN', new Date().toLocaleDateString('es-ES')],
+        ['HORA DE GENERACIÓN', new Date().toLocaleTimeString('es-ES')]
+    ];
+}
+
+// ========== FUNCIÓN PARA MOSTRAR RESUMEN FINANCIERO ==========
+function mostrarResumenFinanciero() {
+    console.log('📊 RESUMEN FINANCIERO COMPLETO');
+    console.log('==============================');
+    
+    // Total ahorrado por cliente
+    console.log('\n💰 AHORROS POR CLIENTE:');
+    appState.clientes.forEach(cliente => {
+        const ahorrosCliente = appState.ahorros
+            .filter(a => a.cliente === cliente.nombre)
+            .reduce((sum, a) => sum + (a.saldoActual || 0), 0);
+        
+        console.log(`   ${cliente.nombre}: $${ahorrosCliente.toFixed(2)}`);
+    });
+    
+    // Total préstamos desembolsados
+    console.log('\n🏦 PRÉSTAMOS DESEMBOLSADOS:');
+    const totalDesembolsado = appState.prestamos.reduce((sum, p) => sum + (p.montoOriginal || 0), 0);
+    console.log(`   Total: $${totalDesembolsado.toFixed(2)}`);
+    
+    // Intereses generados
+    console.log('\n💵 INTERESES GENERADOS:');
+    const interesPrestamos = appState.prestamos.reduce((sum, p) => {
+        const interesTotal = p.montoOriginal * (p.tasaInteres / 100) * (p.plazoTotal / 12);
+        return sum + (interesTotal || 0);
+    }, 0);
+    
+    const interesMora = appState.prestamos.reduce((sum, p) => sum + (p.interesMoraAcumulado || 0), 0);
+    
+    console.log(`   Intereses de préstamos: $${interesPrestamos.toFixed(2)}`);
+    console.log(`   Intereses por mora: $${interesMora.toFixed(2)}`);
+    console.log(`   Total intereses: $${(interesPrestamos + interesMora).toFixed(2)}`);
+    
+    // Resumen general
+    console.log('\n📈 RESUMEN GENERAL:');
+    console.log(`   Clientes: ${appState.clientes.length}`);
+    console.log(`   Cuentas de ahorro: ${appState.ahorros.length}`);
+    console.log(`   Préstamos activos: ${appState.prestamos.filter(p => p.estado !== 'Pagado').length}`);
+    console.log(`   Movimientos registrados: ${appState.movimientos.length}`);
 }
 
 function actualizarUI() {
