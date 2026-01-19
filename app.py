@@ -1749,6 +1749,78 @@ def full_table_diagnosis():
             'traceback': traceback.format_exc()
         }), 500
 
+@app.route('/api/debug/test-complete-flow')
+def test_complete_flow():
+    """Probar flujo completo de login y redirección"""
+    return '''
+    <html>
+    <head>
+        <title>Prueba Flujo Germancoop</title>
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <style>
+            body { font-family: Arial; padding: 20px; }
+            .step { margin: 20px 0; padding: 10px; border-left: 4px solid #ccc; }
+            .success { border-color: green; background: #e8f5e8; }
+            .error { border-color: red; background: #ffebee; }
+            .running { border-color: orange; background: #fff3e0; }
+            button { margin: 5px; padding: 10px 15px; }
+            #results { margin-top: 20px; }
+        </style>
+    </head>
+    <body>
+        <h1>Prueba Flujo Germancoop</h1>
+        
+        <div class="step" id="step1">
+            <h3>Paso 1: Verificar usuario germancoop</h3>
+            <button onclick="testStep1()">Ejecutar</button>
+            <div id="result1"></div>
+        </div>
+        
+        <div class="step" id="step2">
+            <h3>Paso 2: Simular login</h3>
+            <button onclick="testStep2()">Ejecutar</button>
+            <div id="result2"></div>
+        </div>
+        
+        <div class="step" id="step3">
+            <h3>Paso 3: Acceder a dashboard</h3>
+            <button onclick="testStep3()">Ir a /</button>
+            <button onclick="testStep4()">Forzar dashboard</button>
+            <div id="result3"></div>
+        </div>
+        
+        <script>
+            function testStep1() {
+                $('#step1').addClass('running');
+                $.get('/api/debug/detailed-germancoop-diagnostic', function(data) {
+                    $('#result1').html('<pre>' + JSON.stringify(data, null, 2) + '</pre>');
+                    $('#step1').removeClass('running').addClass(data.success ? 'success' : 'error');
+                });
+            }
+            
+            function testStep2() {
+                $('#step2').addClass('running');
+                $.get('/api/debug/simulate-germancoop-login', function(data) {
+                    $('#result2').html('<pre>' + JSON.stringify(data, null, 2) + '</pre>');
+                    $('#step2').removeClass('running').addClass(data.success ? 'success' : 'error');
+                    if(data.success) {
+                        alert('Login simulado. Ahora prueba acceder al dashboard.');
+                    }
+                });
+            }
+            
+            function testStep3() {
+                window.location.href = '/';
+            }
+            
+            function testStep4() {
+                window.location.href = '/debug/force-dashboard';
+            }
+        </script>
+    </body>
+    </html>
+    '''
+
 @app.route('/api/debug/complete-table-fix', methods=['POST'])
 def complete_table_fix():
     """Reparación completa de la tabla users"""
@@ -14165,6 +14237,136 @@ def actualizar_datos_emisor():
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
+
+@app.route('/api/debug/detailed-germancoop-diagnostic')
+def detailed_germancoop_diagnostic():
+    """Diagnóstico completo del problema de germancoop"""
+    try:
+        from sqlalchemy import text
+        import json
+        
+        # 1. Información del usuario germancoop
+        user_info = db.session.execute(text("""
+            SELECT id, username, email, role, client_id, is_active, is_blocked, 
+                   created_at, last_login 
+            FROM users 
+            WHERE id = 34 OR username = 'germancoop'
+        """)).fetchone()
+        
+        # 2. Información del cliente 7
+        client_info = db.session.execute(text("""
+            SELECT id, business_name, is_active, ambiente_sri, 
+                   establecimiento, punto_emision
+            FROM clients 
+            WHERE id = 7
+        """)).fetchone()
+        
+        # 3. Verificar si hay usuarios en la sesión
+        session_data = {
+            'session_keys': list(session.keys()),
+            '_user_id': session.get('_user_id'),
+            '_fresh': session.get('_fresh'),
+            '_id': session.get('_id')
+        }
+        
+        # 4. Información de Flask-Login
+        flask_login_info = {
+            'current_user': str(current_user) if current_user else 'None',
+            'is_authenticated': current_user.is_authenticated if current_user else False,
+            'is_active': current_user.is_active if current_user else False,
+            'is_anonymous': current_user.is_anonymous if current_user else True
+        }
+        
+        # 5. Verificar módulos disponibles para germancoop
+        modules = []
+        if user_info and client_info:
+            modules = get_user_modules_fixed(user_info[0], user_info[4])  # user_id, client_id
+        
+        return jsonify({
+            'success': True,
+            'user_info': {
+                'id': user_info[0] if user_info else None,
+                'username': user_info[1] if user_info else None,
+                'email': user_info[2] if user_info else None,
+                'role': user_info[3] if user_info else None,
+                'client_id': user_info[4] if user_info else None,
+                'is_active': user_info[5] if user_info else None,
+                'is_blocked': user_info[6] if user_info else None,
+                'created_at': str(user_info[7]) if user_info else None,
+                'last_login': str(user_info[8]) if user_info and user_info[8] else None
+            } if user_info else None,
+            'client_info': {
+                'id': client_info[0] if client_info else None,
+                'business_name': client_info[1] if client_info else None,
+                'is_active': client_info[2] if client_info else None,
+                'ambiente_sri': client_info[3] if client_info else None,
+                'establecimiento': client_info[4] if client_info else None,
+                'punto_emision': client_info[5] if client_info else None
+            } if client_info else None,
+            'session_info': session_data,
+            'flask_login_info': flask_login_info,
+            'user_modules_count': len(modules) if modules else 0,
+            'user_modules': modules[:5] if modules else [],  # Primeros 5 módulos
+            'diagnosis': 'El cliente 7 existe y está activo. El problema puede estar en la autenticación.'
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/debug/simulate-germancoop-login')
+def simulate_germancoop_login():
+    """Simular el login de germancoop para diagnóstico"""
+    try:
+        from flask_login import login_user
+        from werkzeug.security import check_password_hash
+        from sqlalchemy import text
+        
+        # Buscar usuario germancoop
+        user_data = db.session.execute(text("""
+            SELECT id, username, password_hash, role, client_id, is_active
+            FROM users 
+            WHERE username = 'germancoop' 
+            OR email = 'germancoop@famili.com'
+        """)).fetchone()
+        
+        if not user_data:
+            return jsonify({'success': False, 'message': 'Usuario no encontrado'})
+        
+        # Crear objeto User
+        user = User.query.get(user_data[0])
+        
+        if not user:
+            return jsonify({'success': False, 'message': 'No se pudo crear objeto User'})
+        
+        # Simular login
+        login_user(user, remember=True)
+        
+        # Actualizar last_login
+        db.session.execute(text("""
+            UPDATE users 
+            SET last_login = NOW() 
+            WHERE id = :user_id
+        """), {'user_id': user_data[0]})
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Login simulado exitoso',
+            'user_logged_in': {
+                'id': user.id,
+                'username': user.username,
+                'role': user.role,
+                'client_id': user.client_id,
+                'is_authenticated': user.is_authenticated,
+                'is_active': user.is_active
+            },
+            'next_step': 'Ahora accede a / para ver si redirige al dashboard'
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
         
 @app.route('/api/facturacion/obtener-datos-emisor', methods=['GET'])
 @login_required
@@ -24865,6 +25067,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
