@@ -172,7 +172,7 @@ function transformarCamposPrestamo(prestamo) {
         id: prestamo.id,
         loan_number: prestamo.loan_number,
         term_months: prestamo.term_months,
-        unidad_tiempo: prestamo.unidad_tiempo
+        unidadTiempo: prestamo.unidadTiempo
     });
 
     const prestamoTransformado = {
@@ -203,10 +203,10 @@ function transformarCamposPrestamo(prestamo) {
         })(),
         cuotasPagadas: parseInt(prestamo.cuotas_pagadas) || 0,
         
-        tasaMora: parseFloat(prestamo.tasa_mora) || 0,
-        cargosAdicionales: parseFloat(prestamo.cargos_adicionales) || 0,
-        unidadTiempo: prestamo.unidad_tiempo || 'mensual',
-        frecuenciaMora: prestamo.frecuencia_mora || 'diario',
+        tasaMora: parseFloat(prestamo.tasaMora) || 0,
+        cargosAdicionales: parseFloat(prestamo.cargosAdicionales) || 0,
+        unidadTiempo: prestamo.unidadTiempo || 'mensual',
+        frecuenciaMora: prestamo.frecuenciaMora || 'diario',
         diasMora: parseInt(prestamo.dias_mora) || 0,
         interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado) || 0,
         
@@ -1109,12 +1109,12 @@ async function registrarPrestamo() {
         const prestamoData = {
             clienteId: parseInt(document.getElementById('prestamo-cliente').value),
             monto: parseFloat(document.getElementById('prestamo-monto').value),
-            tasa_interes: parseFloat(document.getElementById('prestamo-tasa').value),
+            tasaInteres: parseFloat(document.getElementById('prestamo-tasa').value),
             plazo: parseInt(document.getElementById('prestamo-plazo').value),
-            unidad_tiempo: document.getElementById('prestamo-unidad-tiempo').value,
-            tasa_mora: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
-            frecuencia_mora: document.getElementById('prestamo-frecuencia-mora').value,
-            cargos_adicionales: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
+            unidadTiempo: document.getElementById('prestamo-unidad-tiempo').value,
+            tasaMora: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
+            frecuenciaMora: document.getElementById('prestamo-frecuencia-mora').value,
+            cargosAdicionales: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
             fecha_desembolso: document.getElementById('prestamo-fecha').value,
             garantia: document.getElementById('prestamo-garantia').value,
             descripcion: document.getElementById('prestamo-descripcion').value
@@ -1132,7 +1132,7 @@ async function registrarPrestamo() {
             return;
         }
         
-        if (prestamoData.tasa_interes <= 0) {
+        if (prestamoData.tasaInteres <= 0) {
             mostrarNotificacion('La tasa de interés debe ser mayor a 0', 'error');
             return;
         }
@@ -1191,12 +1191,12 @@ async function registrarPrestamo() {
             const prestamoData = {
                 clienteId: parseInt(document.getElementById('prestamo-cliente').value),
                 monto: parseFloat(document.getElementById('prestamo-monto').value),
-                tasa_interes: parseFloat(document.getElementById('prestamo-tasa').value),
+                tasaInteres: parseFloat(document.getElementById('prestamo-tasa').value),
                 plazo: parseInt(document.getElementById('prestamo-plazo').value),
-                unidad_tiempo: document.getElementById('prestamo-unidad-tiempo').value,
-                tasa_mora: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
-                frecuencia_mora: document.getElementById('prestamo-frecuencia-mora').value,
-                cargos_adicionales: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
+                unidadTiempo: document.getElementById('prestamo-unidad-tiempo').value,
+                tasaMora: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
+                frecuenciaMora: document.getElementById('prestamo-frecuencia-mora').value,
+                cargosAdicionales: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
                 fecha_desembolso: document.getElementById('prestamo-fecha').value,
                 garantia: document.getElementById('prestamo-garantia').value,
                 descripcion: document.getElementById('prestamo-descripcion').value
@@ -1220,8 +1220,8 @@ function registrarPrestamoLocal(prestamoData) {
         return;
     }
 
-    const interesTotal = prestamoData.monto * (prestamoData.tasa_interes / 100) * prestamoData.plazo;
-    const totalConCargos = prestamoData.monto + interesTotal + (prestamoData.cargos_adicionales || 0);
+    const interesTotal = prestamoData.monto * (prestamoData.tasaInteres / 100) * prestamoData.plazo;
+    const totalConCargos = prestamoData.monto + interesTotal + (prestamoData.cargosAdicionales || 0);
     const cuotaMensual = totalConCargos / prestamoData.plazo;
 
     const nuevoPrestamo = {
@@ -1234,13 +1234,13 @@ function registrarPrestamoLocal(prestamoData) {
         totalConCargos: totalConCargos,
         cuotasPagadas: 0,
         plazoTotal: prestamoData.plazo,
-        unidadTiempo: prestamoData.unidad_tiempo,
-        proximoVencimiento: calcularProximaFecha(prestamoData.fecha_desembolso, prestamoData.unidad_tiempo),
+        unidadTiempo: prestamoData.unidadTiempo,
+        proximoVencimiento: calcularProximaFecha(prestamoData.fecha_desembolso, prestamoData.unidadTiempo),
         estado: 'Al día',
-        tasaInteres: prestamoData.tasa_interes,
-        tasaMora: prestamoData.tasa_mora,
-        frecuenciaMora: prestamoData.frecuencia_mora,
-        cargosAdicionales: prestamoData.cargos_adicionales || 0,
+        tasaInteres: prestamoData.tasaInteres,
+        tasaMora: prestamoData.tasaMora,
+        frecuenciaMora: prestamoData.frecuenciaMora,
+        cargosAdicionales: prestamoData.cargosAdicionales || 0,
         diasMora: 0,
         interesMoraAcumulado: 0,
         monthlyPayment: cuotaMensual
@@ -2762,4 +2762,5 @@ function verificarEstadoCompleto() {
 }
 
 console.log('✅ finanzas.js cargado correctamente con todas las mejoras implementadas');
+
 
