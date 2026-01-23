@@ -1107,7 +1107,7 @@ async function registrarPrestamo() {
 
     try {
         const prestamoData = {
-            cliente_id: parseInt(document.getElementById('prestamo-cliente').value),
+            clienteId: parseInt(document.getElementById('prestamo-cliente').value),
             monto: parseFloat(document.getElementById('prestamo-monto').value),
             tasa_interes: parseFloat(document.getElementById('prestamo-tasa').value),
             plazo: parseInt(document.getElementById('prestamo-plazo').value),
@@ -1122,7 +1122,7 @@ async function registrarPrestamo() {
 
         console.log('📋 Datos del préstamo a enviar:', prestamoData);
 
-        if (!prestamoData.cliente_id || prestamoData.cliente_id <= 0) {
+        if (!prestamoData.clienteId || prestamoData.clienteId <= 0) {
             mostrarNotificacion('Debe seleccionar un cliente válido', 'error');
             return;
         }
@@ -1142,7 +1142,7 @@ async function registrarPrestamo() {
             return;
         }
 
-        const cliente = appState.clientes.find(c => c.id == prestamoData.cliente_id);
+        const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
         if (!cliente) {
             mostrarNotificacion('Cliente no encontrado en la base de datos', 'error');
             return;
@@ -1189,7 +1189,7 @@ async function registrarPrestamo() {
         try {
             console.log('🔄 Intentando registro local como fallback...');
             const prestamoData = {
-                cliente_id: parseInt(document.getElementById('prestamo-cliente').value),
+                clienteId: parseInt(document.getElementById('prestamo-cliente').value),
                 monto: parseFloat(document.getElementById('prestamo-monto').value),
                 tasa_interes: parseFloat(document.getElementById('prestamo-tasa').value),
                 plazo: parseInt(document.getElementById('prestamo-plazo').value),
@@ -1202,7 +1202,7 @@ async function registrarPrestamo() {
                 descripcion: document.getElementById('prestamo-descripcion').value
             };
             
-            if (prestamoData.cliente_id) {
+            if (prestamoData.clienteId) {
                 registrarPrestamoLocal(prestamoData);
                 mostrarNotificacion('Préstamo registrado localmente debido a error en servidor', 'warning');
                 closeModal('prestamo');
@@ -1214,7 +1214,7 @@ async function registrarPrestamo() {
 }
 
 function registrarPrestamoLocal(prestamoData) {
-    const cliente = appState.clientes.find(c => c.id == prestamoData.cliente_id);
+    const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
     if (!cliente) {
         mostrarNotificacion('Cliente no encontrado para registro local', 'error');
         return;
@@ -2762,3 +2762,4 @@ function verificarEstadoCompleto() {
 }
 
 console.log('✅ finanzas.js cargado correctamente con todas las mejoras implementadas');
+
