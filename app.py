@@ -220,8 +220,32 @@ class RecipeIngredient(db.Model):
     # Relaciones
     ingredient = db.relationship('Product', foreign_keys=[ingredient_id])
 
+# models.py
+from app import db
+from datetime import datetime
+
+# Primero define Cliente
+class Cliente(db.Model):
+    __tablename__ = 'clientes'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    nombre = db.Column(db.String(100), nullable=False)
+    identificacion = db.Column(db.String(50), unique=True, nullable=False)
+    telefono = db.Column(db.String(20))
+    email = db.Column(db.String(100))
+    direccion = db.Column(db.Text)
+    informacion_adicional = db.Column(db.Text)
+    estado = db.Column(db.String(20), default='Activo')
+    fecha_registro = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha_actualizacion = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relaciones
+    prestamos = db.relationship('Prestamo', backref='cliente_rel', lazy=True)
+    movimientos = db.relationship('Movimiento', backref='cliente_mov', lazy=True)
+
+# Luego define Prestamo
 class Prestamo(db.Model):
-    """Modelo de préstamos"""
     __tablename__ = 'prestamos'
     
     id = db.Column(db.Integer, primary_key=True)
@@ -247,13 +271,9 @@ class Prestamo(db.Model):
     interes_mora_acumulado = db.Column(db.Numeric(10, 2), default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
-    # Relaciones
-    cliente = db.relationship('Cliente', backref='prestamos')
-    client = db.relationship('Client', backref='prestamos')
 
+# Luego define Movimiento
 class Movimiento(db.Model):
-    """Modelo de movimientos financieros"""
     __tablename__ = 'movimientos'
     
     id = db.Column(db.Integer, primary_key=True)
@@ -266,9 +286,6 @@ class Movimiento(db.Model):
     fecha = db.Column(db.Date, nullable=False)
     estado = db.Column(db.String(20), default='completed')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    
-    # Relaciones
-    cliente = db.relationship('Cliente', backref='movimientos')
     
 class InventoryHistory(db.Model):
     __tablename__ = 'inventory_history'
@@ -25229,6 +25246,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
