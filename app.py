@@ -219,6 +219,56 @@ class RecipeIngredient(db.Model):
     
     # Relaciones
     ingredient = db.relationship('Product', foreign_keys=[ingredient_id])
+
+class Prestamo(db.Model):
+    """Modelo de préstamos"""
+    __tablename__ = 'prestamos'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    loan_number = db.Column(db.String(50), unique=True, nullable=False)
+    customer_id = db.Column(db.Integer, db.ForeignKey('clientes.id'), nullable=False)
+    original_amount = db.Column(db.Numeric(10, 2), nullable=False)
+    outstanding_balance = db.Column(db.Numeric(10, 2), nullable=False)
+    interest_rate = db.Column(db.Numeric(5, 2), nullable=False)
+    term_months = db.Column(db.Integer, nullable=False)
+    monthly_payment = db.Column(db.Numeric(10, 2), nullable=False)
+    unidad_tiempo = db.Column(db.String(20), default='mensual')
+    disbursement_date = db.Column(db.Date, nullable=False)
+    next_due_date = db.Column(db.Date)
+    tasa_mora = db.Column(db.Numeric(5, 4), default=0.001)
+    frecuencia_mora = db.Column(db.String(20), default='diario')
+    cargos_adicionales = db.Column(db.Numeric(10, 2), default=0)
+    garantia = db.Column(db.Text)
+    descripcion = db.Column(db.Text)
+    status = db.Column(db.String(20), default='active')
+    cuotas_pagadas = db.Column(db.Integer, default=0)
+    dias_mora = db.Column(db.Integer, default=0)
+    interes_mora_acumulado = db.Column(db.Numeric(10, 2), default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relaciones
+    cliente = db.relationship('Cliente', backref='prestamos')
+    client = db.relationship('Client', backref='prestamos')
+
+class Movimiento(db.Model):
+    """Modelo de movimientos financieros"""
+    __tablename__ = 'movimientos'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    customer_id = db.Column(db.Integer, db.ForeignKey('clientes.id'), nullable=False)
+    tipo = db.Column(db.String(50), nullable=False)
+    concepto = db.Column(db.String(200), nullable=False)
+    monto = db.Column(db.Numeric(10, 2), nullable=False)
+    saldo = db.Column(db.Numeric(10, 2), nullable=False)
+    fecha = db.Column(db.Date, nullable=False)
+    estado = db.Column(db.String(20), default='completed')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Relaciones
+    cliente = db.relationship('Cliente', backref='movimientos')
     
 class InventoryHistory(db.Model):
     __tablename__ = 'inventory_history'
@@ -21132,33 +21182,145 @@ import random, time
 @app.route('/api/finanzas/prestamos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_prestamo():
-    """Registrar nuevo préstamo - VERSIÓN MEJORADA"""
+    """Registrar nuevo préstamo - VERSIÓN COMPLETA"""
     try:
         data = request.get_json()
         client_id = current_user.client_id
-
-        # Validaciones más robustas
+        
+        print(f"📥 Datos recibidos del frontend (camelCase): {data}")
+        
+        # Validaciones
         if not data:
             return jsonify({'success': False, 'message': 'Datos JSON requeridos'}), 400
-
-        required_fields = ['clienteId', 'monto', 'tasaInteres', 'plazo']
+        
+        required_fields = ['clienteId', 'monto', 'tasaInteres', 'plazo', 'fechaDesembolso']
         for field in required_fields:
-            if field not in data or not data[field]:
+            if field not in data or data[field] is None:
                 return jsonify({
                     'success': False, 
                     'message': f'Campo requerido faltante: {field}'
                 }), 400
-
-        # Resto del código existente...
         
+        # Verificar que el cliente existe
+        cliente = Cliente.query.filter_by(
+            id=data['clienteId'], 
+            client_id=client_id
+        ).first()
+        
+        if not cliente:
+            return jsonify({
+                'success': False,
+                'message': 'Cliente no encontrado'
+            }), 404
+        
+        # Convertir campos de camelCase a snake_case para la base de datos
+        prestamo_data = {
+            'client_id': client_id,
+            'customer_id': data['clienteId'],
+            'original_amount': float(data['monto']),
+            'outstanding_balance': float(data['monto']),
+            'interest_rate': float(data['tasaInteres']),
+            'term_months': int(data['plazo']),
+            'unidad_tiempo': data.get('unidadTiempo', 'mensual'),
+            'disbursement_date': data['fechaDesembolso'],
+            'next_due_date': calcular_proxima_fecha(
+                data['fechaDesembolso'], 
+                data.get('unidadTiempo', 'mensual')
+            ),
+            'tasa_mora': float(data.get('tasaMora', 0)),
+            'frecuencia_mora': data.get('frecuenciaMora', 'diario'),
+            'cargos_adicionales': float(data.get('cargosAdicionales', 0)),
+            'garantia': data.get('garantia', ''),
+            'descripcion': data.get('descripcion', ''),
+            'status': 'active',
+            'cuotas_pagadas': 0,
+            'dias_mora': 0,
+            'interes_mora_acumulado': 0.0
+        }
+        
+        print(f"📤 Datos convertidos a snake_case: {prestamo_data}")
+        
+        # Calcular cuota mensual
+        interes_total = prestamo_data['original_amount'] * (prestamo_data['interest_rate'] / 100) * prestamo_data['term_months']
+        total_con_cargos = prestamo_data['original_amount'] + interes_total + prestamo_data['cargos_adicionales']
+        prestamo_data['monthly_payment'] = total_con_cargos / prestamo_data['term_months']
+        
+        # Crear número de préstamo único
+        from datetime import datetime
+        prestamo_data['loan_number'] = f"P-{datetime.now().strftime('%Y%m%d')}-{Cliente.query.count() + 1:04d}"
+        
+        # Crear el préstamo
+        nuevo_prestamo = Prestamo(**prestamo_data)
+        db.session.add(nuevo_prestamo)
+        db.session.commit()
+        
+        # Registrar movimiento
+        movimiento = Movimiento(
+            client_id=client_id,
+            customer_id=data['clienteId'],
+            tipo='desembolso_prestamo',
+            concepto=f"Desembolso de préstamo {prestamo_data['loan_number']}",
+            monto=float(data['monto']),
+            saldo=float(data['monto']),
+            fecha=data['fechaDesembolso'],
+            estado='completed'
+        )
+        db.session.add(movimiento)
+        db.session.commit()
+        
+        print(f"✅ Préstamo registrado exitosamente: {prestamo_data['loan_number']}")
+        
+        return jsonify({
+            'success': True,
+            'message': 'Préstamo registrado exitosamente',
+            'prestamo_id': nuevo_prestamo.id,
+            'loan_number': prestamo_data['loan_number']
+        }), 201
+        
+    except ValueError as e:
+        db.session.rollback()
+        print(f"❌ Error de valor: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error en los datos numéricos: {str(e)}'
+        }), 400
     except Exception as e:
         db.session.rollback()
-        print(f"Error registrando préstamo: {str(e)}")
+        print(f"❌ Error registrando préstamo: {str(e)}")
+        import traceback
+        traceback.print_exc()  # Imprimir traceback completo
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
- 
+
+def calcular_proxima_fecha(fecha_base, unidad_tiempo='mensual', incremento=1):
+    """Calcular próxima fecha de vencimiento"""
+    from datetime import datetime, timedelta
+    
+    fecha = datetime.strptime(fecha_base, '%Y-%m-%d')
+    
+    if unidad_tiempo == 'diario':
+        nueva_fecha = fecha + timedelta(days=incremento)
+    elif unidad_tiempo == 'semanal':
+        nueva_fecha = fecha + timedelta(weeks=incremento)
+    elif unidad_tiempo == 'mensual':
+        # Manejar meses de forma más precisa
+        from dateutil.relativedelta import relativedelta
+        nueva_fecha = fecha + relativedelta(months=incremento)
+    elif unidad_tiempo == 'bimestral':
+        nueva_fecha = fecha + timedelta(days=60 * incremento)
+    elif unidad_tiempo == 'trimestral':
+        nueva_fecha = fecha + timedelta(days=90 * incremento)
+    elif unidad_tiempo == 'semestral':
+        nueva_fecha = fecha + timedelta(days=180 * incremento)
+    elif unidad_tiempo == 'anual':
+        nueva_fecha = fecha + timedelta(days=365 * incremento)
+    else:
+        nueva_fecha = fecha + timedelta(days=30 * incremento)
+    
+    return nueva_fecha.strftime('%Y-%m-%d')
+    
 @app.route('/health', methods=['GET'])
 def health_status():
     """Endpoint básico de salud"""
@@ -25067,6 +25229,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
