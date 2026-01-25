@@ -1,6 +1,6 @@
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
-const FORZAR_MODO_LOCAL = false;
+const FORZAR_MODO_LOCAL = true; // Cambiado a true para trabajar localmente
 
 // ========== ESTADO DE LA APLICACIÓN ==========
 let appState = {
@@ -1501,6 +1501,17 @@ function verDetalleCliente(id) {
     alert(mensaje);
 }
 
+function editarCliente(id) {
+    const cliente = appState.clientes.find(c => c.id == id);
+    if (!cliente) {
+        mostrarNotificacion('Cliente no encontrado', 'error');
+        return;
+    }
+    
+    // Por ahora, solo mostraremos un mensaje. En el futuro, se puede abrir un modal para editar.
+    mostrarNotificacion(`Función de edición para cliente ${cliente.nombre} no implementada aún.`, 'info');
+}
+
 function verDetallePrestamo(id) {
     const prestamo = appState.prestamos.find(p => p.id == id);
     if (!prestamo) {
@@ -1796,6 +1807,7 @@ window.aplicarFiltros = aplicarFiltros;
 window.limpiarFiltros = limpiarFiltros;
 window.cambiarTabContenido = cambiarTabContenido;
 window.verDetalleCliente = verDetalleCliente;
+window.editarCliente = editarCliente;
 window.verDetallePrestamo = verDetallePrestamo;
 window.registrarPagoPrestamo = registrarPagoPrestamo;
 window.abrirRetiroAhorro = abrirRetiroAhorro;
