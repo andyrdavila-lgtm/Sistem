@@ -21239,7 +21239,7 @@ def finanzas_registrar_ahorro():
         movimiento = Transaction(
             client_id=client_id,
             customer_id=data['customer_id'],
-            tipo='desembolso_prestamo',
+            transaction_type='desembolso_prestamo',
             concepto=f"Desembolso de préstamo {loan_number}",
             monto=original_amount,
             saldo=nuevo_prestamo.outstanding_balance,
@@ -21479,7 +21479,7 @@ def finanzas_registrar_prestamo():
         movimiento = Transaction(
             client_id=client_id,
             customer_id=nuevo_prestamo.customer_id,
-            tipo='desembolso_prestamo',
+            transaction_type='desembolso_prestamo',
             concepto=f"Desembolso préstamo {nuevo_prestamo.loan_number}",
             monto=original_amount,
             saldo=nuevo_prestamo.outstanding_balance,
@@ -25331,6 +25331,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
