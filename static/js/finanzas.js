@@ -184,25 +184,25 @@ function transformarPrestamo(prestamo) {
         const transformado = {
             id: prestamo.id,
             prestamo: prestamo.loan_number || `P-${prestamo.id}`,
-            cliente: prestamo.cliente || prestamo.cliente_nombre || `Cliente ${prestamo.customer_id}`,
+            cliente: prestamo.cliente || prestamo.customer_name || `Cliente ${prestamo.customer_id}`,
             fechaDesembolso: prestamo.disbursement_date,
             proximoVencimiento: prestamo.next_due_date,
-            fechaUltimoPago: prestamo.fecha_ultimo_pago,
+            fechaUltimoPago: prestamo.last_payment_date,
             montoOriginal: parseFloat(prestamo.original_amount) || 0,
             saldoPendiente: parseFloat(prestamo.outstanding_balance) || 0,
             tasaInteres: parseFloat(prestamo.interest_rate) || 0,
             monthlyPayment: parseFloat(prestamo.monthly_payment) || 0,
             plazoTotal: parseInt(prestamo.term_months) || 12,
-            cuotasPagadas: parseInt(prestamo.cuotas_pagadas) || 0,
-            tasaMora: parseFloat(prestamo.tasa_mora) || CONFIG_MORA.tasaMoraDiaria,
-            frecuenciaMora: prestamo.frecuencia_mora || 'diario',
-            cargosAdicionales: parseFloat(prestamo.cargos_adicionales) || 0,
-            unidadTiempo: prestamo.unidad_tiempo || 'mensual',
-            diasMora: parseInt(prestamo.dias_mora) || 0,
-            interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado) || 0,
+            cuotasPagadas: parseInt(prestamo.payments_made) || 0,
+            tasaMora: parseFloat(prestamo.late_fee_rate) || CONFIG_MORA.tasaMoraDiaria,
+            frecuenciaMora: prestamo.late_fee_frequency || 'diario',
+            cargosAdicionales: parseFloat(prestamo.additional_charges) || 0,
+            unidadTiempo: prestamo.payment_frequency || 'mensual',
+            diasMora: parseInt(prestamo.days_late) || 0,
+            interesMoraAcumulado: parseFloat(prestamo.accumulated_late_interest) || 0,
             estado: prestamo.status || 'active',
-            garantia: prestamo.garantia || '',
-            descripcion: prestamo.descripcion || '',
+            garantia: prestamo.collateral || '',
+            descripcion: prestamo.description || '',
             createdAt: prestamo.created_at
         };
         
@@ -221,16 +221,16 @@ function transformarCliente(cliente) {
     try {
         return {
             id: cliente.id,
-            nombre: cliente.nombre || cliente.name || '',
-            identificacion: cliente.identificacion || cliente.identification || '',
-            telefono: cliente.telefono || cliente.phone || '',
+            nombre: cliente.name || '',
+            identificacion: cliente.identification || '',
+            telefono: cliente.phone || '',
             email: cliente.email || '',
-            direccion: cliente.direccion || cliente.address || '',
-            informacion_adicional: cliente.informacion_adicional || cliente.additional_info || '',
-            ahorroTotal: parseFloat(cliente.ahorroTotal || cliente.ahorro_total || 0),
-            prestamosActivos: parseInt(cliente.prestamosActivos || cliente.prestamos_activos || 0),
-            estado: cliente.estado || cliente.status || 'Activo',
-            fecha_registro: cliente.fecha_registro || cliente.created_at
+            direccion: cliente.address || '',
+            informacion_adicional: cliente.additional_info || '',
+            ahorroTotal: parseFloat(cliente.ahorroTotal || 0),
+            prestamosActivos: parseInt(cliente.prestamosActivos || 0),
+            estado: cliente.status || 'Activo',
+            fecha_registro: cliente.created_at
         };
     } catch (error) {
         logDebug('❌ Error transformando cliente:', error);
@@ -245,6 +245,33 @@ function transformarCliente(cliente) {
             prestamosActivos: 0,
             estado: 'Error',
             fecha_registro: ''
+        };
+    }
+}
+
+function transformarAhorro(ahorro) {
+    try {
+        return {
+            id: ahorro.id,
+            cuenta: ahorro.account_number || '',
+            cliente: ahorro.customer_name || '',
+            fechaApertura: ahorro.opening_date,
+            saldoActual: parseFloat(ahorro.current_balance) || 0,
+            interesAcumulado: parseFloat(ahorro.accumulated_interest) || 0,
+            estado: ahorro.status || 'Inactivo',
+            tipo: ahorro.account_type || 'Ahorros'
+        };
+    } catch (error) {
+        logDebug('❌ Error transformando ahorro:', error);
+        return {
+            id: ahorro.id || 0,
+            cuenta: 'Error',
+            cliente: '',
+            fechaApertura: '',
+            saldoActual: 0,
+            interesAcumulado: 0,
+            estado: 'Error',
+            tipo: 'Ahorros'
         };
     }
 }
@@ -379,11 +406,6 @@ async function cargarClientes() {
     } catch (error) {
         logDebug('❌ Error cargando clientes:', error.message);
         appState.clientes = [];
-        
-        // No mostrar notificación para no saturar al usuario
-        if (error.message.includes('500')) {
-            logDebug('⚠️  Error 500 en backend. Revisar atributo "balance" en SavingsAccount');
-        }
     }
 }
 
@@ -406,7 +428,7 @@ async function cargarAhorros() {
     try {
         const response = await ApiService.get(API_CONFIG.endpoints.ahorros);
         if (response.success) {
-            appState.ahorros = response.ahorros || [];
+            appState.ahorros = (response.ahorros || []).map(transformarAhorro);
             logDebug(`✅ Ahorros cargados: ${appState.ahorros.length}`);
         } else {
             appState.ahorros = [];
@@ -454,7 +476,8 @@ async function actualizarDashboard() {
 }
 
 function calcularKPILocales() {
-    const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || a.current_balance || a.balance || 0), 0);
+    // CORREGIDO: Usar current_balance que es el campo real en la base de datos
+    const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     
     const prestamosActivos = appState.prestamos.filter(p => 
         p.estado === 'Al día' || p.estado === 'active' || p.estado === 'En mora'
@@ -587,16 +610,17 @@ function cargarTablaAhorros() {
     }
     
     tbody.innerHTML = appState.ahorros.map(ahorro => {
-        const saldo = ahorro.saldoActual || ahorro.current_balance || ahorro.balance || 0;
-        const estado = ahorro.estado || ahorro.status || 'Inactivo';
+        // CORREGIDO: Usar nombres de campos consistentes con la transformación
+        const saldo = ahorro.saldoActual || 0;
+        const estado = ahorro.estado || 'Inactivo';
         
         return `
         <tr>
-            <td>${ahorro.cuenta || ahorro.account_number || 'N/A'}</td>
-            <td>${ahorro.cliente || ahorro.customer_name || 'N/A'}</td>
-            <td>${formatearFecha(ahorro.fechaApertura || ahorro.opening_date)}</td>
+            <td>${ahorro.cuenta || 'N/A'}</td>
+            <td>${ahorro.cliente || 'N/A'}</td>
+            <td>${formatearFecha(ahorro.fechaApertura)}</td>
             <td>${formatearMoneda(saldo)}</td>
-            <td>${formatearMoneda(ahorro.interesAcumulado || ahorro.accumulated_interest || 0)}</td>
+            <td>${formatearMoneda(ahorro.interesAcumulado || 0)}</td>
             <td><span class="badge badge-${estado === 'active' ? 'success' : 'secondary'}">${estado}</span></td>
             <td>
                 <div class="action-btn-group">
@@ -685,8 +709,6 @@ function cargarTablaClientes() {
                     <div style="color: #dc3545; padding: 20px;">
                         <i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 10px;"></i>
                         <p>Error al cargar clientes desde el servidor</p>
-                        <small>El backend tiene un error con el atributo "balance" en SavingsAccount</small>
-                        <br>
                         <small>Por favor, contacta al administrador del sistema.</small>
                     </div>
                 </td>
@@ -1035,7 +1057,7 @@ async function cargarSelectCliente(selectId) {
         if (appState.clientes.length === 0) {
             const option = document.createElement('option');
             option.value = "";
-            option.textContent = "No hay clientes disponibles (error en backend)";
+            option.textContent = "No hay clientes disponibles";
             option.disabled = true;
             select.appendChild(option);
             return;
@@ -1105,9 +1127,10 @@ function cargarModalRetiro() {
         selectCuenta.innerHTML = '<option value="">Seleccionar cuenta...</option>';
         selectCliente.innerHTML = '<option value="">Seleccionar cliente...</option>';
         
+        // CORREGIDO: Usar nombres de campos consistentes
         const ahorrosActivos = appState.ahorros.filter(a => {
-            const estado = a.estado || a.status;
-            const saldo = a.saldoActual || a.current_balance || a.balance || 0;
+            const estado = a.estado;
+            const saldo = a.saldoActual || 0;
             return estado === 'active' && saldo > 0;
         });
         
@@ -1121,15 +1144,15 @@ function cargarModalRetiro() {
         }
         
         ahorrosActivos.forEach(ahorro => {
-            const saldo = ahorro.saldoActual || ahorro.current_balance || ahorro.balance || 0;
+            const saldo = ahorro.saldoActual || 0;
             const option = document.createElement('option');
             option.value = ahorro.id;
-            option.textContent = `${ahorro.cuenta || ahorro.account_number} - ${ahorro.cliente || ahorro.customer_name} (${formatearMoneda(saldo)})`;
+            option.textContent = `${ahorro.cuenta} - ${ahorro.cliente} (${formatearMoneda(saldo)})`;
             option.dataset.saldo = saldo;
             selectCuenta.appendChild(option);
         });
         
-        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente || a.customer_name))];
+        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
         appState.clientes.forEach(cliente => {
             if (clientesConAhorro.includes(cliente.nombre)) {
                 const option = document.createElement('option');
