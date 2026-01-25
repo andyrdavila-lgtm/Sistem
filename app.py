@@ -21469,12 +21469,12 @@ def finanzas_registrar_prestamo():
             monthly_payment=monthly_payment,
             disbursement_date=disbursement_date,
             next_due_date=next_due_date,
-            payment_frequency=data.get('payment_frequency', 'mensual'),
-            late_fee_rate=float(data.get('late_fee_rate', 0.001)),
-            late_fee_frequency=data.get('late_fee_frequency', 'diario'),
-            additional_charges=float(data.get('additional_charges', 0)),
-            collateral=data.get('collateral', ''),
-            description=data.get('description', ''),
+            unidad_tiempo=data.get('payment_frequency', 'mensual'),
+            tasa_mora=float(data.get('late_fee_rate', 0.001)),
+            frecuencia_mora=data.get('late_fee_frequency', 'diario'),
+            cargos_adicionales=float(data.get('additional_charges', 0)),
+            garantia=data.get('collateral', ''),
+            descripcion=data.get('description', ''),
             status='active',
             created_by=user_id
         )
@@ -25347,6 +25347,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
