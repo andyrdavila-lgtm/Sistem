@@ -528,10 +528,83 @@ class Transaction(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
+    # CONSTRUCTOR PARA COMPATIBILIDAD CON NOMBRES ANTIGUOS
+    def __init__(self, **kwargs):
+        # Mapear nombres antiguos a nuevos
+        old_to_new = {
+            'tipo': 'transaction_type',
+            'concepto': 'concept',
+            'monto': 'amount',
+            'saldo': 'balance_after',
+            'fecha': 'transaction_date',
+            'estado': 'status'
+        }
+        
+        # Crear un nuevo diccionario con los nombres correctos
+        new_kwargs = {}
+        for key, value in kwargs.items():
+            if key in old_to_new:
+                new_key = old_to_new[key]
+                new_kwargs[new_key] = value
+            else:
+                new_kwargs[key] = value
+        
+        super().__init__(**new_kwargs)
+    
+    # Propiedades para compatibilidad hacia atrás (opcional)
+    @property
+    def tipo(self):
+        return self.transaction_type
+    
+    @tipo.setter
+    def tipo(self, value):
+        self.transaction_type = value
+    
+    @property
+    def concepto(self):
+        return self.concept
+    
+    @concepto.setter
+    def concepto(self, value):
+        self.concept = value
+    
+    @property
+    def monto(self):
+        return self.amount
+    
+    @monto.setter
+    def monto(self, value):
+        self.amount = value
+    
+    @property
+    def saldo(self):
+        return self.balance_after
+    
+    @saldo.setter
+    def saldo(self, value):
+        self.balance_after = value
+    
+    @property
+    def fecha(self):
+        return self.transaction_date
+    
+    @fecha.setter
+    def fecha(self, value):
+        self.transaction_date = value
+    
+    @property
+    def estado(self):
+        return self.status
+    
+    @estado.setter
+    def estado(self, value):
+        self.status = value
+    
+    # Relaciones
     client = db.relationship('Client', backref=db.backref('transactions', lazy=True))
     customer = db.relationship('FinanceCustomer', backref=db.backref('transactions', lazy=True))
     creator = db.relationship('User', foreign_keys=[created_by])
-
+    
 class Payment(db.Model):
     __tablename__ = 'payments'
     
@@ -741,4 +814,5 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
