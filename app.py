@@ -21226,7 +21226,7 @@ def finanzas_registrar_ahorro():
             account_number=account_number,
             account_type=data.get('tipo', 'Ahorros'),
             opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d') if data.get('fecha') else datetime.utcnow(),
-            saldo = float(data['monto'])
+            saldo = float(data['monto']),
             interest_rate=0.5,  # Tasa de interés por defecto del 0.5%
             status='active',
             created_by=user_id
@@ -25352,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
