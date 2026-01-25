@@ -21226,7 +21226,7 @@ def finanzas_registrar_ahorro():
             account_number=account_number,
             account_type=data.get('tipo', 'Ahorros'),
             opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d') if data.get('fecha') else datetime.utcnow(),
-            current_balance=float(data['monto']),
+            saldo = float(data['monto'])
             interest_rate=0.5,  # Tasa de interés por defecto del 0.5%
             status='active',
             created_by=user_id
@@ -21489,13 +21489,15 @@ def finanzas_registrar_prestamo():
         # Crear movimiento de desembolso
         movimiento = Transaction(
             client_id=client_id,
-            customer_id=data['customer_id'],
-            transaction_type='desembolso_prestamo',
-            amount=original_amount,
-            balance=nuevo_prestamo.outstanding_balance,
-            description=f"Desembolso de préstamo {loan_number}",
-            created_by=user_id
+            customer_id=loan.customer_id,
+            tipo='pago_prestamo',
+            concepto=f"Pago de préstamo {loan.loan_number}: {data.get('description', '')}",
+            monto=amount,
+            saldo=loan.outstanding_balance,
+            fecha=datetime.utcnow(),
+            estado='completed'
         )
+
         db.session.add(movimiento)
         db.session.commit()
         
@@ -25350,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
