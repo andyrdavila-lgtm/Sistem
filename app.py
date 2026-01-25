@@ -230,7 +230,7 @@ from datetime import datetime
 # Primero define Cliente
 class Cliente(db.Model):
     __tablename__ = 'clientes'
-     __table_args__ = {'extend_existing': True}
+    __table_args__ = {'extend_existing': True}
     
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -281,7 +281,7 @@ class Prestamo(db.Model):
 # Luego define Movimiento
 class Movimiento(db.Model):
     __tablename__ = 'movimientos'
-     __table_args__ = {'extend_existing': True}
+    __table_args__ = {'extend_existing': True}
     
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -25347,6 +25347,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
