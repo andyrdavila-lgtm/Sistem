@@ -1,6 +1,6 @@
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
-const FORZAR_MODO_LOCAL = true; // Cambiado a true para trabajar localmente
+const FORZAR_MODO_LOCAL = true; // Trabajar localmente por defecto
 
 // ========== ESTADO DE LA APLICACIÓN ==========
 let appState = {
@@ -117,6 +117,11 @@ function formatearMoneda(monto) {
 const ApiService = {
     async request(endpoint, method = 'GET', data = null) {
         try {
+            // Si estamos en modo local y no es un GET, usar modo local
+            if (FORZAR_MODO_LOCAL && method !== 'GET') {
+                throw new Error('Modo local activado. Operación no enviada a la API.');
+            }
+            
             // Construir URL correctamente
             const fullUrl = endpoint.startsWith('http') 
                 ? endpoint 
@@ -377,6 +382,12 @@ async function cargarDatosIniciales() {
 
 async function cargarClientes() {
     try {
+        // Si estamos en modo local, no intentar cargar desde API
+        if (FORZAR_MODO_LOCAL) {
+            logDebug('⚠️  Modo local: no se cargarán clientes desde API');
+            return;
+        }
+        
         const response = await ApiService.get(API_CONFIG.endpoints.clientes);
         if (response.success) {
             appState.clientes = (response.clientes || []).map(transformarCliente);
@@ -388,7 +399,6 @@ async function cargarClientes() {
         logDebug('❌ Error cargando clientes:', error.message);
         appState.clientes = [];
         
-        // Si es error 404, el endpoint no existe
         if (error.message.includes('404')) {
             logDebug('⚠️  Endpoint /api/finanzas/clientes no encontrado');
         }
@@ -397,6 +407,12 @@ async function cargarClientes() {
 
 async function cargarPrestamos() {
     try {
+        // Si estamos en modo local, no intentar cargar desde API
+        if (FORZAR_MODO_LOCAL) {
+            logDebug('⚠️  Modo local: no se cargarán préstamos desde API');
+            return;
+        }
+        
         const response = await ApiService.get(API_CONFIG.endpoints.prestamos);
         if (response.success) {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
@@ -416,6 +432,12 @@ async function cargarPrestamos() {
 
 async function cargarAhorros() {
     try {
+        // Si estamos en modo local, no intentar cargar desde API
+        if (FORZAR_MODO_LOCAL) {
+            logDebug('⚠️  Modo local: no se cargarán ahorros desde API');
+            return;
+        }
+        
         const response = await ApiService.get(API_CONFIG.endpoints.ahorros);
         if (response.success) {
             appState.ahorros = response.ahorros || [];
@@ -435,6 +457,12 @@ async function cargarAhorros() {
 
 async function cargarMovimientos() {
     try {
+        // Si estamos en modo local, no intentar cargar desde API
+        if (FORZAR_MODO_LOCAL) {
+            logDebug('⚠️  Modo local: no se cargarán movimientos desde API');
+            return;
+        }
+        
         const params = appState.filtros;
         const response = await ApiService.get(API_CONFIG.endpoints.movimientos, {
             fecha_inicio: params.fechaInicio,
@@ -461,6 +489,13 @@ async function cargarMovimientos() {
 
 async function actualizarDashboard() {
     try {
+        // Si estamos en modo local, no intentar cargar desde API
+        if (FORZAR_MODO_LOCAL) {
+            logDebug('⚠️  Modo local: no se cargará dashboard desde API');
+            actualizarKPI(calcularKPILocales());
+            return;
+        }
+        
         const response = await ApiService.get(API_CONFIG.endpoints.dashboard);
         if (response.success && response.data) {
             actualizarKPI(response.data);
@@ -759,27 +794,19 @@ async function registrarPrestamo() {
         if (prestamoData.tasaInteres <= 0) throw new Error('Tasa de interés inválida');
         if (prestamoData.plazo <= 0) throw new Error('Plazo inválido');
         
-        let response;
+        // SIEMPRE USAR MODO LOCAL - NO INTENTAR CONECTAR A API
+        const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
+        if (!cliente) throw new Error('Cliente no encontrado en los datos locales');
         
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
-        } else {
-            const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
-            if (!cliente) throw new Error('Cliente no encontrado en los datos locales');
-            
-            registrarPrestamoLocal(prestamoData, cliente);
-            response = { success: true, message: 'Préstamo registrado localmente' };
-        }
+        registrarPrestamoLocal(prestamoData, cliente);
         
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('prestamo');
-            await cargarPrestamos();
-            await cargarMovimientos();
-            actualizarUI();
-        } else {
-            throw new Error(response.message || 'Error registrando préstamo');
-        }
+        mostrarNotificacion('✅ Préstamo registrado localmente', 'success');
+        closeModal('prestamo');
+        
+        // Actualizar UI sin recargar desde API
+        cargarTablaPrestamos();
+        cargarTablaMovimientos();
+        actualizarUI();
         
     } catch (error) {
         logDebug('❌ Error registrando préstamo:', error);
@@ -855,24 +882,18 @@ async function registrarAhorro() {
             throw new Error(`El cliente con ID ${ahorroData.clienteId} no existe en el sistema.`);
         }
         
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
-        } else {
-            const cliente = appState.clientes.find(c => c.id == ahorroData.clienteId);
-            if (cliente) {
-                registrarAhorroLocal(ahorroData, cliente);
-            }
-            response = { success: true, message: 'Ahorro registrado localmente' };
+        // SIEMPRE USAR MODO LOCAL
+        const cliente = appState.clientes.find(c => c.id == ahorroData.clienteId);
+        if (cliente) {
+            registrarAhorroLocal(ahorroData, cliente);
         }
         
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('ahorro');
-            await cargarAhorros();
-            actualizarUI();
-        }
+        mostrarNotificacion('✅ Ahorro registrado localmente', 'success');
+        closeModal('ahorro');
+        
+        // Actualizar UI sin recargar desde API
+        cargarTablaAhorros();
+        actualizarUI();
         
     } catch (error) {
         logDebug('❌ Error registrando ahorro:', error);
@@ -926,22 +947,16 @@ async function registrarPago() {
         const prestamo = appState.prestamos.find(p => p.id == pagoData.prestamoId);
         if (!prestamo) throw new Error('Préstamo no encontrado');
         
-        let response;
+        // SIEMPRE USAR MODO LOCAL
+        registrarPagoLocal(pagoData, prestamo);
         
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarPago, pagoData);
-        } else {
-            registrarPagoLocal(pagoData, prestamo);
-            response = { success: true, message: 'Pago registrado localmente' };
-        }
+        mostrarNotificacion('✅ Pago registrado localmente', 'success');
+        closeModal('pago');
         
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('pago');
-            await cargarPrestamos();
-            await cargarMovimientos();
-            actualizarUI();
-        }
+        // Actualizar UI sin recargar desde API
+        cargarTablaPrestamos();
+        cargarTablaMovimientos();
+        actualizarUI();
         
     } catch (error) {
         logDebug('❌ Error registrando pago:', error);
@@ -1036,21 +1051,15 @@ async function registrarCliente() {
             return;
         }
         
-        let response;
+        // SIEMPRE USAR MODO LOCAL
+        registrarClienteLocal(clienteData);
         
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarCliente, clienteData);
-        } else {
-            registrarClienteLocal(clienteData);
-            response = { success: true, message: 'Cliente registrado localmente' };
-        }
+        mostrarNotificacion('✅ Cliente registrado localmente', 'success');
+        closeModal('cliente');
         
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('cliente');
-            await cargarClientes();
-            actualizarUI();
-        }
+        // Actualizar UI sin recargar desde API
+        cargarTablaClientes();
+        actualizarUI();
         
     } catch (error) {
         logDebug('❌ Error registrando cliente:', error);
@@ -1101,22 +1110,16 @@ async function retirarAhorro() {
             throw new Error(`Saldo insuficiente. Saldo disponible: ${formatearMoneda(cuenta.saldoActual)}`);
         }
         
-        let response;
+        // SIEMPRE USAR MODO LOCAL
+        retirarAhorroLocal(retiroData, cuenta);
         
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
-        } else {
-            retirarAhorroLocal(retiroData, cuenta);
-            response = { success: true, message: 'Retiro registrado localmente' };
-        }
+        mostrarNotificacion('✅ Retiro registrado localmente', 'success');
+        closeModal('retiro');
         
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('retiro');
-            await cargarAhorros();
-            await cargarMovimientos();
-            actualizarUI();
-        }
+        // Actualizar UI sin recargar desde API
+        cargarTablaAhorros();
+        cargarTablaMovimientos();
+        actualizarUI();
         
     } catch (error) {
         logDebug('❌ Error registrando retiro:', error);
@@ -1276,16 +1279,7 @@ async function cargarSelectCliente(selectId) {
         select.innerHTML = '<option value="">Seleccionar cliente...</option>';
         
         if (appState.clientes.length === 0) {
-            await cargarClientes();
-        }
-        
-        if (appState.clientes.length === 0) {
-            const option = document.createElement('option');
-            option.value = "";
-            option.textContent = "No hay clientes registrados";
-            option.disabled = true;
-            select.appendChild(option);
-            return;
+            mostrarNotificacion('No hay clientes registrados. Por favor, registre un cliente primero.', 'warning');
         }
         
         appState.clientes.forEach(cliente => {
@@ -1308,10 +1302,6 @@ async function cargarSelectPrestamosPago() {
         if (!select) return;
         
         select.innerHTML = '<option value="">Seleccionar préstamo...</option>';
-        
-        if (appState.prestamos.length === 0) {
-            await cargarPrestamos();
-        }
         
         const prestamosActivos = appState.prestamos.filter(p => 
             (p.estado === 'Al día' || p.estado === 'En mora') && 
@@ -1508,7 +1498,6 @@ function editarCliente(id) {
         return;
     }
     
-    // Por ahora, solo mostraremos un mensaje. En el futuro, se puede abrir un modal para editar.
     mostrarNotificacion(`Función de edición para cliente ${cliente.nombre} no implementada aún.`, 'info');
 }
 
@@ -1701,7 +1690,12 @@ async function inicializarApp() {
             if (userNameElement) userNameElement.textContent = window.userInfo.name || 'Usuario';
             if (userWelcomeElement) userWelcomeElement.textContent = `Bienvenido, ${window.userInfo.name || 'Usuario'}`;
             
-            await cargarDatosIniciales();
+            if (!FORZAR_MODO_LOCAL) {
+                await cargarDatosIniciales();
+            } else {
+                mostrarNotificacion('Modo local activado. Trabajando sin conexión a la API.', 'warning');
+                actualizarUI(); // Actualizar UI con datos locales vacíos
+            }
             
         } else {
             throw new Error('Usuario no autenticado');
@@ -1719,6 +1713,7 @@ async function inicializarApp() {
         
         if (FORZAR_MODO_LOCAL) {
             mostrarNotificacion('Modo local activado. Trabajando sin conexión a la API.', 'warning');
+            actualizarUI(); // Actualizar UI con datos locales vacíos
         } else {
             mostrarNotificacion('Error cargando los datos', 'error');
         }
