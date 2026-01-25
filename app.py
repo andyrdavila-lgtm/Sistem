@@ -191,6 +191,7 @@ with app.app_context():
 
 class Recipe(db.Model):
     __tablename__ = 'recipes'
+    __table_args__ = {'extend_existing': True} 
     
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
@@ -208,6 +209,8 @@ class Recipe(db.Model):
 
 class RecipeIngredient(db.Model):
     __tablename__ = 'recipe_ingredients'  # ✅ Nombre correcto: plural
+    __table_args__ = {'extend_existing': True}
+
     
     id = db.Column(db.Integer, primary_key=True)
     recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'), nullable=False)
@@ -224,28 +227,10 @@ class RecipeIngredient(db.Model):
 from app import db
 from datetime import datetime
 
-# Modelo para Loan (Préstamo)
-# Modelo para Transaction (Movimientos)
-class Transaction(db.Model):
-    __tablename__ = 'transactions'
-    
-    id = db.Column(db.Integer, primary_key=True)
-    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
-    customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
-    loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'))
-    savings_account_id = db.Column(db.Integer, db.ForeignKey('savings_accounts.id'))
-    transaction_type = db.Column(db.String(50), nullable=False)  # deposito_ahorro, retiro_ahorro, desembolso_prestamo, pago_prestamo
-    amount = db.Column(db.Numeric(15, 2), nullable=False)
-    balance = db.Column(db.Numeric(15, 2))  # Saldo después de la transacción
-    description = db.Column(db.Text)
-    payment_method = db.Column(db.String(50))
-    status = db.Column(db.String(50), default='completado')
-    created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-
 # Primero define Cliente
 class Cliente(db.Model):
     __tablename__ = 'clientes'
+     __table_args__ = {'extend_existing': True}
     
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -263,9 +248,11 @@ class Cliente(db.Model):
     prestamos = db.relationship('Prestamo', backref='cliente_rel', lazy=True)
     movimientos = db.relationship('Movimiento', backref='cliente_mov', lazy=True)
 
+# ========== MODELO TRANSACTION (Movimientos) - SOLO UNA DEFINICIÓN ==========
 # Luego define Prestamo
 class Prestamo(db.Model):
     __tablename__ = 'prestamos'
+    __table_args__ = {'extend_existing': True}
     
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -294,6 +281,7 @@ class Prestamo(db.Model):
 # Luego define Movimiento
 class Movimiento(db.Model):
     __tablename__ = 'movimientos'
+     __table_args__ = {'extend_existing': True}
     
     id = db.Column(db.Integer, primary_key=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -308,6 +296,8 @@ class Movimiento(db.Model):
     
 class InventoryHistory(db.Model):
     __tablename__ = 'inventory_history'
+    __table_args__ = {'extend_existing': True}
+
     id = db.Column(db.Integer, primary_key=True)
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     movement_type = db.Column(db.String(50), nullable=False)
@@ -25357,6 +25347,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
