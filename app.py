@@ -20979,134 +20979,50 @@ def init_finanzas_test_data():
             'message': f'Error inicializando datos: {str(e)}'
         }), 500
 
-         
-
 @app.route('/api/finanzas/clientes', methods=['GET'])
 @login_required
 def finanzas_clientes():
-    """Obtener clientes financieros - VERSIÓN CORREGIDA"""
+    """Obtener todos los clientes"""
     try:
         client_id = current_user.client_id
         
-        if not client_id:
-            return jsonify({
-                'success': False, 
-                'message': 'Usuario no tiene cliente asignado',
-                'clientes': []
-            }), 400
-
-        print(f"🔍 Buscando clientes financieros para cliente_id: {client_id}")
+        # Usar la tabla finance_customers en lugar de clientes
+        clientes = FinanceCustomer.query.filter_by(
+            client_id=client_id
+        ).order_by(FinanceCustomer.name).all()
         
-        # Verificar si la tabla existe
-        from sqlalchemy import inspect, text
-        inspector = inspect(db.engine)
-        
-        if 'finance_customers' not in inspector.get_table_names():
-            print("⚠️ Tabla finance_customers no existe")
-            return jsonify({
-                'success': True,
-                'clientes': [],
-                'message': 'Tabla de clientes financieros no configurada'
+        clientes_list = []
+        for cliente in clientes:
+            # Calcular ahorro total y préstamos activos
+            total_ahorro = sum([ahorro.balance for ahorro in cliente.savings_accounts if ahorro.status == 'active'])
+            prestamos_activos = sum([1 for prestamo in cliente.loans if prestamo.status == 'active'])
+            
+            clientes_list.append({
+                'id': cliente.id,
+                'nombre': cliente.name,
+                'identificacion': cliente.identification,
+                'telefono': cliente.phone or '',
+                'email': cliente.email or '',
+                'direccion': cliente.address or '',
+                'informacion_adicional': '',
+                'ahorro_total': total_ahorro,
+                'prestamos_activos': prestamos_activos,
+                'estado': cliente.status,
+                'fecha_registro': cliente.created_at.strftime('%Y-%m-%d') if cliente.created_at else ''
             })
-
-        # Consulta segura con manejo de errores
-        try:
-            query = text("""
-                SELECT id, name, identification, phone, email, status
-                FROM finance_customers 
-                WHERE client_id = :client_id
-                ORDER BY name
-            """)
-            
-            result = db.session.execute(query, {'client_id': client_id}).fetchall()
-            print(f"✅ Clientes encontrados: {len(result)}")
-            
-        except Exception as query_error:
-            print(f"❌ Error en consulta SQL: {str(query_error)}")
-            # Fallback a consulta básica
-            query = text("SELECT * FROM finance_customers WHERE client_id = :client_id")
-            result = db.session.execute(query, {'client_id': client_id}).fetchall()
-
-        clientes_data = []
-        for row in result:
-            try:
-                # Manejar diferentes estructuras de resultado
-                if hasattr(row, '_mapping'):
-                    row_dict = dict(row._mapping)
-                else:
-                    row_dict = {
-                        'id': row[0] if len(row) > 0 else 0,
-                        'name': row[1] if len(row) > 1 else '',
-                        'identification': row[2] if len(row) > 2 else '',
-                        'phone': row[3] if len(row) > 3 else '',
-                        'email': row[4] if len(row) > 4 else '',
-                        'status': row[5] if len(row) > 5 else 'active'
-                    }
-                
-                # Calcular estadísticas del cliente de forma segura
-                try:
-                    # Total ahorros
-                    ahorro_query = text("""
-                        SELECT SUM(current_balance) 
-                        FROM savings_accounts 
-                        WHERE customer_id = :customer_id AND status = 'active'
-                    """)
-                    total_ahorro = db.session.execute(
-                        ahorro_query, 
-                        {'customer_id': row_dict['id']}
-                    ).scalar() or 0
-                    
-                    # Préstamos activos
-                    prestamos_query = text("""
-                        SELECT COUNT(*) 
-                        FROM loans 
-                        WHERE customer_id = :customer_id 
-                        AND status IN ('active', 'Al día', 'En mora')
-                    """)
-                    prestamos_activos = db.session.execute(
-                        prestamos_query, 
-                        {'customer_id': row_dict['id']}
-                    ).scalar() or 0
-                    
-                except Exception as stats_error:
-                    print(f"⚠️ Error calculando estadísticas: {str(stats_error)}")
-                    total_ahorro = 0
-                    prestamos_activos = 0
-                
-                cliente_info = {
-                    'id': row_dict.get('id', 0),
-                    'nombre': row_dict.get('name', 'Sin nombre'),
-                    'identificacion': row_dict.get('identification', ''),
-                    'telefono': row_dict.get('phone', ''),
-                    'email': row_dict.get('email', ''),
-                    'ahorroTotal': float(total_ahorro),
-                    'prestamosActivos': prestamos_activos,
-                    'estado': row_dict.get('status', 'active')
-                }
-                clientes_data.append(cliente_info)
-                
-            except Exception as row_error:
-                print(f"❌ Error procesando fila de cliente: {str(row_error)}")
-                continue
-        
-        print(f"✅ {len(clientes_data)} clientes procesados exitosamente")
         
         return jsonify({
             'success': True,
-            'clientes': clientes_data,
-            'total': len(clientes_data)
+            'clientes': clientes_list
         })
         
     except Exception as e:
-        print(f"❌ Error crítico en finanzas_clientes: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        print(f"❌ Error obteniendo clientes: {str(e)}")
         return jsonify({
-            'success': False, 
-            'message': f'Error interno del servidor: {str(e)}',
-            'clientes': []  # Siempre retornar array vacío en caso de error
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
         }), 500
-
+        
 @app.route('/api/finanzas/proximos-vencimientos', methods=['GET'])
 @login_required
 def finanzas_proximos_vencimientos():
@@ -25284,6 +25200,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
