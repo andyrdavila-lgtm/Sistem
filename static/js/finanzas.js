@@ -380,7 +380,7 @@ async function cargarClientes() {
         const response = await ApiService.get(API_CONFIG.endpoints.clientes);
         if (response.success) {
             appState.clientes = (response.clientes || []).map(transformarCliente);
-            logDebug(`✅ Clientes cargados: ${appState.clientes.length}`);
+            logDebug(`✅ Clientes cargados: ${appState.clientes.length}`, appState.clientes);
         } else {
             throw new Error(response.message || 'Error en respuesta del servidor');
         }
@@ -744,7 +744,17 @@ async function registrarPrestamo() {
         
         logDebug('📤 Registrando préstamo:', prestamoData);
         
-        if (!prestamoData.clienteId) throw new Error('Seleccione un cliente');
+        // VALIDACIÓN CRÍTICA: Verificar que el cliente exista
+        if (!prestamoData.clienteId || prestamoData.clienteId <= 0) {
+            throw new Error('Seleccione un cliente válido');
+        }
+        
+        // Verificar si el cliente existe en la lista local
+        const clienteExiste = appState.clientes.some(c => c.id === prestamoData.clienteId);
+        if (!clienteExiste) {
+            throw new Error(`El cliente con ID ${prestamoData.clienteId} no existe en el sistema. Por favor, seleccione un cliente válido de la lista.`);
+        }
+        
         if (prestamoData.monto <= 0) throw new Error('Monto inválido');
         if (prestamoData.tasaInteres <= 0) throw new Error('Tasa de interés inválida');
         if (prestamoData.plazo <= 0) throw new Error('Plazo inválido');
@@ -755,7 +765,7 @@ async function registrarPrestamo() {
             response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
         } else {
             const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
-            if (!cliente) throw new Error('Cliente no encontrado');
+            if (!cliente) throw new Error('Cliente no encontrado en los datos locales');
             
             registrarPrestamoLocal(prestamoData, cliente);
             response = { success: true, message: 'Préstamo registrado localmente' };
@@ -834,6 +844,16 @@ async function registrarAhorro() {
             tipo: document.getElementById('ahorro-tipo').value,
             descripcion: document.getElementById('ahorro-descripcion').value
         };
+        
+        // Validar que el cliente exista
+        if (!ahorroData.clienteId || ahorroData.clienteId <= 0) {
+            throw new Error('Seleccione un cliente válido');
+        }
+        
+        const clienteExiste = appState.clientes.some(c => c.id === ahorroData.clienteId);
+        if (!clienteExiste) {
+            throw new Error(`El cliente con ID ${ahorroData.clienteId} no existe en el sistema.`);
+        }
         
         let response;
         
@@ -1180,31 +1200,36 @@ function formatearTipoMovimiento(tipo) {
 }
 
 // ========== MODALES ==========
-function openModal(tipo) {
-    const modal = document.getElementById(`${tipo}Modal`);
-    if (modal) {
-        modal.style.display = 'flex';
-        
-        switch(tipo) {
-            case 'prestamo':
-                calcularCuota();
-                cargarSelectCliente('prestamo-cliente');
-                break;
-            case 'ahorro':
-                cargarSelectCliente('ahorro-cliente');
-                break;
-            case 'pago':
-                cargarSelectPrestamosPago();
-                break;
-            case 'retiro':
-                cargarModalRetiro();
-                break;
+async function openModal(tipo) {
+    try {
+        const modal = document.getElementById(`${tipo}Modal`);
+        if (modal) {
+            modal.style.display = 'flex';
+            
+            switch(tipo) {
+                case 'prestamo':
+                    calcularCuota();
+                    await cargarSelectCliente('prestamo-cliente');
+                    break;
+                case 'ahorro':
+                    await cargarSelectCliente('ahorro-cliente');
+                    break;
+                case 'pago':
+                    await cargarSelectPrestamosPago();
+                    break;
+                case 'retiro':
+                    cargarModalRetiro();
+                    break;
+            }
+            
+            const fechaInput = modal.querySelector('input[type="date"]');
+            if (fechaInput && !fechaInput.value) {
+                fechaInput.value = new Date().toISOString().split('T')[0];
+            }
         }
-        
-        const fechaInput = modal.querySelector('input[type="date"]');
-        if (fechaInput && !fechaInput.value) {
-            fechaInput.value = new Date().toISOString().split('T')[0];
-        }
+    } catch (error) {
+        logDebug(`❌ Error abriendo modal ${tipo}:`, error);
+        mostrarNotificacion(`Error al abrir el formulario: ${error.message}`, 'error');
     }
 }
 
@@ -1244,81 +1269,124 @@ function calcularCuota() {
 
 // ========== SELECTS DINÁMICOS ==========
 async function cargarSelectCliente(selectId) {
-    const select = document.getElementById(selectId);
-    if (!select) return;
-    
-    select.innerHTML = '<option value="">Seleccionar cliente...</option>';
-    
-    if (appState.clientes.length === 0) {
-        await cargarClientes();
+    try {
+        const select = document.getElementById(selectId);
+        if (!select) return;
+        
+        select.innerHTML = '<option value="">Seleccionar cliente...</option>';
+        
+        if (appState.clientes.length === 0) {
+            await cargarClientes();
+        }
+        
+        if (appState.clientes.length === 0) {
+            const option = document.createElement('option');
+            option.value = "";
+            option.textContent = "No hay clientes registrados";
+            option.disabled = true;
+            select.appendChild(option);
+            return;
+        }
+        
+        appState.clientes.forEach(cliente => {
+            const option = document.createElement('option');
+            option.value = cliente.id;
+            option.textContent = `${cliente.nombre} (ID: ${cliente.id}, ${cliente.identificacion})`;
+            select.appendChild(option);
+        });
+        
+        logDebug(`✅ Select ${selectId} cargado con ${appState.clientes.length} clientes`);
+    } catch (error) {
+        logDebug(`❌ Error cargando select ${selectId}:`, error);
+        throw error;
     }
-    
-    appState.clientes.forEach(cliente => {
-        const option = document.createElement('option');
-        option.value = cliente.id;
-        option.textContent = `${cliente.nombre} (${cliente.identificacion})`;
-        select.appendChild(option);
-    });
 }
 
 async function cargarSelectPrestamosPago() {
-    const select = document.getElementById('pago-prestamo');
-    if (!select) return;
-    
-    select.innerHTML = '<option value="">Seleccionar préstamo...</option>';
-    
-    const prestamosActivos = appState.prestamos.filter(p => 
-        (p.estado === 'Al día' || p.estado === 'En mora') && 
-        p.saldoPendiente > 0
-    );
-    
-    if (prestamosActivos.length === 0) {
-        const option = document.createElement('option');
-        option.value = "";
-        option.textContent = "No hay préstamos activos";
-        option.disabled = true;
-        select.appendChild(option);
-        return;
+    try {
+        const select = document.getElementById('pago-prestamo');
+        if (!select) return;
+        
+        select.innerHTML = '<option value="">Seleccionar préstamo...</option>';
+        
+        if (appState.prestamos.length === 0) {
+            await cargarPrestamos();
+        }
+        
+        const prestamosActivos = appState.prestamos.filter(p => 
+            (p.estado === 'Al día' || p.estado === 'En mora') && 
+            p.saldoPendiente > 0
+        );
+        
+        if (prestamosActivos.length === 0) {
+            const option = document.createElement('option');
+            option.value = "";
+            option.textContent = "No hay préstamos activos";
+            option.disabled = true;
+            select.appendChild(option);
+            return;
+        }
+        
+        prestamosActivos.forEach(prestamo => {
+            const option = document.createElement('option');
+            option.value = prestamo.id;
+            option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Saldo: ${formatearMoneda(prestamo.saldoPendiente)})`;
+            select.appendChild(option);
+        });
+        
+        logDebug(`✅ Select de préstamos para pago cargado con ${prestamosActivos.length} opciones`);
+    } catch (error) {
+        logDebug('❌ Error cargando select de préstamos para pago:', error);
+        throw error;
     }
-    
-    prestamosActivos.forEach(prestamo => {
-        const option = document.createElement('option');
-        option.value = prestamo.id;
-        option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Saldo: ${formatearMoneda(prestamo.saldoPendiente)})`;
-        select.appendChild(option);
-    });
 }
 
 function cargarModalRetiro() {
-    const selectCuenta = document.getElementById('retiro-cuenta');
-    const selectCliente = document.getElementById('retiro-cliente');
-    
-    if (!selectCuenta || !selectCliente) return;
-    
-    selectCuenta.innerHTML = '<option value="">Seleccionar cuenta...</option>';
-    selectCliente.innerHTML = '<option value="">Seleccionar cliente...</option>';
-    
-    const ahorrosActivos = appState.ahorros.filter(a => 
-        a.estado === 'active' && a.saldoActual > 0
-    );
-    
-    ahorrosActivos.forEach(ahorro => {
-        const option = document.createElement('option');
-        option.value = ahorro.id;
-        option.textContent = `${ahorro.cuenta} - ${ahorro.cliente} (${formatearMoneda(ahorro.saldoActual)})`;
-        option.dataset.saldo = ahorro.saldoActual;
-        selectCuenta.appendChild(option);
-    });
-    
-    const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
-    appState.clientes.forEach(cliente => {
-        if (clientesConAhorro.includes(cliente.nombre)) {
+    try {
+        const selectCuenta = document.getElementById('retiro-cuenta');
+        const selectCliente = document.getElementById('retiro-cliente');
+        
+        if (!selectCuenta || !selectCliente) return;
+        
+        selectCuenta.innerHTML = '<option value="">Seleccionar cuenta...</option>';
+        selectCliente.innerHTML = '<option value="">Seleccionar cliente...</option>';
+        
+        const ahorrosActivos = appState.ahorros.filter(a => 
+            a.estado === 'active' && a.saldoActual > 0
+        );
+        
+        if (ahorrosActivos.length === 0) {
             const option = document.createElement('option');
-            option.value = cliente.id;
-            option.textContent = `${cliente.nombre} (${cliente.identificacion})`;
-            selectCliente.appendChild(option);
+            option.value = "";
+            option.textContent = "No hay cuentas de ahorro activas";
+            option.disabled = true;
+            selectCuenta.appendChild(option);
+            return;
         }
-    });
+        
+        ahorrosActivos.forEach(ahorro => {
+            const option = document.createElement('option');
+            option.value = ahorro.id;
+            option.textContent = `${ahorro.cuenta} - ${ahorro.cliente} (${formatearMoneda(ahorro.saldoActual)})`;
+            option.dataset.saldo = ahorro.saldoActual;
+            selectCuenta.appendChild(option);
+        });
+        
+        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
+        appState.clientes.forEach(cliente => {
+            if (clientesConAhorro.includes(cliente.nombre)) {
+                const option = document.createElement('option');
+                option.value = cliente.id;
+                option.textContent = `${cliente.nombre} (${cliente.identificacion})`;
+                selectCliente.appendChild(option);
+            }
+        });
+        
+        logDebug(`✅ Modal de retiro cargado con ${ahorrosActivos.length} cuentas activas`);
+    } catch (error) {
+        logDebug('❌ Error cargando modal de retiro:', error);
+        throw error;
+    }
 }
 
 // ========== FILTROS ==========
@@ -1414,7 +1482,10 @@ async function cargarDatosTab(tabId) {
 // ========== FUNCIONES DE VISTA ==========
 function verDetalleCliente(id) {
     const cliente = appState.clientes.find(c => c.id == id);
-    if (!cliente) return;
+    if (!cliente) {
+        mostrarNotificacion('Cliente no encontrado', 'error');
+        return;
+    }
     
     const mensaje = `
         👤 Cliente: ${cliente.nombre}
@@ -1432,7 +1503,10 @@ function verDetalleCliente(id) {
 
 function verDetallePrestamo(id) {
     const prestamo = appState.prestamos.find(p => p.id == id);
-    if (!prestamo) return;
+    if (!prestamo) {
+        mostrarNotificacion('Préstamo no encontrado', 'error');
+        return;
+    }
     
     actualizarEstadoPorMora(prestamo);
     
