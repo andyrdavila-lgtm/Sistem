@@ -225,35 +225,6 @@ from app import db
 from datetime import datetime
 
 # Modelo para Loan (Préstamo)
-class Loan(db.Model):
-    __tablename__ = 'loans'
-    
-    id = db.Column(db.Integer, primary_key=True)
-    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
-    customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
-    loan_number = db.Column(db.String(50), unique=True, nullable=False)
-    original_amount = db.Column(db.Numeric(15, 2), nullable=False)
-    outstanding_balance = db.Column(db.Numeric(15, 2), nullable=False)
-    interest_rate = db.Column(db.Numeric(5, 2), nullable=False)
-    term_months = db.Column(db.Integer, nullable=False)
-    monthly_payment = db.Column(db.Numeric(15, 2), nullable=False)
-    disbursement_date = db.Column(db.Date, nullable=False)
-    next_due_date = db.Column(db.Date)
-    last_payment_date = db.Column(db.Date)
-    payments_made = db.Column(db.Integer, default=0)
-    payment_frequency = db.Column(db.String(20), default='mensual')  # diario, semanal, mensual, etc.
-    late_fee_rate = db.Column(db.Numeric(5, 4), default=0.001)  # Tasa de mora diaria
-    late_fee_frequency = db.Column(db.String(20), default='diario')
-    accumulated_late_interest = db.Column(db.Numeric(15, 2), default=0)
-    days_late = db.Column(db.Integer, default=0)
-    additional_charges = db.Column(db.Numeric(15, 2), default=0)
-    collateral = db.Column(db.Text)
-    description = db.Column(db.Text)
-    status = db.Column(db.String(50), default='active')  # active, Al día, En mora, Pagado, Cancelado
-    created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
 # Modelo para Transaction (Movimientos)
 class Transaction(db.Model):
     __tablename__ = 'transactions'
@@ -25386,6 +25357,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
