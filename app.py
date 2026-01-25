@@ -21286,7 +21286,7 @@ def finanzas_registrar_pago():
                 }), 400
         
         # Verificar que el préstamo exista
-        loan = Loan.query.filter_by(
+        loan = nuevo_prestamo.query.filter_by(
             id=data['loan_id'],
             client_id=client_id
         ).first()
@@ -21298,7 +21298,7 @@ def finanzas_registrar_pago():
             }), 404
         
         # Verificar que el préstamo esté activo
-        if loan.status not in ['active', 'Al día', 'En mora']:
+        if nuevo_prestamo.status not in ['active', 'Al día', 'En mora']:
             return jsonify({
                 'success': False, 
                 'message': 'El préstamo no está activo'
@@ -21309,59 +21309,59 @@ def finanzas_registrar_pago():
         # Verificar que el monto no exceda el saldo pendiente + intereses de mora
         # Calcular intereses de mora si aplica
         days_late = 0
-        if loan.next_due_date and loan.next_due_date < datetime.utcnow().date():
-            days_late = (datetime.utcnow().date() - loan.next_due_date).days
+        if nuevo_prestamo.next_due_date and nuevo_prestamo.next_due_date < datetime.utcnow().date():
+            days_late = (datetime.utcnow().date() - nuevo_prestamo.next_due_date).days
             days_late = max(0, days_late - 5)  # Restar días de gracia
         
         late_interest = 0
         if days_late > 0:
-            late_interest = loan.outstanding_balance * loan.late_fee_rate * days_late
+            late_interest = nuevo_prestamo.outstanding_balance * nuevo_prestamo.late_fee_rate * days_late
         
-        total_due = loan.outstanding_balance + late_interest
+        total_due = nuevo_prestamo.outstanding_balance + late_interest
         
         if amount > total_due:
             amount = total_due  # Aceptar el pago completo
         
         # Actualizar saldo del préstamo
-        principal_payment = min(amount, loan.outstanding_balance)
+        principal_payment = min(amount, nuevo_prestamo.outstanding_balance)
         interest_payment = amount - principal_payment
         
-        loan.outstanding_balance -= principal_payment
-        loan.payments_made = loan.payments_made + 1 if loan.payments_made else 1
-        loan.last_payment_date = datetime.utcnow()
+        nuevo_prestamo.outstanding_balance -= principal_payment
+        nuevo_prestamo.payments_made = nuevo_prestamo.payments_made + 1 if nuevo_prestamo.payments_made else 1
+        nuevo_prestamo.last_payment_date = datetime.utcnow()
         
         # Actualizar próxima fecha de vencimiento basada en la frecuencia
-        if loan.payment_frequency == 'diario':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=1)
-        elif loan.payment_frequency == 'semanal':
-            loan.next_due_date = loan.last_payment_date + timedelta(weeks=1)
-        elif loan.payment_frequency == 'bimestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=60)
-        elif loan.payment_frequency == 'trimestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=90)
-        elif loan.payment_frequency == 'semestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=180)
-        elif loan.payment_frequency == 'anual':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=365)
+        if nuevo_prestamo.payment_frequency == 'diario':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=1)
+        elif nuevo_prestamo.payment_frequency == 'semanal':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(weeks=1)
+        elif nuevo_prestamo.payment_frequency == 'bimestral':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=60)
+        elif nuevo_prestamo.payment_frequency == 'trimestral':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=90)
+        elif nuevo_prestamo.payment_frequency == 'semestral':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=180)
+        elif nuevo_prestamo.payment_frequency == 'anual':
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=365)
         else:  # mensual
-            loan.next_due_date = loan.last_payment_date + timedelta(days=30)
+            nuevo_prestamo.next_due_date = nuevo_prestamo.last_payment_date + timedelta(days=30)
         
         # Actualizar estado si el préstamo está pagado
-        if loan.outstanding_balance <= 0:
-            loan.status = 'Pagado'
-            loan.next_due_date = None
+        if nuevo_prestamo.outstanding_balance <= 0:
+            nuevo_prestamo.status = 'Pagado'
+            nuevo_prestamo.next_due_date = None
         
         db.session.add(loan)
         
         # Crear movimiento de pago
         movimiento = Transaction(
             client_id=client_id,
-            customer_id=loan.customer_id,
-            loan_id=loan.id,
+            customer_id=nuevo_prestamo.customer_id,
+            loan_id=nuevo_prestamo.id,
             transaction_type='pago_prestamo',
             amount=amount,
-            balance=loan.outstanding_balance,
-            description=f"Pago de préstamo {loan.loan_number}: {data.get('description', '')}",
+            balance=nuevo_prestamo.outstanding_balance,
+            description=f"Pago de préstamo {nuevo_prestamo.loan_number}: {data.get('description', '')}",
             payment_method=data.get('method', 'Efectivo'),
             created_by=user_id
         )
@@ -21371,7 +21371,7 @@ def finanzas_registrar_pago():
         return jsonify({
             'success': True,
             'message': 'Pago registrado correctamente',
-            'new_balance': loan.outstanding_balance,
+            'new_balance': nuevo_prestamo.outstanding_balance,
             'payment_id': movimiento.id
         })
         
@@ -21421,7 +21421,7 @@ def finanzas_registrar_prestamo():
             }), 404
         
         # Generar número de préstamo
-        loan_count = Loan.query.filter_by(client_id=client_id).count()
+        loan_count = nuevo_prestamo.query.filter_by(client_id=client_id).count()
         loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
         
         # Calcular fecha de primer vencimiento
@@ -21489,11 +21489,11 @@ def finanzas_registrar_prestamo():
         # Crear movimiento de desembolso
         movimiento = Transaction(
             client_id=client_id,
-            customer_id=loan.customer_id,
+            customer_id=nuevo_prestamo.customer_id,
             tipo='pago_prestamo',
-            concepto=f"Pago de préstamo {loan.loan_number}: {data.get('description', '')}",
+            concepto=f"Pago de préstamo {nuevo_prestamo.loan_number}: {data.get('description', '')}",
             monto=amount,
-            saldo=loan.outstanding_balance,
+            saldo=nuevo_prestamo.outstanding_balance,
             fecha=datetime.utcnow(),
             estado='completed'
         )
@@ -21550,12 +21550,12 @@ def finanzas_prestamos_activos():
         client_id = current_user.client_id
         
         # Solo préstamos que están activos y no pagados completamente
-        prestamos = Loan.query.filter_by(
+        prestamos = nuevo_prestamo.query.filter_by(
             client_id=client_id
         ).filter(
-            Loan.status.in_(['Al día', 'En mora', 'active'])
+            nuevo_prestamo.status.in_(['Al día', 'En mora', 'active'])
         ).filter(
-            Loan.outstanding_balance > 0
+            nuevo_prestamo.outstanding_balance > 0
         ).all()
         
         prestamos_data = []
@@ -25352,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
