@@ -1,6 +1,6 @@
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
-const FORZAR_MODO_LOCAL = false; // Cambiar a true solo para desarrollo sin backend
+const FORZAR_MODO_LOCAL = false;
 
 // ========== ESTADO DE LA APLICACIÓN ==========
 let appState = {
@@ -22,27 +22,27 @@ let appState = {
     sessionToken: null
 };
 
-// ========== CONFIGURACIÓN DE API ==========
+// ========== CONFIGURACIÓN DE API CORREGIDA ==========
 const API_CONFIG = {
-    baseUrl: '/api/finanzas',
+    baseUrl: '',  // CAMBIO IMPORTANTE: vacío porque Flask ya tiene el prefijo
     endpoints: {
-        dashboard: '/dashboard',
-        movimientos: '/movimientos',
-        ahorros: '/ahorros',
-        prestamos: '/prestamos',
-        prestamosActivos: '/prestamos/activos',
-        clientes: '/clientes',
-        registrarAhorro: '/ahorros/registrar',
-        registrarPrestamo: '/prestamos/registrar',
-        registrarPago: '/pagos/registrar',
-        registrarCliente: '/clientes/registrar',
-        proximosVencimientos: '/proximos-vencimientos',
-        userInfo: '/user-info',
-        retirarAhorro: '/ahorros/retirar',
-        registrarRetiro: '/retiros/registrar',
+        dashboard: '/api/finanzas/dashboard',  // RUTAS COMPLETAS
+        movimientos: '/api/finanzas/movimientos',
+        ahorros: '/api/finanzas/ahorros',
+        prestamos: '/api/finanzas/prestamos',
+        prestamosActivos: '/api/finanzas/prestamos/activos',
+        clientes: '/api/finanzas/clientes',
+        registrarAhorro: '/api/finanzas/ahorros/registrar',
+        registrarPrestamo: '/api/finanzas/prestamos/registrar',
+        registrarPago: '/api/finanzas/pagos/registrar',
+        registrarCliente: '/api/finanzas/clientes/registrar',
+        proximosVencimientos: '/api/finanzas/proximos-vencimientos',
+        userInfo: '/api/finanzas/user-info',
+        retirarAhorro: '/api/finanzas/ahorros/retirar',
+        registrarRetiro: '/api/finanzas/retiros/registrar',
         login: '/auth/login',
         logout: '/auth/logout',
-        syncData: '/sync-data'
+        syncData: '/api/finanzas/sync-data'
     }
 };
 
@@ -113,11 +113,15 @@ function formatearMoneda(monto) {
     }).format(monto || 0);
 }
 
-// ========== SERVICIO API ==========
+// ========== SERVICIO API CORREGIDO ==========
 const ApiService = {
     async request(endpoint, method = 'GET', data = null) {
         try {
-            const url = `${API_CONFIG.baseUrl}${endpoint}`;
+            // CORRECCIÓN: Usar endpoint directamente (ya incluye ruta completa)
+            const url = endpoint.startsWith('http') ? endpoint : `${window.location.origin}${endpoint}`;
+            
+            logDebug(`🌐 URL completa: ${url}`);
+            
             const options = {
                 method,
                 headers: this.getAuthHeaders(),
@@ -135,15 +139,13 @@ const ApiService = {
             if (!response.ok) {
                 let errorMessage = `Error ${response.status}: ${response.statusText}`;
                 try {
-                    const errorData = await response.json();
-                    errorMessage = errorData.message || errorData.error || errorMessage;
-                } catch {
-                    const text = await response.text();
-                    if (text.includes('<!doctype html>')) {
-                        errorMessage = 'Error interno del servidor';
-                    } else {
-                        errorMessage = text.substring(0, 200) || errorMessage;
+                    const responseText = await response.text();
+                    if (responseText) {
+                        const errorData = JSON.parse(responseText);
+                        errorMessage = errorData.message || errorData.error || errorMessage;
                     }
+                } catch {
+                    // Ignorar error de parseo
                 }
                 throw new Error(errorMessage);
             }
@@ -158,11 +160,15 @@ const ApiService = {
     },
 
     async get(endpoint, params = {}) {
-        const url = new URL(`${API_CONFIG.baseUrl}${endpoint}`, window.location.origin);
-        Object.keys(params).forEach(key => {
-            if (params[key]) url.searchParams.append(key, params[key]);
-        });
-        return this.request(url.pathname + url.search, 'GET');
+        let url = endpoint;
+        if (Object.keys(params).length > 0) {
+            const urlObj = new URL(url, window.location.origin);
+            Object.keys(params).forEach(key => {
+                if (params[key]) urlObj.searchParams.append(key, params[key]);
+            });
+            url = urlObj.pathname + urlObj.search;
+        }
+        return this.request(url, 'GET');
     },
 
     async post(endpoint, data) {
@@ -189,7 +195,6 @@ const ApiService = {
 // ========== TRANSFORMACIÓN DE DATOS ==========
 function transformarPrestamo(prestamo) {
     try {
-        // Si ya está en formato frontend, retornar
         if (prestamo.prestamo && prestamo.cliente) {
             return prestamo;
         }
@@ -219,7 +224,6 @@ function transformarPrestamo(prestamo) {
             createdAt: prestamo.created_at
         };
         
-        // Validar datos críticos
         if (!transformado.plazoTotal || transformado.plazoTotal <= 0) {
             transformado.plazoTotal = 12;
         }
@@ -306,23 +310,30 @@ function actualizarEstadoPorMora(prestamo) {
         prestamo.estado = 'En mora';
         prestamo.diasMora = diasMora;
         prestamo.interesMoraAcumulado = calcularInteresMora(prestamo);
+        logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días`);
     } else if (prestamo.estado === 'En mora' && diasMora <= 0) {
         prestamo.estado = 'Al día';
         prestamo.diasMora = 0;
         prestamo.interesMoraAcumulado = 0;
+        logDebug(`✅ Préstamo ${prestamo.prestamo} regularizado`);
     }
     
     return prestamo;
 }
 
+// ========== FUNCIÓN FALTANTE AÑADIDA ==========
 function aplicarActualizacionMora() {
     if (!CONFIG_MORA.calcularMoraAutomatica) return;
+    
+    logDebug('🔄 Aplicando actualización de mora...');
     
     appState.prestamos.forEach(prestamo => {
         if (prestamo.estado !== 'Pagado' && prestamo.saldoPendiente > 0) {
             actualizarEstadoPorMora(prestamo);
         }
     });
+    
+    logDebug('✅ Actualización de mora completada');
 }
 
 // ========== GESTIÓN DE DATOS ==========
@@ -334,6 +345,7 @@ async function cargarDatosIniciales() {
             throw new Error('Usuario no autenticado');
         }
         
+        // Cargar datos en paralelo
         await Promise.all([
             cargarClientes(),
             cargarPrestamos(),
@@ -341,7 +353,10 @@ async function cargarDatosIniciales() {
             cargarMovimientos()
         ]);
         
+        // Aplicar cálculos de mora
         aplicarActualizacionMora();
+        
+        // Actualizar dashboard
         await actualizarDashboard();
         
         logDebug('✅ Datos cargados exitosamente');
@@ -365,10 +380,17 @@ async function cargarClientes() {
         if (response.success) {
             appState.clientes = (response.clientes || []).map(transformarCliente);
             logDebug(`✅ Clientes cargados: ${appState.clientes.length}`);
+        } else {
+            throw new Error(response.message || 'Error en respuesta del servidor');
         }
     } catch (error) {
-        logDebug('❌ Error cargando clientes:', error);
+        logDebug('❌ Error cargando clientes:', error.message);
         appState.clientes = [];
+        
+        // Si es error 404, el endpoint no existe
+        if (error.message.includes('404')) {
+            logDebug('⚠️  Endpoint /api/finanzas/clientes no encontrado');
+        }
     }
 }
 
@@ -378,10 +400,16 @@ async function cargarPrestamos() {
         if (response.success) {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
             logDebug(`✅ Préstamos cargados: ${appState.prestamos.length}`);
+        } else {
+            throw new Error(response.message || 'Error en respuesta del servidor');
         }
     } catch (error) {
-        logDebug('❌ Error cargando préstamos:', error);
+        logDebug('❌ Error cargando préstamos:', error.message);
         appState.prestamos = [];
+        
+        if (error.message.includes('404')) {
+            logDebug('⚠️  Endpoint /api/finanzas/prestamos no encontrado');
+        }
     }
 }
 
@@ -391,10 +419,16 @@ async function cargarAhorros() {
         if (response.success) {
             appState.ahorros = response.ahorros || [];
             logDebug(`✅ Ahorros cargados: ${appState.ahorros.length}`);
+        } else {
+            throw new Error(response.message || 'Error en respuesta del servidor');
         }
     } catch (error) {
-        logDebug('❌ Error cargando ahorros:', error);
+        logDebug('❌ Error cargando ahorros:', error.message);
         appState.ahorros = [];
+        
+        if (error.message.includes('404')) {
+            logDebug('⚠️  Endpoint /api/finanzas/ahorros no encontrado');
+        }
     }
 }
 
@@ -411,10 +445,16 @@ async function cargarMovimientos() {
         if (response.success) {
             appState.movimientos = response.movimientos || [];
             logDebug(`✅ Movimientos cargados: ${appState.movimientos.length}`);
+        } else {
+            throw new Error(response.message || 'Error en respuesta del servidor');
         }
     } catch (error) {
-        logDebug('❌ Error cargando movimientos:', error);
+        logDebug('❌ Error cargando movimientos:', error.message);
         appState.movimientos = [];
+        
+        if (error.message.includes('404')) {
+            logDebug('⚠️  Endpoint /api/finanzas/movimientos no encontrado');
+        }
     }
 }
 
@@ -427,8 +467,12 @@ async function actualizarDashboard() {
             actualizarKPI(calcularKPILocales());
         }
     } catch (error) {
-        logDebug('❌ Error cargando dashboard:', error);
+        logDebug('❌ Error cargando dashboard:', error.message);
         actualizarKPI(calcularKPILocales());
+        
+        if (error.message.includes('404')) {
+            logDebug('⚠️  Endpoint /api/finanzas/dashboard no encontrado');
+        }
     }
 }
 
@@ -512,7 +556,7 @@ function actualizarTimestamp() {
     }
 }
 
-// ========== TABLAS ==========
+// ========== TABLAS (MANTENER COMO ESTÁN) ==========
 function cargarTablaMovimientos() {
     const tbody = document.getElementById('movimientos-body');
     const counter = document.getElementById('movimientos-counter');
@@ -674,7 +718,7 @@ function cargarTablaClientes() {
     `).join('');
 }
 
-// ========== FUNCIONES PRINCIPALES ==========
+// ========== FUNCIONES PRINCIPALES (MANTENER) ==========
 async function registrarPrestamo() {
     try {
         const form = document.getElementById('prestamoForm');
@@ -699,7 +743,6 @@ async function registrarPrestamo() {
         
         logDebug('📤 Registrando préstamo:', prestamoData);
         
-        // Validaciones
         if (!prestamoData.clienteId) throw new Error('Seleccione un cliente');
         if (prestamoData.monto <= 0) throw new Error('Monto inválido');
         if (prestamoData.tasaInteres <= 0) throw new Error('Tasa de interés inválida');
@@ -897,7 +940,6 @@ function registrarPagoLocal(pagoData, prestamo) {
     
     let montoAplicadoCapital = Math.min(restante, prestamo.saldoPendiente);
     
-    // Aplicar pagos
     prestamo.interesMoraAcumulado -= montoAplicadoMora;
     prestamo.cargosAdicionales -= montoAplicadoCargos;
     prestamo.saldoPendiente -= montoAplicadoCapital;
@@ -911,7 +953,6 @@ function registrarPagoLocal(pagoData, prestamo) {
         prestamo.cargosAdicionales = Math.max(0, prestamo.cargosAdicionales);
     }
     
-    // Actualizar estado
     if (prestamo.saldoPendiente <= 0) {
         prestamo.estado = 'Pagado';
         prestamo.interesMoraAcumulado = 0;
@@ -925,7 +966,6 @@ function registrarPagoLocal(pagoData, prestamo) {
         prestamo.unidadTiempo
     );
     
-    // Registrar movimiento
     let concepto = `Pago de préstamo ${prestamo.prestamo}`;
     if (montoAplicadoMora > 0) concepto += ' (incl. mora)';
     if (montoAplicadoCargos > 0) concepto += ' (incl. cargos)';
@@ -1082,7 +1122,6 @@ function retirarAhorroLocal(retiroData, cuenta) {
         estado: 'completed'
     });
     
-    // Registrar retiro
     if (!appState.retiros) appState.retiros = [];
     
     appState.retiros.push({
@@ -1270,7 +1309,6 @@ function cargarModalRetiro() {
         selectCuenta.appendChild(option);
     });
     
-    // Clientes con ahorros
     const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
     appState.clientes.forEach(cliente => {
         if (clientesConAhorro.includes(cliente.nombre)) {
@@ -1603,7 +1641,6 @@ async function inicializarApp() {
 }
 
 function configurarEventListeners() {
-    // Filtros
     const filterFechaInicio = document.getElementById('filter-fecha-inicio');
     const filterFechaFin = document.getElementById('filter-fecha-fin');
     const filterTipo = document.getElementById('filter-tipo');
@@ -1616,14 +1653,12 @@ function configurarEventListeners() {
     if (filterEstado) filterEstado.addEventListener('change', aplicarFiltros);
     if (clearFilters) clearFilters.addEventListener('click', limpiarFiltros);
     
-    // Pestañas
     document.querySelectorAll('.content-tab').forEach(tab => {
         tab.addEventListener('click', function() {
             cambiarTabContenido(this.dataset.tab);
         });
     });
     
-    // Calculadora
     const prestamoInputs = ['prestamo-monto', 'prestamo-tasa', 'prestamo-plazo'];
     prestamoInputs.forEach(id => {
         const input = document.getElementById(id);
@@ -1633,11 +1668,9 @@ function configurarEventListeners() {
     const prestamoUnidadTiempo = document.getElementById('prestamo-unidad-tiempo');
     if (prestamoUnidadTiempo) prestamoUnidadTiempo.addEventListener('change', calcularCuota);
     
-    // Sincronizar
     const sincronizarBtn = document.getElementById('sincronizar-btn');
     if (sincronizarBtn) sincronizarBtn.addEventListener('click', sincronizarDatos);
     
-    // Modal retiro
     const retiroCuenta = document.getElementById('retiro-cuenta');
     if (retiroCuenta) {
         retiroCuenta.addEventListener('change', function() {
@@ -1664,7 +1697,6 @@ function configurarEventListeners() {
         });
     }
     
-    // Cerrar modales con Escape
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             const modalesAbiertos = document.querySelectorAll('.modal-overlay[style*="display: flex"]');
