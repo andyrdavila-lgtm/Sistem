@@ -24,9 +24,9 @@ let appState = {
 
 // ========== CONFIGURACIÓN DE API CORREGIDA ==========
 const API_CONFIG = {
-    baseUrl: '',  // CAMBIO IMPORTANTE: vacío porque Flask ya tiene el prefijo
+    baseUrl: window.location.origin,
     endpoints: {
-        dashboard: '/api/finanzas/dashboard',  // RUTAS COMPLETAS
+        dashboard: '/api/finanzas/dashboard',
         movimientos: '/api/finanzas/movimientos',
         ahorros: '/api/finanzas/ahorros',
         prestamos: '/api/finanzas/prestamos',
@@ -117,10 +117,12 @@ function formatearMoneda(monto) {
 const ApiService = {
     async request(endpoint, method = 'GET', data = null) {
         try {
-            // CORRECCIÓN: Usar endpoint directamente (ya incluye ruta completa)
-            const url = endpoint.startsWith('http') ? endpoint : `${window.location.origin}${endpoint}`;
+            // Construir URL correctamente
+            const fullUrl = endpoint.startsWith('http') 
+                ? endpoint 
+                : `${API_CONFIG.baseUrl}${endpoint}`;
             
-            logDebug(`🌐 URL completa: ${url}`);
+            logDebug(`🌐 URL completa: ${fullUrl}`);
             
             const options = {
                 method,
@@ -133,7 +135,7 @@ const ApiService = {
                 logDebug(`📤 ${method} a ${endpoint}:`, data);
             }
             
-            const response = await fetch(url, options);
+            const response = await fetch(fullUrl, options);
             logDebug(`📥 Respuesta de ${endpoint}:`, response.status);
             
             if (!response.ok) {
@@ -162,7 +164,7 @@ const ApiService = {
     async get(endpoint, params = {}) {
         let url = endpoint;
         if (Object.keys(params).length > 0) {
-            const urlObj = new URL(url, window.location.origin);
+            const urlObj = new URL(`${API_CONFIG.baseUrl}${endpoint}`);
             Object.keys(params).forEach(key => {
                 if (params[key]) urlObj.searchParams.append(key, params[key]);
             });
@@ -366,8 +368,7 @@ async function cargarDatosIniciales() {
         logDebug('❌ Error cargando datos:', error);
         
         if (FORZAR_MODO_LOCAL) {
-            cargarDatosDemo();
-            mostrarNotificacion('Usando datos de demostración', 'info');
+            mostrarNotificacion('Modo local activado. Los datos no se cargarán desde la API.', 'info');
         } else {
             mostrarNotificacion('Error cargando datos', 'error');
         }
@@ -1632,8 +1633,7 @@ async function inicializarApp() {
         logDebug('❌ Error inicializando:', error);
         
         if (FORZAR_MODO_LOCAL) {
-            cargarDatosDemo();
-            mostrarNotificacion('Modo demo activado', 'warning');
+            mostrarNotificacion('Modo local activado. Trabajando sin conexión a la API.', 'warning');
         } else {
             mostrarNotificacion('Error cargando los datos', 'error');
         }
@@ -1707,79 +1707,6 @@ function configurarEventListeners() {
             }
         }
     });
-}
-
-// ========== DATOS DE DEMOSTRACIÓN ==========
-function cargarDatosDemo() {
-    appState.clientes = [
-        {
-            id: 1,
-            nombre: 'Cliente Demo 1',
-            identificacion: '1234567890',
-            telefono: '0999999999',
-            email: 'demo1@ejemplo.com',
-            direccion: 'Dirección demo 1',
-            ahorroTotal: 5000,
-            prestamosActivos: 2,
-            estado: 'Activo'
-        },
-        {
-            id: 2,
-            nombre: 'Cliente Demo 2',
-            identificacion: '0987654321',
-            telefono: '0988888888',
-            email: 'demo2@ejemplo.com',
-            direccion: 'Dirección demo 2',
-            ahorroTotal: 3000,
-            prestamosActivos: 1,
-            estado: 'Activo'
-        }
-    ];
-    
-    appState.prestamos = [
-        {
-            id: 1,
-            prestamo: 'P-2024001',
-            cliente: 'Cliente Demo 1',
-            fechaDesembolso: '2024-01-15',
-            montoOriginal: 5000,
-            saldoPendiente: 3500,
-            tasaInteres: 12,
-            plazoTotal: 12,
-            cuotasPagadas: 5,
-            proximoVencimiento: '2024-06-15',
-            estado: 'Al día',
-            monthlyPayment: 450,
-            unidadTiempo: 'mensual'
-        }
-    ];
-    
-    appState.ahorros = [
-        {
-            id: 1,
-            cuenta: 'A-2024001',
-            cliente: 'Cliente Demo 1',
-            fechaApertura: '2024-01-10',
-            saldoActual: 5000,
-            interesAcumulado: 150,
-            estado: 'active'
-        }
-    ];
-    
-    appState.movimientos = [
-        {
-            id: 1,
-            fecha: '2024-01-15',
-            cliente: 'Cliente Demo 1',
-            tipo: 'desembolso_prestamo',
-            concepto: 'Desembolso de préstamo P-2024001',
-            monto: -5000,
-            saldo: -5000,
-            estado: 'completed'
-        }
-    ];
-    
-    actualizarUI();
 }
 
 // ========== EXPORTAR FUNCIONES GLOBALES ==========
