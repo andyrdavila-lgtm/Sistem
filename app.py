@@ -21391,74 +21391,66 @@ import random, time
 @app.route('/api/finanzas/prestamos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_prestamo():
-    """Registrar nuevo préstamo"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para préstamo:", data)
-        
+
         client_id = current_user.client_id
         user_id = current_user.id
-        
-        # Validar campos requeridos
+
+        # Validación básica
         required_fields = ['customer_id', 'original_amount', 'interest_rate', 'term_months']
         for field in required_fields:
-            if field not in data or not data[field]:
-                return jsonify({
-                    'success': False, 
-                    'message': f'El campo {field} es requerido'
-                }), 400
-        
-        # Verificar que el cliente exista y pertenezca al cliente actual
+            if field not in data:
+                return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
+
+        # Verificar cliente
         customer = FinanceCustomer.query.filter_by(
             id=data['customer_id'],
             client_id=client_id
         ).first()
-        
+
         if not customer:
-            return jsonify({
-                'success': False, 
-                'message': 'Cliente no encontrado'
-            }), 404
-        
-        # Generar número de préstamo
-        loan_count = nuevo_prestamo.query.filter_by(client_id=client_id).count()
+            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
+
+        # 🔥 CORRECCIÓN CLAVE
+        loan_count = Loan.query.filter_by(client_id=client_id).count()
         loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
-        
-        # Calcular fecha de primer vencimiento
-        disbursement_date = datetime.strptime(data.get('disbursement_date'), '%Y-%m-%d') if data.get('disbursement_date') else datetime.utcnow()
-        
-        # Determinar frecuencia de pago
+
+        disbursement_date = (
+            datetime.strptime(data['disbursement_date'], '%Y-%m-%d')
+            if data.get('disbursement_date')
+            else datetime.utcnow()
+        )
+
         payment_frequency = data.get('payment_frequency', 'mensual')
-        
-        # Calcular próxima fecha de vencimiento basada en la frecuencia
-        if payment_frequency == 'diario':
-            next_due_date = disbursement_date + timedelta(days=1)
-        elif payment_frequency == 'semanal':
-            next_due_date = disbursement_date + timedelta(weeks=1)
-        elif payment_frequency == 'bimestral':
-            next_due_date = disbursement_date + timedelta(days=60)
-        elif payment_frequency == 'trimestral':
-            next_due_date = disbursement_date + timedelta(days=90)
-        elif payment_frequency == 'semestral':
-            next_due_date = disbursement_date + timedelta(days=180)
-        elif payment_frequency == 'anual':
-            next_due_date = disbursement_date + timedelta(days=365)
-        else:  # mensual por defecto
-            next_due_date = disbursement_date + timedelta(days=30)
-        
-        # Calcular pago mensual
+
+        frequency_map = {
+            'diario': 1,
+            'semanal': 7,
+            'mensual': 30,
+            'bimestral': 60,
+            'trimestral': 90,
+            'semestral': 180,
+            'anual': 365
+        }
+
+        next_due_date = disbursement_date + timedelta(
+            days=frequency_map.get(payment_frequency, 30)
+        )
+
         original_amount = float(data['original_amount'])
         interest_rate = float(data['interest_rate'])
         term_months = int(data['term_months'])
-        
-        # Calcular pago mensual usando fórmula de amortización
+
         if interest_rate > 0:
             monthly_rate = interest_rate / 100 / 12
-            monthly_payment = original_amount * (monthly_rate * (1 + monthly_rate) ** term_months) / ((1 + monthly_rate) ** term_months - 1)
+            monthly_payment = original_amount * (
+                monthly_rate * (1 + monthly_rate) ** term_months
+            ) / ((1 + monthly_rate) ** term_months - 1)
         else:
             monthly_payment = original_amount / term_months
-        
-        # Crear préstamo
+
         nuevo_prestamo = Loan(
             client_id=client_id,
             customer_id=data['customer_id'],
@@ -21470,29 +21462,26 @@ def finanzas_registrar_prestamo():
             monthly_payment=monthly_payment,
             disbursement_date=disbursement_date,
             next_due_date=next_due_date,
-        
-            # 🔁 Mapeo correcto
-            unidad_tiempo=data.get('payment_frequency', 'mensual'),
-            tasa_mora=float(data.get('late_fee_rate', 0.001)),
+            unidad_tiempo=payment_frequency,
+            tasa_mora=float(data.get('late_fee_rate', 0)),
             frecuencia_mora=data.get('late_fee_frequency', 'diario'),
             cargos_adicionales=float(data.get('additional_charges', 0)),
             guarantee_type=data.get('collateral', ''),
             description=data.get('description', ''),
-        
             status='active',
             created_by=user_id
         )
-        
+
         db.session.add(nuevo_prestamo)
         db.session.commit()
-        
-        # Crear movimiento de desembolso
+
+        # ✅ MOVIMIENTO CORRECTO
         movimiento = Transaction(
             client_id=client_id,
             customer_id=nuevo_prestamo.customer_id,
-            tipo='pago_prestamo',
-            concepto=f"Pago de préstamo {nuevo_prestamo.loan_number}: {data.get('description', '')}",
-            monto=amount,
+            tipo='desembolso_prestamo',
+            concepto=f"Desembolso préstamo {nuevo_prestamo.loan_number}",
+            monto=original_amount,
             saldo=nuevo_prestamo.outstanding_balance,
             fecha=datetime.utcnow(),
             estado='completed'
@@ -21500,28 +21489,18 @@ def finanzas_registrar_prestamo():
 
         db.session.add(movimiento)
         db.session.commit()
-        
+
         return jsonify({
             'success': True,
             'message': 'Préstamo registrado correctamente',
             'prestamo_id': nuevo_prestamo.id,
             'loan_number': loan_number
         })
-        
-    except ValueError as e:
-        db.session.rollback()
-        print(f"❌ Error de valor: {str(e)}")
-        return jsonify({
-            'success': False, 
-            'message': f'Error en los datos: {str(e)}'
-        }), 400
+
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error registrando préstamo: {str(e)}")
-        return jsonify({
-            'success': False, 
-            'message': f'Error al registrar préstamo: {str(e)}'
-        }), 500
+        print("❌ Error:", e)
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 @app.route('/health', methods=['GET'])
@@ -25352,6 +25331,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
