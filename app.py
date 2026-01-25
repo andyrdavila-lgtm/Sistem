@@ -224,6 +224,54 @@ class RecipeIngredient(db.Model):
 from app import db
 from datetime import datetime
 
+# Modelo para Loan (Préstamo)
+class Loan(db.Model):
+    __tablename__ = 'loans'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
+    loan_number = db.Column(db.String(50), unique=True, nullable=False)
+    original_amount = db.Column(db.Numeric(15, 2), nullable=False)
+    outstanding_balance = db.Column(db.Numeric(15, 2), nullable=False)
+    interest_rate = db.Column(db.Numeric(5, 2), nullable=False)
+    term_months = db.Column(db.Integer, nullable=False)
+    monthly_payment = db.Column(db.Numeric(15, 2), nullable=False)
+    disbursement_date = db.Column(db.Date, nullable=False)
+    next_due_date = db.Column(db.Date)
+    last_payment_date = db.Column(db.Date)
+    payments_made = db.Column(db.Integer, default=0)
+    payment_frequency = db.Column(db.String(20), default='mensual')  # diario, semanal, mensual, etc.
+    late_fee_rate = db.Column(db.Numeric(5, 4), default=0.001)  # Tasa de mora diaria
+    late_fee_frequency = db.Column(db.String(20), default='diario')
+    accumulated_late_interest = db.Column(db.Numeric(15, 2), default=0)
+    days_late = db.Column(db.Integer, default=0)
+    additional_charges = db.Column(db.Numeric(15, 2), default=0)
+    collateral = db.Column(db.Text)
+    description = db.Column(db.Text)
+    status = db.Column(db.String(50), default='active')  # active, Al día, En mora, Pagado, Cancelado
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+# Modelo para Transaction (Movimientos)
+class Transaction(db.Model):
+    __tablename__ = 'transactions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
+    customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
+    loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'))
+    savings_account_id = db.Column(db.Integer, db.ForeignKey('savings_accounts.id'))
+    transaction_type = db.Column(db.String(50), nullable=False)  # deposito_ahorro, retiro_ahorro, desembolso_prestamo, pago_prestamo
+    amount = db.Column(db.Numeric(15, 2), nullable=False)
+    balance = db.Column(db.Numeric(15, 2))  # Saldo después de la transacción
+    description = db.Column(db.Text)
+    payment_method = db.Column(db.String(50))
+    status = db.Column(db.String(50), default='completado')
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
 # Primero define Cliente
 class Cliente(db.Model):
     __tablename__ = 'clientes'
@@ -21182,209 +21230,334 @@ def finanzas_registrar_ahorro():
     """Registrar nuevo ahorro"""
     try:
         data = request.get_json()
-        client_id = current_user.client_id  # CORREGIDO
+        print("📤 Datos recibidos para ahorro:", data)
         
-        # Validar que el cliente existe
+        client_id = current_user.client_id
+        user_id = current_user.id
+        
+        # Validar campos requeridos
+        if not data.get('customer_id') or not data.get('monto'):
+            return jsonify({
+                'success': False, 
+                'message': 'El cliente y el monto son campos requeridos'
+            }), 400
+        
+        # Verificar que el cliente exista
         customer = FinanceCustomer.query.filter_by(
-            id=data['clienteId'],
+            id=data['customer_id'],
             client_id=client_id
         ).first()
         
         if not customer:
-            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
+            return jsonify({
+                'success': False, 
+                'message': 'Cliente no encontrado'
+            }), 404
         
-        # Generar número de cuenta único
-        account_number = f"A-{datetime.utcnow().strftime('%Y%m%d')}-{customer.id:04d}"
+        # Generar número de cuenta
+        account_count = SavingsAccount.query.filter_by(client_id=client_id).count()
+        account_number = f"A-{client_id:03d}-{account_count + 1:04d}"
         
         # Crear cuenta de ahorro
         nueva_cuenta = SavingsAccount(
             client_id=client_id,
-            customer_id=customer.id,
+            customer_id=data['customer_id'],
             account_number=account_number,
-            account_type=data['tipo'],
-            opening_date=datetime.utcnow().date(),
-            current_balance=data['monto'],
-            interest_rate=data.get('tasaInteres', 0),
-            created_by=current_user.id
+            account_type=data.get('tipo', 'Ahorros'),
+            opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d') if data.get('fecha') else datetime.utcnow(),
+            current_balance=float(data['monto']),
+            interest_rate=0.5,  # Tasa de interés por defecto del 0.5%
+            status='active',
+            created_by=user_id
         )
+        
         db.session.add(nueva_cuenta)
+        db.session.commit()
         
-        # Crear transacción
-        nueva_transaccion = Transaction(
+        # Crear movimiento de depósito
+        movimiento = Transaction(
             client_id=client_id,
-            customer_id=customer.id,
+            customer_id=data['customer_id'],
+            savings_account_id=nueva_cuenta.id,
             transaction_type='deposito_ahorro',
-            concept=f"Depósito inicial - {data['tipo']}",
-            amount=data['monto'],
-            balance_after=data['monto'],
-            transaction_date=datetime.utcnow().date(),
-            related_entity_id=nueva_cuenta.id,
-            related_entity_type='savings_account',
-            created_by=current_user.id
+            amount=float(data['monto']),
+            balance=nueva_cuenta.current_balance,
+            description=f"Depósito inicial en cuenta {account_number}: {data.get('descripcion', '')}",
+            created_by=user_id
         )
-        db.session.add(nueva_transaccion)
-        
+        db.session.add(movimiento)
         db.session.commit()
         
         return jsonify({
             'success': True,
             'message': 'Ahorro registrado correctamente',
+            'account_id': nueva_cuenta.id,
             'account_number': account_number
         })
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error registrando ahorro: {str(e)}")
-        return jsonify({'success': False, 'message': str(e)}), 500
+        print(f"❌ Error registrando ahorro: {str(e)}")
+        return jsonify({
+            'success': False, 
+            'message': f'Error al registrar ahorro: {str(e)}'
+        }), 500
 
+@app.route('/api/finanzas/pagos/registrar', methods=['POST'])
+@login_required
+def finanzas_registrar_pago():
+    """Registrar pago de préstamo"""
+    try:
+        data = request.get_json()
+        print("📤 Datos recibidos para pago:", data)
+        
+        client_id = current_user.client_id
+        user_id = current_user.id
+        
+        # Validar campos requeridos
+        required_fields = ['loan_id', 'amount']
+        for field in required_fields:
+            if field not in data or not data[field]:
+                return jsonify({
+                    'success': False, 
+                    'message': f'El campo {field} es requerido'
+                }), 400
+        
+        # Verificar que el préstamo exista
+        loan = Loan.query.filter_by(
+            id=data['loan_id'],
+            client_id=client_id
+        ).first()
+        
+        if not loan:
+            return jsonify({
+                'success': False, 
+                'message': 'Préstamo no encontrado'
+            }), 404
+        
+        # Verificar que el préstamo esté activo
+        if loan.status not in ['active', 'Al día', 'En mora']:
+            return jsonify({
+                'success': False, 
+                'message': 'El préstamo no está activo'
+            }), 400
+        
+        amount = float(data['amount'])
+        
+        # Verificar que el monto no exceda el saldo pendiente + intereses de mora
+        # Calcular intereses de mora si aplica
+        days_late = 0
+        if loan.next_due_date and loan.next_due_date < datetime.utcnow().date():
+            days_late = (datetime.utcnow().date() - loan.next_due_date).days
+            days_late = max(0, days_late - 5)  # Restar días de gracia
+        
+        late_interest = 0
+        if days_late > 0:
+            late_interest = loan.outstanding_balance * loan.late_fee_rate * days_late
+        
+        total_due = loan.outstanding_balance + late_interest
+        
+        if amount > total_due:
+            amount = total_due  # Aceptar el pago completo
+        
+        # Actualizar saldo del préstamo
+        principal_payment = min(amount, loan.outstanding_balance)
+        interest_payment = amount - principal_payment
+        
+        loan.outstanding_balance -= principal_payment
+        loan.payments_made = loan.payments_made + 1 if loan.payments_made else 1
+        loan.last_payment_date = datetime.utcnow()
+        
+        # Actualizar próxima fecha de vencimiento basada en la frecuencia
+        if loan.payment_frequency == 'diario':
+            loan.next_due_date = loan.last_payment_date + timedelta(days=1)
+        elif loan.payment_frequency == 'semanal':
+            loan.next_due_date = loan.last_payment_date + timedelta(weeks=1)
+        elif loan.payment_frequency == 'bimestral':
+            loan.next_due_date = loan.last_payment_date + timedelta(days=60)
+        elif loan.payment_frequency == 'trimestral':
+            loan.next_due_date = loan.last_payment_date + timedelta(days=90)
+        elif loan.payment_frequency == 'semestral':
+            loan.next_due_date = loan.last_payment_date + timedelta(days=180)
+        elif loan.payment_frequency == 'anual':
+            loan.next_due_date = loan.last_payment_date + timedelta(days=365)
+        else:  # mensual
+            loan.next_due_date = loan.last_payment_date + timedelta(days=30)
+        
+        # Actualizar estado si el préstamo está pagado
+        if loan.outstanding_balance <= 0:
+            loan.status = 'Pagado'
+            loan.next_due_date = None
+        
+        db.session.add(loan)
+        
+        # Crear movimiento de pago
+        movimiento = Transaction(
+            client_id=client_id,
+            customer_id=loan.customer_id,
+            loan_id=loan.id,
+            transaction_type='pago_prestamo',
+            amount=amount,
+            balance=loan.outstanding_balance,
+            description=f"Pago de préstamo {loan.loan_number}: {data.get('description', '')}",
+            payment_method=data.get('method', 'Efectivo'),
+            created_by=user_id
+        )
+        db.session.add(movimiento)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Pago registrado correctamente',
+            'new_balance': loan.outstanding_balance,
+            'payment_id': movimiento.id
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error registrando pago: {str(e)}")
+        return jsonify({
+            'success': False, 
+            'message': f'Error al registrar pago: {str(e)}'
+        }), 500
+        
 from flask import request, jsonify
 from flask_login import login_required, current_user
 from datetime import datetime, timedelta
 import random, time
 
-# Ejemplo de mejora en una ruta existente
 @app.route('/api/finanzas/prestamos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_prestamo():
-    """Registrar nuevo préstamo - VERSIÓN COMPLETA"""
+    """Registrar nuevo préstamo"""
     try:
         data = request.get_json()
+        print("📤 Datos recibidos para préstamo:", data)
+        
         client_id = current_user.client_id
+        user_id = current_user.id
         
-        print(f"📥 Datos recibidos del frontend (camelCase): {data}")
-        
-        # Validaciones
-        if not data:
-            return jsonify({'success': False, 'message': 'Datos JSON requeridos'}), 400
-        
-        required_fields = ['clienteId', 'monto', 'tasaInteres', 'plazo', 'fechaDesembolso']
+        # Validar campos requeridos
+        required_fields = ['customer_id', 'original_amount', 'interest_rate', 'term_months']
         for field in required_fields:
-            if field not in data or data[field] is None:
+            if field not in data or not data[field]:
                 return jsonify({
                     'success': False, 
-                    'message': f'Campo requerido faltante: {field}'
+                    'message': f'El campo {field} es requerido'
                 }), 400
         
-        # Verificar que el cliente existe
-        cliente = Cliente.query.filter_by(
-            id=data['clienteId'], 
+        # Verificar que el cliente exista y pertenezca al cliente actual
+        customer = FinanceCustomer.query.filter_by(
+            id=data['customer_id'],
             client_id=client_id
         ).first()
         
-        if not cliente:
+        if not customer:
             return jsonify({
-                'success': False,
+                'success': False, 
                 'message': 'Cliente no encontrado'
             }), 404
         
-        # Convertir campos de camelCase a snake_case para la base de datos
-        prestamo_data = {
-            'client_id': client_id,
-            'customer_id': data['clienteId'],
-            'original_amount': float(data['monto']),
-            'outstanding_balance': float(data['monto']),
-            'interest_rate': float(data['tasaInteres']),
-            'term_months': int(data['plazo']),
-            'unidad_tiempo': data.get('unidadTiempo', 'mensual'),
-            'disbursement_date': data['fechaDesembolso'],
-            'next_due_date': calcular_proxima_fecha(
-                data['fechaDesembolso'], 
-                data.get('unidadTiempo', 'mensual')
-            ),
-            'tasa_mora': float(data.get('tasaMora', 0)),
-            'frecuencia_mora': data.get('frecuenciaMora', 'diario'),
-            'cargos_adicionales': float(data.get('cargosAdicionales', 0)),
-            'garantia': data.get('garantia', ''),
-            'descripcion': data.get('descripcion', ''),
-            'status': 'active',
-            'cuotas_pagadas': 0,
-            'dias_mora': 0,
-            'interes_mora_acumulado': 0.0
-        }
+        # Generar número de préstamo
+        loan_count = Loan.query.filter_by(client_id=client_id).count()
+        loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
         
-        print(f"📤 Datos convertidos a snake_case: {prestamo_data}")
+        # Calcular fecha de primer vencimiento
+        disbursement_date = datetime.strptime(data.get('disbursement_date'), '%Y-%m-%d') if data.get('disbursement_date') else datetime.utcnow()
         
-        # Calcular cuota mensual
-        interes_total = prestamo_data['original_amount'] * (prestamo_data['interest_rate'] / 100) * prestamo_data['term_months']
-        total_con_cargos = prestamo_data['original_amount'] + interes_total + prestamo_data['cargos_adicionales']
-        prestamo_data['monthly_payment'] = total_con_cargos / prestamo_data['term_months']
+        # Determinar frecuencia de pago
+        payment_frequency = data.get('payment_frequency', 'mensual')
         
-        # Crear número de préstamo único
-        from datetime import datetime
-        prestamo_data['loan_number'] = f"P-{datetime.now().strftime('%Y%m%d')}-{Cliente.query.count() + 1:04d}"
+        # Calcular próxima fecha de vencimiento basada en la frecuencia
+        if payment_frequency == 'diario':
+            next_due_date = disbursement_date + timedelta(days=1)
+        elif payment_frequency == 'semanal':
+            next_due_date = disbursement_date + timedelta(weeks=1)
+        elif payment_frequency == 'bimestral':
+            next_due_date = disbursement_date + timedelta(days=60)
+        elif payment_frequency == 'trimestral':
+            next_due_date = disbursement_date + timedelta(days=90)
+        elif payment_frequency == 'semestral':
+            next_due_date = disbursement_date + timedelta(days=180)
+        elif payment_frequency == 'anual':
+            next_due_date = disbursement_date + timedelta(days=365)
+        else:  # mensual por defecto
+            next_due_date = disbursement_date + timedelta(days=30)
         
-        # Crear el préstamo
-        nuevo_prestamo = Prestamo(**prestamo_data)
+        # Calcular pago mensual
+        original_amount = float(data['original_amount'])
+        interest_rate = float(data['interest_rate'])
+        term_months = int(data['term_months'])
+        
+        # Calcular pago mensual usando fórmula de amortización
+        if interest_rate > 0:
+            monthly_rate = interest_rate / 100 / 12
+            monthly_payment = original_amount * (monthly_rate * (1 + monthly_rate) ** term_months) / ((1 + monthly_rate) ** term_months - 1)
+        else:
+            monthly_payment = original_amount / term_months
+        
+        # Crear préstamo
+        nuevo_prestamo = Loan(
+            client_id=client_id,
+            customer_id=data['customer_id'],
+            loan_number=loan_number,
+            original_amount=original_amount,
+            outstanding_balance=original_amount,  # Saldo inicial igual al monto original
+            interest_rate=interest_rate,
+            term_months=term_months,
+            monthly_payment=monthly_payment,
+            disbursement_date=disbursement_date,
+            next_due_date=next_due_date,
+            payment_frequency=data.get('payment_frequency', 'mensual'),
+            late_fee_rate=float(data.get('late_fee_rate', 0.001)),
+            late_fee_frequency=data.get('late_fee_frequency', 'diario'),
+            additional_charges=float(data.get('additional_charges', 0)),
+            collateral=data.get('collateral', ''),
+            description=data.get('description', ''),
+            status='active',
+            created_by=user_id
+        )
+        
         db.session.add(nuevo_prestamo)
         db.session.commit()
         
-        # Registrar movimiento
-        movimiento = Movimiento(
+        # Crear movimiento de desembolso
+        movimiento = Transaction(
             client_id=client_id,
-            customer_id=data['clienteId'],
-            tipo='desembolso_prestamo',
-            concepto=f"Desembolso de préstamo {prestamo_data['loan_number']}",
-            monto=float(data['monto']),
-            saldo=float(data['monto']),
-            fecha=data['fechaDesembolso'],
-            estado='completed'
+            customer_id=data['customer_id'],
+            loan_id=nuevo_prestamo.id,
+            transaction_type='desembolso_prestamo',
+            amount=original_amount,
+            balance=nuevo_prestamo.outstanding_balance,
+            description=f"Desembolso de préstamo {loan_number}",
+            created_by=user_id
         )
         db.session.add(movimiento)
         db.session.commit()
         
-        print(f"✅ Préstamo registrado exitosamente: {prestamo_data['loan_number']}")
-        
         return jsonify({
             'success': True,
-            'message': 'Préstamo registrado exitosamente',
+            'message': 'Préstamo registrado correctamente',
             'prestamo_id': nuevo_prestamo.id,
-            'loan_number': prestamo_data['loan_number']
-        }), 201
+            'loan_number': loan_number
+        })
         
     except ValueError as e:
         db.session.rollback()
         print(f"❌ Error de valor: {str(e)}")
         return jsonify({
-            'success': False,
-            'message': f'Error en los datos numéricos: {str(e)}'
+            'success': False, 
+            'message': f'Error en los datos: {str(e)}'
         }), 400
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error registrando préstamo: {str(e)}")
-        import traceback
-        traceback.print_exc()  # Imprimir traceback completo
         return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
+            'success': False, 
+            'message': f'Error al registrar préstamo: {str(e)}'
         }), 500
 
-def calcular_proxima_fecha(fecha_base, unidad_tiempo='mensual', incremento=1):
-    """Calcular próxima fecha de vencimiento"""
-    from datetime import datetime, timedelta
-    
-    fecha = datetime.strptime(fecha_base, '%Y-%m-%d')
-    
-    if unidad_tiempo == 'diario':
-        nueva_fecha = fecha + timedelta(days=incremento)
-    elif unidad_tiempo == 'semanal':
-        nueva_fecha = fecha + timedelta(weeks=incremento)
-    elif unidad_tiempo == 'mensual':
-        # Manejar meses de forma más precisa
-        from dateutil.relativedelta import relativedelta
-        nueva_fecha = fecha + relativedelta(months=incremento)
-    elif unidad_tiempo == 'bimestral':
-        nueva_fecha = fecha + timedelta(days=60 * incremento)
-    elif unidad_tiempo == 'trimestral':
-        nueva_fecha = fecha + timedelta(days=90 * incremento)
-    elif unidad_tiempo == 'semestral':
-        nueva_fecha = fecha + timedelta(days=180 * incremento)
-    elif unidad_tiempo == 'anual':
-        nueva_fecha = fecha + timedelta(days=365 * incremento)
-    else:
-        nueva_fecha = fecha + timedelta(days=30 * incremento)
-    
-    return nueva_fecha.strftime('%Y-%m-%d')
-    
+
 @app.route('/health', methods=['GET'])
 def health_status():
     """Endpoint básico de salud"""
@@ -21438,86 +21611,6 @@ def finanzas_prestamos_activos():
         print(f"Error obteniendo préstamos activos: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
-@app.route('/api/finanzas/pagos/registrar', methods=['POST'])
-@login_required
-def finanzas_registrar_pago():
-    """Registrar pago de préstamo"""
-    try:
-        data = request.get_json()
-        client_id = current_user.client_id
-        
-        # Validar que el préstamo existe y pertenece al cliente
-        prestamo = Loan.query.filter_by(
-            id=data['prestamoId'],
-            client_id=client_id
-        ).first()
-        
-        if not prestamo:
-            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
-        
-        # Convertir monto a Decimal
-        from decimal import Decimal
-        monto_pago = Decimal(str(data['monto']))
-        
-        # Verificar que el pago no exceda el saldo
-        if monto_pago > prestamo.outstanding_balance:
-            return jsonify({
-                'success': False, 
-                'message': f'El monto del pago (${monto_pago}) excede el saldo pendiente (${prestamo.outstanding_balance})'
-            }), 400
-        
-        # Crear pago
-        nuevo_pago = Payment(
-            client_id=client_id,
-            loan_id=prestamo.id,
-            amount=monto_pago,
-            payment_date=datetime.utcnow().date(),
-            payment_method=data['metodo'],
-            description=data.get('descripcion'),
-            created_by=current_user.id
-        )
-        db.session.add(nuevo_pago)
-        
-        # Actualizar saldo del préstamo
-        prestamo.outstanding_balance -= monto_pago
-        prestamo.cuotas_pagadas += 1
-        
-        # Calcular próxima fecha de pago
-        from datetime import timedelta
-        prestamo.next_due_date = datetime.utcnow().date() + timedelta(days=30)
-        
-        # Si el saldo es 0, marcar como pagado
-        if prestamo.outstanding_balance <= 0:
-            prestamo.status = 'pagado'
-            prestamo.outstanding_balance = Decimal('0')
-        
-        # Crear transacción de pago
-        nueva_transaccion = Transaction(
-            client_id=client_id,
-            customer_id=prestamo.customer_id,
-            transaction_type='pago_prestamo',
-            concept=f"Pago de préstamo {prestamo.loan_number}",
-            amount=float(monto_pago),
-            balance_after=float(prestamo.outstanding_balance),
-            transaction_date=datetime.utcnow().date(),
-            related_entity_id=prestamo.id,
-            related_entity_type='loan',
-            created_by=current_user.id
-        )
-        db.session.add(nueva_transaccion)
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Pago registrado correctamente',
-            'nuevo_saldo': float(prestamo.outstanding_balance)
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"Error registrando pago: {str(e)}")
-        return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/clientes/registrar', methods=['POST'])
 @login_required
@@ -25293,6 +25386,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
