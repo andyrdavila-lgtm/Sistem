@@ -248,6 +248,27 @@ class Cliente(db.Model):
     prestamos = db.relationship('Prestamo', backref='cliente_rel', lazy=True)
     movimientos = db.relationship('Movimiento', backref='cliente_mov', lazy=True)
 
+class Transaction(db.Model):
+    __tablename__ = 'transactions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer)
+    customer_id = db.Column(db.Integer)
+
+    tipo = db.Column(db.String)
+    concepto = db.Column(db.String)
+    monto = db.Column(db.Numeric)
+    saldo = db.Column(db.Numeric)
+    fecha = db.Column(db.Date)
+    estado = db.Column(db.String)
+
+    entidad_id = db.Column(db.Integer)
+    entidad_tipo = db.Column(db.String)
+
+    created_by = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, server_default=db.func.now())
+
+
 # ========== MODELO TRANSACTION (Movimientos) - SOLO UNA DEFINICIÓN ==========
 # Luego define Prestamo
 class Prestamo(db.Model):
@@ -25331,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
