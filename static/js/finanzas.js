@@ -751,26 +751,26 @@ async function registrarPrestamo() {
         }
         
         const prestamoData = {
-            clienteId: parseInt(document.getElementById('prestamo-cliente').value),
-            monto: parseFloat(document.getElementById('prestamo-monto').value),
-            tasaInteres: parseFloat(document.getElementById('prestamo-tasa').value),
-            plazo: parseInt(document.getElementById('prestamo-plazo').value),
-            unidadTiempo: document.getElementById('prestamo-unidad-tiempo').value,
-            fechaDesembolso: document.getElementById('prestamo-fecha').value,
-            tasaMora: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
-            frecuenciaMora: document.getElementById('prestamo-frecuencia-mora').value,
-            cargosAdicionales: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
-            garantia: document.getElementById('prestamo-garantia').value,
-            descripcion: document.getElementById('prestamo-descripcion').value
+            customer_id: parseInt(document.getElementById('prestamo-cliente').value),
+            original_amount: parseFloat(document.getElementById('prestamo-monto').value),
+            interest_rate: parseFloat(document.getElementById('prestamo-tasa').value),
+            term_months: parseInt(document.getElementById('prestamo-plazo').value),
+            payment_frequency: document.getElementById('prestamo-unidad-tiempo').value,
+            disbursement_date: document.getElementById('prestamo-fecha').value,
+            late_fee_rate: parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0,
+            late_fee_frequency: document.getElementById('prestamo-frecuencia-mora').value,
+            additional_charges: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
+            collateral: document.getElementById('prestamo-garantia').value,
+            description: document.getElementById('prestamo-descripcion').value
         };
         
         logDebug('📤 Registrando préstamo:', prestamoData);
         
         // Validaciones básicas
-        if (!prestamoData.clienteId) throw new Error('Seleccione un cliente');
-        if (prestamoData.monto <= 0) throw new Error('Monto inválido');
-        if (prestamoData.tasaInteres <= 0) throw new Error('Tasa de interés inválida');
-        if (prestamoData.plazo <= 0) throw new Error('Plazo inválido');
+        if (!prestamoData.customer_id) throw new Error('Seleccione un cliente');
+        if (prestamoData.original_amount <= 0) throw new Error('Monto inválido');
+        if (prestamoData.interest_rate <= 0) throw new Error('Tasa de interés inválida');
+        if (prestamoData.term_months <= 0) throw new Error('Plazo inválido');
         
         const response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
         
@@ -800,7 +800,7 @@ async function registrarAhorro() {
         }
         
         const ahorroData = {
-            clienteId: parseInt(document.getElementById('ahorro-cliente').value),
+            customer_id: parseInt(document.getElementById('ahorro-cliente').value),
             monto: parseFloat(document.getElementById('ahorro-monto').value),
             fecha: document.getElementById('ahorro-fecha').value,
             tipo: document.getElementById('ahorro-tipo').value,
@@ -872,8 +872,8 @@ async function registrarPago() {
         }
         
         const pagoData = {
-            prestamoId: parseInt(document.getElementById('pago-prestamo').value),
-            monto: parseFloat(document.getElementById('pago-monto').value),
+            loan_id: parseInt(document.getElementById('pago-prestamo').value),
+            amount: parseFloat(document.getElementById('pago-monto').value),
             fecha: document.getElementById('pago-fecha').value,
             metodo: document.getElementById('pago-metodo').value,
             descripcion: document.getElementById('pago-descripcion').value
@@ -907,7 +907,7 @@ async function retirarAhorro() {
         
         const retiroData = {
             ahorroId: parseInt(document.getElementById('retiro-cuenta').value),
-            clienteId: parseInt(document.getElementById('retiro-cliente').value),
+            customer_id: parseInt(document.getElementById('retiro-cliente').value),
             monto: parseFloat(document.getElementById('retiro-monto').value),
             fecha: document.getElementById('retiro-fecha').value,
             motivo: document.getElementById('retiro-motivo').value,
