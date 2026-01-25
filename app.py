@@ -21239,13 +21239,14 @@ def finanzas_registrar_ahorro():
         movimiento = Transaction(
             client_id=client_id,
             customer_id=data['customer_id'],
-            savings_account_id=nueva_cuenta.id,
-            transaction_type='deposito_ahorro',
-            amount=float(data['monto']),
-            balance=nueva_cuenta.current_balance,
-            description=f"Depósito inicial en cuenta {account_number}: {data.get('descripcion', '')}",
-            created_by=user_id
+            tipo='desembolso_prestamo',
+            concepto=f"Desembolso de préstamo {loan_number}",
+            monto=original_amount,
+            saldo=nuevo_prestamo.outstanding_balance,
+            fecha=date.today(),
+            estado='completed'
         )
+
         db.session.add(movimiento)
         db.session.commit()
         
@@ -25349,6 +25350,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
