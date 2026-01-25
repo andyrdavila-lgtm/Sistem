@@ -1,6 +1,6 @@
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
-const FORZAR_MODO_LOCAL = true; // Cambiado a true para trabajar localmente
+const FORZAR_MODO_LOCAL = false; // Cambiado a false para usar la API
 
 // ========== ESTADO DE LA APLICACIÓN ==========
 let appState = {
@@ -72,24 +72,6 @@ function logDebug(mensaje, datos = null) {
     }
 }
 
-function convertirASnakeCase(obj) {
-    const nuevoObj = {};
-    Object.keys(obj).forEach(key => {
-        const snakeKey = key.replace(/([A-Z])/g, '_$1').toLowerCase();
-        nuevoObj[snakeKey] = obj[key];
-    });
-    return nuevoObj;
-}
-
-function convertirACamelCase(obj) {
-    const nuevoObj = {};
-    Object.keys(obj).forEach(key => {
-        const camelKey = key.replace(/_([a-z])/g, (_, letra) => letra.toUpperCase());
-        nuevoObj[camelKey] = obj[key];
-    });
-    return nuevoObj;
-}
-
 function formatearFecha(fechaString) {
     if (!fechaString) return 'N/A';
     try {
@@ -117,7 +99,6 @@ function formatearMoneda(monto) {
 const ApiService = {
     async request(endpoint, method = 'GET', data = null) {
         try {
-            // Construir URL correctamente
             const fullUrl = endpoint.startsWith('http') 
                 ? endpoint 
                 : `${API_CONFIG.baseUrl}${endpoint}`;
@@ -166,7 +147,9 @@ const ApiService = {
         if (Object.keys(params).length > 0) {
             const urlObj = new URL(`${API_CONFIG.baseUrl}${endpoint}`);
             Object.keys(params).forEach(key => {
-                if (params[key]) urlObj.searchParams.append(key, params[key]);
+                if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+                    urlObj.searchParams.append(key, params[key]);
+                }
             });
             url = urlObj.pathname + urlObj.search;
         }
@@ -175,10 +158,6 @@ const ApiService = {
 
     async post(endpoint, data) {
         return this.request(endpoint, 'POST', data);
-    },
-
-    async put(endpoint, data) {
-        return this.request(endpoint, 'PUT', data);
     },
 
     getAuthHeaders() {
@@ -197,6 +176,7 @@ const ApiService = {
 // ========== TRANSFORMACIÓN DE DATOS ==========
 function transformarPrestamo(prestamo) {
     try {
+        // Si ya está transformado, retornarlo
         if (prestamo.prestamo && prestamo.cliente) {
             return prestamo;
         }
@@ -238,19 +218,35 @@ function transformarPrestamo(prestamo) {
 }
 
 function transformarCliente(cliente) {
-    return {
-        id: cliente.id,
-        nombre: cliente.nombre,
-        identificacion: cliente.identificacion,
-        telefono: cliente.telefono || '',
-        email: cliente.email || '',
-        direccion: cliente.direccion || '',
-        informacion_adicional: cliente.informacion_adicional || '',
-        ahorroTotal: parseFloat(cliente.ahorro_total || 0),
-        prestamosActivos: parseInt(cliente.prestamos_activos || 0),
-        estado: cliente.estado || 'Activo',
-        fecha_registro: cliente.fecha_registro
-    };
+    try {
+        return {
+            id: cliente.id,
+            nombre: cliente.nombre || cliente.name || '',
+            identificacion: cliente.identificacion || cliente.identification || '',
+            telefono: cliente.telefono || cliente.phone || '',
+            email: cliente.email || '',
+            direccion: cliente.direccion || cliente.address || '',
+            informacion_adicional: cliente.informacion_adicional || cliente.additional_info || '',
+            ahorroTotal: parseFloat(cliente.ahorroTotal || cliente.ahorro_total || 0),
+            prestamosActivos: parseInt(cliente.prestamosActivos || cliente.prestamos_activos || 0),
+            estado: cliente.estado || cliente.status || 'Activo',
+            fecha_registro: cliente.fecha_registro || cliente.created_at
+        };
+    } catch (error) {
+        logDebug('❌ Error transformando cliente:', error);
+        return {
+            id: cliente.id || 0,
+            nombre: 'Error al cargar',
+            identificacion: '',
+            telefono: '',
+            email: '',
+            direccion: '',
+            ahorroTotal: 0,
+            prestamosActivos: 0,
+            estado: 'Error',
+            fecha_registro: ''
+        };
+    }
 }
 
 // ========== CÁLCULOS FINANCIEROS ==========
@@ -347,13 +343,11 @@ async function cargarDatosIniciales() {
             throw new Error('Usuario no autenticado');
         }
         
-        // Cargar datos en paralelo
-        await Promise.all([
-            cargarClientes(),
-            cargarPrestamos(),
-            cargarAhorros(),
-            cargarMovimientos()
-        ]);
+        // Cargar datos secuencialmente para mejor manejo de errores
+        await cargarClientes();
+        await cargarPrestamos();
+        await cargarAhorros();
+        await cargarMovimientos();
         
         // Aplicar cálculos de mora
         aplicarActualizacionMora();
@@ -366,31 +360,29 @@ async function cargarDatosIniciales() {
         
     } catch (error) {
         logDebug('❌ Error cargando datos:', error);
-        
-        if (FORZAR_MODO_LOCAL) {
-            mostrarNotificacion('Modo local activado. Los datos no se cargarán desde la API.', 'info');
-        } else {
-            mostrarNotificacion('Error cargando datos', 'error');
-        }
+        mostrarNotificacion('Error cargando datos. Algunas funciones pueden no estar disponibles.', 'warning');
     }
 }
 
 async function cargarClientes() {
     try {
+        logDebug('📋 Cargando clientes desde API...');
         const response = await ApiService.get(API_CONFIG.endpoints.clientes);
+        
         if (response.success) {
             appState.clientes = (response.clientes || []).map(transformarCliente);
-            logDebug(`✅ Clientes cargados: ${appState.clientes.length}`, appState.clientes);
+            logDebug(`✅ Clientes cargados: ${appState.clientes.length}`);
         } else {
-            throw new Error(response.message || 'Error en respuesta del servidor');
+            logDebug('⚠️  Respuesta de clientes no exitosa:', response.message);
+            appState.clientes = [];
         }
     } catch (error) {
         logDebug('❌ Error cargando clientes:', error.message);
         appState.clientes = [];
         
-        // Si es error 404, el endpoint no existe
-        if (error.message.includes('404')) {
-            logDebug('⚠️  Endpoint /api/finanzas/clientes no encontrado');
+        // No mostrar notificación para no saturar al usuario
+        if (error.message.includes('500')) {
+            logDebug('⚠️  Error 500 en backend. Revisar atributo "balance" en SavingsAccount');
         }
     }
 }
@@ -402,15 +394,11 @@ async function cargarPrestamos() {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
             logDebug(`✅ Préstamos cargados: ${appState.prestamos.length}`);
         } else {
-            throw new Error(response.message || 'Error en respuesta del servidor');
+            appState.prestamos = [];
         }
     } catch (error) {
         logDebug('❌ Error cargando préstamos:', error.message);
         appState.prestamos = [];
-        
-        if (error.message.includes('404')) {
-            logDebug('⚠️  Endpoint /api/finanzas/prestamos no encontrado');
-        }
     }
 }
 
@@ -421,15 +409,11 @@ async function cargarAhorros() {
             appState.ahorros = response.ahorros || [];
             logDebug(`✅ Ahorros cargados: ${appState.ahorros.length}`);
         } else {
-            throw new Error(response.message || 'Error en respuesta del servidor');
+            appState.ahorros = [];
         }
     } catch (error) {
         logDebug('❌ Error cargando ahorros:', error.message);
         appState.ahorros = [];
-        
-        if (error.message.includes('404')) {
-            logDebug('⚠️  Endpoint /api/finanzas/ahorros no encontrado');
-        }
     }
 }
 
@@ -447,15 +431,11 @@ async function cargarMovimientos() {
             appState.movimientos = response.movimientos || [];
             logDebug(`✅ Movimientos cargados: ${appState.movimientos.length}`);
         } else {
-            throw new Error(response.message || 'Error en respuesta del servidor');
+            appState.movimientos = [];
         }
     } catch (error) {
         logDebug('❌ Error cargando movimientos:', error.message);
         appState.movimientos = [];
-        
-        if (error.message.includes('404')) {
-            logDebug('⚠️  Endpoint /api/finanzas/movimientos no encontrado');
-        }
     }
 }
 
@@ -470,15 +450,11 @@ async function actualizarDashboard() {
     } catch (error) {
         logDebug('❌ Error cargando dashboard:', error.message);
         actualizarKPI(calcularKPILocales());
-        
-        if (error.message.includes('404')) {
-            logDebug('⚠️  Endpoint /api/finanzas/dashboard no encontrado');
-        }
     }
 }
 
 function calcularKPILocales() {
-    const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
+    const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || a.current_balance || a.balance || 0), 0);
     
     const prestamosActivos = appState.prestamos.filter(p => 
         p.estado === 'Al día' || p.estado === 'active' || p.estado === 'En mora'
@@ -557,7 +533,7 @@ function actualizarTimestamp() {
     }
 }
 
-// ========== TABLAS (MANTENER COMO ESTÁN) ==========
+// ========== TABLAS ==========
 function cargarTablaMovimientos() {
     const tbody = document.getElementById('movimientos-body');
     const counter = document.getElementById('movimientos-counter');
@@ -610,20 +586,24 @@ function cargarTablaAhorros() {
         return;
     }
     
-    tbody.innerHTML = appState.ahorros.map(ahorro => `
+    tbody.innerHTML = appState.ahorros.map(ahorro => {
+        const saldo = ahorro.saldoActual || ahorro.current_balance || ahorro.balance || 0;
+        const estado = ahorro.estado || ahorro.status || 'Inactivo';
+        
+        return `
         <tr>
-            <td>${ahorro.cuenta || 'N/A'}</td>
-            <td>${ahorro.cliente || 'N/A'}</td>
-            <td>${formatearFecha(ahorro.fechaApertura)}</td>
-            <td>${formatearMoneda(ahorro.saldoActual)}</td>
-            <td>${formatearMoneda(ahorro.interesAcumulado)}</td>
-            <td><span class="badge badge-${ahorro.estado === 'active' ? 'success' : 'secondary'}">${ahorro.estado || 'Inactivo'}</span></td>
+            <td>${ahorro.cuenta || ahorro.account_number || 'N/A'}</td>
+            <td>${ahorro.cliente || ahorro.customer_name || 'N/A'}</td>
+            <td>${formatearFecha(ahorro.fechaApertura || ahorro.opening_date)}</td>
+            <td>${formatearMoneda(saldo)}</td>
+            <td>${formatearMoneda(ahorro.interesAcumulado || ahorro.accumulated_interest || 0)}</td>
+            <td><span class="badge badge-${estado === 'active' ? 'success' : 'secondary'}">${estado}</span></td>
             <td>
                 <div class="action-btn-group">
                     <button class="action-btn" onclick="verDetalleAhorro(${ahorro.id})" title="Ver detalle">
                         <i class="fas fa-eye"></i>
                     </button>
-                    ${ahorro.estado === 'active' && ahorro.saldoActual > 0 ? `
+                    ${estado === 'active' && saldo > 0 ? `
                     <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar">
                         <i class="fas fa-money-bill-wave"></i>
                     </button>
@@ -631,7 +611,8 @@ function cargarTablaAhorros() {
                 </div>
             </td>
         </tr>
-    `).join('');
+        `;
+    }).join('');
 }
 
 function cargarTablaPrestamos() {
@@ -688,10 +669,29 @@ function cargarTablaClientes() {
     const counter = document.getElementById('clientes-counter');
     if (!tbody) return;
     
-    if (counter) counter.textContent = `${appState.clientes.length} cliente${appState.clientes.length !== 1 ? 's' : ''}`;
+    // Mostrar clientes cargados o mensaje de error
+    if (counter) {
+        if (appState.clientes.length === 0) {
+            counter.textContent = 'No se pudieron cargar los clientes';
+        } else {
+            counter.textContent = `${appState.clientes.length} cliente${appState.clientes.length !== 1 ? 's' : ''}`;
+        }
+    }
     
     if (appState.clientes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay clientes</td></tr>';
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9" class="text-center">
+                    <div style="color: #dc3545; padding: 20px;">
+                        <i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 10px;"></i>
+                        <p>Error al cargar clientes desde el servidor</p>
+                        <small>El backend tiene un error con el atributo "balance" en SavingsAccount</small>
+                        <br>
+                        <small>Por favor, contacta al administrador del sistema.</small>
+                    </div>
+                </td>
+            </tr>
+        `;
         return;
     }
     
@@ -719,7 +719,7 @@ function cargarTablaClientes() {
     `).join('');
 }
 
-// ========== FUNCIONES PRINCIPALES (MANTENER) ==========
+// ========== FUNCIONES PRINCIPALES ==========
 async function registrarPrestamo() {
     try {
         const form = document.getElementById('prestamoForm');
@@ -744,36 +744,18 @@ async function registrarPrestamo() {
         
         logDebug('📤 Registrando préstamo:', prestamoData);
         
-        // VALIDACIÓN CRÍTICA: Verificar que el cliente exista
-        if (!prestamoData.clienteId || prestamoData.clienteId <= 0) {
-            throw new Error('Seleccione un cliente válido');
-        }
-        
-        // Verificar si el cliente existe en la lista local
-        const clienteExiste = appState.clientes.some(c => c.id === prestamoData.clienteId);
-        if (!clienteExiste) {
-            throw new Error(`El cliente con ID ${prestamoData.clienteId} no existe en el sistema. Por favor, seleccione un cliente válido de la lista.`);
-        }
-        
+        // Validaciones básicas
+        if (!prestamoData.clienteId) throw new Error('Seleccione un cliente');
         if (prestamoData.monto <= 0) throw new Error('Monto inválido');
         if (prestamoData.tasaInteres <= 0) throw new Error('Tasa de interés inválida');
         if (prestamoData.plazo <= 0) throw new Error('Plazo inválido');
         
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
-        } else {
-            const cliente = appState.clientes.find(c => c.id == prestamoData.clienteId);
-            if (!cliente) throw new Error('Cliente no encontrado en los datos locales');
-            
-            registrarPrestamoLocal(prestamoData, cliente);
-            response = { success: true, message: 'Préstamo registrado localmente' };
-        }
+        const response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
         
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
             closeModal('prestamo');
+            // Recargar datos
             await cargarPrestamos();
             await cargarMovimientos();
             actualizarUI();
@@ -785,48 +767,6 @@ async function registrarPrestamo() {
         logDebug('❌ Error registrando préstamo:', error);
         mostrarNotificacion(error.message, 'error');
     }
-}
-
-function registrarPrestamoLocal(prestamoData, cliente) {
-    const interesTotal = prestamoData.monto * (prestamoData.tasaInteres / 100) * prestamoData.plazo;
-    const totalConCargos = prestamoData.monto + interesTotal + (prestamoData.cargosAdicionales || 0);
-    const cuotaMensual = totalConCargos / prestamoData.plazo;
-    
-    const nuevoPrestamo = {
-        id: Date.now(),
-        loan_number: `P-${Date.now().toString().slice(-6)}`,
-        customer_id: prestamoData.clienteId,
-        cliente: cliente.nombre,
-        disbursement_date: prestamoData.fechaDesembolso,
-        original_amount: prestamoData.monto,
-        outstanding_balance: prestamoData.monto,
-        interest_rate: prestamoData.tasaInteres,
-        term_months: prestamoData.plazo,
-        monthly_payment: cuotaMensual,
-        unidad_tiempo: prestamoData.unidadTiempo,
-        next_due_date: calcularProximaFecha(prestamoData.fechaDesembolso, prestamoData.unidadTiempo),
-        status: 'active',
-        tasa_mora: prestamoData.tasaMora || 0,
-        frecuencia_mora: prestamoData.frecuenciaMora || 'diario',
-        cargos_adicionales: prestamoData.cargosAdicionales || 0,
-        cuotas_pagadas: 0
-    };
-    
-    const prestamoTransformado = transformarPrestamo(nuevoPrestamo);
-    appState.prestamos.push(prestamoTransformado);
-    
-    appState.movimientos.unshift({
-        id: Date.now(),
-        fecha: prestamoData.fechaDesembolso,
-        cliente: cliente.nombre,
-        tipo: 'desembolso_prestamo',
-        concepto: `Desembolso de préstamo ${prestamoTransformado.prestamo}`,
-        monto: -prestamoData.monto,
-        saldo: -prestamoData.monto,
-        estado: 'completed'
-    });
-    
-    logDebug('✅ Préstamo registrado localmente:', prestamoTransformado);
 }
 
 async function registrarAhorro() {
@@ -845,164 +785,21 @@ async function registrarAhorro() {
             descripcion: document.getElementById('ahorro-descripcion').value
         };
         
-        // Validar que el cliente exista
-        if (!ahorroData.clienteId || ahorroData.clienteId <= 0) {
-            throw new Error('Seleccione un cliente válido');
-        }
-        
-        const clienteExiste = appState.clientes.some(c => c.id === ahorroData.clienteId);
-        if (!clienteExiste) {
-            throw new Error(`El cliente con ID ${ahorroData.clienteId} no existe en el sistema.`);
-        }
-        
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
-        } else {
-            const cliente = appState.clientes.find(c => c.id == ahorroData.clienteId);
-            if (cliente) {
-                registrarAhorroLocal(ahorroData, cliente);
-            }
-            response = { success: true, message: 'Ahorro registrado localmente' };
-        }
+        const response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
         
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
             closeModal('ahorro');
             await cargarAhorros();
             actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error registrando ahorro');
         }
         
     } catch (error) {
         logDebug('❌ Error registrando ahorro:', error);
         mostrarNotificacion(error.message, 'error');
     }
-}
-
-function registrarAhorroLocal(ahorroData, cliente) {
-    const nuevoAhorro = {
-        id: Date.now(),
-        cuenta: `A-${Date.now().toString().slice(-6)}`,
-        cliente: cliente.nombre,
-        fechaApertura: ahorroData.fecha,
-        saldoActual: ahorroData.monto,
-        interesAcumulado: 0,
-        estado: 'active'
-    };
-    
-    appState.ahorros.push(nuevoAhorro);
-    
-    appState.movimientos.unshift({
-        id: Date.now(),
-        fecha: ahorroData.fecha,
-        cliente: cliente.nombre,
-        tipo: 'deposito_ahorro',
-        concepto: `Depósito de ahorro - ${ahorroData.tipo}`,
-        monto: ahorroData.monto,
-        saldo: ahorroData.monto,
-        estado: 'completed'
-    });
-    
-    logDebug('✅ Ahorro registrado localmente:', nuevoAhorro);
-}
-
-async function registrarPago() {
-    try {
-        const form = document.getElementById('pagoForm');
-        if (!form.checkValidity()) {
-            mostrarNotificacion('Complete todos los campos requeridos', 'warning');
-            return;
-        }
-        
-        const pagoData = {
-            prestamoId: parseInt(document.getElementById('pago-prestamo').value),
-            monto: parseFloat(document.getElementById('pago-monto').value),
-            fecha: document.getElementById('pago-fecha').value,
-            metodo: document.getElementById('pago-metodo').value,
-            descripcion: document.getElementById('pago-descripcion').value
-        };
-        
-        const prestamo = appState.prestamos.find(p => p.id == pagoData.prestamoId);
-        if (!prestamo) throw new Error('Préstamo no encontrado');
-        
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarPago, pagoData);
-        } else {
-            registrarPagoLocal(pagoData, prestamo);
-            response = { success: true, message: 'Pago registrado localmente' };
-        }
-        
-        if (response.success) {
-            mostrarNotificacion(response.message, 'success');
-            closeModal('pago');
-            await cargarPrestamos();
-            await cargarMovimientos();
-            actualizarUI();
-        }
-        
-    } catch (error) {
-        logDebug('❌ Error registrando pago:', error);
-        mostrarNotificacion(error.message, 'error');
-    }
-}
-
-function registrarPagoLocal(pagoData, prestamo) {
-    const interesMora = prestamo.interesMoraAcumulado || 0;
-    const cargosAdicionales = prestamo.cargosAdicionales || 0;
-    
-    let montoAplicadoMora = Math.min(pagoData.monto, interesMora);
-    let restante = pagoData.monto - montoAplicadoMora;
-    
-    let montoAplicadoCargos = Math.min(restante, cargosAdicionales);
-    restante -= montoAplicadoCargos;
-    
-    let montoAplicadoCapital = Math.min(restante, prestamo.saldoPendiente);
-    
-    prestamo.interesMoraAcumulado -= montoAplicadoMora;
-    prestamo.cargosAdicionales -= montoAplicadoCargos;
-    prestamo.saldoPendiente -= montoAplicadoCapital;
-    prestamo.cuotasPagadas += 1;
-    
-    if (montoAplicadoMora > 0) {
-        prestamo.interesMoraAcumulado = Math.max(0, prestamo.interesMoraAcumulado);
-    }
-    
-    if (montoAplicadoCargos > 0) {
-        prestamo.cargosAdicionales = Math.max(0, prestamo.cargosAdicionales);
-    }
-    
-    if (prestamo.saldoPendiente <= 0) {
-        prestamo.estado = 'Pagado';
-        prestamo.interesMoraAcumulado = 0;
-        prestamo.cargosAdicionales = 0;
-    } else if (prestamo.interesMoraAcumulado <= 0 && prestamo.diasMora <= 0) {
-        prestamo.estado = 'Al día';
-    }
-    
-    prestamo.proximoVencimiento = calcularProximaFecha(
-        new Date().toISOString().split('T')[0], 
-        prestamo.unidadTiempo
-    );
-    
-    let concepto = `Pago de préstamo ${prestamo.prestamo}`;
-    if (montoAplicadoMora > 0) concepto += ' (incl. mora)';
-    if (montoAplicadoCargos > 0) concepto += ' (incl. cargos)';
-    
-    appState.movimientos.unshift({
-        id: Date.now(),
-        fecha: pagoData.fecha,
-        cliente: prestamo.cliente,
-        tipo: 'pago_prestamo',
-        concepto: concepto,
-        monto: pagoData.monto,
-        saldo: prestamo.saldoPendiente,
-        estado: 'completed'
-    });
-    
-    logDebug('✅ Pago registrado localmente:', pagoData);
 }
 
 async function registrarCliente() {
@@ -1027,29 +824,15 @@ async function registrarCliente() {
             return;
         }
         
-        const clienteExistente = appState.clientes.find(c => 
-            c.identificacion === clienteData.identificacion
-        );
-        
-        if (clienteExistente) {
-            mostrarNotificacion('Ya existe un cliente con esta identificación', 'warning');
-            return;
-        }
-        
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.registrarCliente, clienteData);
-        } else {
-            registrarClienteLocal(clienteData);
-            response = { success: true, message: 'Cliente registrado localmente' };
-        }
+        const response = await ApiService.post(API_CONFIG.endpoints.registrarCliente, clienteData);
         
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
             closeModal('cliente');
             await cargarClientes();
             actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error registrando cliente');
         }
         
     } catch (error) {
@@ -1058,23 +841,38 @@ async function registrarCliente() {
     }
 }
 
-function registrarClienteLocal(clienteData) {
-    const nuevoCliente = {
-        id: Date.now(),
-        nombre: clienteData.nombre,
-        identificacion: clienteData.identificacion,
-        telefono: clienteData.telefono,
-        email: clienteData.email,
-        direccion: clienteData.direccion,
-        informacion_adicional: clienteData.informacion_adicional,
-        ahorroTotal: 0,
-        prestamosActivos: 0,
-        estado: 'Activo',
-        fecha_registro: new Date().toISOString().split('T')[0]
-    };
-    
-    appState.clientes.push(nuevoCliente);
-    logDebug('✅ Cliente registrado localmente:', nuevoCliente);
+async function registrarPago() {
+    try {
+        const form = document.getElementById('pagoForm');
+        if (!form.checkValidity()) {
+            mostrarNotificacion('Complete todos los campos requeridos', 'warning');
+            return;
+        }
+        
+        const pagoData = {
+            prestamoId: parseInt(document.getElementById('pago-prestamo').value),
+            monto: parseFloat(document.getElementById('pago-monto').value),
+            fecha: document.getElementById('pago-fecha').value,
+            metodo: document.getElementById('pago-metodo').value,
+            descripcion: document.getElementById('pago-descripcion').value
+        };
+        
+        const response = await ApiService.post(API_CONFIG.endpoints.registrarPago, pagoData);
+        
+        if (response.success) {
+            mostrarNotificacion(response.message, 'success');
+            closeModal('pago');
+            await cargarPrestamos();
+            await cargarMovimientos();
+            actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error registrando pago');
+        }
+        
+    } catch (error) {
+        logDebug('❌ Error registrando pago:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
 }
 
 async function retirarAhorro() {
@@ -1094,21 +892,7 @@ async function retirarAhorro() {
             descripcion: document.getElementById('retiro-descripcion').value
         };
         
-        const cuenta = appState.ahorros.find(a => a.id == retiroData.ahorroId);
-        if (!cuenta) throw new Error('Cuenta no encontrada');
-        
-        if (retiroData.monto > cuenta.saldoActual) {
-            throw new Error(`Saldo insuficiente. Saldo disponible: ${formatearMoneda(cuenta.saldoActual)}`);
-        }
-        
-        let response;
-        
-        if (!FORZAR_MODO_LOCAL && appState.clientId) {
-            response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
-        } else {
-            retirarAhorroLocal(retiroData, cuenta);
-            response = { success: true, message: 'Retiro registrado localmente' };
-        }
+        const response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
         
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
@@ -1116,49 +900,14 @@ async function retirarAhorro() {
             await cargarAhorros();
             await cargarMovimientos();
             actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error registrando retiro');
         }
         
     } catch (error) {
         logDebug('❌ Error registrando retiro:', error);
         mostrarNotificacion(error.message, 'error');
     }
-}
-
-function retirarAhorroLocal(retiroData, cuenta) {
-    const saldoAnterior = cuenta.saldoActual;
-    cuenta.saldoActual -= retiroData.monto;
-    
-    if (cuenta.saldoActual <= 0) {
-        cuenta.estado = 'Cerrada';
-    }
-    
-    appState.movimientos.unshift({
-        id: Date.now(),
-        fecha: retiroData.fecha,
-        cliente: cuenta.cliente,
-        tipo: 'retiro_ahorro',
-        concepto: `Retiro de ahorro - ${retiroData.motivo}: ${retiroData.descripcion}`,
-        monto: -retiroData.monto,
-        saldo: cuenta.saldoActual,
-        estado: 'completed'
-    });
-    
-    if (!appState.retiros) appState.retiros = [];
-    
-    appState.retiros.push({
-        id: Date.now(),
-        fecha: retiroData.fecha,
-        cuentaId: retiroData.ahorroId,
-        clienteId: retiroData.clienteId,
-        monto: retiroData.monto,
-        motivo: retiroData.motivo,
-        descripcion: retiroData.descripcion,
-        saldoAnterior: saldoAnterior,
-        saldoPosterior: cuenta.saldoActual,
-        estado: 'completado'
-    });
-    
-    logDebug('✅ Retiro registrado localmente:', retiroData);
 }
 
 // ========== FUNCIONES AUXILIARES ==========
@@ -1220,6 +969,9 @@ async function openModal(tipo) {
                 case 'retiro':
                     cargarModalRetiro();
                     break;
+                case 'cliente':
+                    // Resetear formulario de cliente
+                    break;
             }
             
             const fechaInput = modal.querySelector('input[type="date"]');
@@ -1275,6 +1027,7 @@ async function cargarSelectCliente(selectId) {
         
         select.innerHTML = '<option value="">Seleccionar cliente...</option>';
         
+        // Si no hay clientes, intentar cargarlos
         if (appState.clientes.length === 0) {
             await cargarClientes();
         }
@@ -1282,7 +1035,7 @@ async function cargarSelectCliente(selectId) {
         if (appState.clientes.length === 0) {
             const option = document.createElement('option');
             option.value = "";
-            option.textContent = "No hay clientes registrados";
+            option.textContent = "No hay clientes disponibles (error en backend)";
             option.disabled = true;
             select.appendChild(option);
             return;
@@ -1291,14 +1044,17 @@ async function cargarSelectCliente(selectId) {
         appState.clientes.forEach(cliente => {
             const option = document.createElement('option');
             option.value = cliente.id;
-            option.textContent = `${cliente.nombre} (ID: ${cliente.id}, ${cliente.identificacion})`;
+            option.textContent = `${cliente.nombre} (${cliente.identificacion})`;
             select.appendChild(option);
         });
         
         logDebug(`✅ Select ${selectId} cargado con ${appState.clientes.length} clientes`);
     } catch (error) {
         logDebug(`❌ Error cargando select ${selectId}:`, error);
-        throw error;
+        const select = document.getElementById(selectId);
+        if (select) {
+            select.innerHTML = '<option value="">Error al cargar clientes</option>';
+        }
     }
 }
 
@@ -1334,10 +1090,8 @@ async function cargarSelectPrestamosPago() {
             select.appendChild(option);
         });
         
-        logDebug(`✅ Select de préstamos para pago cargado con ${prestamosActivos.length} opciones`);
     } catch (error) {
         logDebug('❌ Error cargando select de préstamos para pago:', error);
-        throw error;
     }
 }
 
@@ -1351,9 +1105,11 @@ function cargarModalRetiro() {
         selectCuenta.innerHTML = '<option value="">Seleccionar cuenta...</option>';
         selectCliente.innerHTML = '<option value="">Seleccionar cliente...</option>';
         
-        const ahorrosActivos = appState.ahorros.filter(a => 
-            a.estado === 'active' && a.saldoActual > 0
-        );
+        const ahorrosActivos = appState.ahorros.filter(a => {
+            const estado = a.estado || a.status;
+            const saldo = a.saldoActual || a.current_balance || a.balance || 0;
+            return estado === 'active' && saldo > 0;
+        });
         
         if (ahorrosActivos.length === 0) {
             const option = document.createElement('option');
@@ -1365,14 +1121,15 @@ function cargarModalRetiro() {
         }
         
         ahorrosActivos.forEach(ahorro => {
+            const saldo = ahorro.saldoActual || ahorro.current_balance || ahorro.balance || 0;
             const option = document.createElement('option');
             option.value = ahorro.id;
-            option.textContent = `${ahorro.cuenta} - ${ahorro.cliente} (${formatearMoneda(ahorro.saldoActual)})`;
-            option.dataset.saldo = ahorro.saldoActual;
+            option.textContent = `${ahorro.cuenta || ahorro.account_number} - ${ahorro.cliente || ahorro.customer_name} (${formatearMoneda(saldo)})`;
+            option.dataset.saldo = saldo;
             selectCuenta.appendChild(option);
         });
         
-        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
+        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente || a.customer_name))];
         appState.clientes.forEach(cliente => {
             if (clientesConAhorro.includes(cliente.nombre)) {
                 const option = document.createElement('option');
@@ -1382,10 +1139,8 @@ function cargarModalRetiro() {
             }
         });
         
-        logDebug(`✅ Modal de retiro cargado con ${ahorrosActivos.length} cuentas activas`);
     } catch (error) {
         logDebug('❌ Error cargando modal de retiro:', error);
-        throw error;
     }
 }
 
@@ -1508,7 +1263,7 @@ function editarCliente(id) {
         return;
     }
     
-    // Por ahora, solo mostraremos un mensaje. En el futuro, se puede abrir un modal para editar.
+    // Por ahora, solo mostraremos un mensaje
     mostrarNotificacion(`Función de edición para cliente ${cliente.nombre} no implementada aún.`, 'info');
 }
 
@@ -1716,12 +1471,7 @@ async function inicializarApp() {
         
     } catch (error) {
         logDebug('❌ Error inicializando:', error);
-        
-        if (FORZAR_MODO_LOCAL) {
-            mostrarNotificacion('Modo local activado. Trabajando sin conexión a la API.', 'warning');
-        } else {
-            mostrarNotificacion('Error cargando los datos', 'error');
-        }
+        mostrarNotificacion('Error cargando la aplicación', 'error');
     }
 }
 
