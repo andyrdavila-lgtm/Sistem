@@ -14615,7 +14615,45 @@ def diagnosticar_tabla_clients():
         return jsonify({
             'success': False,
             'error': f'Error en diagnóstico: {str(e)}'
-        }), 500        
+        }), 500
+
+@app.route('/api/finanzas/debug/clientes', methods=['GET'])
+@login_required
+def debug_clientes():
+    """Endpoint de depuración para ver clientes"""
+    try:
+        from sqlalchemy import text
+        from app import db
+        
+        client_id = current_user.client_id
+        
+        # Obtener todos los clientes del usuario actual
+        result = db.session.execute(
+            text("SELECT id, nombre, identificacion FROM clientes WHERE client_id = :client_id ORDER BY id"),
+            {'client_id': client_id}
+        ).fetchall()
+        
+        clientes = []
+        for row in result:
+            clientes.append({
+                'id': row[0],
+                'nombre': row[1],
+                'identificacion': row[2]
+            })
+        
+        return jsonify({
+            'success': True,
+            'client_id': client_id,
+            'total_clientes': len(clientes),
+            'clientes': clientes
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Error: {str(e)}'
+        }), 500
+        
 @app.route('/api/facturacion/estadisticas-reales', methods=['GET'])
 @login_required
 def get_estadisticas_reales():
@@ -25246,6 +25284,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
