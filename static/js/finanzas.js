@@ -183,10 +183,14 @@ function transformarPrestamo(prestamo) {
         // SI el préstamo ya tiene los campos transformados, devolverlo
         if (prestamo.prestamo && prestamo.fechaDesembolso !== undefined && prestamo.montoOriginal > 0) {
             console.log("Ya está transformado, devolviendo tal cual");
+            // Asegurar que tasaMora no sea NaN
+            if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) {
+                prestamo.tasaMora = 0.04 / 30; // Valor por defecto
+            }
             return prestamo;
         }
         
-        // Calcular tasa de mora diaria desde el campo tasa_mora (4% mensual = 0.1333% diario)
+        // Calcular tasa de mora diaria con valores por defecto
         let tasaMoraDecimal = 0.04 / 30; // Valor por defecto: 4% mensual
         
         if (prestamo.tasa_mora !== undefined && prestamo.tasa_mora !== null) {
@@ -202,27 +206,33 @@ function transformarPrestamo(prestamo) {
                     tasaMoraDecimal = tasaRaw;
                     console.log(`Usando decimal: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
                 }
-            } else {
-                console.log(`tasa_mora es 0 o negativa, usando valor por defecto: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
             }
-        } else {
-            console.log(`tasa_mora no definida, usando valor por defecto: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
+        } else if (prestamo.tasaMora !== undefined && prestamo.tasaMora !== null) {
+            // Si ya tiene tasaMora en decimal
+            tasaMoraDecimal = prestamo.tasaMora;
         }
+        
+        console.log(`Tasa mora final: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
         
         // Calcular próximo vencimiento si no existe
         let proximoVencimiento = prestamo.next_due_date || prestamo.proximoVencimiento;
         if (!proximoVencimiento && (prestamo.disbursement_date || prestamo.fechaDesembolso)) {
-            // Calcular basado en la fecha de desembolso + 30 días
             const fechaDes = new Date(prestamo.disbursement_date || prestamo.fechaDesembolso);
             fechaDes.setDate(fechaDes.getDate() + 30);
             proximoVencimiento = fechaDes.toISOString().split('T')[0];
             console.log(`Calculado próximo vencimiento: ${proximoVencimiento}`);
         }
         
+        // Calcular días de mora si no existen
+        let diasMora = prestamo.dias_mora || prestamo.diasMora;
+        if (!diasMora && proximoVencimiento) {
+            diasMora = calcularDiasMora(proximoVencimiento);
+        }
+        
         const transformado = {
             id: prestamo.id || 0,
-            prestamo: prestamo.loan_number || `P-${prestamo.id}`,
-            cliente: prestamo.cliente || 'Edwin German Ruales Arias', // Valor por defecto basado en datos
+            prestamo: prestamo.loan_number || prestamo.prestamo || `P-${prestamo.id}`,
+            cliente: prestamo.cliente || 'Edwin German Ruales Arias',
             fechaDesembolso: prestamo.disbursement_date || prestamo.fechaDesembolso,
             proximoVencimiento: proximoVencimiento,
             fechaUltimoPago: prestamo.last_payment_date || prestamo.fecha_ultimo_pago,
@@ -232,11 +242,11 @@ function transformarPrestamo(prestamo) {
             monthlyPayment: parseFloat(prestamo.monthly_payment || 0),
             plazoTotal: parseInt(prestamo.term_months || prestamo.plazoTotal || 12),
             cuotasPagadas: parseInt(prestamo.payments_made || prestamo.cuotasPagadas || 0),
-            tasaMora: tasaMoraDecimal, // Ya en decimal diario (ej: 0.001333)
+            tasaMora: tasaMoraDecimal,
             frecuenciaMora: prestamo.late_fee_frequency || 'diario',
             cargosAdicionales: parseFloat(prestamo.additional_charges || prestamo.cargos_adicionales || 0),
             unidadTiempo: prestamo.payment_frequency || 'mensual',
-            diasMora: parseInt(prestamo.dias_mora || prestamo.diasMora || 0),
+            diasMora: diasMora || 0,
             interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado || prestamo.interesMoraAcumulado || 0),
             estado: prestamo.status || prestamo.estado || 'active',
             garantia: prestamo.guarantee_type || prestamo.garantia || '',
@@ -262,6 +272,7 @@ function transformarPrestamo(prestamo) {
             tasaInteres: 4,
             plazoTotal: 1,
             tasaMora: 0.04 / 30,
+            diasMora: 0,
             estado: 'active'
         };
     }
@@ -310,16 +321,26 @@ function transformarCliente(cliente) {
 
 function transformarAhorro(ahorro) {
     try {
-        return {
-            id: ahorro.id,
-            cuenta: ahorro.account_number || '',
-            cliente: ahorro.customer_name || '',
-            fechaApertura: ahorro.opening_date,
-            saldoActual: parseFloat(ahorro.current_balance) || 0,
-            interesAcumulado: parseFloat(ahorro.accumulated_interest) || 0,
-            estado: ahorro.status || 'Inactivo',
-            tipo: ahorro.account_type || 'Ahorros'
+        console.log("=== TRANSFORMANDO AHORRO ===");
+        console.log("Ahorro original:", ahorro);
+        console.log("Campos disponibles:", Object.keys(ahorro));
+        
+        // Intentar múltiples nombres de campos posibles
+        const transformado = {
+            id: ahorro.id || 0,
+            cuenta: ahorro.account_number || ahorro.cuenta || ahorro.account || `AH-${ahorro.id}`,
+            cliente: ahorro.customer_name || ahorro.cliente || ahorro.customer || ahorro.nombre || 'N/A',
+            fechaApertura: ahorro.opening_date || ahorro.fechaApertura || ahorro.created_at || '',
+            saldoActual: parseFloat(ahorro.current_balance || ahorro.balance || ahorro.saldo || ahorro.saldoActual || 0),
+            interesAcumulado: parseFloat(ahorro.accumulated_interest || ahorro.interes || ahorro.interesAcumulado || 0),
+            estado: ahorro.status || ahorro.estado || 'Inactivo',
+            tipo: ahorro.account_type || ahorro.tipo || 'Ahorros'
         };
+        
+        console.log("Ahorro transformado:", transformado);
+        console.log("============================");
+        
+        return transformado;
     } catch (error) {
         logDebug('❌ Error transformando ahorro:', error);
         return {
@@ -379,21 +400,24 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
+    // Validar tasaMora
+    const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0 
+        ? prestamo.tasaMora 
+        : (0.04 / 30); // Default 4% mensual = 0.1333% diario
+    
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     
     console.log(`=== CÁLCULO MORA para ${prestamo.prestamo} ===`);
     console.log(`Días mora: ${diasMora}`);
     console.log(`Saldo: ${prestamo.saldoPendiente}`);
-    console.log(`Tasa mora diaria: ${(prestamo.tasaMora * 100).toFixed(4)}%`);
-    console.log(`Tasa mora mensual equivalente: ${(prestamo.tasaMora * 30 * 100).toFixed(2)}%`);
+    console.log(`Tasa mora diaria: ${(tasaMoraDiaria * 100).toFixed(4)}%`);
+    console.log(`Tasa mora mensual equivalente: ${(tasaMoraDiaria * 30 * 100).toFixed(2)}%`);
     
     if (diasMora <= 0) {
         console.log(`Sin días de mora, devolviendo: ${prestamo.interesMoraAcumulado || 0}`);
         return prestamo.interesMoraAcumulado || 0;
     }
     
-    // Asegurar que tasaMora está en decimal diario (4% mensual = 0.001333 diario)
-    const tasaMoraDiaria = prestamo.tasaMora || (0.04 / 30);
     let saldo = parseFloat(prestamo.saldoPendiente) || 0;
     let interesAcumulado = 0;
     
@@ -535,6 +559,16 @@ async function cargarPrestamos() {
         if (response.success) {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
             
+            // TEMPORARY FIX: Ensure all loans have a tasaMora
+            appState.prestamos.forEach(prestamo => {
+                if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) {
+                    prestamo.tasaMora = 0.04 / 30; // Default value
+                }
+                if (!prestamo.diasMora || isNaN(prestamo.diasMora)) {
+                    prestamo.diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+                }
+            });
+            
             // DEBUG: Ver primeros préstamos
             console.log("=== PRÉSTAMOS DESPUÉS DE TRANSFORMAR ===");
             appState.prestamos.slice(0, 3).forEach((p, i) => {
@@ -543,6 +577,7 @@ async function cargarPrestamos() {
                 console.log(`   Saldo: ${p.saldoPendiente}`);
                 console.log(`   Próximo Vencimiento: ${p.proximoVencimiento}`);
                 console.log(`   Tasa Mora: ${(p.tasaMora * 100).toFixed(4)}% diario`);
+                console.log(`   Días Mora: ${p.diasMora}`);
             });
             
             logDebug(`✅ Préstamos cargados: ${appState.prestamos.length}`);
@@ -560,6 +595,14 @@ async function cargarAhorros() {
         const response = await ApiService.get(API_CONFIG.endpoints.ahorros);
         if (response.success) {
             appState.ahorros = (response.ahorros || []).map(transformarAhorro);
+            
+            // DEBUG: Mostrar ahorros cargados
+            console.log("=== AHORROS CARGADOS ===");
+            appState.ahorros.forEach((a, i) => {
+                console.log(`${i+1}. ID: ${a.id}, Cuenta: "${a.cuenta}", Cliente: ${a.cliente}, Saldo: ${a.saldoActual}`);
+            });
+            console.log("==========================");
+            
             logDebug(`✅ Ahorros cargados: ${appState.ahorros.length}`);
         } else {
             appState.ahorros = [];
@@ -607,7 +650,7 @@ async function actualizarDashboard() {
 }
 
 function calcularKPILocales() {
-    // CORREGIDO: Usar current_balance que es el campo real en la base de datos
+    // CORREGIDO: Usar saldoActual del objeto transformado
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     
     const prestamosActivos = appState.prestamos.filter(p => 
@@ -744,9 +787,10 @@ function cargarTablaAhorros() {
     }
     
     tbody.innerHTML = appState.ahorros.map(ahorro => {
-        // CORREGIDO: Usar nombres de campos consistentes con la transformación
         const saldo = ahorro.saldoActual || 0;
         const estado = ahorro.estado || 'Inactivo';
+        const estadoClass = estado.toLowerCase() === 'active' ? 'success' : 
+                          estado.toLowerCase() === 'activo' ? 'success' : 'secondary';
         
         return `
         <tr>
@@ -755,13 +799,13 @@ function cargarTablaAhorros() {
             <td>${formatearFecha(ahorro.fechaApertura)}</td>
             <td>${formatearMoneda(saldo)}</td>
             <td>${formatearMoneda(ahorro.interesAcumulado || 0)}</td>
-            <td><span class="badge badge-${estado === 'active' ? 'success' : 'secondary'}">${estado}</span></td>
+            <td><span class="badge badge-${estadoClass}">${estado}</span></td>
             <td>
                 <div class="action-btn-group">
                     <button class="action-btn" onclick="verDetalleAhorro(${ahorro.id})" title="Ver detalle">
                         <i class="fas fa-eye"></i>
                     </button>
-                    ${estado === 'active' && saldo > 0 ? `
+                    ${(estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo') && saldo > 0 ? `
                     <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar">
                         <i class="fas fa-money-bill-wave"></i>
                     </button>
@@ -791,6 +835,7 @@ function cargarTablaPrestamos() {
         console.log(`Fecha desembolso: ${primerPrestamo.fechaDesembolso}`);
         console.log(`Saldo: ${primerPrestamo.saldoPendiente}`);
         console.log(`Tasa mora: ${primerPrestamo.tasaMora}`);
+        console.log(`Días mora: ${primerPrestamo.diasMora}`);
     }
     
     // Aplicar actualización de mora antes de mostrar
@@ -1367,9 +1412,9 @@ function cargarModalRetiro() {
         
         // CORREGIDO: Usar nombres de campos consistentes
         const ahorrosActivos = appState.ahorros.filter(a => {
-            const estado = a.estado;
+            const estado = a.estado ? a.estado.toLowerCase() : '';
             const saldo = a.saldoActual || 0;
-            return estado === 'active' && saldo > 0;
+            return (estado === 'active' || estado === 'activo') && saldo > 0;
         });
         
         if (ahorrosActivos.length === 0) {
@@ -1890,6 +1935,11 @@ function verDatosReales() {
         console.log(`   Estado: ${p.estado}`);
         console.log(`   Tasa Mora: ${(p.tasaMora * 100).toFixed(4)}%`);
         console.log(`   Días Mora: ${p.diasMora}`);
+    });
+    
+    console.log("--- AHORROS ---");
+    appState.ahorros.forEach((a, i) => {
+        console.log(`${i+1}. ID: ${a.id}, Cuenta: "${a.cuenta}", Cliente: ${a.cliente}, Saldo: ${a.saldoActual}`);
     });
     
     console.log("===============================");
