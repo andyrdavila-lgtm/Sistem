@@ -187,6 +187,10 @@ function transformarPrestamo(prestamo) {
             if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) {
                 prestamo.tasaMora = 0.04 / 30; // Valor por defecto
             }
+            // Asegurar que plazoTotal esté correcto
+            if (!prestamo.plazoTotal || prestamo.plazoTotal === 12) {
+                prestamo.plazoTotal = prestamo.term_months || 1;
+            }
             return prestamo;
         }
         
@@ -197,22 +201,23 @@ function transformarPrestamo(prestamo) {
             const tasaRaw = parseFloat(prestamo.tasa_mora);
             
             if (tasaRaw > 0) {
-                // Si es un número grande (como 4.00), probablemente es porcentaje mensual
                 if (tasaRaw >= 1) {
                     tasaMoraDecimal = (tasaRaw / 100) / 30; // Convertir % mensual a decimal diario
                     console.log(`Conversión: ${tasaRaw}% mensual -> ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
                 } else {
-                    // Ya está en decimal diario
                     tasaMoraDecimal = tasaRaw;
                     console.log(`Usando decimal: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
                 }
             }
         } else if (prestamo.tasaMora !== undefined && prestamo.tasaMora !== null) {
-            // Si ya tiene tasaMora en decimal
             tasaMoraDecimal = prestamo.tasaMora;
         }
         
         console.log(`Tasa mora final: ${(tasaMoraDecimal * 100).toFixed(4)}% diario`);
+        
+        // Obtener plazo del préstamo - IMPORTANTE: usar term_months de la base de datos
+        const plazoTotal = prestamo.term_months || prestamo.plazoTotal || 1;
+        console.log(`Plazo del préstamo: ${plazoTotal} meses (term_months: ${prestamo.term_months})`);
         
         // Calcular próximo vencimiento si no existe
         let proximoVencimiento = prestamo.next_due_date || prestamo.proximoVencimiento;
@@ -229,6 +234,17 @@ function transformarPrestamo(prestamo) {
             diasMora = calcularDiasMora(proximoVencimiento);
         }
         
+        // Determinar unidad de tiempo basada en payment_frequency o unidad_tiempo
+        let unidadTiempo = prestamo.unidad_tiempo || prestamo.payment_frequency || 'mensual';
+        // Normalizar valores
+        if (unidadTiempo === 'mensual' || unidadTiempo === 'monthly') unidadTiempo = 'mensual';
+        if (unidadTiempo === 'diario' || unidadTiempo === 'daily') unidadTiempo = 'diario';
+        if (unidadTiempo === 'semanal' || unidadTiempo === 'weekly') unidadTiempo = 'semanal';
+        if (unidadTiempo === 'bimestral' || unidadTiempo === 'bimonthly') unidadTiempo = 'bimestral';
+        if (unidadTiempo === 'trimestral' || unidadTiempo === 'quarterly') unidadTiempo = 'trimestral';
+        if (unidadTiempo === 'semestral' || unidadTiempo === 'semiannual') unidadTiempo = 'semestral';
+        if (unidadTiempo === 'anual' || unidadTiempo === 'annual') unidadTiempo = 'anual';
+        
         const transformado = {
             id: prestamo.id || 0,
             prestamo: prestamo.loan_number || prestamo.prestamo || `P-${prestamo.id}`,
@@ -240,12 +256,12 @@ function transformarPrestamo(prestamo) {
             saldoPendiente: parseFloat(prestamo.outstanding_balance || prestamo.saldoPendiente || 0),
             tasaInteres: parseFloat(prestamo.interest_rate || prestamo.tasaInteres || 0),
             monthlyPayment: parseFloat(prestamo.monthly_payment || 0),
-            plazoTotal: parseInt(prestamo.term_months || prestamo.plazoTotal || 12),
-            cuotasPagadas: parseInt(prestamo.payments_made || prestamo.cuotasPagadas || 0),
+            plazoTotal: plazoTotal, // Usamos el plazo correcto
+            cuotasPagadas: parseInt(prestamo.cuotas_pagadas || prestamo.cuotasPagadas || 0),
             tasaMora: tasaMoraDecimal,
             frecuenciaMora: prestamo.late_fee_frequency || 'diario',
             cargosAdicionales: parseFloat(prestamo.additional_charges || prestamo.cargos_adicionales || 0),
-            unidadTiempo: prestamo.payment_frequency || 'mensual',
+            unidadTiempo: unidadTiempo,
             diasMora: diasMora || 0,
             interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado || prestamo.interesMoraAcumulado || 0),
             estado: prestamo.status || prestamo.estado || 'active',
@@ -270,10 +286,11 @@ function transformarPrestamo(prestamo) {
             montoOriginal: 500,
             saldoPendiente: 500,
             tasaInteres: 4,
-            plazoTotal: 1,
+            plazoTotal: 1, // Valor por defecto 1, no 12
             tasaMora: 0.04 / 30,
             diasMora: 0,
-            estado: 'active'
+            estado: 'active',
+            unidadTiempo: 'mensual'
         };
     }
 }
@@ -413,8 +430,8 @@ function calcularInteresMora(prestamo) {
     console.log(`Tasa mora diaria: ${(tasaMoraDiaria * 100).toFixed(4)}%`);
     console.log(`Tasa mora mensual equivalente: ${(tasaMoraDiaria * 30 * 100).toFixed(2)}%`);
     
-    if (diasMora <= 0) {
-        console.log(`Sin días de mora, devolviendo: ${prestamo.interesMoraAcumulado || 0}`);
+    if (diasMora <= 0 || prestamo.estado === 'Pagado') {
+        console.log(`Sin días de mora o préstamo pagado, devolviendo: ${prestamo.interesMoraAcumulado || 0}`);
         return prestamo.interesMoraAcumulado || 0;
     }
     
@@ -451,6 +468,11 @@ function actualizarEstadoPorMora(prestamo) {
     let actualizado = false;
     
     console.log(`Actualizando estado por mora: ${prestamo.prestamo}, días mora: ${diasMora}, estado actual: ${prestamo.estado}`);
+    
+    if (prestamo.estado === 'Pagado') {
+        // Si ya está pagado, no hacer nada
+        return false;
+    }
     
     if (diasMora > 0 && prestamo.estado !== 'En mora' && prestamo.saldoPendiente > 0) {
         prestamo.estado = 'En mora';
@@ -559,13 +581,17 @@ async function cargarPrestamos() {
         if (response.success) {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
             
-            // TEMPORARY FIX: Ensure all loans have a tasaMora
+            // TEMPORARY FIX: Ensure all loans have correct data
             appState.prestamos.forEach(prestamo => {
                 if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) {
                     prestamo.tasaMora = 0.04 / 30; // Default value
                 }
                 if (!prestamo.diasMora || isNaN(prestamo.diasMora)) {
                     prestamo.diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+                }
+                // Asegurar que el plazo no sea 12 por defecto
+                if (prestamo.plazoTotal === 12) {
+                    prestamo.plazoTotal = prestamo.term_months || 1;
                 }
             });
             
@@ -578,6 +604,8 @@ async function cargarPrestamos() {
                 console.log(`   Próximo Vencimiento: ${p.proximoVencimiento}`);
                 console.log(`   Tasa Mora: ${(p.tasaMora * 100).toFixed(4)}% diario`);
                 console.log(`   Días Mora: ${p.diasMora}`);
+                console.log(`   Plazo: ${p.plazoTotal} ${p.unidadTiempo}`);
+                console.log(`   Estado: ${p.estado}`);
             });
             
             logDebug(`✅ Préstamos cargados: ${appState.prestamos.length}`);
@@ -832,10 +860,7 @@ function cargarTablaPrestamos() {
     if (appState.prestamos.length > 0) {
         const primerPrestamo = appState.prestamos[0];
         console.log("Primer préstamo para mostrar:", primerPrestamo);
-        console.log(`Fecha desembolso: ${primerPrestamo.fechaDesembolso}`);
-        console.log(`Saldo: ${primerPrestamo.saldoPendiente}`);
-        console.log(`Tasa mora: ${primerPrestamo.tasaMora}`);
-        console.log(`Días mora: ${primerPrestamo.diasMora}`);
+        console.log(`Plazo: ${primerPrestamo.plazoTotal} ${primerPrestamo.unidadTiempo || 'meses'}`);
     }
     
     // Aplicar actualización de mora antes de mostrar
@@ -855,15 +880,45 @@ function cargarTablaPrestamos() {
     }
     
     tbody.innerHTML = appState.prestamos.map(prestamo => {
-        const cuotasPagadas = prestamo.cuotasPagadas || 0;
-        const plazoTotal = prestamo.plazoTotal || 12;
-        const porcentaje = Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
+        let cuotasPagadas = prestamo.cuotasPagadas || 0;
+        const plazoTotal = prestamo.plazoTotal || 1;
+        
+        // Si el préstamo está pagado, mostrar que todas las cuotas están pagadas
+        if (prestamo.estado === 'Pagado') {
+            cuotasPagadas = plazoTotal;
+        }
+        
+        // Calcular porcentaje de progreso
+        let porcentaje = 0;
+        if (prestamo.estado === 'Pagado') {
+            porcentaje = 100;
+        } else {
+            porcentaje = Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
+        }
+        
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
         // Calcular total con mora CORRECTAMENTE
         const interesMora = calcularInteresMora(prestamo);
         const totalConMora = (prestamo.saldoPendiente || 0) + interesMora;
-        const tieneMora = prestamo.diasMora > 0;
+        const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
+        
+        // Determinar la etiqueta del plazo basada en unidadTiempo
+        const unidadTiempo = prestamo.unidadTiempo || 'mensual';
+        let etiquetaPlazo = unidadTiempo;
+        
+        // Traducir unidad de tiempo a español
+        const traducciones = {
+            'diario': 'días',
+            'semanal': 'semanas',
+            'mensual': 'meses',
+            'bimestral': 'bimestres',
+            'trimestral': 'trimestres',
+            'semestral': 'semestres',
+            'anual': 'años'
+        };
+        
+        etiquetaPlazo = traducciones[unidadTiempo] || 'meses';
         
         return `
         <tr>
@@ -888,14 +943,14 @@ function cargarTablaPrestamos() {
             </td>
             <td>
                 <div class="cuotas-progress">
-                    <span class="cuotas-text">${cuotasPagadas} de ${plazoTotal} ${prestamo.unidadTiempo || 'meses'}</span>
+                    <span class="cuotas-text">${cuotasPagadas} de ${plazoTotal} ${etiquetaPlazo}</span>
                     <div class="progress-bar">
                         <div class="progress-fill ${claseProgreso}" style="width: ${porcentaje}%"></div>
                     </div>
                     <div class="cuotas-porcentaje">${porcentaje}%</div>
                 </div>
             </td>
-            <td>${formatearFecha(prestamo.proximoVencimiento)}</td>
+            <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}</td>
             <td>
                 <span class="badge badge-${getBadgeType(prestamo.estado)}">
                     ${prestamo.estado}
@@ -905,9 +960,11 @@ function cargarTablaPrestamos() {
                 <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle">
                     <i class="fas fa-eye"></i>
                 </button>
+                ${prestamo.estado !== 'Pagado' && prestamo.saldoPendiente > 0 ? `
                 <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago">
                     <i class="fas fa-money-check"></i>
                 </button>
+                ` : ''}
             </td>
         </tr>
         `;
@@ -1933,6 +1990,8 @@ function verDatosReales() {
         console.log(`   Fecha Desembolso: ${p.fechaDesembolso}`);
         console.log(`   Próximo Vencimiento: ${p.proximoVencimiento}`);
         console.log(`   Estado: ${p.estado}`);
+        console.log(`   Plazo: ${p.plazoTotal} ${p.unidadTiempo}`);
+        console.log(`   Cuotas Pagadas: ${p.cuotasPagadas}`);
         console.log(`   Tasa Mora: ${(p.tasaMora * 100).toFixed(4)}%`);
         console.log(`   Días Mora: ${p.diasMora}`);
     });
