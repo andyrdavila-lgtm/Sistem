@@ -219,16 +219,13 @@ function transformarPrestamo(prestamo) {
 
 function transformarCliente(cliente) {
     try {
-        const nombre = cliente.name || cliente.nombre || '';
-        const identificacion = cliente.identification || cliente.identificacion || '';
-        
         return {
             id: cliente.id,
-            nombre: nombre,
-            identificacion: identificacion,
-            telefono: cliente.phone || cliente.telefono || '',
+            nombre: cliente.name || '',  // Asegurar que se use 'name' del API
+            identificacion: cliente.identification || '',
+            telefono: cliente.phone || '',
             email: cliente.email || '',
-            direccion: cliente.address || cliente.direccion || '',
+            direccion: cliente.address || '',
             informacion_adicional: cliente.additional_info || '',
             ahorroTotal: parseFloat(cliente.ahorroTotal || 0),
             prestamosActivos: parseInt(cliente.prestamosActivos || 0),
@@ -341,21 +338,14 @@ function calcularInteresMora(prestamo) {
     return interesAcumulado;
 }
 
-function calcularTotalConMora(prestamo) {
-    const saldo = parseFloat(prestamo.saldoPendiente) || 0;
-    const mora = parseFloat(prestamo.interesMoraAcumulado) || 0;
-    return saldo + mora;
-}
-
 function actualizarEstadoPorMora(prestamo) {
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     
     if (diasMora > 0) {
-        const interesMora = calcularInteresMora(prestamo);
         prestamo.estado = 'En mora';
         prestamo.diasMora = diasMora;
-        prestamo.interesMoraAcumulado = interesMora;
-        logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días, Mora: ${formatearMoneda(interesMora)}`);
+        prestamo.interesMoraAcumulado = calcularInteresMora(prestamo);
+        logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días, Mora: ${formatearMoneda(prestamo.interesMoraAcumulado)}`);
     } else if (prestamo.estado === 'En mora' && diasMora <= 0) {
         prestamo.estado = 'Al día';
         prestamo.diasMora = 0;
@@ -364,6 +354,12 @@ function actualizarEstadoPorMora(prestamo) {
     }
     
     return prestamo;
+}
+
+function calcularTotalConMora(prestamo) {
+    const saldo = parseFloat(prestamo.saldoPendiente) || 0;
+    const mora = parseFloat(prestamo.interesMoraAcumulado) || 0;
+    return saldo + mora;
 }
 
 // ========== FUNCIÓN FALTANTE AÑADIDA ==========
@@ -664,6 +660,15 @@ function cargarTablaPrestamos() {
     const counter = document.getElementById('prestamos-counter');
     if (!tbody) return;
     
+    // Aplicar actualización de mora antes de mostrar
+    if (CONFIG_MORA.calcularMoraAutomatica) {
+        appState.prestamos.forEach(prestamo => {
+            if (prestamo.estado !== 'Pagado' && prestamo.saldoPendiente > 0) {
+                actualizarEstadoPorMora(prestamo);
+            }
+        });
+    }
+    
     if (counter) counter.textContent = `${appState.prestamos.length} préstamo${appState.prestamos.length !== 1 ? 's' : ''}`;
     
     if (appState.prestamos.length === 0) {
@@ -676,7 +681,10 @@ function cargarTablaPrestamos() {
         const plazoTotal = prestamo.plazoTotal || 12;
         const porcentaje = Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
+        
+        // Calcular total con mora
         const totalConMora = calcularTotalConMora(prestamo);
+        const tieneMora = prestamo.diasMora > 0 && prestamo.interesMoraAcumulado > 0;
         
         return `
         <tr>
@@ -686,12 +694,13 @@ function cargarTablaPrestamos() {
             <td>${formatearMoneda(prestamo.montoOriginal)}</td>
             <td>
                 <strong>${formatearMoneda(totalConMora)}</strong>
-                ${prestamo.diasMora > 0 ? `
+                ${tieneMora ? `
                 <br>
                 <div class="mora-detalle">
                     <small class="text-danger">
                         <i class="fas fa-exclamation-triangle"></i>
-                        Incluye ${formatearMoneda(prestamo.interesMoraAcumulado || 0)} de mora
+                        Incluye ${formatearMoneda(prestamo.interesMoraAcumulado)} de mora
+                        (${prestamo.diasMora} días)
                     </small>
                 </div>
                 ` : ''}
@@ -706,7 +715,12 @@ function cargarTablaPrestamos() {
                 </div>
             </td>
             <td>${formatearFecha(prestamo.proximoVencimiento)}</td>
-            <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
+            <td>
+                <span class="badge badge-${getBadgeType(prestamo.estado)}">
+                    ${prestamo.estado}
+                    ${tieneMora ? ` (${prestamo.diasMora} días)` : ''}
+                </span>
+            </td>
             <td>
                 <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle">
                     <i class="fas fa-eye"></i>
@@ -1048,7 +1062,7 @@ function closeModal(tipo) {
     }
 }
 
-// ========== CÁLCULO DE CUOTAS CORREGIDO ==========
+// ========== CÁLCULO DE CUOTAS ==========
 function calcularCuota() {
     const monto = parseFloat(document.getElementById('prestamo-monto').value) || 0;
     const tasa = parseFloat(document.getElementById('prestamo-tasa').value) || 0;
@@ -1059,13 +1073,10 @@ function calcularCuota() {
     if (monto > 0 && tasa > 0 && plazo > 0) {
         // Convertir tasa porcentual a decimal
         const tasaDecimal = tasa / 100;
-        
-        // Calcular interés según unidad de tiempo
         let interesTotal;
         
-        // Si es interés simple
+        // Si es interés simple y unidad mensual
         if (unidadTiempo === 'mensual') {
-            // Para mensual: interés = monto * tasa * plazo (en meses)
             interesTotal = monto * tasaDecimal * plazo;
         } else {
             // Para otras unidades, ajustar proporcionalmente
@@ -1077,14 +1088,9 @@ function calcularCuota() {
         const totalPagar = monto + interesTotal + cargosAdicionales;
         const cuota = totalPagar / plazo;
         
-        // Actualizar UI
         document.getElementById('cuota-mensual').textContent = cuota.toFixed(2);
         document.getElementById('total-pagar').textContent = totalPagar.toFixed(2);
         document.getElementById('interes-total').textContent = interesTotal.toFixed(2);
-        
-        // Actualizar campo oculto para envío
-        const cuotaInput = document.getElementById('prestamo-cuota-calculada');
-        if (cuotaInput) cuotaInput.value = cuota.toFixed(2);
     } else {
         document.getElementById('cuota-mensual').textContent = '0.00';
         document.getElementById('total-pagar').textContent = '0.00';
@@ -1117,7 +1123,6 @@ async function cargarSelectCliente(selectId) {
         appState.clientes.forEach(cliente => {
             const option = document.createElement('option');
             option.value = cliente.id;
-            // Usar cliente.nombre (de transformarCliente) o cliente.name (del API)
             const nombre = cliente.nombre || cliente.name || '';
             const identificacion = cliente.identificacion || cliente.identification || '';
             option.textContent = `${nombre} (${identificacion})`;
@@ -1162,7 +1167,8 @@ async function cargarSelectPrestamosPago() {
         prestamosActivos.forEach(prestamo => {
             const option = document.createElement('option');
             option.value = prestamo.id;
-            option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Total: ${formatearMoneda(calcularTotalConMora(prestamo))})`;
+            const totalConMora = calcularTotalConMora(prestamo);
+            option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Total: ${formatearMoneda(totalConMora)})`;
             select.appendChild(option);
         });
         
@@ -1352,6 +1358,7 @@ function verDetallePrestamo(id) {
     }
     
     actualizarEstadoPorMora(prestamo);
+    const totalConMora = calcularTotalConMora(prestamo);
     
     const mensaje = `
         📋 Préstamo: ${prestamo.prestamo || 'N/A'}
@@ -1361,7 +1368,7 @@ function verDetallePrestamo(id) {
         💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}
         ⚠️  Días Mora: ${prestamo.diasMora || 0}
         💸 Interés Mora Acumulado: ${formatearMoneda(prestamo.interesMoraAcumulado || 0)}
-        💰 TOTAL A PAGAR: ${formatearMoneda(calcularTotalConMora(prestamo))}
+        💰 TOTAL A PAGAR: ${formatearMoneda(totalConMora)}
         📊 Tasa Interés: ${prestamo.tasaInteres}%
         📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}
         📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}
@@ -1585,7 +1592,7 @@ function configurarEventListeners() {
         });
     });
     
-    const prestamoInputs = ['prestamo-monto', 'prestamo-tasa', 'prestamo-plazo', 'prestamo-cargos-adicionales'];
+    const prestamoInputs = ['prestamo-monto', 'prestamo-tasa', 'prestamo-plazo'];
     prestamoInputs.forEach(id => {
         const input = document.getElementById(id);
         if (input) input.addEventListener('input', calcularCuota);
