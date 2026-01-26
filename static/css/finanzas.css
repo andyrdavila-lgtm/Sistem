@@ -192,6 +192,20 @@ body {
     gap: 20px;
     flex-shrink: 0; /* No se encoje */
 }
+/* AGREGAR en el CSS */
+.mora-detalle {
+    font-size: 0.85em;
+    margin-top: 3px;
+}
+
+.mora-detalle .text-danger {
+    color: #dc3545 !important;
+    font-weight: 500;
+}
+
+.mora-detalle i {
+    margin-right: 5px;
+}
 
 .tab {
     padding: 8px 16px;
@@ -1594,4 +1608,5 @@ body {
     .dashboard-sidebar:not(#mobileSidebar) {
         display: block;
     }
+
 }
