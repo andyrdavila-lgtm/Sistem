@@ -21286,7 +21286,7 @@ def finanzas_registrar_pago():
                 }), 400
         
         # Verificar que el préstamo exista
-        loan = Loan.query.filter_by(  # Cambié nuevo_prestamo por Loan (o el nombre correcto de tu modelo)
+        loan = Loan.query.filter_by(
             id=data['loan_id'],
             client_id=client_id
         ).first()
@@ -21306,8 +21306,7 @@ def finanzas_registrar_pago():
         
         amount = float(data['amount'])
         
-        # Verificar que el monto no exceda el saldo pendiente + intereses de mora
-        # Calcular intereses de mora si aplica
+        # Calcular intereses de mora
         days_late = 0
         if loan.next_due_date and loan.next_due_date < datetime.utcnow().date():
             days_late = (datetime.utcnow().date() - loan.next_due_date).days
@@ -21315,75 +21314,76 @@ def finanzas_registrar_pago():
         
         late_interest = 0
         if days_late > 0:
-            # Usar tasa_mora de la base de datos (0.001333 = 4% mensual)
+            # Usar tasa_mora de la base de datos
             late_fee_rate = loan.tasa_mora if hasattr(loan, 'tasa_mora') else 0.001333
             late_interest = loan.outstanding_balance * late_fee_rate * days_late
         
         total_due = loan.outstanding_balance + late_interest
         
+        # Si el monto es mayor que el total, ajustar
         if amount > total_due:
-            amount = total_due  # Aceptar el pago completo
+            amount = total_due
         
         # Actualizar saldo del préstamo
         principal_payment = min(amount, loan.outstanding_balance)
-        interest_payment = amount - principal_payment
         
         loan.outstanding_balance -= principal_payment
         loan.cuotas_pagadas = loan.cuotas_pagadas + 1 if loan.cuotas_pagadas else 1
-        loan.last_payment_date = datetime.utcnow()
+        loan.fecha_ultimo_pago = datetime.utcnow()
         
-        # Actualizar próxima fecha de vencimiento basada en la frecuencia
+        # Actualizar próxima fecha de vencimiento
         if hasattr(loan, 'unidad_tiempo'):
             frequency = loan.unidad_tiempo
         else:
             frequency = 'mensual'
             
+        # Calcular nueva fecha de vencimiento
         if frequency == 'diario':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=1)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=1)
         elif frequency == 'semanal':
-            loan.next_due_date = loan.last_payment_date + timedelta(weeks=1)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(weeks=1)
         elif frequency == 'bimestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=60)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=60)
         elif frequency == 'trimestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=90)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=90)
         elif frequency == 'semestral':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=180)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=180)
         elif frequency == 'anual':
-            loan.next_due_date = loan.last_payment_date + timedelta(days=365)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=365)
         else:  # mensual
-            loan.next_due_date = loan.last_payment_date + timedelta(days=30)
+            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=30)
         
-        # Actualizar estado si el préstamo está pagado
+        # Actualizar estado
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.next_due_date = None
+        elif days_late > 0:
+            loan.status = 'En mora'
+            loan.dias_mora = days_late
+            loan.interes_mora_acumulado = late_interest
         else:
-            # Verificar si está en mora
-            if days_late > 0:
-                loan.status = 'En mora'
-                loan.dias_mora = days_late
-                loan.interes_mora_acumulado = late_interest
-            else:
-                loan.status = 'Al día'
-                loan.dias_mora = 0
-                loan.interes_mora_acumulado = 0
+            loan.status = 'Al día'
+            loan.dias_mora = 0
+            loan.interes_mora_acumulado = 0
         
-        # Guardar cambios
+        # Guardar cambios en el préstamo
         db.session.add(loan)
         
-        # Crear movimiento de pago
+        # Crear la transacción usando related_entity_id para el préstamo
         movimiento = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
-            loan_id=loan.id,
             transaction_type='pago_prestamo',
+            concept=f"Pago de préstamo {loan.loan_number} - {data.get('descripcion', '')}",
             amount=amount,
-            balance=loan.outstanding_balance,
-            description=f"Pago de préstamo {loan.loan_number}: {data.get('descripcion', '')}",
-            payment_method=data.get('metodo', data.get('method', 'Efectivo')),
-            created_by=user_id,
-            fecha=data.get('fecha', datetime.utcnow().date())
+            balance_after=loan.outstanding_balance,
+            transaction_date=data.get('fecha', datetime.utcnow().date()),
+            status='completed',
+            related_entity_id=loan.id,  # ID del préstamo
+            related_entity_type='loan',  # Tipo de entidad relacionada
+            created_by=user_id
         )
+        
         db.session.add(movimiento)
         db.session.commit()
         
@@ -25352,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
