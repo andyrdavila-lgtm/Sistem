@@ -202,6 +202,23 @@ body {
     min-width: 0; /* Permitir que se encoja */
 }
 
+/* AGREGAR en CSS */
+.table td.text-danger {
+    font-weight: 600;
+    color: #dc3545 !important;
+}
+
+.mora-detalle {
+    background-color: rgba(220, 53, 69, 0.1);
+    border-radius: 3px;
+    padding: 3px 6px;
+    margin-top: 4px;
+    border-left: 3px solid #dc3545;
+}
+
+.mora-detalle small {
+    font-size: 0.75em;
+}
 .search-bar input {
     width: 100%;
     padding: 10px 15px;
@@ -1633,4 +1650,5 @@ body {
     }
 
 }
+
 
