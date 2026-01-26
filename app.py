@@ -21286,7 +21286,7 @@ def finanzas_registrar_pago():
                 }), 400
         
         # Verificar que el préstamo exista
-        loan = nuevo_prestamo.query.filter_by(
+        loan = Loan.query.filter_by(  # Cambié nuevo_prestamo por Loan (o el nombre correcto de tu modelo)
             id=data['loan_id'],
             client_id=client_id
         ).first()
@@ -21315,7 +21315,9 @@ def finanzas_registrar_pago():
         
         late_interest = 0
         if days_late > 0:
-            late_interest = loan.outstanding_balance * loan.late_fee_rate * days_late
+            # Usar tasa_mora de la base de datos (0.001333 = 4% mensual)
+            late_fee_rate = loan.tasa_mora if hasattr(loan, 'tasa_mora') else 0.001333
+            late_interest = loan.outstanding_balance * late_fee_rate * days_late
         
         total_due = loan.outstanding_balance + late_interest
         
@@ -21327,21 +21329,26 @@ def finanzas_registrar_pago():
         interest_payment = amount - principal_payment
         
         loan.outstanding_balance -= principal_payment
-        loan.payments_made = loan.payments_made + 1 if loan.payments_made else 1
+        loan.cuotas_pagadas = loan.cuotas_pagadas + 1 if loan.cuotas_pagadas else 1
         loan.last_payment_date = datetime.utcnow()
         
         # Actualizar próxima fecha de vencimiento basada en la frecuencia
-        if loan.payment_frequency == 'diario':
+        if hasattr(loan, 'unidad_tiempo'):
+            frequency = loan.unidad_tiempo
+        else:
+            frequency = 'mensual'
+            
+        if frequency == 'diario':
             loan.next_due_date = loan.last_payment_date + timedelta(days=1)
-        elif loan.payment_frequency == 'semanal':
+        elif frequency == 'semanal':
             loan.next_due_date = loan.last_payment_date + timedelta(weeks=1)
-        elif loan.payment_frequency == 'bimestral':
+        elif frequency == 'bimestral':
             loan.next_due_date = loan.last_payment_date + timedelta(days=60)
-        elif loan.payment_frequency == 'trimestral':
+        elif frequency == 'trimestral':
             loan.next_due_date = loan.last_payment_date + timedelta(days=90)
-        elif loan.payment_frequency == 'semestral':
+        elif frequency == 'semestral':
             loan.next_due_date = loan.last_payment_date + timedelta(days=180)
-        elif loan.payment_frequency == 'anual':
+        elif frequency == 'anual':
             loan.next_due_date = loan.last_payment_date + timedelta(days=365)
         else:  # mensual
             loan.next_due_date = loan.last_payment_date + timedelta(days=30)
@@ -21350,7 +21357,18 @@ def finanzas_registrar_pago():
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.next_due_date = None
+        else:
+            # Verificar si está en mora
+            if days_late > 0:
+                loan.status = 'En mora'
+                loan.dias_mora = days_late
+                loan.interes_mora_acumulado = late_interest
+            else:
+                loan.status = 'Al día'
+                loan.dias_mora = 0
+                loan.interes_mora_acumulado = 0
         
+        # Guardar cambios
         db.session.add(loan)
         
         # Crear movimiento de pago
@@ -21361,9 +21379,10 @@ def finanzas_registrar_pago():
             transaction_type='pago_prestamo',
             amount=amount,
             balance=loan.outstanding_balance,
-            description=f"Pago de préstamo {loan.loan_number}: {data.get('description', '')}",
-            payment_method=data.get('method', 'Efectivo'),
-            created_by=user_id
+            description=f"Pago de préstamo {loan.loan_number}: {data.get('descripcion', '')}",
+            payment_method=data.get('metodo', data.get('method', 'Efectivo')),
+            created_by=user_id,
+            fecha=data.get('fecha', datetime.utcnow().date())
         )
         db.session.add(movimiento)
         db.session.commit()
@@ -21378,10 +21397,13 @@ def finanzas_registrar_pago():
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error registrando pago: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({
             'success': False, 
             'message': f'Error al registrar pago: {str(e)}'
-        }), 500        
+        }), 500
+        
 from flask import request, jsonify
 from flask_login import login_required, current_user
 from datetime import datetime, timedelta
@@ -25330,6 +25352,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
