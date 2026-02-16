@@ -1338,34 +1338,39 @@ function calcularCuota() {
     const monto = parseFloat(document.getElementById('prestamo-monto').value) || 0;
     const tasa = parseFloat(document.getElementById('prestamo-tasa').value) || 0;
     const plazo = parseInt(document.getElementById('prestamo-plazo').value) || 1;
-    const unidadTiempo = document.getElementById('prestamo-unidad-tiempo').value;
     const cargosAdicionales = parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0;
     
     if (monto > 0 && tasa > 0 && plazo > 0) {
-        // INTERÉS SIMPLE: Capital * Tasa * Tiempo
-        // Asumimos que la tasa es anual y el plazo está en la unidad seleccionada
-        const interesTotal = monto * (tasa / 100) * (plazo / 12); // Plazo en meses, tasa anual
-        const totalPagar = monto + interesTotal + cargosAdicionales;
+        // Interés simple mensual
+        const interesTotal = monto * (tasa / 100) * plazo;
+        const totalPagar = monto + interesTotal;
         const cuota = totalPagar / plazo;
+        const montoADesembolsar = monto - cargosAdicionales;
         
-        // Actualizar UI
         document.getElementById('cuota-mensual').textContent = cuota.toFixed(2);
         document.getElementById('total-pagar').textContent = totalPagar.toFixed(2);
         document.getElementById('interes-total').textContent = interesTotal.toFixed(2);
         
+        // Mostrar monto a desembolsar (si existe el elemento)
+        const desembolsoEl = document.getElementById('monto-desembolsar');
+        if (desembolsoEl) {
+            desembolsoEl.textContent = montoADesembolsar.toFixed(2);
+        }
+        
         console.log("=== CÁLCULO DE CUOTA ===");
-        console.log(`Monto: $${monto}, Tasa: ${tasa}%, Plazo: ${plazo} meses`);
+        console.log(`Monto: $${monto}, Tasa: ${tasa}% mensual, Plazo: ${plazo} meses`);
         console.log(`Interés total: $${interesTotal.toFixed(2)}`);
         console.log(`Total a pagar: $${totalPagar.toFixed(2)}`);
-        console.log(`Cuota mensual: $${cuota.toFixed(2)}`);
-        
+        console.log(`Cuota: $${cuota.toFixed(2)}`);
+        console.log(`Monto a desembolsar (neto de cargos): $${montoADesembolsar.toFixed(2)}`);
     } else {
         document.getElementById('cuota-mensual').textContent = '0.00';
         document.getElementById('total-pagar').textContent = '0.00';
         document.getElementById('interes-total').textContent = '0.00';
+        const desembolsoEl = document.getElementById('monto-desembolsar');
+        if (desembolsoEl) desembolsoEl.textContent = '0.00';
     }
 }
-
 // ========== SELECTS DINÁMICOS ==========
 async function cargarSelectCliente(selectId) {
     try {
@@ -2142,3 +2147,4 @@ window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 
 logDebug('✅ finanzas.js cargado correctamente');
+
