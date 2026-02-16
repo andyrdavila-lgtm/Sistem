@@ -458,9 +458,10 @@ function calcularInteresMora(prestamo) {
 }
 
 function calcularTotalConMora(prestamo) {
-    const saldo = parseFloat(prestamo.saldoPendiente) || 0;
+    const cuotasRestantes = prestamo.plazoTotal - prestamo.cuotasPagadas;
+    const totalBase = prestamo.monthlyPayment * cuotasRestantes; // Total restante sin mora
     const mora = calcularInteresMora(prestamo);
-    return saldo + mora;
+    return totalBase + mora;
 }
 
 function actualizarEstadoPorMora(prestamo) {
@@ -1341,7 +1342,7 @@ function calcularCuota() {
     const cargosAdicionales = parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0;
     
     if (monto > 0 && tasa > 0 && plazo > 0) {
-        // Interés simple mensual
+        // Interés simple mensual: monto * (tasa/100) * plazo
         const interesTotal = monto * (tasa / 100) * plazo;
         const totalPagar = monto + interesTotal;
         const cuota = totalPagar / plazo;
@@ -1351,7 +1352,7 @@ function calcularCuota() {
         document.getElementById('total-pagar').textContent = totalPagar.toFixed(2);
         document.getElementById('interes-total').textContent = interesTotal.toFixed(2);
         
-        // Mostrar monto a desembolsar (si existe el elemento)
+        // Mostrar monto a desembolsar si existe el elemento
         const desembolsoEl = document.getElementById('monto-desembolsar');
         if (desembolsoEl) {
             desembolsoEl.textContent = montoADesembolsar.toFixed(2);
@@ -2147,4 +2148,5 @@ window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 
 logDebug('✅ finanzas.js cargado correctamente');
+
 
