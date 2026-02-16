@@ -21188,83 +21188,70 @@ def finanzas_proximos_vencimientos():
 @app.route('/api/finanzas/ahorros/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_ahorro():
-    """Registrar nuevo ahorro"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para ahorro:", data)
-        
+
         client_id = current_user.client_id
         user_id = current_user.id
-        
+
         # Validar campos requeridos
         if not data.get('customer_id') or not data.get('monto'):
-            return jsonify({
-                'success': False, 
-                'message': 'El cliente y el monto son campos requeridos'
-            }), 400
-        
-        # Verificar que el cliente exista
-        customer = FinanceCustomer.query.filter_by(
-            id=data['customer_id'],
-            client_id=client_id
-        ).first()
-        
+            return jsonify({'success': False, 'message': 'El cliente y el monto son campos requeridos'}), 400
+
+        # Verificar cliente
+        customer = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
         if not customer:
-            return jsonify({
-                'success': False, 
-                'message': 'Cliente no encontrado'
-            }), 404
-        
+            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
+
         # Generar número de cuenta
         account_count = SavingsAccount.query.filter_by(client_id=client_id).count()
         account_number = f"A-{client_id:03d}-{account_count + 1:04d}"
-        
-        # Crear cuenta de ahorro
+
+        # Crear cuenta de ahorro (CORREGIDO: current_balance en lugar de saldo)
         nueva_cuenta = SavingsAccount(
             client_id=client_id,
             customer_id=data['customer_id'],
             account_number=account_number,
             account_type=data.get('tipo', 'Ahorros'),
-            opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d') if data.get('fecha') else datetime.utcnow(),
-            saldo = float(data['monto']),
-            interest_rate=0.5,  # Tasa de interés por defecto del 0.5%
+            opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d'),
+            current_balance=float(data['monto']),          # ← CAMPO CORREGIDO
+            interest_rate=0.5,
             status='active',
             created_by=user_id
         )
-        
         db.session.add(nueva_cuenta)
-        db.session.commit()
-        
-        # Crear movimiento de depósito
+        db.session.flush()  # Para obtener el ID sin commit
+
+        # Crear movimiento (CORREGIDO)
         movimiento = Transaction(
             client_id=client_id,
             customer_id=data['customer_id'],
-            transaction_type='desembolso_prestamo',
-            concepto=f"Desembolso de préstamo {loan_number}",
-            monto=original_amount,
-            saldo=nuevo_prestamo.outstanding_balance,
-            fecha=date.today(),
-            estado='completed'
+            transaction_type='deposito_ahorro',
+            concepto=f"Depósito inicial cuenta {account_number}",
+            amount=float(data['monto']),
+            balance_after=float(data['monto']),
+            transaction_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d'),
+            status='completed',
+            related_entity_id=nueva_cuenta.id,
+            related_entity_type='savings',
+            created_by=user_id
         )
-
         db.session.add(movimiento)
         db.session.commit()
-        
+
         return jsonify({
             'success': True,
             'message': 'Ahorro registrado correctamente',
             'account_id': nueva_cuenta.id,
             'account_number': account_number
         })
-        
+
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error registrando ahorro: {str(e)}")
-        return jsonify({
-            'success': False, 
-            'message': f'Error al registrar ahorro: {str(e)}'
-        }), 500
-
+        return jsonify({'success': False, 'message': f'Error al registrar ahorro: {str(e)}'}), 500
+        
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
@@ -25352,6 +25339,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
