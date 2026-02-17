@@ -534,7 +534,7 @@
                                 <option value="cancelled">Cancelado</option>
                             </select>
                         </div>
-                        <!-- NUEVO FILTRO POR CLIENTE CON DATALIST -->
+                        <!-- NUEVO FILTRO POR CLIENTE con datalist -->
                         <div class="filter-group">
                             <label class="filter-label">Cliente</label>
                             <input type="text" id="filter-cliente" class="filter-input" list="clientes-list" placeholder="Buscar cliente...">
@@ -598,6 +598,10 @@
                     </button>
                     <button class="content-tab" data-tab="clientes">
                         <i class="fas fa-users"></i> Clientes
+                    </button>
+                    <!-- NUEVO TAB: Obra Social -->
+                    <button class="content-tab" data-tab="campanias">
+                        <i class="fas fa-hands-helping"></i> Obra Social
                     </button>
                 </div>
 
@@ -732,15 +736,71 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Contenido de Obra Social / Campañas -->
+                <div class="tab-content" id="campanias-content">
+                    <div class="table-container">
+                        <div class="table-header">
+                            <h2><i class="fas fa-hands-helping"></i> Campañas Solidarias</h2>
+                            <div class="table-actions">
+                                <span class="table-counter" id="campanias-counter">0 campañas</span>
+                                <button class="filter-btn" onclick="openModal('campania')">
+                                    <i class="fas fa-plus"></i> Nueva Campaña
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Nombre</th>
+                                        <th>Descripción</th>
+                                        <th>Meta</th>
+                                        <th>Recaudado</th>
+                                        <th>Progreso</th>
+                                        <th>Fecha Inicio</th>
+                                        <th>Fecha Fin</th>
+                                        <th>Estado</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="campanias-body">
+                                    <!-- Se llenará vía JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                
+                    <!-- Sección de detalles de campaña seleccionada -->
+                    <div id="detalle-campania" style="margin-top: 20px; display: none;">
+                        <h3>Detalle de Campaña <span id="detalle-campania-nombre"></span></h3>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Cliente</th>
+                                        <th>Monto</th>
+                                        <th>Fecha</th>
+                                        <th>Método</th>
+                                        <th>Descripción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="aportes-body">
+                                </tbody>
+                            </table>
+                        </div>
+                        <button class="btn btn-primary" onclick="cerrarDetalleCampania()">Cerrar</button>
+                    </div>
+                </div>
             </div>
         </main>
     </div>
 
-    <!-- Modal para Registrar Ahorro -->
+    <!-- Modal para Registrar Ahorro (nueva cuenta) -->
     <div class="modal-overlay" id="ahorroModal">
         <div class="modal">
             <div class="modal-header">
-                <h3><i class="fas fa-piggy-bank"></i> Registrar Ahorro</h3>
+                <h3><i class="fas fa-piggy-bank"></i> Registrar Ahorro (Nueva Cuenta)</h3>
                 <button class="modal-close" onclick="closeModal('ahorro')">&times;</button>
             </div>
             <div class="modal-body">
@@ -782,6 +842,112 @@
                 <button type="button" class="btn btn-secondary" onclick="closeModal('ahorro')">Cancelar</button>
                 <button type="button" class="btn btn-primary" onclick="registrarAhorro()">
                     <i class="fas fa-save"></i> Registrar Ahorro
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Depósito a Cuenta Existente (NUEVO) -->
+    <div class="modal-overlay" id="depositoModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-money-bill-wave"></i> Registrar Depósito a Cuenta</h3>
+                <button class="modal-close" onclick="closeModal('deposito')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="depositoForm">
+                    <input type="hidden" id="deposito-cuenta-id">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cuenta</label>
+                            <input type="text" class="form-input" id="deposito-cuenta-numero" readonly disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Cliente</label>
+                            <input type="text" class="form-input" id="deposito-cliente-nombre" readonly disabled>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Saldo Actual</label>
+                            <input type="text" class="form-input" id="deposito-saldo-actual" readonly disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto a Depositar *</label>
+                            <input type="number" class="form-input" id="deposito-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha *</label>
+                            <input type="date" class="form-input" id="deposito-fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Concepto</label>
+                            <input type="text" class="form-input" id="deposito-concepto" placeholder="Opcional">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('deposito')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarDeposito()">
+                    <i class="fas fa-save"></i> Registrar Depósito
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Retiro de Ahorro (ya existente) -->
+    <div class="modal-overlay" id="retiroModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-money-bill-wave"></i> Retirar Ahorro</h3>
+                <button class="modal-close" onclick="closeModal('retiro')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="retiroForm">
+                    <input type="hidden" id="retiro-cuenta-id">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cuenta</label>
+                            <input type="text" class="form-input" id="retiro-cuenta-numero" readonly disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Cliente</label>
+                            <input type="text" class="form-input" id="retiro-cliente-nombre" readonly disabled>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Saldo Disponible</label>
+                            <input type="text" class="form-input" id="retiro-saldo-disponible" readonly disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto a Retirar *</label>
+                            <input type="number" class="form-input" id="retiro-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha *</label>
+                            <input type="date" class="form-input" id="retiro-fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Motivo</label>
+                            <input type="text" class="form-input" id="retiro-motivo" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="retiro-descripcion" rows="2" placeholder="Opcional"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('retiro')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="retirarAhorro()">
+                    <i class="fas fa-save"></i> Retirar
                 </button>
             </div>
         </div>
@@ -1035,283 +1201,114 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal para Nueva Campaña Solidaria -->
+    <div class="modal-overlay" id="campaniaModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-hands-helping"></i> Nueva Campaña Solidaria</h3>
+                <button class="modal-close" onclick="closeModal('campania')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="campaniaForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Nombre *</label>
+                            <input type="text" class="form-input" id="campania-nombre" required placeholder="Ej: Apoyo familiar">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Meta ($) *</label>
+                            <input type="number" class="form-input" id="campania-meta" step="0.01" min="0" required placeholder="10000.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha Inicio *</label>
+                            <input type="date" class="form-input" id="campania-fecha-inicio" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Fecha Fin</label>
+                            <input type="date" class="form-input" id="campania-fecha-fin">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="campania-descripcion" rows="3" placeholder="Descripción de la campaña..."></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('campania')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="crearCampania()">
+                    <i class="fas fa-save"></i> Crear Campaña
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Registrar Aporte a Campaña -->
+    <div class="modal-overlay" id="aporteModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-donate"></i> Registrar Aporte</h3>
+                <button class="modal-close" onclick="closeModal('aporte')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="aporteForm">
+                    <input type="hidden" id="aporte-campania-id">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Campaña</label>
+                            <input type="text" class="form-input" id="aporte-campania-nombre" readonly disabled>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Cliente *</label>
+                            <select class="form-select" id="aporte-cliente" required>
+                                <option value="">Seleccionar cliente</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Monto *</label>
+                            <input type="number" class="form-input" id="aporte-monto" step="0.01" min="0" required placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Fecha *</label>
+                            <input type="date" class="form-input" id="aporte-fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Método</label>
+                            <select class="form-select" id="aporte-metodo">
+                                <option value="">Seleccionar</option>
+                                <option value="efectivo">Efectivo</option>
+                                <option value="transferencia">Transferencia</option>
+                                <option value="cheque">Cheque</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Descripción</label>
+                        <textarea class="form-input" id="aporte-descripcion" rows="2" placeholder="Opcional"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('aporte')">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="registrarAporte()">
+                    <i class="fas fa-save"></i> Registrar Aporte
+                </button>
+            </div>
+        </div>
+    </div>
 {% endblock %}
 
 {% block extra_js %}
     <script src="{{ url_for('static', filename='js/finanzas.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script>
-        // ==================== FUNCIONES PARA EL REPORTE EXCEL Y FILTRO POR CLIENTE ====================
-
-        // Actualizar el datalist con los nombres de clientes cada vez que se carguen
-        function actualizarListaClientes() {
-            const datalist = document.getElementById('clientes-list');
-            if (!datalist) return;
-            datalist.innerHTML = '';
-            // Usar un Set para evitar duplicados
-            const nombres = new Set();
-            appState.clientes.forEach(c => {
-                if (c.nombre) nombres.add(c.nombre);
-            });
-            nombres.forEach(nombre => {
-                const option = document.createElement('option');
-                option.value = nombre;
-                datalist.appendChild(option);
-            });
-        }
-
-        // Extender appState.filtros para incluir cliente (si no existe)
-        if (!appState.filtros.cliente) {
-            appState.filtros.cliente = '';
-        }
-
-        // Sobrescribir cargarClientes para actualizar la lista después de cargar
-        const originalCargarClientes = window.cargarClientes;
-        window.cargarClientes = async function() {
-            await originalCargarClientes();
-            actualizarListaClientes();
-        }
-
-        // Sobrescribir aplicarFiltros para incluir el filtro de cliente
-        const originalAplicarFiltros = window.aplicarFiltros;
-        window.aplicarFiltros = function() {
-            appState.filtros = {
-                fechaInicio: document.getElementById('filter-fecha-inicio').value,
-                fechaFin: document.getElementById('filter-fecha-fin').value,
-                tipo: document.getElementById('filter-tipo').value,
-                estado: document.getElementById('filter-estado').value,
-                cliente: document.getElementById('filter-cliente').value.trim()
-            };
-            // Llamar a la función original (que ya usa appState.filtros)
-            originalAplicarFiltros();
-        };
-
-        // Sobrescribir limpiarFiltros
-        const originalLimpiarFiltros = window.limpiarFiltros;
-        window.limpiarFiltros = function() {
-            document.getElementById('filter-fecha-inicio').value = '';
-            document.getElementById('filter-fecha-fin').value = '';
-            document.getElementById('filter-tipo').value = '';
-            document.getElementById('filter-estado').value = '';
-            document.getElementById('filter-cliente').value = '';
-            appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '', cliente: '' };
-            originalLimpiarFiltros();
-        };
-
-        // Sobrescribir cargarTablaMovimientos para aplicar filtro por cliente
-        const originalCargarTablaMovimientos = window.cargarTablaMovimientos;
-        window.cargarTablaMovimientos = function() {
-            // Llamar a la original primero para tener los datos base
-            // Pero la original no usa appState.movimientos filtrados, sino que filtra dentro.
-            // Necesitamos replicar la lógica pero añadiendo el filtro cliente.
-            // Para no romper, podemos redefinir completamente la función.
-            const tbody = document.getElementById('movimientos-body');
-            const counter = document.getElementById('movimientos-counter');
-            if (!tbody) return;
-
-            let movimientos = [...appState.movimientos];
-            const { fechaInicio, fechaFin, tipo, estado, cliente } = appState.filtros;
-
-            if (fechaInicio) movimientos = movimientos.filter(m => m.fecha >= fechaInicio);
-            if (fechaFin) movimientos = movimientos.filter(m => m.fecha <= fechaFin);
-            if (tipo) movimientos = movimientos.filter(m => m.tipo && m.tipo.toLowerCase().includes(tipo.toLowerCase()));
-            if (estado) movimientos = movimientos.filter(m => m.estado && m.estado.toLowerCase().includes(estado.toLowerCase()));
-            if (cliente) {
-                movimientos = movimientos.filter(m => 
-                    m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase())
-                );
-            }
-
-            if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
-
-            if (movimientos.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos</td></tr>';
-                return;
-            }
-
-            tbody.innerHTML = movimientos.map(mov => `
-                <tr>
-                    <td>${formatearFecha(mov.fecha)}</td>
-                    <td>${mov.cliente || 'N/A'}</td>
-                    <td><span class="badge badge-${getBadgeType(mov.tipo)}">${formatearTipoMovimiento(mov.tipo)}</span></td>
-                    <td>${mov.concepto || 'Sin descripción'}</td>
-                    <td class="${mov.monto >= 0 ? 'positive' : 'negative'}">${mov.monto >= 0 ? '+' : ''}${formatearMoneda(mov.monto)}</td>
-                    <td>${formatearMoneda(Math.abs(mov.saldo || 0))}</td>
-                    <td><span class="badge badge-${getBadgeType(mov.estado)}">${mov.estado}</span></td>
-                    <td><button class="action-btn" onclick="verDetalleMovimiento(${mov.id})" title="Ver detalle"><i class="fas fa-eye"></i></button></td>
-                </tr>
-            `).join('');
-        };
-
-        // Función para generar el reporte Excel
-        function generarReporte() {
-            try {
-                mostrarNotificacion('Generando reporte...', 'info');
-
-                // ========== HOJA DE RESUMEN ==========
-                const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
-                const prestamosActivos = appState.prestamos.filter(p => 
-                    p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora'))
-                ).length;
-                const prestamosMora = appState.prestamos.filter(p => 
-                    p.estado && p.estado.toLowerCase().includes('en mora')
-                ).length;
-
-                const hoy = new Date();
-                const mesActual = hoy.toISOString().substring(0, 7);
-                const ingresosMes = appState.movimientos
-                    .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
-                    .reduce((sum, m) => sum + (m.monto || 0), 0);
-
-                // Ingresos totales (todos los positivos) y egresos totales (negativos)
-                let ingresosTotales = 0, egresosTotales = 0;
-                appState.movimientos.forEach(m => {
-                    const monto = parseFloat(m.monto) || 0;
-                    if (monto >= 0) ingresosTotales += monto;
-                    else egresosTotales += Math.abs(monto);
-                });
-
-                // Ganancia por intereses (suma de movimientos tipo 'interes')
-                const gananciaIntereses = appState.movimientos
-                    .filter(m => m.tipo === 'interes')
-                    .reduce((sum, m) => sum + (parseFloat(m.monto) || 0), 0);
-
-                // Flujo neto (ingresos - egresos)
-                const flujoNeto = ingresosTotales - egresosTotales;
-
-                const resumenData = [
-                    ['Indicador', 'Valor'],
-                    ['Total Ahorrado', formatearMoneda(totalAhorros)],
-                    ['Préstamos Activos', prestamosActivos],
-                    ['Préstamos en Mora', prestamosMora],
-                    ['Ingresos del Mes', formatearMoneda(ingresosMes)],
-                    ['Ingresos Totales (histórico)', formatearMoneda(ingresosTotales)],
-                    ['Egresos Totales (histórico)', formatearMoneda(egresosTotales)],
-                    ['Ganancia por Intereses', formatearMoneda(gananciaIntereses)],
-                    ['Flujo Neto', formatearMoneda(flujoNeto)],
-                    ['Fecha del Reporte', new Date().toLocaleString()],
-                ];
-
-                // ========== HOJA DE INGRESOS ==========
-                const ingresos = appState.movimientos.filter(m => {
-                    const monto = parseFloat(m.monto) || 0;
-                    return monto > 0;
-                }).map(m => [
-                    m.fecha || '',
-                    m.cliente || '',
-                    formatearTipoMovimiento(m.tipo),
-                    m.concepto || '',
-                    formatearMoneda(m.monto),
-                    m.estado || ''
-                ]);
-                ingresos.unshift(['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto', 'Estado']);
-
-                // ========== HOJA DE EGRESOS ==========
-                const egresos = appState.movimientos.filter(m => {
-                    const monto = parseFloat(m.monto) || 0;
-                    return monto < 0;
-                }).map(m => [
-                    m.fecha || '',
-                    m.cliente || '',
-                    formatearTipoMovimiento(m.tipo),
-                    m.concepto || '',
-                    formatearMoneda(Math.abs(m.monto)),
-                    m.estado || ''
-                ]);
-                egresos.unshift(['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto', 'Estado']);
-
-                // ========== HOJA DE INTERESES POR PRÉSTAMO ==========
-                const interesesData = appState.prestamos.map(p => {
-                    const interesProgramado = (p.montoOriginal * (p.tasaInteres / 100) * p.plazoTotal) || 0;
-                    const interesMora = calcularInteresMora(p);
-                    return [
-                        p.prestamo,
-                        p.cliente,
-                        formatearMoneda(p.montoOriginal),
-                        formatearMoneda(interesProgramado),
-                        formatearMoneda(interesMora),
-                        formatearMoneda(interesProgramado + interesMora)
-                    ];
-                });
-                interesesData.unshift(['Préstamo', 'Cliente', 'Monto Original', 'Interés Programado', 'Interés por Mora', 'Total Interés']);
-
-                // ========== HOJA DE PRÉSTAMOS ACTIVOS ==========
-                const prestamosActivosData = appState.prestamos.map(p => [
-                    p.prestamo,
-                    p.cliente,
-                    formatearFecha(p.fechaDesembolso),
-                    formatearMoneda(p.montoOriginal),
-                    formatearMoneda(p.saldoPendiente),
-                    p.diasMora || 0,
-                    formatearMoneda(calcularInteresMora(p)),
-                    p.estado
-                ]);
-                prestamosActivosData.unshift(['Préstamo', 'Cliente', 'Fecha Desembolso', 'Monto Original', 'Saldo Pendiente', 'Días Mora', 'Interés Mora', 'Estado']);
-
-                // ========== HOJA DE AHORROS ==========
-                const ahorrosData = appState.ahorros.map(a => [
-                    a.cuenta,
-                    a.cliente,
-                    formatearFecha(a.fechaApertura),
-                    formatearMoneda(a.saldoActual),
-                    formatearMoneda(a.interesAcumulado || 0),
-                    a.estado
-                ]);
-                ahorrosData.unshift(['Cuenta', 'Cliente', 'Fecha Apertura', 'Saldo Actual', 'Interés Acumulado', 'Estado']);
-
-                // ========== CREAR LIBRO ==========
-                const wb = XLSX.utils.book_new();
-
-                const wsResumen = XLSX.utils.aoa_to_sheet(resumenData);
-                XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
-
-                const wsIngresos = XLSX.utils.aoa_to_sheet(ingresos);
-                XLSX.utils.book_append_sheet(wb, wsIngresos, 'Ingresos');
-
-                const wsEgresos = XLSX.utils.aoa_to_sheet(egresos);
-                XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
-
-                const wsIntereses = XLSX.utils.aoa_to_sheet(interesesData);
-                XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
-
-                const wsPrestamos = XLSX.utils.aoa_to_sheet(prestamosActivosData);
-                XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
-
-                const wsAhorros = XLSX.utils.aoa_to_sheet(ahorrosData);
-                XLSX.utils.book_append_sheet(wb, wsAhorros, 'Ahorros');
-
-                // Ajustar ancho de columnas (opcional)
-                const wscols = [
-                    { wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 20 }, { wch: 15 }, { wch: 10 }
-                ];
-                wsIngresos['!cols'] = wscols;
-                wsEgresos['!cols'] = wscols;
-                wsIntereses['!cols'] = [{ wch: 15 }, { wch: 30 }, { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }];
-                wsPrestamos['!cols'] = [{ wch: 15 }, { wch: 30 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 8 }, { wch: 15 }, { wch: 12 }];
-                wsAhorros['!cols'] = [{ wch: 15 }, { wch: 30 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 10 }];
-
-                // Guardar archivo
-                const fechaStr = hoy.toISOString().split('T')[0];
-                XLSX.writeFile(wb, `reporte_financiero_${fechaStr}.xlsx`);
-
-                mostrarNotificacion('Reporte generado exitosamente', 'success');
-            } catch (error) {
-                console.error('Error generando reporte:', error);
-                mostrarNotificacion('Error al generar el reporte', 'error');
-            }
-        }
-
-        // Exponer la función globalmente
-        window.generarReporte = generarReporte;
-
-        // Inicializar el filtro de cliente después de cargar los clientes
-        document.addEventListener('DOMContentLoaded', function() {
-            // Si los clientes ya están cargados, actualizar lista
-            if (appState.clientes.length > 0) {
-                actualizarListaClientes();
-            }
-        });
-
         // Función para actualizar la variable de altura de la ventana
         function updateViewportHeightVar() {
             const vh = window.innerHeight * 0.01;
@@ -1330,10 +1327,8 @@
             const sidebarOverlay = document.getElementById('sidebarOverlay');
             const sidebarToggleIcon = document.getElementById('sidebarToggleIcon');
 
-            // Función para abrir/cerrar el sidebar
             function toggleSidebar() {
                 const isOpen = sidebar.classList.contains('mobile-open');
-                
                 if (isOpen) {
                     closeMobileSidebar();
                 } else {
@@ -1341,7 +1336,6 @@
                 }
             }
 
-            // Función para abrir el sidebar
             function openMobileSidebar() {
                 sidebar.classList.add('mobile-open');
                 sidebarOverlay.classList.add('active');
@@ -1357,7 +1351,6 @@
                 document.body.classList.remove('sidebar-mobile-open');
             }
 
-            // Función para cerrar el sidebar (globalmente accesible)
             window.closeMobileSidebar = function() {
                 sidebar.classList.remove('mobile-open');
                 sidebarOverlay.classList.remove('active');
@@ -1365,18 +1358,15 @@
                 sidebarToggleIcon.className = 'fas fa-bars';
             }
 
-            // Event listeners
             sidebarToggle.addEventListener('click', toggleSidebar);
             sidebarOverlay.addEventListener('click', closeMobileSidebar);
 
-            // Cerrar con tecla Escape
             document.addEventListener('keydown', function(e) {
                 if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
                     closeMobileSidebar();
                 }
             });
 
-            // Cerrar automáticamente al cambiar a escritorio
             window.addEventListener('resize', function() {
                 if (window.innerWidth > 1024 && sidebar.classList.contains('mobile-open')) {
                     closeMobileSidebar();
@@ -1396,22 +1386,27 @@
                     
                     this.classList.add('active');
                     document.getElementById(`${tabId}-content`).classList.add('active');
+                    // Cargar datos del tab si es necesario
+                    if (typeof cargarDatosTab === 'function') {
+                        cargarDatosTab(tabId);
+                    }
                 });
             });
 
-            // Función global para cambiar pestañas
             window.showTab = function(tabName) {
                 tabs.forEach(t => t.classList.remove('active'));
                 tabContents.forEach(c => c.classList.remove('active'));
                 
                 document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
                 document.getElementById(`${tabName}-content`).classList.add('active');
+                if (typeof cargarDatosTab === 'function') {
+                    cargarDatosTab(tabName);
+                }
             }
         });
 
         // Sincronizar datos entre sidebar de escritorio y móvil
         function updateMobileSidebar() {
-            // Sincronizar estadísticas
             document.getElementById('mobile-total-ahorros').textContent = 
                 document.getElementById('total-ahorros').textContent;
             document.getElementById('mobile-prestamos-activos').textContent = 
@@ -1421,9 +1416,17 @@
             document.getElementById('mobile-neto-monto').textContent = 
                 document.getElementById('neto-monto').textContent;
             
-            // Sincronizar próximos vencimientos
             const desktopVencimientos = document.getElementById('proximos-vencimientos').innerHTML;
             document.getElementById('mobile-proximos-vencimientos').innerHTML = desktopVencimientos;
         }
+
+        // Función para actualizar datos (puede ser llamada desde el botón Actualizar)
+        window.actualizarDatos = function() {
+            if (typeof sincronizarDatos === 'function') {
+                sincronizarDatos();
+            } else {
+                location.reload();
+            }
+        };
     </script>
 {% endblock %}
