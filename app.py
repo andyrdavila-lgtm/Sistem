@@ -21275,8 +21275,9 @@ def finanzas_registrar_pago():
         if not loan:
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
-        if loan.status not in ['active', 'Al día', 'En mora']:
-            return jsonify({'success': False, 'message': 'El préstamo no está activo'}), 400
+        # Opcional: corregir automáticamente el estado si está mal
+        if loan.status == 'Pagado' and loan.outstanding_balance > 0:
+            loan.status = 'Al día' 
 
         # Convertir monto a Decimal
         amount = Decimal(str(data['amount']))
@@ -25333,6 +25334,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
