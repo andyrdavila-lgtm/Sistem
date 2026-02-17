@@ -17,7 +17,7 @@ let appState = {
         fechaFin: '',
         tipo: '',
         estado: '',
-        cliente: ''  // NUEVO: filtro por nombre de cliente
+        cliente: ''  // Nuevo filtro por nombre de cliente
     },
     lastUpdate: null,
     sessionToken: null
@@ -1586,7 +1586,7 @@ function generarReporte() {
         const wsIngresos = XLSX.utils.json_to_sheet(ingresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
         XLSX.utils.book_append_sheet(wb, wsIngresos, 'Ingresos');
 
-        // 3. Hoja de egresos
+        // 3. Hoja de egresos (incluye desembolsos de préstamos y retiros de ahorros)
         const egresos = appState.movimientos.filter(m => 
             ['desembolso_prestamo', 'retiro_ahorro'].includes(m.tipo)
         ).map(m => ({
@@ -1599,7 +1599,7 @@ function generarReporte() {
         const wsEgresos = XLSX.utils.json_to_sheet(egresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
         XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
 
-        // 4. Hoja de intereses por préstamo
+        // 4. Hoja de intereses por préstamo (programados + mora)
         const intereses = appState.prestamos.map(p => {
             const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
             const interesMora = calcularInteresMora(p);
