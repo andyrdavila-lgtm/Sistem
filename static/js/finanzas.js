@@ -194,7 +194,6 @@ const ApiService = {
 // ========== TRANSFORMACIÓN DE DATOS ==========
 function transformarPrestamo(prestamo) {
     try {
-        // Normalizar fechas
         if (prestamo.disbursement_date) prestamo.disbursement_date = normalizarFecha(prestamo.disbursement_date);
         if (prestamo.fechaDesembolso) prestamo.fechaDesembolso = normalizarFecha(prestamo.fechaDesembolso);
         if (prestamo.next_due_date) prestamo.next_due_date = normalizarFecha(prestamo.next_due_date);
@@ -247,13 +246,16 @@ function transformarPrestamo(prestamo) {
             monthlyPayment = totalPagar / plazoTotal;
         }
         
-        // Obtener estado
         let estado = prestamo.status || prestamo.estado || 'active';
         const saldoPendiente = parseFloat(prestamo.outstanding_balance || prestamo.saldoPendiente || 0);
         
-        // CORRECCIÓN: Si hay saldo pendiente, no puede estar pagado
         if (saldoPendiente > 0 && estado.toLowerCase() === 'pagado') {
             estado = 'Al día';
+        }
+        
+        // Si la tasa de interés es 0%, la mora también debe ser 0
+        if (tasaInteres == 0) {
+            tasaMoraDecimal = 0;
         }
         
         return {
@@ -393,6 +395,9 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
+    // Si la tasa de interés del préstamo es 0, no hay mora
+    if (prestamo.tasaInteres == 0) return 0;
+    
     const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0 
         ? prestamo.tasaMora 
         : (0.04 / 30);
@@ -761,8 +766,8 @@ function cargarTablaPrestamos() {
         let porcentaje = prestamo.estado === 'Pagado' ? 100 : Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
-        const totalPagar = calcularTotalPagar(prestamo);
         const interesMora = calcularInteresMora(prestamo);
+        const totalPagar = (prestamo.saldoPendiente || 0) + interesMora;
         const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
         
         const unidadTiempo = prestamo.unidadTiempo || 'mensual';
@@ -868,7 +873,7 @@ async function registrarPrestamo() {
             late_fee_frequency: document.getElementById('prestamo-frecuencia-mora').value,
             additional_charges: cargosAdicionales.toFixed(2),
             collateral: document.getElementById('prestamo-garantia').value,
-            description: document.getElementById('prestamo-descripcion').value
+            description: document.getElementById('prestamo-descripcion').value || ''
         };
         
         if (!prestamoData.customer_id) throw new Error('Seleccione un cliente');
@@ -907,7 +912,7 @@ async function registrarAhorro() {
             monto: monto.toFixed(2),
             fecha: document.getElementById('ahorro-fecha').value,
             tipo: document.getElementById('ahorro-tipo').value,
-            descripcion: document.getElementById('ahorro-descripcion').value
+            descripcion: document.getElementById('ahorro-descripcion').value || ''
         };
         
         const response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
@@ -980,7 +985,7 @@ async function registrarPago() {
             amount: monto.toFixed(2),
             fecha: document.getElementById('pago-fecha').value,
             metodo: document.getElementById('pago-metodo').value,
-            descripcion: document.getElementById('pago-descripcion').value,
+            descripcion: document.getElementById('pago-descripcion').value || '',
             client_id: appState.clientId,
             created_by: appState.userId
         };
@@ -1021,7 +1026,7 @@ async function retirarAhorro() {
             monto: monto.toFixed(2),
             fecha: document.getElementById('retiro-fecha').value,
             motivo: document.getElementById('retiro-motivo').value,
-            descripcion: document.getElementById('retiro-descripcion').value
+            descripcion: document.getElementById('retiro-descripcion').value || ''
         };
         
         const response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
@@ -1326,7 +1331,6 @@ async function registrarPagoPrestamo(id) {
         console.log("Abriendo modal de pago para préstamo:", id);
         await openModal('pago');
         
-        // Esperar a que el select esté cargado
         setTimeout(async () => {
             const select = document.getElementById('pago-prestamo');
             const prestamo = appState.prestamos.find(p => p.id == id);
@@ -1336,16 +1340,24 @@ async function registrarPagoPrestamo(id) {
                 return;
             }
             
+            if (prestamo.saldoPendiente <= 0) {
+                mostrarNotificacion('Este préstamo ya no tiene saldo pendiente', 'warning');
+                closeModal('pago');
+                return;
+            }
+            
+            // Advertencia si el estado es "Pagado" pero hay saldo (inconsistencia)
+            if (prestamo.estado === 'Pagado' && prestamo.saldoPendiente > 0) {
+                mostrarNotificacion('Atención: El préstamo está marcado como pagado pero tiene saldo pendiente. Se corregirá automáticamente al registrar el pago.', 'warning');
+            }
+            
             if (select) {
                 select.value = id;
-                // Disparar evento change para actualizar información
                 select.dispatchEvent(new Event('change'));
             }
             
-            // Actualizar campos de información del préstamo en el modal
             actualizarInfoPagoModal(prestamo);
             
-            // Sugerir el monto total a pagar
             const totalPagar = calcularTotalPagar(prestamo);
             const montoInput = document.getElementById('pago-monto');
             if (montoInput) {
@@ -1358,14 +1370,12 @@ async function registrarPagoPrestamo(id) {
     }
 }
 
-// Nueva función para actualizar la información del préstamo en el modal de pago
 function actualizarInfoPagoModal(prestamo) {
     const saldoCapital = prestamo.saldoPendiente || 0;
     const interesMora = calcularInteresMora(prestamo);
     const totalPagar = saldoCapital + interesMora;
     const cuota = prestamo.monthlyPayment || 0;
     
-    // Actualizar los elementos fijos del modal (los que están en el HTML)
     const clienteInfo = document.getElementById('pago-cliente-info');
     const saldoInfo = document.getElementById('pago-saldo-info');
     const cuotaInfo = document.getElementById('pago-cuota-info');
@@ -1752,7 +1762,6 @@ function configurarEventListeners() {
     const sincronizarBtn = document.getElementById('sincronizar-btn');
     if (sincronizarBtn) sincronizarBtn.addEventListener('click', sincronizarDatos);
     
-    // Evento para actualizar información al cambiar el select de préstamo en el modal de pago
     const pagoPrestamo = document.getElementById('pago-prestamo');
     if (pagoPrestamo) {
         pagoPrestamo.addEventListener('change', function() {
@@ -1762,7 +1771,6 @@ function configurarEventListeners() {
                 if (prestamo) {
                     actualizarInfoPagoModal(prestamo);
                     
-                    // Sugerir el monto total a pagar
                     const totalPagar = calcularTotalPagar(prestamo);
                     const montoInput = document.getElementById('pago-monto');
                     if (montoInput) {
