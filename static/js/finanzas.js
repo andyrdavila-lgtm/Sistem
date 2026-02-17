@@ -571,17 +571,23 @@ function calcularKPILocales() {
     appState.movimientos.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
         const tipo = m.tipo || '';
+        const concepto = (m.concepto || m.descripcion || '').toLowerCase();
         const montoAbs = Math.abs(monto);
+
+        // Verificar si es un desembolso especial que debe ser ignorado
+        const esDesembolsoEspecial = tipo === 'desembolso_prestamo' && 
+            concepto.includes('desembolso préstamo especial deuda papa');
 
         if (tiposIngreso.includes(tipo)) {
             ingresos += montoAbs;
-        } else if (tiposEgreso.includes(tipo)) {
+        } else if (tiposEgreso.includes(tipo) && !esDesembolsoEspecial) {
             egresos += montoAbs;
-        } else {
+        } else if (!tiposIngreso.includes(tipo) && !tiposEgreso.includes(tipo)) {
             // Si el tipo no está clasificado, usamos el signo del monto
             if (monto >= 0) ingresos += monto;
             else egresos += montoAbs;
         }
+        // Si es desembolso especial, no se suma a ningún lado
     });
 
     const flujoNeto = ingresos - egresos;
