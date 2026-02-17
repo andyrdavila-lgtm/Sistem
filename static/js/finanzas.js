@@ -548,11 +548,16 @@ function calcularKPILocales() {
     const ingresosMes = appState.movimientos
         .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
         .reduce((sum, m) => sum + (m.monto || 0), 0);
+    
+    // Nuevo: flujo neto (ingresos - egresos) = suma de todos los montos (positivos y negativos)
+    const flujoNeto = appState.movimientos.reduce((sum, m) => sum + (m.monto || 0), 0);
+    
     return {
         total_ahorros: totalAhorros,
         prestamos_activos: prestamosActivos,
         prestamos_mora: prestamosMora,
-        ingresos_mes: ingresosMes
+        ingresos_mes: ingresosMes,
+        flujo_neto: flujoNeto
     };
 }
 
@@ -577,6 +582,8 @@ function actualizarKPI(dashboardData) {
         prestamosActivos: document.getElementById('prestamos-activos'),
         ingresosMes: document.getElementById('ingresos-mes'),
         prestamosMora: document.getElementById('prestamos-mora'),
+        neto: document.getElementById('neto-monto'),           // nuevo
+        netoPorcentaje: document.getElementById('neto-porcentaje'), // nuevo
         sidebarTotalAhorros: document.getElementById('sidebar-total-ahorros'),
         sidebarPrestamosActivos: document.getElementById('sidebar-prestamos-activos'),
         sidebarMora: document.getElementById('sidebar-mora')
@@ -585,12 +592,17 @@ function actualizarKPI(dashboardData) {
         totalAhorros: dashboardData.total_ahorros || 0,
         prestamosActivos: dashboardData.prestamos_activos || 0,
         ingresosMes: dashboardData.ingresos_mes || 0,
-        prestamosMora: dashboardData.prestamos_mora || 0
+        prestamosMora: dashboardData.prestamos_mora || 0,
+        flujoNeto: dashboardData.flujo_neto || 0
     };
+    
     if (elementos.totalAhorros) elementos.totalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.prestamosActivos) elementos.prestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.ingresosMes) elementos.ingresosMes.textContent = formatearMoneda(valores.ingresosMes);
     if (elementos.prestamosMora) elementos.prestamosMora.textContent = valores.prestamosMora;
+    if (elementos.neto) elementos.neto.textContent = formatearMoneda(valores.flujoNeto);
+    if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%'; // pendiente de implementar variación
+    
     if (elementos.sidebarTotalAhorros) elementos.sidebarTotalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.sidebarMora) elementos.sidebarMora.textContent = valores.prestamosMora;
@@ -786,14 +798,14 @@ async function registrarPrestamo() {
         
         const prestamoData = {
             customer_id: parseInt(document.getElementById('prestamo-cliente').value),
-            original_amount: montoOriginal.toFixed(2),        // string con dos decimales
-            interest_rate: tasaInteres.toFixed(2),            // string
+            original_amount: montoOriginal.toFixed(2),
+            interest_rate: tasaInteres.toFixed(2),
             term_months: plazo,
             payment_frequency: document.getElementById('prestamo-unidad-tiempo').value,
             disbursement_date: document.getElementById('prestamo-fecha').value,
-            late_fee_rate: tasaMora.toFixed(6),               // string con 6 decimales
+            late_fee_rate: tasaMora.toFixed(6),
             late_fee_frequency: document.getElementById('prestamo-frecuencia-mora').value,
-            additional_charges: cargosAdicionales.toFixed(2), // string
+            additional_charges: cargosAdicionales.toFixed(2),
             collateral: document.getElementById('prestamo-garantia').value,
             description: document.getElementById('prestamo-descripcion').value
         };
@@ -831,7 +843,7 @@ async function registrarAhorro() {
         
         const ahorroData = {
             customer_id: parseInt(document.getElementById('ahorro-cliente').value),
-            monto: monto.toFixed(2),            // string con dos decimales
+            monto: monto.toFixed(2),
             fecha: document.getElementById('ahorro-fecha').value,
             tipo: document.getElementById('ahorro-tipo').value,
             descripcion: document.getElementById('ahorro-descripcion').value
@@ -898,7 +910,7 @@ async function registrarPago() {
         
         const pagoData = {
             loan_id: parseInt(document.getElementById('pago-prestamo').value),
-            amount: monto.toFixed(2),            // string con dos decimales
+            amount: monto.toFixed(2),
             fecha: document.getElementById('pago-fecha').value,
             metodo: document.getElementById('pago-metodo').value,
             descripcion: document.getElementById('pago-descripcion').value,
@@ -939,7 +951,7 @@ async function retirarAhorro() {
         const retiroData = {
             ahorroId: parseInt(document.getElementById('retiro-cuenta').value),
             customer_id: parseInt(document.getElementById('retiro-cliente').value),
-            monto: monto.toFixed(2),            // string con dos decimales
+            monto: monto.toFixed(2),
             fecha: document.getElementById('retiro-fecha').value,
             motivo: document.getElementById('retiro-motivo').value,
             descripcion: document.getElementById('retiro-descripcion').value
