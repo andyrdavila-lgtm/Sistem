@@ -462,7 +462,7 @@ class SavingsAccount(db.Model):
 class Loan(db.Model):
     __tablename__ = 'loans'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     loan_number = db.Column(db.String(50), unique=True, nullable=False)
@@ -814,5 +814,6 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
