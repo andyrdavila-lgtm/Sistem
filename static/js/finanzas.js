@@ -16,7 +16,8 @@ let appState = {
         fechaInicio: '',
         fechaFin: '',
         tipo: '',
-        estado: ''
+        estado: '',
+        cliente: ''  // NUEVO: filtro por nombre de cliente
     },
     lastUpdate: null,
     sessionToken: null
@@ -472,6 +473,8 @@ async function cargarClientes() {
         if (response.success) {
             appState.clientes = (response.clientes || []).map(transformarCliente);
             logDebug(`✅ Clientes cargados: ${appState.clientes.length}`);
+            // Actualizar datalist para filtro de cliente
+            actualizarDatalistClientes();
         } else {
             appState.clientes = [];
         }
@@ -479,6 +482,18 @@ async function cargarClientes() {
         logDebug('❌ Error cargando clientes:', error.message);
         appState.clientes = [];
     }
+}
+
+// NUEVA FUNCIÓN: actualiza el datalist del filtro de clientes
+function actualizarDatalistClientes() {
+    const datalist = document.getElementById('clientes-list');
+    if (!datalist) return;
+    datalist.innerHTML = '';
+    appState.clientes.forEach(cliente => {
+        const option = document.createElement('option');
+        option.value = cliente.nombre;
+        datalist.appendChild(option);
+    });
 }
 
 async function cargarPrestamos() {
@@ -669,11 +684,17 @@ function cargarTablaMovimientos() {
     const counter = document.getElementById('movimientos-counter');
     if (!tbody) return;
     let movimientos = [...appState.movimientos];
-    const { fechaInicio, fechaFin, tipo, estado } = appState.filtros;
+    const { fechaInicio, fechaFin, tipo, estado, cliente } = appState.filtros;
     if (fechaInicio) movimientos = movimientos.filter(m => m.fecha >= fechaInicio);
     if (fechaFin) movimientos = movimientos.filter(m => m.fecha <= fechaFin);
     if (tipo) movimientos = movimientos.filter(m => m.tipo.toLowerCase().includes(tipo.toLowerCase()));
     if (estado) movimientos = movimientos.filter(m => m.estado.toLowerCase().includes(estado.toLowerCase()));
+    // NUEVO: filtro por nombre de cliente
+    if (cliente) {
+        movimientos = movimientos.filter(m => 
+            m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase())
+        );
+    }
     if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
     if (movimientos.length === 0) {
         tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos</td></tr>';
@@ -1223,7 +1244,8 @@ function aplicarFiltros() {
         fechaInicio: document.getElementById('filter-fecha-inicio').value,
         fechaFin: document.getElementById('filter-fecha-fin').value,
         tipo: document.getElementById('filter-tipo').value,
-        estado: document.getElementById('filter-estado').value
+        estado: document.getElementById('filter-estado').value,
+        cliente: document.getElementById('filter-cliente').value   // NUEVO
     };
     cargarTablaMovimientos();
     actualizarIndicadorFiltros();
@@ -1234,7 +1256,8 @@ function limpiarFiltros() {
     document.getElementById('filter-fecha-fin').value = '';
     document.getElementById('filter-tipo').value = '';
     document.getElementById('filter-estado').value = '';
-    appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '' };
+    document.getElementById('filter-cliente').value = '';  // NUEVO
+    appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '', cliente: '' };
     cargarTablaMovimientos();
     document.getElementById('filter-indicator').style.display = 'none';
 }
@@ -1246,6 +1269,7 @@ function actualizarIndicadorFiltros() {
     if (filtros.fechaFin) filtrosActivos.push(`Hasta: ${filtros.fechaFin}`);
     if (filtros.tipo) filtrosActivos.push(`Tipo: ${filtros.tipo}`);
     if (filtros.estado) filtrosActivos.push(`Estado: ${filtros.estado}`);
+    if (filtros.cliente) filtrosActivos.push(`Cliente: ${filtros.cliente}`);  // NUEVO
     const indicator = document.getElementById('filter-indicator');
     const filterText = document.getElementById('filter-text');
     if (filtrosActivos.length > 0) {
@@ -1524,6 +1548,150 @@ function verDatosReales() {
     console.log("===============================");
 }
 
+// ========== GENERACIÓN DE REPORTE EXCEL ==========
+function generarReporte() {
+    try {
+        mostrarNotificacion('Generando reporte...', 'info');
+        
+        // Crear libro de Excel
+        const wb = XLSX.utils.book_new();
+        
+        // 1. Hoja de resumen
+        const resumenData = [
+            ['RESUMEN FINANCIERO', ''],
+            ['Fecha de generación', new Date().toLocaleString()],
+            ['', ''],
+            ['Indicador', 'Valor'],
+            ['Total Ahorrado', formatearMoneda(appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0))],
+            ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado').length],
+            ['Préstamos en Mora', appState.prestamos.filter(p => p.estado === 'En mora').length],
+            ['Ingresos del Mes', formatearMoneda(calcularIngresosEgresos().ingresosMes)],
+            ['Egresos del Mes', formatearMoneda(calcularIngresosEgresos().egresosMes)],
+            ['Flujo Neto', formatearMoneda(calcularIngresosEgresos().flujoNeto)],
+            ['Ganancia por Intereses', formatearMoneda(calcularInteresesCobrados())],
+        ];
+        const wsResumen = XLSX.utils.aoa_to_sheet(resumenData);
+        XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
+
+        // 2. Hoja de ingresos
+        const ingresos = appState.movimientos.filter(m => 
+            ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(m.tipo)
+        ).map(m => ({
+            Fecha: formatearFecha(m.fecha),
+            Cliente: m.cliente || '',
+            Tipo: formatearTipoMovimiento(m.tipo),
+            Concepto: m.concepto || '',
+            Monto: m.monto || 0
+        }));
+        const wsIngresos = XLSX.utils.json_to_sheet(ingresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
+        XLSX.utils.book_append_sheet(wb, wsIngresos, 'Ingresos');
+
+        // 3. Hoja de egresos
+        const egresos = appState.movimientos.filter(m => 
+            ['desembolso_prestamo', 'retiro_ahorro'].includes(m.tipo)
+        ).map(m => ({
+            Fecha: formatearFecha(m.fecha),
+            Cliente: m.cliente || '',
+            Tipo: formatearTipoMovimiento(m.tipo),
+            Concepto: m.concepto || '',
+            Monto: Math.abs(m.monto) || 0
+        }));
+        const wsEgresos = XLSX.utils.json_to_sheet(egresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
+        XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
+
+        // 4. Hoja de intereses por préstamo
+        const intereses = appState.prestamos.map(p => {
+            const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
+            const interesMora = calcularInteresMora(p);
+            return {
+                Préstamo: p.prestamo || '',
+                Cliente: p.cliente || '',
+                'Monto Original': p.montoOriginal || 0,
+                'Tasa Interés (%)': p.tasaInteres || 0,
+                Plazo: p.plazoTotal || 1,
+                'Interés Programado': interesProgramado,
+                'Días Mora': p.diasMora || 0,
+                'Interés Mora': interesMora,
+                'Total Interés': interesProgramado + interesMora
+            };
+        });
+        const wsIntereses = XLSX.utils.json_to_sheet(intereses, { 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Días Mora', 'Interés Mora', 'Total Interés'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
+
+        // 5. Hoja de préstamos activos
+        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => ({
+            Préstamo: p.prestamo || '',
+            Cliente: p.cliente || '',
+            'Monto Original': p.montoOriginal || 0,
+            'Saldo Pendiente': p.saldoPendiente || 0,
+            'Tasa Interés (%)': p.tasaInteres || 0,
+            'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
+            'Días Mora': p.diasMora || 0,
+            'Interés Mora': calcularInteresMora(p),
+            'Total a Pagar': calcularTotalPagar(p),
+            Estado: p.estado || ''
+        }));
+        const wsPrestamos = XLSX.utils.json_to_sheet(prestamosActivos, { 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Mora', 'Total a Pagar', 'Estado'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
+
+        // 6. Hoja de ahorros
+        const ahorrosData = appState.ahorros.map(a => ({
+            Cuenta: a.cuenta || '',
+            Cliente: a.cliente || '',
+            'Fecha Apertura': formatearFecha(a.fechaApertura),
+            'Saldo Actual': a.saldoActual || 0,
+            'Interés Acumulado': a.interesAcumulado || 0,
+            Estado: a.estado || ''
+        }));
+        const wsAhorros = XLSX.utils.json_to_sheet(ahorrosData, { 
+            header: ['Cuenta', 'Cliente', 'Fecha Apertura', 'Saldo Actual', 'Interés Acumulado', 'Estado'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsAhorros, 'Ahorros');
+
+        // Generar archivo
+        const nombreArchivo = `Reporte_Finanzas_${new Date().toISOString().split('T')[0]}.xlsx`;
+        XLSX.writeFile(wb, nombreArchivo);
+        
+        mostrarNotificacion('Reporte generado exitosamente', 'success');
+    } catch (error) {
+        logDebug('❌ Error generando reporte:', error);
+        mostrarNotificacion('Error al generar el reporte', 'error');
+    }
+}
+
+// Funciones auxiliares para el reporte
+function calcularIngresosEgresos() {
+    const hoy = new Date();
+    const mesActual = hoy.toISOString().substring(0, 7);
+    let ingresosMes = 0;
+    let egresosMes = 0;
+    appState.movimientos.forEach(m => {
+        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
+        const monto = parseFloat(m.monto) || 0;
+        const tipo = m.tipo || '';
+        if (['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(tipo)) {
+            ingresosMes += Math.abs(monto);
+        } else if (['desembolso_prestamo', 'retiro_ahorro'].includes(tipo)) {
+            egresosMes += Math.abs(monto);
+        }
+    });
+    const flujoNeto = ingresosMes - egresosMes;
+    return { ingresosMes, egresosMes, flujoNeto };
+}
+
+function calcularInteresesCobrados() {
+    // Interés programado + mora de todos los préstamos
+    return appState.prestamos.reduce((sum, p) => {
+        const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
+        const interesMora = calcularInteresMora(p);
+        return sum + interesProgramado + interesMora;
+    }, 0);
+}
+
 // ========== INICIALIZACIÓN ==========
 document.addEventListener('DOMContentLoaded', function() {
     inicializarApp();
@@ -1561,12 +1729,15 @@ function configurarEventListeners() {
     const filterFechaFin = document.getElementById('filter-fecha-fin');
     const filterTipo = document.getElementById('filter-tipo');
     const filterEstado = document.getElementById('filter-estado');
+    const filterCliente = document.getElementById('filter-cliente'); // NUEVO
     const clearFilters = document.getElementById('clear-filters');
     if (filterFechaInicio) filterFechaInicio.addEventListener('change', aplicarFiltros);
     if (filterFechaFin) filterFechaFin.addEventListener('change', aplicarFiltros);
     if (filterTipo) filterTipo.addEventListener('change', aplicarFiltros);
     if (filterEstado) filterEstado.addEventListener('change', aplicarFiltros);
+    if (filterCliente) filterCliente.addEventListener('input', aplicarFiltros); // NUEVO: filtro en tiempo real
     if (clearFilters) clearFilters.addEventListener('click', limpiarFiltros);
+    
     document.querySelectorAll('.content-tab').forEach(tab => {
         tab.addEventListener('click', function() { cambiarTabContenido(this.dataset.tab); });
     });
@@ -1635,5 +1806,6 @@ window.debugPrestamos = debugPrestamos;
 window.verificarCalculoP0014 = verificarCalculoP0014;
 window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
+window.generarReporte = generarReporte;   // NUEVO
 
 logDebug('✅ finanzas.js cargado correctamente');
