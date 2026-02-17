@@ -72,7 +72,7 @@ function logDebug(mensaje, datos = null) {
     }
 }
 
-// [MODIFICADO] Función auxiliar para convertir comas a puntos en números
+// Función auxiliar para convertir comas a puntos en números
 function parseNumber(valor) {
     if (typeof valor === 'string') {
         return parseFloat(valor.replace(',', '.'));
@@ -747,7 +747,6 @@ function cargarTablaPrestamos() {
         let porcentaje = prestamo.estado === 'Pagado' ? 100 : Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
-        // Usar la nueva función calcularTotalPagar
         const totalPagar = calcularTotalPagar(prestamo);
         const interesMora = calcularInteresMora(prestamo);
         const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
@@ -790,9 +789,8 @@ function cargarTablaPrestamos() {
             <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
             <td>
                 <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                ${prestamo.estado !== 'Pagado' && prestamo.saldoPendiente > 0 ? `
+                <!-- Botón de pago siempre visible -->
                 <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
-                ` : ''}
             </td>
         </tr>
         `;
@@ -837,14 +835,13 @@ async function registrarPrestamo() {
             return;
         }
 
-        // [MODIFICADO] Usamos parseNumber para aceptar comas como decimales
         let tasaMora = parseNumber(document.getElementById('prestamo-tasa-mora').value) || 0;
         if (tasaMora >= 1) tasaMora = (tasaMora / 100) / 30;
         else if (tasaMora > 0) tasaMora = tasaMora / 100;
         
         const montoOriginal = parseNumber(document.getElementById('prestamo-monto').value);
         const tasaInteres = parseNumber(document.getElementById('prestamo-tasa').value);
-        const plazo = parseInt(document.getElementById('prestamo-plazo').value, 10); // plazo es entero, no necesita coma
+        const plazo = parseInt(document.getElementById('prestamo-plazo').value, 10);
         const cargosAdicionales = parseNumber(document.getElementById('prestamo-cargos-adicionales').value) || 0;
         
         const prestamoData = {
@@ -863,7 +860,6 @@ async function registrarPrestamo() {
         
         if (!prestamoData.customer_id) throw new Error('Seleccione un cliente');
         if (montoOriginal <= 0) throw new Error('Monto inválido');
-        // [MODIFICADO] Permitir tasa de interés 0%
         if (tasaInteres < 0) throw new Error('Tasa de interés inválida');
         if (plazo <= 0) throw new Error('Plazo inválido');
         
@@ -891,7 +887,7 @@ async function registrarAhorro() {
             return;
         }
         
-        const monto = parseNumber(document.getElementById('ahorro-monto').value); // [MODIFICADO] usar parseNumber
+        const monto = parseNumber(document.getElementById('ahorro-monto').value);
         
         const ahorroData = {
             customer_id: parseInt(document.getElementById('ahorro-cliente').value, 10),
@@ -958,7 +954,7 @@ async function registrarPago() {
             return;
         }
         
-        const monto = parseNumber(document.getElementById('pago-monto').value); // [MODIFICADO] usar parseNumber
+        const monto = parseNumber(document.getElementById('pago-monto').value);
         
         const pagoData = {
             loan_id: parseInt(document.getElementById('pago-prestamo').value, 10),
@@ -998,7 +994,7 @@ async function retirarAhorro() {
             return;
         }
         
-        const monto = parseNumber(document.getElementById('retiro-monto').value); // [MODIFICADO] usar parseNumber
+        const monto = parseNumber(document.getElementById('retiro-monto').value);
         
         const retiroData = {
             ahorroId: parseInt(document.getElementById('retiro-cuenta').value, 10),
@@ -1096,12 +1092,11 @@ function closeModal(tipo) {
 
 // ========== CÁLCULO DE CUOTAS ==========
 function calcularCuota() {
-    // [MODIFICADO] Usar parseNumber para manejar comas
     const monto = parseNumber(document.getElementById('prestamo-monto').value) || 0;
     const tasa = parseNumber(document.getElementById('prestamo-tasa').value) || 0;
     const plazo = parseInt(document.getElementById('prestamo-plazo').value, 10) || 1;
     const cargosAdicionales = parseNumber(document.getElementById('prestamo-cargos-adicionales').value) || 0;
-    if (monto > 0 && plazo > 0) { // [MODIFICADO] Permitir tasa 0
+    if (monto > 0 && plazo > 0) {
         const interesTotal = monto * (tasa / 100) * plazo;
         const totalPagar = monto + interesTotal;
         const cuota = totalPagar / plazo;
