@@ -34,6 +34,7 @@ const API_CONFIG = {
         prestamosActivos: '/api/finanzas/prestamos/activos',
         clientes: '/api/finanzas/clientes',
         registrarAhorro: '/api/finanzas/ahorros/registrar',
+        depositarAhorro: '/api/finanzas/ahorros/depositar',   // NUEVO
         registrarPrestamo: '/api/finanzas/prestamos/registrar',
         registrarPago: '/api/finanzas/pagos/registrar',
         registrarCliente: '/api/finanzas/clientes/registrar',
@@ -44,7 +45,7 @@ const API_CONFIG = {
         login: '/auth/login',
         logout: '/auth/logout',
         syncData: '/api/finanzas/sync-data',
-        // Nuevos endpoints para campañas
+        // Nuevos endpoints para Obra Social
         campanias: '/api/campanias',
         crearCampania: '/api/campanias/crear',
         registrarAporte: '/api/campanias/aporte',
@@ -259,6 +260,7 @@ function transformarPrestamo(prestamo) {
             estado = 'Al día';
         }
         
+        // Si la tasa de interés es 0%, la mora también debe ser 0
         if (tasaInteres == 0) {
             tasaMoraDecimal = 0;
         }
@@ -400,6 +402,7 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
+    // Si la tasa de interés del préstamo es 0, no hay mora
     if (prestamo.tasaInteres == 0) return 0;
     
     const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0 
@@ -741,6 +744,7 @@ function cargarTablaAhorros() {
                 <div class="action-btn-group">
                     <button class="action-btn" onclick="verDetalleAhorro(${ahorro.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
                     ${(estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo') && saldo > 0 ? `
+                    <button class="action-btn success" onclick="abrirDepositoAhorro(${ahorro.id})" title="Depositar"><i class="fas fa-plus-circle"></i></button>
                     <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar"><i class="fas fa-money-bill-wave"></i></button>
                     ` : ''}
                 </div>
@@ -934,6 +938,61 @@ async function registrarAhorro() {
     }
 }
 
+// NUEVA FUNCIÓN: abrir modal de depósito a cuenta existente
+async function abrirDepositoAhorro(id) {
+    const ahorro = appState.ahorros.find(a => a.id == id);
+    if (!ahorro) {
+        mostrarNotificacion('Cuenta no encontrada', 'error');
+        return;
+    }
+    document.getElementById('deposito-cuenta-id').value = ahorro.id;
+    document.getElementById('deposito-cuenta-numero').value = ahorro.cuenta || '';
+    document.getElementById('deposito-cliente-nombre').value = ahorro.cliente || '';
+    document.getElementById('deposito-saldo-actual').value = formatearMoneda(ahorro.saldoActual).replace('US$', '').trim();
+    document.getElementById('deposito-fecha').value = new Date().toISOString().split('T')[0];
+    document.getElementById('deposito-monto').value = '';
+    document.getElementById('deposito-concepto').value = '';
+    openModal('deposito');
+}
+
+// NUEVA FUNCIÓN: registrar depósito a cuenta existente
+async function registrarDeposito() {
+    try {
+        const form = document.getElementById('depositoForm');
+        if (!form.checkValidity()) {
+            mostrarNotificacion('Complete todos los campos requeridos', 'warning');
+            return;
+        }
+        const ahorroId = parseInt(document.getElementById('deposito-cuenta-id').value);
+        const monto = parseNumber(document.getElementById('deposito-monto').value);
+        const fecha = document.getElementById('deposito-fecha').value;
+        const concepto = document.getElementById('deposito-concepto').value;
+
+        if (monto <= 0) throw new Error('Monto inválido');
+
+        const data = {
+            ahorro_id: ahorroId,
+            monto: monto.toFixed(2),
+            fecha: fecha,
+            concepto: concepto
+        };
+
+        const response = await ApiService.post(API_CONFIG.endpoints.depositarAhorro, data);
+        if (response.success) {
+            mostrarNotificacion('Depósito registrado', 'success');
+            closeModal('deposito');
+            await cargarAhorros();
+            await cargarMovimientos();
+            actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error registrando depósito');
+        }
+    } catch (error) {
+        logDebug('❌ Error registrando depósito:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
 async function registrarCliente() {
     try {
         const form = document.getElementById('clienteForm');
@@ -1022,15 +1081,18 @@ async function retirarAhorro() {
             return;
         }
         
+        const ahorroId = parseInt(document.getElementById('retiro-cuenta-id').value);
         const monto = parseNumber(document.getElementById('retiro-monto').value);
-        
+        const fecha = document.getElementById('retiro-fecha').value;
+        const motivo = document.getElementById('retiro-motivo').value;
+        const descripcion = document.getElementById('retiro-descripcion').value;
+
         const retiroData = {
-            ahorroId: parseInt(document.getElementById('retiro-cuenta').value, 10),
-            customer_id: parseInt(document.getElementById('retiro-cliente').value, 10),
+            ahorro_id: ahorroId,
             monto: monto.toFixed(2),
-            fecha: document.getElementById('retiro-fecha').value,
-            motivo: document.getElementById('retiro-motivo').value,
-            descripcion: document.getElementById('retiro-descripcion').value || ''
+            fecha: fecha,
+            motivo: motivo,
+            descripcion: descripcion
         };
         
         const response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
@@ -1095,7 +1157,10 @@ async function openModal(tipo) {
                     await cargarSelectPrestamosPago();
                     break;
                 case 'retiro':
-                    cargarModalRetiro();
+                    // Los datos se cargan en abrirRetiroAhorro
+                    break;
+                case 'deposito':
+                    // Los datos se cargan en abrirDepositoAhorro
                     break;
                 case 'cliente':
                     break;
@@ -1103,7 +1168,7 @@ async function openModal(tipo) {
                     document.getElementById('campania-fecha-inicio').value = new Date().toISOString().split('T')[0];
                     break;
                 case 'aporte':
-                    // ya se configura en abrirModalAporte
+                    // Se carga en abrirModalAporte
                     break;
             }
             const fechaInput = modal.querySelector('input[type="date"]');
@@ -1205,48 +1270,6 @@ async function cargarSelectPrestamosPago() {
         });
     } catch (error) {
         console.error('❌ Error cargando select de préstamos para pago:', error);
-    }
-}
-
-function cargarModalRetiro() {
-    try {
-        const selectCuenta = document.getElementById('retiro-cuenta');
-        const selectCliente = document.getElementById('retiro-cliente');
-        if (!selectCuenta || !selectCliente) return;
-        selectCuenta.innerHTML = '<option value="">Seleccionar cuenta...</option>';
-        selectCliente.innerHTML = '<option value="">Seleccionar cliente...</option>';
-        const ahorrosActivos = appState.ahorros.filter(a => {
-            const estado = a.estado ? a.estado.toLowerCase() : '';
-            const saldo = a.saldoActual || 0;
-            return (estado === 'active' || estado === 'activo') && saldo > 0;
-        });
-        if (ahorrosActivos.length === 0) {
-            const option = document.createElement('option');
-            option.value = "";
-            option.textContent = "No hay cuentas de ahorro activas";
-            option.disabled = true;
-            selectCuenta.appendChild(option);
-            return;
-        }
-        ahorrosActivos.forEach(ahorro => {
-            const saldo = ahorro.saldoActual || 0;
-            const option = document.createElement('option');
-            option.value = ahorro.id;
-            option.textContent = `${ahorro.cuenta} - ${ahorro.cliente} (${formatearMoneda(saldo)})`;
-            option.dataset.saldo = saldo;
-            selectCuenta.appendChild(option);
-        });
-        const clientesConAhorro = [...new Set(ahorrosActivos.map(a => a.cliente))];
-        appState.clientes.forEach(cliente => {
-            if (clientesConAhorro.includes(cliente.nombre)) {
-                const option = document.createElement('option');
-                option.value = cliente.id;
-                option.textContent = `${cliente.nombre} (${cliente.identificacion})`;
-                selectCliente.appendChild(option);
-            }
-        });
-    } catch (error) {
-        console.error('❌ Error cargando modal de retiro:', error);
     }
 }
 
@@ -1402,14 +1425,20 @@ function actualizarInfoPagoModal(prestamo) {
 }
 
 function abrirRetiroAhorro(id) {
+    const ahorro = appState.ahorros.find(a => a.id == id);
+    if (!ahorro) {
+        mostrarNotificacion('Cuenta no encontrada', 'error');
+        return;
+    }
+    document.getElementById('retiro-cuenta-id').value = ahorro.id;
+    document.getElementById('retiro-cuenta-numero').value = ahorro.cuenta || '';
+    document.getElementById('retiro-cliente-nombre').value = ahorro.cliente || '';
+    document.getElementById('retiro-saldo-disponible').value = formatearMoneda(ahorro.saldoActual).replace('US$', '').trim();
+    document.getElementById('retiro-fecha').value = new Date().toISOString().split('T')[0];
+    document.getElementById('retiro-monto').value = '';
+    document.getElementById('retiro-motivo').value = '';
+    document.getElementById('retiro-descripcion').value = '';
     openModal('retiro');
-    setTimeout(() => {
-        const selectCuenta = document.getElementById('retiro-cuenta');
-        if (selectCuenta) {
-            selectCuenta.value = id;
-            selectCuenta.dispatchEvent(new Event('change'));
-        }
-    }, 100);
 }
 
 // ========== NOTIFICACIONES ==========
@@ -1573,7 +1602,147 @@ function verDatosReales() {
     console.log("===============================");
 }
 
-// ========== OBRA SOCIAL / CAMPAÑAS ==========
+// ========== GENERACIÓN DE REPORTE EXCEL ==========
+function generarReporte() {
+    try {
+        mostrarNotificacion('Generando reporte...', 'info');
+        
+        const wb = XLSX.utils.book_new();
+        
+        // 1. Hoja de resumen
+        const resumenData = [
+            ['RESUMEN FINANCIERO', ''],
+            ['Fecha de generación', new Date().toLocaleString()],
+            ['', ''],
+            ['Indicador', 'Valor'],
+            ['Total Ahorrado', formatearMoneda(appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0))],
+            ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado').length],
+            ['Préstamos en Mora', appState.prestamos.filter(p => p.estado === 'En mora').length],
+            ['Ingresos del Mes', formatearMoneda(calcularIngresosEgresos().ingresosMes)],
+            ['Egresos del Mes', formatearMoneda(calcularIngresosEgresos().egresosMes)],
+            ['Flujo Neto', formatearMoneda(calcularIngresosEgresos().flujoNeto)],
+            ['Ganancia por Intereses', formatearMoneda(calcularInteresesCobrados())],
+        ];
+        const wsResumen = XLSX.utils.aoa_to_sheet(resumenData);
+        XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
+
+        // 2. Hoja de ingresos
+        const ingresos = appState.movimientos.filter(m => 
+            ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(m.tipo)
+        ).map(m => ({
+            Fecha: formatearFecha(m.fecha),
+            Cliente: m.cliente || '',
+            Tipo: formatearTipoMovimiento(m.tipo),
+            Concepto: m.concepto || '',
+            Monto: m.monto || 0
+        }));
+        const wsIngresos = XLSX.utils.json_to_sheet(ingresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
+        XLSX.utils.book_append_sheet(wb, wsIngresos, 'Ingresos');
+
+        // 3. Hoja de egresos
+        const egresos = appState.movimientos.filter(m => 
+            ['desembolso_prestamo', 'retiro_ahorro'].includes(m.tipo)
+        ).map(m => ({
+            Fecha: formatearFecha(m.fecha),
+            Cliente: m.cliente || '',
+            Tipo: formatearTipoMovimiento(m.tipo),
+            Concepto: m.concepto || '',
+            Monto: Math.abs(m.monto) || 0
+        }));
+        const wsEgresos = XLSX.utils.json_to_sheet(egresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
+        XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
+
+        // 4. Hoja de intereses por préstamo
+        const intereses = appState.prestamos.map(p => {
+            const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
+            const interesMora = calcularInteresMora(p);
+            return {
+                Préstamo: p.prestamo || '',
+                Cliente: p.cliente || '',
+                'Monto Original': p.montoOriginal || 0,
+                'Tasa Interés (%)': p.tasaInteres || 0,
+                Plazo: p.plazoTotal || 1,
+                'Interés Programado': interesProgramado,
+                'Días Mora': p.diasMora || 0,
+                'Interés Mora': interesMora,
+                'Total Interés': interesProgramado + interesMora
+            };
+        });
+        const wsIntereses = XLSX.utils.json_to_sheet(intereses, { 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Días Mora', 'Interés Mora', 'Total Interés'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
+
+        // 5. Hoja de préstamos activos
+        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => ({
+            Préstamo: p.prestamo || '',
+            Cliente: p.cliente || '',
+            'Monto Original': p.montoOriginal || 0,
+            'Saldo Pendiente': p.saldoPendiente || 0,
+            'Tasa Interés (%)': p.tasaInteres || 0,
+            'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
+            'Días Mora': p.diasMora || 0,
+            'Interés Mora': calcularInteresMora(p),
+            'Total a Pagar': calcularTotalPagar(p),
+            Estado: p.estado || ''
+        }));
+        const wsPrestamos = XLSX.utils.json_to_sheet(prestamosActivos, { 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Mora', 'Total a Pagar', 'Estado'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
+
+        // 6. Hoja de ahorros
+        const ahorrosData = appState.ahorros.map(a => ({
+            Cuenta: a.cuenta || '',
+            Cliente: a.cliente || '',
+            'Fecha Apertura': formatearFecha(a.fechaApertura),
+            'Saldo Actual': a.saldoActual || 0,
+            'Interés Acumulado': a.interesAcumulado || 0,
+            Estado: a.estado || ''
+        }));
+        const wsAhorros = XLSX.utils.json_to_sheet(ahorrosData, { 
+            header: ['Cuenta', 'Cliente', 'Fecha Apertura', 'Saldo Actual', 'Interés Acumulado', 'Estado'] 
+        });
+        XLSX.utils.book_append_sheet(wb, wsAhorros, 'Ahorros');
+
+        const nombreArchivo = `Reporte_Finanzas_${new Date().toISOString().split('T')[0]}.xlsx`;
+        XLSX.writeFile(wb, nombreArchivo);
+        
+        mostrarNotificacion('Reporte generado exitosamente', 'success');
+    } catch (error) {
+        logDebug('❌ Error generando reporte:', error);
+        mostrarNotificacion('Error al generar el reporte', 'error');
+    }
+}
+
+function calcularIngresosEgresos() {
+    const hoy = new Date();
+    const mesActual = hoy.toISOString().substring(0, 7);
+    let ingresosMes = 0;
+    let egresosMes = 0;
+    appState.movimientos.forEach(m => {
+        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
+        const monto = parseFloat(m.monto) || 0;
+        const tipo = m.tipo || '';
+        if (['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(tipo)) {
+            ingresosMes += Math.abs(monto);
+        } else if (['desembolso_prestamo', 'retiro_ahorro'].includes(tipo)) {
+            egresosMes += Math.abs(monto);
+        }
+    });
+    const flujoNeto = ingresosMes - egresosMes;
+    return { ingresosMes, egresosMes, flujoNeto };
+}
+
+function calcularInteresesCobrados() {
+    return appState.prestamos.reduce((sum, p) => {
+        const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
+        const interesMora = calcularInteresMora(p);
+        return sum + interesProgramado + interesMora;
+    }, 0);
+}
+
+// ========== FUNCIONES DE OBRA SOCIAL / CAMPAÑAS ==========
 let campañas = [];
 
 async function cargarCampanias() {
@@ -1749,146 +1918,6 @@ async function finalizarCampania(id) {
     }
 }
 
-// ========== GENERACIÓN DE REPORTE EXCEL ==========
-function generarReporte() {
-    try {
-        mostrarNotificacion('Generando reporte...', 'info');
-        
-        const wb = XLSX.utils.book_new();
-        
-        // 1. Hoja de resumen
-        const resumenData = [
-            ['RESUMEN FINANCIERO', ''],
-            ['Fecha de generación', new Date().toLocaleString()],
-            ['', ''],
-            ['Indicador', 'Valor'],
-            ['Total Ahorrado', formatearMoneda(appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0))],
-            ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado').length],
-            ['Préstamos en Mora', appState.prestamos.filter(p => p.estado === 'En mora').length],
-            ['Ingresos del Mes', formatearMoneda(calcularIngresosEgresos().ingresosMes)],
-            ['Egresos del Mes', formatearMoneda(calcularIngresosEgresos().egresosMes)],
-            ['Flujo Neto', formatearMoneda(calcularIngresosEgresos().flujoNeto)],
-            ['Ganancia por Intereses', formatearMoneda(calcularInteresesCobrados())],
-        ];
-        const wsResumen = XLSX.utils.aoa_to_sheet(resumenData);
-        XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
-
-        // 2. Hoja de ingresos
-        const ingresos = appState.movimientos.filter(m => 
-            ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(m.tipo)
-        ).map(m => ({
-            Fecha: formatearFecha(m.fecha),
-            Cliente: m.cliente || '',
-            Tipo: formatearTipoMovimiento(m.tipo),
-            Concepto: m.concepto || '',
-            Monto: m.monto || 0
-        }));
-        const wsIngresos = XLSX.utils.json_to_sheet(ingresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
-        XLSX.utils.book_append_sheet(wb, wsIngresos, 'Ingresos');
-
-        // 3. Hoja de egresos
-        const egresos = appState.movimientos.filter(m => 
-            ['desembolso_prestamo', 'retiro_ahorro'].includes(m.tipo)
-        ).map(m => ({
-            Fecha: formatearFecha(m.fecha),
-            Cliente: m.cliente || '',
-            Tipo: formatearTipoMovimiento(m.tipo),
-            Concepto: m.concepto || '',
-            Monto: Math.abs(m.monto) || 0
-        }));
-        const wsEgresos = XLSX.utils.json_to_sheet(egresos, { header: ['Fecha', 'Cliente', 'Tipo', 'Concepto', 'Monto'] });
-        XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
-
-        // 4. Hoja de intereses por préstamo
-        const intereses = appState.prestamos.map(p => {
-            const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
-            const interesMora = calcularInteresMora(p);
-            return {
-                Préstamo: p.prestamo || '',
-                Cliente: p.cliente || '',
-                'Monto Original': p.montoOriginal || 0,
-                'Tasa Interés (%)': p.tasaInteres || 0,
-                Plazo: p.plazoTotal || 1,
-                'Interés Programado': interesProgramado,
-                'Días Mora': p.diasMora || 0,
-                'Interés Mora': interesMora,
-                'Total Interés': interesProgramado + interesMora
-            };
-        });
-        const wsIntereses = XLSX.utils.json_to_sheet(intereses, { 
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Días Mora', 'Interés Mora', 'Total Interés'] 
-        });
-        XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
-
-        // 5. Hoja de préstamos activos
-        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => ({
-            Préstamo: p.prestamo || '',
-            Cliente: p.cliente || '',
-            'Monto Original': p.montoOriginal || 0,
-            'Saldo Pendiente': p.saldoPendiente || 0,
-            'Tasa Interés (%)': p.tasaInteres || 0,
-            'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
-            'Días Mora': p.diasMora || 0,
-            'Interés Mora': calcularInteresMora(p),
-            'Total a Pagar': calcularTotalPagar(p),
-            Estado: p.estado || ''
-        }));
-        const wsPrestamos = XLSX.utils.json_to_sheet(prestamosActivos, { 
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Mora', 'Total a Pagar', 'Estado'] 
-        });
-        XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
-
-        // 6. Hoja de ahorros
-        const ahorrosData = appState.ahorros.map(a => ({
-            Cuenta: a.cuenta || '',
-            Cliente: a.cliente || '',
-            'Fecha Apertura': formatearFecha(a.fechaApertura),
-            'Saldo Actual': a.saldoActual || 0,
-            'Interés Acumulado': a.interesAcumulado || 0,
-            Estado: a.estado || ''
-        }));
-        const wsAhorros = XLSX.utils.json_to_sheet(ahorrosData, { 
-            header: ['Cuenta', 'Cliente', 'Fecha Apertura', 'Saldo Actual', 'Interés Acumulado', 'Estado'] 
-        });
-        XLSX.utils.book_append_sheet(wb, wsAhorros, 'Ahorros');
-
-        const nombreArchivo = `Reporte_Finanzas_${new Date().toISOString().split('T')[0]}.xlsx`;
-        XLSX.writeFile(wb, nombreArchivo);
-        
-        mostrarNotificacion('Reporte generado exitosamente', 'success');
-    } catch (error) {
-        logDebug('❌ Error generando reporte:', error);
-        mostrarNotificacion('Error al generar el reporte', 'error');
-    }
-}
-
-function calcularIngresosEgresos() {
-    const hoy = new Date();
-    const mesActual = hoy.toISOString().substring(0, 7);
-    let ingresosMes = 0;
-    let egresosMes = 0;
-    appState.movimientos.forEach(m => {
-        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
-        const monto = parseFloat(m.monto) || 0;
-        const tipo = m.tipo || '';
-        if (['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(tipo)) {
-            ingresosMes += Math.abs(monto);
-        } else if (['desembolso_prestamo', 'retiro_ahorro'].includes(tipo)) {
-            egresosMes += Math.abs(monto);
-        }
-    });
-    const flujoNeto = ingresosMes - egresosMes;
-    return { ingresosMes, egresosMes, flujoNeto };
-}
-
-function calcularInteresesCobrados() {
-    return appState.prestamos.reduce((sum, p) => {
-        const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
-        const interesMora = calcularInteresMora(p);
-        return sum + interesProgramado + interesMora;
-    }, 0);
-}
-
 // ========== INICIALIZACIÓN ==========
 document.addEventListener('DOMContentLoaded', function() {
     inicializarApp();
@@ -1967,28 +1996,6 @@ function configurarEventListeners() {
         });
     }
     
-    const retiroCuenta = document.getElementById('retiro-cuenta');
-    if (retiroCuenta) {
-        retiroCuenta.addEventListener('change', function() {
-            const selectedOption = this.options[this.selectedIndex];
-            if (selectedOption.dataset.saldo) {
-                document.getElementById('retiro-saldo-disponible').textContent = parseFloat(selectedOption.dataset.saldo).toFixed(2);
-            }
-        });
-    }
-    const retiroMonto = document.getElementById('retiro-monto');
-    if (retiroMonto) {
-        retiroMonto.addEventListener('input', function() {
-            const saldoDisponible = parseFloat(document.getElementById('retiro-saldo-disponible').textContent);
-            const monto = parseFloat(this.value) || 0;
-            if (monto > saldoDisponible) {
-                this.style.borderColor = '#dc3545';
-                mostrarNotificacion(`Monto excede el saldo disponible (${formatearMoneda(saldoDisponible)})`, 'warning');
-            } else {
-                this.style.borderColor = '';
-            }
-        });
-    }
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             const modalesAbiertos = document.querySelectorAll('.modal-overlay[style*="display: flex"]');
@@ -2009,6 +2016,8 @@ window.registrarAhorro = registrarAhorro;
 window.registrarPago = registrarPago;
 window.registrarCliente = registrarCliente;
 window.retirarAhorro = retirarAhorro;
+window.abrirDepositoAhorro = abrirDepositoAhorro;
+window.registrarDeposito = registrarDeposito;
 window.calcularCuota = calcularCuota;
 window.aplicarFiltros = aplicarFiltros;
 window.limpiarFiltros = limpiarFiltros;
@@ -2024,6 +2033,8 @@ window.verificarCalculoP0014 = verificarCalculoP0014;
 window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 window.generarReporte = generarReporte;
+// Funciones de obra social
+window.cargarCampanias = cargarCampanias;
 window.crearCampania = crearCampania;
 window.registrarAporte = registrarAporte;
 window.verDetalleCampania = verDetalleCampania;
