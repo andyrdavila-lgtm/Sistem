@@ -12,6 +12,7 @@ from flask import make_response
 from datetime import datetime, timedelta
 from models.base import validate_and_repair_database
 from datetime import datetime
+from decimal import Decimal
 import hashlib
 import base64
 import uuid
@@ -21291,7 +21292,7 @@ def finanzas_registrar_pago():
                 'message': 'El préstamo no está activo'
             }), 400
         
-        amount = float(data['amount'])
+        amount = Decimal(str(data['amount']))
         
         # Calcular intereses de mora
         days_late = 0
@@ -25339,6 +25340,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
