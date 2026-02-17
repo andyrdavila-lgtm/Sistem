@@ -21186,78 +21186,48 @@ def finanzas_proximos_vencimientos():
             'vencimientos': []
         })
 
-@app.route('/api/finanzas/ahorros/registrar', methods=['POST'])
+@app.route('/api/finanzas/ahorros/depositar', methods=['POST'])
 @login_required
-def finanzas_registrar_ahorro():
+def finanzas_depositar_ahorro():
+    """Registrar un depósito en una cuenta de ahorros existente"""
     try:
         data = request.get_json()
-        print("📤 Datos recibidos para ahorro:", data)
+        print("📤 Datos recibidos para depósito:", data)
 
         client_id = current_user.client_id
         user_id = current_user.id
 
         # Validar campos requeridos
-        if not data.get('customer_id') or not data.get('monto'):
-            return jsonify({'success': False, 'message': 'El cliente y el monto son campos requeridos'}), 400
+        if not data.get('ahorro_id') or not data.get('monto'):
+            return jsonify({'success': False, 'message': 'Faltan campos requeridos'}), 400
+
+        # Buscar la cuenta de ahorros
+        cuenta = SavingsAccount.query.filter_by(id=data['ahorro_id'], client_id=client_id).first()
+        if not cuenta:
+            return jsonify({'success': False, 'message': 'Cuenta de ahorros no encontrada'}), 404
+
+        if cuenta.status != 'active':
+            return jsonify({'success': False, 'message': 'La cuenta no está activa'}), 400
 
         monto = float(data['monto'])
         if monto <= 0:
-            return jsonify({'success': False, 'message': 'El monto debe ser mayor a cero'}), 400
+            return jsonify({'success': False, 'message': 'El monto debe ser positivo'}), 400
 
-        # Verificar cliente
-        customer = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
-        if not customer:
-            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
+        # Actualizar saldo
+        nuevo_saldo = (cuenta.current_balance or 0) + monto
+        cuenta.current_balance = nuevo_saldo
 
-        # Buscar cuenta de ahorro activa para este cliente
-        cuenta = SavingsAccount.query.filter_by(
-            client_id=client_id,
-            customer_id=data['customer_id'],
-            status='active'
-        ).first()
-
-        if cuenta:
-            # Actualizar saldo existente
-            nuevo_saldo = cuenta.current_balance + monto
-            cuenta.current_balance = nuevo_saldo
-            cuenta.updated_at = datetime.utcnow()
-            mensaje = f"Depósito a cuenta {cuenta.account_number}"
-            account_number = cuenta.account_number
-            account_id = cuenta.id
-        else:
-            # No existe cuenta activa, crear una nueva
-            # Generar número de cuenta
-            account_count = SavingsAccount.query.filter_by(client_id=client_id).count()
-            account_number = f"A-{client_id:03d}-{account_count + 1:04d}"
-
-            cuenta = SavingsAccount(
-                client_id=client_id,
-                customer_id=data['customer_id'],
-                account_number=account_number,
-                account_type=data.get('tipo', 'Ahorros'),
-                opening_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d'),
-                current_balance=monto,
-                interest_rate=0.5,
-                status='active',
-                created_by=user_id
-            )
-            db.session.add(cuenta)
-            db.session.flush()
-            mensaje = f"Depósito inicial cuenta {account_number}"
-            account_number = cuenta.account_number
-            account_id = cuenta.id
-
-        # Crear movimiento
+        # Registrar movimiento
         movimiento = Transaction(
             client_id=client_id,
-            customer_id=data['customer_id'],
+            customer_id=cuenta.customer_id,
             transaction_type='deposito_ahorro',
-            concept=mensaje,
+            concept=data.get('concepto', 'Depósito a cuenta'),
             amount=monto,
-            balance_after=cuenta.current_balance,
+            balance_after=nuevo_saldo,
             transaction_date=datetime.strptime(data.get('fecha', datetime.utcnow().strftime('%Y-%m-%d')), '%Y-%m-%d'),
             status='completed',
-            related_entity_id=account_id,
+            related_entity_id=cuenta.id,
             related_entity_type='savings',
             created_by=user_id
         )
@@ -21266,18 +21236,15 @@ def finanzas_registrar_ahorro():
 
         return jsonify({
             'success': True,
-            'message': 'Ahorro registrado correctamente',
-            'account_id': account_id,
-            'account_number': account_number,
-            'new_balance': float(cuenta.current_balance)
+            'message': 'Depósito registrado correctamente',
+            'nuevo_saldo': nuevo_saldo
         })
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error registrando ahorro: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({'success': False, 'message': f'Error al registrar ahorro: {str(e)}'}), 500        
+        print(f"❌ Error registrando depósito: {str(e)}")
+        return jsonify({'success': False, 'message': f'Error al registrar depósito: {str(e)}'}), 500
+        
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
@@ -25359,6 +25326,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
