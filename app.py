@@ -21256,108 +21256,105 @@ def finanzas_registrar_ahorro():
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
-    """Registrar pago de préstamo"""
+    """Registrar pago de préstamo (versión corregida)"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para pago:", data)
-        
+
         client_id = current_user.client_id
         user_id = current_user.id
-        
+
         # Validar campos requeridos
         required_fields = ['loan_id', 'amount']
         for field in required_fields:
             if field not in data or not data[field]:
-                return jsonify({
-                    'success': False, 
-                    'message': f'El campo {field} es requerido'
-                }), 400
-        
-        # Verificar que el préstamo exista
-        loan = Loan.query.filter_by(
-            id=data['loan_id'],
-            client_id=client_id
-        ).first()
-        
+                return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
+
+        # Buscar el préstamo
+        loan = Loan.query.filter_by(id=data['loan_id'], client_id=client_id).first()
         if not loan:
-            return jsonify({
-                'success': False, 
-                'message': 'Préstamo no encontrado'
-            }), 404
-        
-        # Verificar que el préstamo esté activo
+            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
+
         if loan.status not in ['active', 'Al día', 'En mora']:
-            return jsonify({
-                'success': False, 
-                'message': 'El préstamo no está activo'
-            }), 400
-        
+            return jsonify({'success': False, 'message': 'El préstamo no está activo'}), 400
+
+        # Convertir monto a Decimal
         amount = Decimal(str(data['amount']))
-        
-        # Calcular intereses de mora
+
+        # --- Calcular intereses de mora ---
+        today = datetime.utcnow().date()
         days_late = 0
-        if loan.next_due_date and loan.next_due_date < datetime.utcnow().date():
-            days_late = (datetime.utcnow().date() - loan.next_due_date).days
-            days_late = max(0, days_late - 5)  # Restar días de gracia
-        
-        late_interest = 0
+        if loan.next_due_date and loan.next_due_date < today:
+            days_late = (today - loan.next_due_date).days
+            days_late = max(0, days_late - 5)  # días de gracia
+
+        # Tasa de mora diaria (usar Decimal)
+        late_fee_rate = Decimal(str(loan.tasa_mora)) if hasattr(loan, 'tasa_mora') and loan.tasa_mora else Decimal('0.001333')
+        late_interest = Decimal('0')
         if days_late > 0:
-            # Usar tasa_mora de la base de datos
-            late_fee_rate = loan.tasa_mora if hasattr(loan, 'tasa_mora') else 0.001333
             late_interest = loan.outstanding_balance * late_fee_rate * days_late
-        
-        total_due = loan.outstanding_balance + late_interest
-        
-        # Si el monto es mayor que el total, ajustar
-        if amount > total_due:
-            amount = total_due
-        
-        # Actualizar saldo del préstamo
-        principal_payment = min(amount, loan.outstanding_balance)
-        
+
+        # --- Aplicar el pago ---
+        # Primero se pagan los intereses de mora
+        interest_paid = min(amount, late_interest)
+        remaining = amount - interest_paid
+
+        # Luego se aplica al capital
+        principal_payment = min(remaining, loan.outstanding_balance)
         loan.outstanding_balance -= principal_payment
-        loan.cuotas_pagadas = loan.cuotas_pagadas + 1 if loan.cuotas_pagadas else 1
-        loan.fecha_ultimo_pago = datetime.utcnow()
-        
-        # Actualizar próxima fecha de vencimiento
-        if hasattr(loan, 'unidad_tiempo'):
-            frequency = loan.unidad_tiempo
+
+        # Registrar intereses de mora pagados (opcional)
+        if hasattr(loan, 'interes_mora_acumulado'):
+            loan.interes_mora_acumulado = max(Decimal('0'), loan.interes_mora_acumulado - interest_paid)
+
+        # --- Actualizar cuotas pagadas ---
+        # Solo incrementar si el pago cubre al menos una cuota completa (según monthly_payment)
+        if loan.monthly_payment and loan.monthly_payment > 0:
+            # Cuotas completas en este pago
+            cuotas_completas = int(principal_payment // loan.monthly_payment)
+            loan.cuotas_pagadas = (loan.cuotas_pagadas or 0) + cuotas_completas
         else:
-            frequency = 'mensual'
-            
-        # Calcular nueva fecha de vencimiento
-        if frequency == 'diario':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=1)
-        elif frequency == 'semanal':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(weeks=1)
-        elif frequency == 'bimestral':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=60)
-        elif frequency == 'trimestral':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=90)
-        elif frequency == 'semestral':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=180)
-        elif frequency == 'anual':
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=365)
-        else:  # mensual
-            loan.next_due_date = loan.fecha_ultimo_pago + timedelta(days=30)
-        
-        # Actualizar estado
+            # Si no hay monthly_payment (préstamos de cuota única), no incrementamos cuotas
+            # El progreso se verá por el saldo restante
+            pass
+
+        # --- Actualizar fecha de último pago ---
+        loan.fecha_ultimo_pago = datetime.utcnow()
+
+        # --- Calcular nueva fecha de vencimiento (solo si hay saldo) ---
+        if loan.outstanding_balance > 0:
+            frequency = loan.unidad_tiempo if hasattr(loan, 'unidad_tiempo') else 'mensual'
+            delta_map = {
+                'diario': timedelta(days=1),
+                'semanal': timedelta(weeks=1),
+                'mensual': timedelta(days=30),
+                'bimestral': timedelta(days=60),
+                'trimestral': timedelta(days=90),
+                'semestral': timedelta(days=180),
+                'anual': timedelta(days=365)
+            }
+            delta = delta_map.get(frequency, timedelta(days=30))
+            loan.next_due_date = loan.fecha_ultimo_pago.date() + delta
+        else:
+            loan.next_due_date = None
+
+        # --- Actualizar estado ---
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
-            loan.next_due_date = None
+            loan.dias_mora = 0
+            loan.interes_mora_acumulado = 0
         elif days_late > 0:
             loan.status = 'En mora'
             loan.dias_mora = days_late
-            loan.interes_mora_acumulado = late_interest
         else:
             loan.status = 'Al día'
             loan.dias_mora = 0
-            loan.interes_mora_acumulado = 0
-        
-        # Guardar cambios en el préstamo
+            # No reseteamos interes_mora_acumulado porque ya se restó lo pagado
+
+        # Guardar cambios
         db.session.add(loan)
-        
-        # Crear la transacción usando related_entity_id para el préstamo
+
+        # Crear la transacción
         movimiento = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
@@ -21367,30 +21364,26 @@ def finanzas_registrar_pago():
             balance_after=loan.outstanding_balance,
             transaction_date=data.get('fecha', datetime.utcnow().date()),
             status='completed',
-            related_entity_id=loan.id,  # ID del préstamo
-            related_entity_type='loan',  # Tipo de entidad relacionada
+            related_entity_id=loan.id,
+            related_entity_type='loan',
             created_by=user_id
         )
-        
         db.session.add(movimiento)
         db.session.commit()
-        
+
         return jsonify({
             'success': True,
             'message': 'Pago registrado correctamente',
-            'new_balance': loan.outstanding_balance,
+            'new_balance': float(loan.outstanding_balance),
             'payment_id': movimiento.id
         })
-        
+
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error registrando pago: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({
-            'success': False, 
-            'message': f'Error al registrar pago: {str(e)}'
-        }), 500
+        return jsonify({'success': False, 'message': f'Error al registrar pago: {str(e)}'}), 500
         
 from flask import request, jsonify
 from flask_login import login_required, current_user
@@ -25340,6 +25333,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
