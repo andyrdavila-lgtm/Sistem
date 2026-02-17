@@ -43,7 +43,13 @@ const API_CONFIG = {
         registrarRetiro: '/api/finanzas/retiros/registrar',
         login: '/auth/login',
         logout: '/auth/logout',
-        syncData: '/api/finanzas/sync-data'
+        syncData: '/api/finanzas/sync-data',
+        // Nuevos endpoints para campañas
+        campanias: '/api/campanias',
+        crearCampania: '/api/campanias/crear',
+        registrarAporte: '/api/campanias/aporte',
+        detalleCampania: '/api/campanias/',
+        finalizarCampania: '/api/campanias/'
     }
 };
 
@@ -253,7 +259,6 @@ function transformarPrestamo(prestamo) {
             estado = 'Al día';
         }
         
-        // Si la tasa de interés es 0%, la mora también debe ser 0
         if (tasaInteres == 0) {
             tasaMoraDecimal = 0;
         }
@@ -395,7 +400,6 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
-    // Si la tasa de interés del préstamo es 0, no hay mora
     if (prestamo.tasaInteres == 0) return 0;
     
     const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0 
@@ -1095,6 +1099,12 @@ async function openModal(tipo) {
                     break;
                 case 'cliente':
                     break;
+                case 'campania':
+                    document.getElementById('campania-fecha-inicio').value = new Date().toISOString().split('T')[0];
+                    break;
+                case 'aporte':
+                    // ya se configura en abrirModalAporte
+                    break;
             }
             const fechaInput = modal.querySelector('input[type="date"]');
             if (fechaInput && !fechaInput.value) fechaInput.value = new Date().toISOString().split('T')[0];
@@ -1299,6 +1309,7 @@ async function cargarDatosTab(tabId) {
         case 'ahorros': await cargarAhorros(); cargarTablaAhorros(); break;
         case 'prestamos': await cargarPrestamos(); cargarTablaPrestamos(); break;
         case 'clientes': await cargarClientes(); cargarTablaClientes(); break;
+        case 'campanias': await cargarCampanias(); break;
     }
 }
 
@@ -1346,7 +1357,6 @@ async function registrarPagoPrestamo(id) {
                 return;
             }
             
-            // Advertencia si el estado es "Pagado" pero hay saldo (inconsistencia)
             if (prestamo.estado === 'Pagado' && prestamo.saldoPendiente > 0) {
                 mostrarNotificacion('Atención: El préstamo está marcado como pagado pero tiene saldo pendiente. Se corregirá automáticamente al registrar el pago.', 'warning');
             }
@@ -1561,6 +1571,182 @@ function verDatosReales() {
     console.log("--- AHORROS ---");
     appState.ahorros.forEach((a, i) => console.log(`${i+1}. ID: ${a.id}, Cuenta: "${a.cuenta}", Cliente: ${a.cliente}, Saldo: ${a.saldoActual}`));
     console.log("===============================");
+}
+
+// ========== OBRA SOCIAL / CAMPAÑAS ==========
+let campañas = [];
+
+async function cargarCampanias() {
+    try {
+        const response = await ApiService.get(API_CONFIG.endpoints.campanias);
+        if (response.success) {
+            campañas = response.campanias || [];
+            logDebug(`✅ Campañas cargadas: ${campañas.length}`);
+            cargarTablaCampanias();
+        } else {
+            campañas = [];
+        }
+    } catch (error) {
+        logDebug('❌ Error cargando campañas:', error.message);
+        campañas = [];
+    }
+}
+
+function cargarTablaCampanias() {
+    const tbody = document.getElementById('campanias-body');
+    const counter = document.getElementById('campanias-counter');
+    if (!tbody) return;
+    if (counter) counter.textContent = `${campañas.length} campaña${campañas.length !== 1 ? 's' : ''}`;
+    if (campañas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas</td></tr>';
+        return;
+    }
+    tbody.innerHTML = campañas.map(c => {
+        const progreso = c.progreso || 0;
+        const claseProgreso = progreso < 30 ? 'bajo' : progreso < 70 ? 'medio' : 'alto';
+        return `
+        <tr>
+            <td>${c.nombre}</td>
+            <td>${c.descripcion || ''}</td>
+            <td>${formatearMoneda(c.meta_monto)}</td>
+            <td>${formatearMoneda(c.total_aportes)}</td>
+            <td>
+                <div class="cuotas-progress">
+                    <span class="cuotas-text">${progreso}%</span>
+                    <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${progreso}%"></div></div>
+                </div>
+            </td>
+            <td>${formatearFecha(c.fecha_inicio)}</td>
+            <td>${c.fecha_fin ? formatearFecha(c.fecha_fin) : 'N/A'}</td>
+            <td><span class="badge badge-${getBadgeType(c.estado)}">${c.estado}</span></td>
+            <td>
+                <div class="action-btn-group">
+                    <button class="action-btn" onclick="verDetalleCampania(${c.id})" title="Ver detalles"><i class="fas fa-eye"></i></button>
+                    <button class="action-btn success" onclick="abrirModalAporte(${c.id}, '${c.nombre}')" title="Registrar aporte"><i class="fas fa-donate"></i></button>
+                    ${c.estado === 'activa' ? `
+                    <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
+                    ` : ''}
+                </div>
+            </td>
+        </tr>
+        `;
+    }).join('');
+}
+
+async function crearCampania() {
+    try {
+        const form = document.getElementById('campaniaForm');
+        if (!form.checkValidity()) {
+            mostrarNotificacion('Complete todos los campos requeridos', 'warning');
+            return;
+        }
+        const data = {
+            nombre: document.getElementById('campania-nombre').value.trim(),
+            meta_monto: parseNumber(document.getElementById('campania-meta').value),
+            fecha_inicio: document.getElementById('campania-fecha-inicio').value,
+            fecha_fin: document.getElementById('campania-fecha-fin').value || null,
+            descripcion: document.getElementById('campania-descripcion').value.trim()
+        };
+        if (data.meta_monto <= 0) throw new Error('La meta debe ser mayor a cero');
+        
+        const response = await ApiService.post(API_CONFIG.endpoints.crearCampania, data);
+        if (response.success) {
+            mostrarNotificacion('Campaña creada', 'success');
+            closeModal('campania');
+            await cargarCampanias();
+        } else {
+            throw new Error(response.message);
+        }
+    } catch (error) {
+        logDebug('❌ Error creando campaña:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+async function abrirModalAporte(campaniaId, campaniaNombre) {
+    await cargarSelectCliente('aporte-cliente');
+    document.getElementById('aporte-campania-id').value = campaniaId;
+    document.getElementById('aporte-campania-nombre').value = campaniaNombre;
+    document.getElementById('aporte-fecha').value = new Date().toISOString().split('T')[0];
+    openModal('aporte');
+}
+
+async function registrarAporte() {
+    try {
+        const form = document.getElementById('aporteForm');
+        if (!form.checkValidity()) {
+            mostrarNotificacion('Complete todos los campos requeridos', 'warning');
+            return;
+        }
+        const data = {
+            campania_id: parseInt(document.getElementById('aporte-campania-id').value),
+            customer_id: parseInt(document.getElementById('aporte-cliente').value),
+            monto: parseNumber(document.getElementById('aporte-monto').value),
+            fecha: document.getElementById('aporte-fecha').value,
+            metodo: document.getElementById('aporte-metodo').value,
+            descripcion: document.getElementById('aporte-descripcion').value
+        };
+        if (data.monto <= 0) throw new Error('Monto inválido');
+        
+        const response = await ApiService.post(API_CONFIG.endpoints.registrarAporte, data);
+        if (response.success) {
+            mostrarNotificacion('Aporte registrado', 'success');
+            closeModal('aporte');
+            await cargarCampanias();
+        } else {
+            throw new Error(response.message);
+        }
+    } catch (error) {
+        logDebug('❌ Error registrando aporte:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+async function verDetalleCampania(id) {
+    try {
+        const response = await ApiService.get(`${API_CONFIG.endpoints.detalleCampania}${id}`);
+        if (!response.success) throw new Error(response.message);
+        const campania = response.campania;
+        document.getElementById('detalle-campania-nombre').textContent = campania.nombre;
+        const tbody = document.getElementById('aportes-body');
+        if (campania.aportes.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay aportes registrados</td></tr>';
+        } else {
+            tbody.innerHTML = campania.aportes.map(a => `
+                <tr>
+                    <td>${a.cliente}</td>
+                    <td>${formatearMoneda(a.monto)}</td>
+                    <td>${formatearFecha(a.fecha)}</td>
+                    <td>${a.metodo || '-'}</td>
+                    <td>${a.descripcion || '-'}</td>
+                </tr>
+            `).join('');
+        }
+        document.getElementById('detalle-campania').style.display = 'block';
+    } catch (error) {
+        logDebug('❌ Error cargando detalle:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+function cerrarDetalleCampania() {
+    document.getElementById('detalle-campania').style.display = 'none';
+}
+
+async function finalizarCampania(id) {
+    if (!confirm('¿Estás seguro de finalizar esta campaña? No se podrán registrar más aportes.')) return;
+    try {
+        const response = await ApiService.post(`${API_CONFIG.endpoints.finalizarCampania}${id}/finalizar`, {});
+        if (response.success) {
+            mostrarNotificacion('Campaña finalizada', 'success');
+            await cargarCampanias();
+        } else {
+            throw new Error(response.message);
+        }
+    } catch (error) {
+        logDebug('❌ Error finalizando campaña:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
 }
 
 // ========== GENERACIÓN DE REPORTE EXCEL ==========
@@ -1838,5 +2024,11 @@ window.verificarCalculoP0014 = verificarCalculoP0014;
 window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 window.generarReporte = generarReporte;
+window.crearCampania = crearCampania;
+window.registrarAporte = registrarAporte;
+window.verDetalleCampania = verDetalleCampania;
+window.cerrarDetalleCampania = cerrarDetalleCampania;
+window.finalizarCampania = finalizarCampania;
+window.abrirModalAporte = abrirModalAporte;
 
 logDebug('✅ finanzas.js cargado correctamente');
