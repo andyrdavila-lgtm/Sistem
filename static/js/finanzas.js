@@ -532,8 +532,15 @@ async function cargarMovimientos() {
 async function actualizarDashboard() {
     try {
         const response = await ApiService.get(API_CONFIG.endpoints.dashboard);
-        if (response.success && response.data) actualizarKPI(response.data);
-        else actualizarKPI(calcularKPILocales());
+        const local = calcularKPILocales(); // cálculo local siempre disponible
+
+        if (response.success && response.data) {
+            const data = response.data;
+            data.flujo_neto = local.flujo_neto; // forzamos el valor local
+            actualizarKPI(data);
+        } else {
+            actualizarKPI(local);
+        }
     } catch (error) {
         logDebug('❌ Error cargando dashboard:', error.message);
         actualizarKPI(calcularKPILocales());
@@ -553,9 +560,32 @@ function calcularKPILocales() {
     const ingresosMes = appState.movimientos
         .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
         .reduce((sum, m) => sum + (m.monto || 0), 0);
-    
-    const flujoNeto = appState.movimientos.reduce((sum, m) => sum + (m.monto || 0), 0);
-    
+
+    // Clasificación de tipos de movimiento
+    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'];
+    const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro'];
+
+    let ingresos = 0;
+    let egresos = 0;
+
+    appState.movimientos.forEach(m => {
+        const monto = parseFloat(m.monto) || 0;
+        const tipo = m.tipo || '';
+        const montoAbs = Math.abs(monto);
+
+        if (tiposIngreso.includes(tipo)) {
+            ingresos += montoAbs;
+        } else if (tiposEgreso.includes(tipo)) {
+            egresos += montoAbs;
+        } else {
+            // Si el tipo no está clasificado, usamos el signo del monto
+            if (monto >= 0) ingresos += monto;
+            else egresos += montoAbs;
+        }
+    });
+
+    const flujoNeto = ingresos - egresos;
+
     return {
         total_ahorros: totalAhorros,
         prestamos_activos: prestamosActivos,
