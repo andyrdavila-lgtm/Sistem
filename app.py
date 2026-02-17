@@ -21189,7 +21189,6 @@ def finanzas_proximos_vencimientos():
 @app.route('/api/finanzas/ahorros/depositar', methods=['POST'])
 @login_required
 def finanzas_depositar_ahorro():
-    """Registrar un depósito en una cuenta de ahorros existente"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para depósito:", data)
@@ -21197,11 +21196,9 @@ def finanzas_depositar_ahorro():
         client_id = current_user.client_id
         user_id = current_user.id
 
-        # Validar campos requeridos
         if not data.get('ahorro_id') or not data.get('monto'):
             return jsonify({'success': False, 'message': 'Faltan campos requeridos'}), 400
 
-        # Buscar la cuenta de ahorros
         cuenta = SavingsAccount.query.filter_by(id=data['ahorro_id'], client_id=client_id).first()
         if not cuenta:
             return jsonify({'success': False, 'message': 'Cuenta de ahorros no encontrada'}), 404
@@ -21209,15 +21206,13 @@ def finanzas_depositar_ahorro():
         if cuenta.status != 'active':
             return jsonify({'success': False, 'message': 'La cuenta no está activa'}), 400
 
-        monto = float(data['monto'])
+        monto = Decimal(str(data['monto']))  # Convertir a Decimal
         if monto <= 0:
             return jsonify({'success': False, 'message': 'El monto debe ser positivo'}), 400
 
-        # Actualizar saldo
-        nuevo_saldo = (cuenta.current_balance or 0) + monto
+        nuevo_saldo = (cuenta.current_balance or Decimal('0')) + monto
         cuenta.current_balance = nuevo_saldo
 
-        # Registrar movimiento
         movimiento = Transaction(
             client_id=client_id,
             customer_id=cuenta.customer_id,
@@ -21237,7 +21232,7 @@ def finanzas_depositar_ahorro():
         return jsonify({
             'success': True,
             'message': 'Depósito registrado correctamente',
-            'nuevo_saldo': nuevo_saldo
+            'nuevo_saldo': float(nuevo_saldo)  # Convertir a float para JSON
         })
 
     except Exception as e:
@@ -25326,6 +25321,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
