@@ -95,6 +95,23 @@ function formatearMoneda(monto) {
     }).format(monto || 0);
 }
 
+// ========== NORMALIZACIÓN DE FECHAS ==========
+function normalizarFecha(fechaStr) {
+    if (!fechaStr) return '';
+    // Si ya está en formato ISO (YYYY-MM-DD)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return fechaStr;
+    // Intentar convertir desde DD/MM/YYYY
+    const partes = fechaStr.split('/');
+    if (partes.length === 3) {
+        const [dia, mes, anio] = partes;
+        if (dia.length === 2 && mes.length === 2 && anio.length === 4) {
+            return `${anio}-${mes}-${dia}`;
+        }
+    }
+    // Si no se puede, devolver original (puede causar errores)
+    return fechaStr;
+}
+
 // ========== SERVICIO API ==========
 const ApiService = {
     async request(endpoint, method = 'GET', data = null) {
@@ -172,6 +189,15 @@ const ApiService = {
 // ========== TRANSFORMACIÓN DE DATOS ==========
 function transformarPrestamo(prestamo) {
     try {
+        // Normalizar fechas antes de cualquier uso
+        if (prestamo.disbursement_date) prestamo.disbursement_date = normalizarFecha(prestamo.disbursement_date);
+        if (prestamo.fechaDesembolso) prestamo.fechaDesembolso = normalizarFecha(prestamo.fechaDesembolso);
+        if (prestamo.next_due_date) prestamo.next_due_date = normalizarFecha(prestamo.next_due_date);
+        if (prestamo.proximoVencimiento) prestamo.proximoVencimiento = normalizarFecha(prestamo.proximoVencimiento);
+        if (prestamo.last_payment_date) prestamo.last_payment_date = normalizarFecha(prestamo.last_payment_date);
+        if (prestamo.fecha_ultimo_pago) prestamo.fecha_ultimo_pago = normalizarFecha(prestamo.fecha_ultimo_pago);
+        
+        // Si ya está transformado, devolver
         if (prestamo.prestamo && prestamo.fechaDesembolso !== undefined && prestamo.montoOriginal > 0) {
             if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) prestamo.tasaMora = 0.04 / 30;
             if (!prestamo.plazoTotal || prestamo.plazoTotal === 12) prestamo.plazoTotal = prestamo.term_months || 1;
@@ -213,6 +239,17 @@ function transformarPrestamo(prestamo) {
         };
         unidadTiempo = mapUnidad[unidadTiempo] || 'mensual';
         
+        const montoOriginal = parseFloat(prestamo.original_amount || prestamo.montoOriginal || 0);
+        const tasaInteres = parseFloat(prestamo.interest_rate || prestamo.tasaInteres || 0);
+        let monthlyPayment = parseFloat(prestamo.monthly_payment || 0);
+        
+        // Si no hay monthlyPayment, calcularlo (interés simple)
+        if (monthlyPayment === 0 && montoOriginal > 0 && tasaInteres > 0 && plazoTotal > 0) {
+            const interesTotal = montoOriginal * (tasaInteres / 100) * plazoTotal;
+            const totalPagar = montoOriginal + interesTotal;
+            monthlyPayment = totalPagar / plazoTotal;
+        }
+        
         return {
             id: prestamo.id || 0,
             prestamo: prestamo.loan_number || prestamo.prestamo || `P-${prestamo.id}`,
@@ -220,10 +257,10 @@ function transformarPrestamo(prestamo) {
             fechaDesembolso: prestamo.disbursement_date || prestamo.fechaDesembolso,
             proximoVencimiento: proximoVencimiento,
             fechaUltimoPago: prestamo.last_payment_date || prestamo.fecha_ultimo_pago,
-            montoOriginal: parseFloat(prestamo.original_amount || prestamo.montoOriginal || 0),
+            montoOriginal: montoOriginal,
             saldoPendiente: parseFloat(prestamo.outstanding_balance || prestamo.saldoPendiente || 0),
-            tasaInteres: parseFloat(prestamo.interest_rate || prestamo.tasaInteres || 0),
-            monthlyPayment: parseFloat(prestamo.monthly_payment || 0),
+            tasaInteres: tasaInteres,
+            monthlyPayment: monthlyPayment,
             plazoTotal: plazoTotal,
             cuotasPagadas: parseInt(prestamo.cuotas_pagadas || prestamo.cuotasPagadas || 0),
             tasaMora: tasaMoraDecimal,
@@ -366,7 +403,6 @@ function calcularInteresMora(prestamo) {
 }
 
 function calcularTotalConMora(prestamo) {
-    // Total restante sin mora: cuotas pendientes * monthlyPayment
     const cuotasRestantes = prestamo.plazoTotal - prestamo.cuotasPagadas;
     const totalBase = prestamo.monthlyPayment * cuotasRestantes;
     const mora = calcularInteresMora(prestamo);
