@@ -5,7 +5,8 @@
 {% block extra_css %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/finanzas.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>/* ============================== */
+    <style>
+        /* ============================== */
         /* VARIABLES - Línea Gráfica Principal */
         /* ============================== */
         :root {
@@ -294,136 +295,136 @@
         <!-- Overlay para el sidebar móvil -->
         <div class="sidebar-overlay" id="sidebarOverlay"></div>
         
-        <!-- Sidebar izquierdo -->
-        <!-- Overlay para el sidebar móvil -->
-<div class="sidebar-overlay" id="sidebarOverlay"></div>
-
-<!-- Sidebar de escritorio (visible en desktop) -->
-<aside class="dashboard-sidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
-    </div>
-    
-    <div class="sidebar-section">
-        <h3>Resumen Financiero</h3>
-        <div class="stats-card">
-            <div class="stats-number" id="sidebar-total-ahorros">$0</div>
-            <div class="stats-label">Total Ahorrado</div>
-        </div>
-        <div class="stats-card">
-            <div class="stats-number" id="sidebar-prestamos-activos">0</div>
-            <div class="stats-label">Préstamos Activos</div>
-        </div>
-        <div class="stats-card">
-            <div class="stats-number" id="sidebar-mora">0</div>
-            <div class="stats-label">En Mora</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-value" id="neto-monto">0,00 US$</div>
-            <div class="kpi-label">Flujo Neto</div>
-            <div class="kpi-trend" id="neto-porcentaje">0%</div>
-        </div>
-    </div>
-    
-    <div class="sidebar-section">
-        <h3>Próximos Vencimientos</h3>
-        <div id="proximos-vencimientos">
-            <div class="reminder-item">
-                <div class="reminder-text">Cargando...</div>
+        <!-- Sidebar de escritorio (visible en desktop) -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
             </div>
-        </div>
-    </div>
-    
-    <div class="sidebar-section">
-        <h3>Acciones Rápidas</h3>
-        <div class="quick-action-item" onclick="openModal('ahorro')">
-            <i class="fas fa-plus-circle"></i>
-            <span>Registrar Ahorro</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('prestamo')">
-            <i class="fas fa-hand-holding-usd"></i>
-            <span>Nuevo Préstamo</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('pago')">
-            <i class="fas fa-money-check"></i>
-            <span>Registrar Pago</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('cliente')">
-            <i class="fas fa-user-plus"></i>
-            <span>Nuevo Cliente</span>
-        </div>
-    </div>
-
-    <div class="sidebar-footer">
-        <div class="system-status">
-            <i class="fas fa-circle status-online"></i>
-            <span>Sistema Conectado</span>
-        </div>
-    </div>
-</aside>
-
-<!-- Sidebar móvil (oculto por defecto) -->
-<aside class="dashboard-sidebar" id="mobileSidebar">
-    <div class="sidebar-header">
-        <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
-        <button class="close-sidebar" onclick="closeMobileSidebar()">
-            <i class="fas fa-times"></i>
-        </button>
-    </div>
-    
-    <!-- Mismo contenido que el sidebar de escritorio -->
-    <div class="sidebar-section">
-        <h3>Resumen Financiero</h3>
-        <div class="stats-card">
-            <div class="stats-number" id="mobile-total-ahorros">$0</div>
-            <div class="stats-label">Total Ahorrado</div>
-        </div>
-        <div class="stats-card">
-            <div class="stats-number" id="mobile-prestamos-activos">0</div>
-            <div class="stats-label">Préstamos Activos</div>
-        </div>
-        <div class="stats-card">
-            <div class="stats-number" id="mobile-mora">0</div>
-            <div class="stats-label">En Mora</div>
-        </div>
-    </div>
-    
-    <div class="sidebar-section">
-        <h3>Próximos Vencimientos</h3>
-        <div id="mobile-proximos-vencimientos">
-            <div class="reminder-item">
-                <div class="reminder-text">Cargando...</div>
+            
+            <div class="sidebar-section">
+                <h3>Resumen Financiero</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-total-ahorros">$0</div>
+                    <div class="stats-label">Total Ahorrado</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-prestamos-activos">0</div>
+                    <div class="stats-label">Préstamos Activos</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-mora">0</div>
+                    <div class="stats-label">En Mora</div>
+                </div>
+                <!-- NUEVA TARJETA FLUJO NETO EN SIDEBAR -->
+                <div class="stats-card">
+                    <div class="stats-number" id="sidebar-neto-monto">$0</div>
+                    <div class="stats-label">Flujo Neto</div>
+                </div>
             </div>
-        </div>
-    </div>
-    
-    <div class="sidebar-section">
-        <h3>Acciones Rápidas</h3>
-        <div class="quick-action-item" onclick="openModal('ahorro'); closeMobileSidebar();">
-            <i class="fas fa-plus-circle"></i>
-            <span>Registrar Ahorro</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('prestamo'); closeMobileSidebar();">
-            <i class="fas fa-hand-holding-usd"></i>
-            <span>Nuevo Préstamo</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('pago'); closeMobileSidebar();">
-            <i class="fas fa-money-check"></i>
-            <span>Registrar Pago</span>
-        </div>
-        <div class="quick-action-item" onclick="openModal('cliente'); closeMobileSidebar();">
-            <i class="fas fa-user-plus"></i>
-            <span>Nuevo Cliente</span>
-        </div>
-    </div>
+            
+            <div class="sidebar-section">
+                <h3>Próximos Vencimientos</h3>
+                <div id="proximos-vencimientos">
+                    <div class="reminder-item">
+                        <div class="reminder-text">Cargando...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="quick-action-item" onclick="openModal('ahorro')">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>Registrar Ahorro</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('prestamo')">
+                    <i class="fas fa-hand-holding-usd"></i>
+                    <span>Nuevo Préstamo</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('pago')">
+                    <i class="fas fa-money-check"></i>
+                    <span>Registrar Pago</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('cliente')">
+                    <i class="fas fa-user-plus"></i>
+                    <span>Nuevo Cliente</span>
+                </div>
+            </div>
 
-    <div class="sidebar-footer">
-        <div class="system-status">
-            <i class="fas fa-circle status-online"></i>
-            <span>Sistema Conectado</span>
-        </div>
-    </div>
-</aside>
+            <div class="sidebar-footer">
+                <div class="system-status">
+                    <i class="fas fa-circle status-online"></i>
+                    <span>Sistema Conectado</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Sidebar móvil (oculto por defecto) -->
+        <aside class="dashboard-sidebar" id="mobileSidebar">
+            <div class="sidebar-header">
+                <h2><i class="fas fa-piggy-bank"></i> A&D Finanzas</h2>
+                <button class="close-sidebar" onclick="closeMobileSidebar()">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- Mismo contenido que el sidebar de escritorio -->
+            <div class="sidebar-section">
+                <h3>Resumen Financiero</h3>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-total-ahorros">$0</div>
+                    <div class="stats-label">Total Ahorrado</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-prestamos-activos">0</div>
+                    <div class="stats-label">Préstamos Activos</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-mora">0</div>
+                    <div class="stats-label">En Mora</div>
+                </div>
+                <div class="stats-card">
+                    <div class="stats-number" id="mobile-neto-monto">$0</div>
+                    <div class="stats-label">Flujo Neto</div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Próximos Vencimientos</h3>
+                <div id="mobile-proximos-vencimientos">
+                    <div class="reminder-item">
+                        <div class="reminder-text">Cargando...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <h3>Acciones Rápidas</h3>
+                <div class="quick-action-item" onclick="openModal('ahorro'); closeMobileSidebar();">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>Registrar Ahorro</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('prestamo'); closeMobileSidebar();">
+                    <i class="fas fa-hand-holding-usd"></i>
+                    <span>Nuevo Préstamo</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('pago'); closeMobileSidebar();">
+                    <i class="fas fa-money-check"></i>
+                    <span>Registrar Pago</span>
+                </div>
+                <div class="quick-action-item" onclick="openModal('cliente'); closeMobileSidebar();">
+                    <i class="fas fa-user-plus"></i>
+                    <span>Nuevo Cliente</span>
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="system-status">
+                    <i class="fas fa-circle status-online"></i>
+                    <span>Sistema Conectado</span>
+                </div>
+            </div>
+        </aside>
         
         <!-- Contenido principal -->
         <main class="dashboard-main">
@@ -450,7 +451,7 @@
             
             <!-- Contenido del Módulo Financiero -->
             <div class="dashboard-content">
-                <!-- Estadísticas Financieras -->
+                <!-- Estadísticas Financieras (con nueva tarjeta de Flujo Neto) -->
                 <div class="finance-stats">
                     <div class="finance-stat-card">
                         <div class="finance-stat-icon">
@@ -491,6 +492,15 @@
                         <div class="finance-stat-trend negative">
                             <i class="fas fa-arrow-up"></i> <span id="trend-mora">0%</span>
                         </div>
+                    </div>
+                    <!-- NUEVA TARJETA: FLUJO NETO -->
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-chart-line"></i>
+                        </div>
+                        <div class="finance-stat-number" id="neto-monto">$0</div>
+                        <div class="finance-stat-label">Flujo Neto</div>
+                        <div class="finance-stat-trend" id="neto-porcentaje">0%</div>
                     </div>
                 </div>
                 
@@ -1059,7 +1069,7 @@
                 sidebar.classList.add('mobile-open');
                 sidebarOverlay.classList.add('active');
                 document.body.style.overflow = 'hidden';
-                document.body.classList.add('sidebar-mobile-open'); // Agregar clase al body
+                document.body.classList.add('sidebar-mobile-open');
                 updateMobileSidebar();
             }
 
@@ -1067,7 +1077,7 @@
                 sidebar.classList.remove('mobile-open');
                 sidebarOverlay.classList.remove('active');
                 document.body.style.overflow = '';
-                document.body.classList.remove('sidebar-mobile-open'); // Quitar clase del body
+                document.body.classList.remove('sidebar-mobile-open');
             }
 
             // Función para cerrar el sidebar (globalmente accesible)
@@ -1104,11 +1114,9 @@
                 tab.addEventListener('click', function() {
                     const tabId = this.getAttribute('data-tab');
                     
-                    // Remover clase active de todas las pestañas y contenidos
                     tabs.forEach(t => t.classList.remove('active'));
                     tabContents.forEach(c => c.classList.remove('active'));
                     
-                    // Agregar clase active a la pestaña y contenido seleccionados
                     this.classList.add('active');
                     document.getElementById(`${tabId}-content`).classList.add('active');
                 });
@@ -1127,18 +1135,18 @@
         // Sincronizar datos entre sidebar de escritorio y móvil
         function updateMobileSidebar() {
             // Sincronizar estadísticas
-            document.getElementById('sidebar-total-ahorros').textContent = 
+            document.getElementById('mobile-total-ahorros').textContent = 
                 document.getElementById('total-ahorros').textContent;
-            document.getElementById('sidebar-prestamos-activos').textContent = 
+            document.getElementById('mobile-prestamos-activos').textContent = 
                 document.getElementById('prestamos-activos').textContent;
-            document.getElementById('sidebar-mora').textContent = 
+            document.getElementById('mobile-mora').textContent = 
                 document.getElementById('prestamos-mora').textContent;
+            document.getElementById('mobile-neto-monto').textContent = 
+                document.getElementById('neto-monto').textContent;
             
             // Sincronizar próximos vencimientos
             const desktopVencimientos = document.getElementById('proximos-vencimientos').innerHTML;
-            document.getElementById('proximos-vencimientos').innerHTML = desktopVencimientos;
+            document.getElementById('mobile-proximos-vencimientos').innerHTML = desktopVencimientos;
         }
     </script>
 {% endblock %}
-
-
