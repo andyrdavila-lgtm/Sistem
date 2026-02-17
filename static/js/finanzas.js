@@ -98,9 +98,7 @@ function formatearMoneda(monto) {
 // ========== NORMALIZACIÓN DE FECHAS ==========
 function normalizarFecha(fechaStr) {
     if (!fechaStr) return '';
-    // Si ya está en formato ISO (YYYY-MM-DD)
     if (/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return fechaStr;
-    // Intentar convertir desde DD/MM/YYYY
     const partes = fechaStr.split('/');
     if (partes.length === 3) {
         const [dia, mes, anio] = partes;
@@ -108,7 +106,6 @@ function normalizarFecha(fechaStr) {
             return `${anio}-${mes}-${dia}`;
         }
     }
-    // Si no se puede, devolver original (puede causar errores)
     return fechaStr;
 }
 
@@ -197,7 +194,6 @@ function transformarPrestamo(prestamo) {
         if (prestamo.last_payment_date) prestamo.last_payment_date = normalizarFecha(prestamo.last_payment_date);
         if (prestamo.fecha_ultimo_pago) prestamo.fecha_ultimo_pago = normalizarFecha(prestamo.fecha_ultimo_pago);
         
-        // Si ya está transformado, devolver
         if (prestamo.prestamo && prestamo.fechaDesembolso !== undefined && prestamo.montoOriginal > 0) {
             if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) prestamo.tasaMora = 0.04 / 30;
             if (!prestamo.plazoTotal || prestamo.plazoTotal === 12) prestamo.plazoTotal = prestamo.term_months || 1;
@@ -243,7 +239,6 @@ function transformarPrestamo(prestamo) {
         const tasaInteres = parseFloat(prestamo.interest_rate || prestamo.tasaInteres || 0);
         let monthlyPayment = parseFloat(prestamo.monthly_payment || 0);
         
-        // Si no hay monthlyPayment, calcularlo (interés simple)
         if (monthlyPayment === 0 && montoOriginal > 0 && tasaInteres > 0 && plazoTotal > 0) {
             const interesTotal = montoOriginal * (tasaInteres / 100) * plazoTotal;
             const totalPagar = montoOriginal + interesTotal;
@@ -692,7 +687,6 @@ function cargarTablaPrestamos() {
         let porcentaje = prestamo.estado === 'Pagado' ? 100 : Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
-        // Cálculo correcto del total a pagar (incluye intereses ordinarios y mora)
         const totalConMora = calcularTotalConMora(prestamo);
         const interesMora = calcularInteresMora(prestamo);
         const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
@@ -784,23 +778,31 @@ async function registrarPrestamo() {
         let tasaMora = parseFloat(document.getElementById('prestamo-tasa-mora').value) || 0;
         if (tasaMora >= 1) tasaMora = (tasaMora / 100) / 30;
         else if (tasaMora > 0) tasaMora = tasaMora / 100;
+        
+        const montoOriginal = parseFloat(document.getElementById('prestamo-monto').value);
+        const tasaInteres = parseFloat(document.getElementById('prestamo-tasa').value);
+        const plazo = parseInt(document.getElementById('prestamo-plazo').value);
+        const cargosAdicionales = parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0;
+        
         const prestamoData = {
             customer_id: parseInt(document.getElementById('prestamo-cliente').value),
-            original_amount: parseFloat(document.getElementById('prestamo-monto').value),
-            interest_rate: parseFloat(document.getElementById('prestamo-tasa').value),
-            term_months: parseInt(document.getElementById('prestamo-plazo').value),
+            original_amount: montoOriginal.toFixed(2),        // string con dos decimales
+            interest_rate: tasaInteres.toFixed(2),            // string
+            term_months: plazo,
             payment_frequency: document.getElementById('prestamo-unidad-tiempo').value,
             disbursement_date: document.getElementById('prestamo-fecha').value,
-            late_fee_rate: tasaMora,
+            late_fee_rate: tasaMora.toFixed(6),               // string con 6 decimales
             late_fee_frequency: document.getElementById('prestamo-frecuencia-mora').value,
-            additional_charges: parseFloat(document.getElementById('prestamo-cargos-adicionales').value) || 0,
+            additional_charges: cargosAdicionales.toFixed(2), // string
             collateral: document.getElementById('prestamo-garantia').value,
             description: document.getElementById('prestamo-descripcion').value
         };
+        
         if (!prestamoData.customer_id) throw new Error('Seleccione un cliente');
-        if (prestamoData.original_amount <= 0) throw new Error('Monto inválido');
-        if (prestamoData.interest_rate <= 0) throw new Error('Tasa de interés inválida');
-        if (prestamoData.term_months <= 0) throw new Error('Plazo inválido');
+        if (montoOriginal <= 0) throw new Error('Monto inválido');
+        if (tasaInteres <= 0) throw new Error('Tasa de interés inválida');
+        if (plazo <= 0) throw new Error('Plazo inválido');
+        
         const response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
@@ -824,13 +826,17 @@ async function registrarAhorro() {
             mostrarNotificacion('Complete todos los campos requeridos', 'warning');
             return;
         }
+        
+        const monto = parseFloat(document.getElementById('ahorro-monto').value);
+        
         const ahorroData = {
             customer_id: parseInt(document.getElementById('ahorro-cliente').value),
-            monto: parseFloat(document.getElementById('ahorro-monto').value),
+            monto: monto.toFixed(2),            // string con dos decimales
             fecha: document.getElementById('ahorro-fecha').value,
             tipo: document.getElementById('ahorro-tipo').value,
             descripcion: document.getElementById('ahorro-descripcion').value
         };
+        
         const response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
@@ -887,18 +893,23 @@ async function registrarPago() {
             mostrarNotificacion('Complete todos los campos requeridos', 'warning');
             return;
         }
+        
+        const monto = parseFloat(document.getElementById('pago-monto').value);
+        
         const pagoData = {
             loan_id: parseInt(document.getElementById('pago-prestamo').value),
-            amount: parseFloat(document.getElementById('pago-monto').value).toFixed(2),
+            amount: monto.toFixed(2),            // string con dos decimales
             fecha: document.getElementById('pago-fecha').value,
             metodo: document.getElementById('pago-metodo').value,
             descripcion: document.getElementById('pago-descripcion').value,
             client_id: appState.clientId,
             created_by: appState.userId
         };
+        
         const prestamo = appState.prestamos.find(p => p.id == pagoData.loan_id);
         if (!prestamo) throw new Error('Préstamo no encontrado');
-        if (pagoData.amount <= 0) throw new Error('Monto inválido');
+        if (monto <= 0) throw new Error('Monto inválido');
+        
         const response = await ApiService.post(API_CONFIG.endpoints.registrarPago, pagoData);
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
@@ -922,14 +933,18 @@ async function retirarAhorro() {
             mostrarNotificacion('Complete todos los campos requeridos', 'warning');
             return;
         }
+        
+        const monto = parseFloat(document.getElementById('retiro-monto').value);
+        
         const retiroData = {
             ahorroId: parseInt(document.getElementById('retiro-cuenta').value),
             customer_id: parseInt(document.getElementById('retiro-cliente').value),
-            monto: parseFloat(document.getElementById('retiro-monto').value),
+            monto: monto.toFixed(2),            // string con dos decimales
             fecha: document.getElementById('retiro-fecha').value,
             motivo: document.getElementById('retiro-motivo').value,
             descripcion: document.getElementById('retiro-descripcion').value
         };
+        
         const response = await ApiService.post(API_CONFIG.endpoints.retirarAhorro, retiroData);
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
@@ -1559,4 +1574,3 @@ window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 
 logDebug('✅ finanzas.js cargado correctamente');
-
