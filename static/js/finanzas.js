@@ -239,6 +239,7 @@ function transformarPrestamo(prestamo) {
         const tasaInteres = parseFloat(prestamo.interest_rate || prestamo.tasaInteres || 0);
         let monthlyPayment = parseFloat(prestamo.monthly_payment || 0);
         
+        // Si no hay monthlyPayment, calcularlo (interés simple)
         if (monthlyPayment === 0 && montoOriginal > 0 && tasaInteres > 0 && plazoTotal > 0) {
             const interesTotal = montoOriginal * (tasaInteres / 100) * plazoTotal;
             const totalPagar = montoOriginal + interesTotal;
@@ -397,11 +398,11 @@ function calcularInteresMora(prestamo) {
     return interesAcumulado;
 }
 
-function calcularTotalConMora(prestamo) {
-    const cuotasRestantes = prestamo.plazoTotal - prestamo.cuotasPagadas;
-    const totalBase = prestamo.monthlyPayment * cuotasRestantes;
+// NUEVA FUNCIÓN: calcula el total a pagar basado en saldoPendiente + mora
+function calcularTotalPagar(prestamo) {
+    const saldo = prestamo.saldoPendiente || 0;
     const mora = calcularInteresMora(prestamo);
-    return totalBase + mora;
+    return saldo + mora;
 }
 
 function actualizarEstadoPorMora(prestamo) {
@@ -541,15 +542,18 @@ async function actualizarDashboard() {
 
 function calcularKPILocales() {
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
-    const prestamosActivos = appState.prestamos.filter(p => p.estado === 'Al día' || p.estado === 'active' || p.estado === 'En mora').length;
-    const prestamosMora = appState.prestamos.filter(p => p.estado === 'En mora').length;
+    const prestamosActivos = appState.prestamos.filter(p => 
+        p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora'))
+    ).length;
+    const prestamosMora = appState.prestamos.filter(p => 
+        p.estado && p.estado.toLowerCase().includes('en mora')
+    ).length;
     const hoy = new Date();
     const mesActual = hoy.toISOString().substring(0, 7);
     const ingresosMes = appState.movimientos
         .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
         .reduce((sum, m) => sum + (m.monto || 0), 0);
     
-    // Nuevo: flujo neto (ingresos - egresos) = suma de todos los montos (positivos y negativos)
     const flujoNeto = appState.movimientos.reduce((sum, m) => sum + (m.monto || 0), 0);
     
     return {
@@ -582,8 +586,8 @@ function actualizarKPI(dashboardData) {
         prestamosActivos: document.getElementById('prestamos-activos'),
         ingresosMes: document.getElementById('ingresos-mes'),
         prestamosMora: document.getElementById('prestamos-mora'),
-        neto: document.getElementById('neto-monto'),           // nuevo
-        netoPorcentaje: document.getElementById('neto-porcentaje'), // nuevo
+        neto: document.getElementById('neto-monto'),
+        netoPorcentaje: document.getElementById('neto-porcentaje'),
         sidebarTotalAhorros: document.getElementById('sidebar-total-ahorros'),
         sidebarPrestamosActivos: document.getElementById('sidebar-prestamos-activos'),
         sidebarMora: document.getElementById('sidebar-mora')
@@ -601,7 +605,7 @@ function actualizarKPI(dashboardData) {
     if (elementos.ingresosMes) elementos.ingresosMes.textContent = formatearMoneda(valores.ingresosMes);
     if (elementos.prestamosMora) elementos.prestamosMora.textContent = valores.prestamosMora;
     if (elementos.neto) elementos.neto.textContent = formatearMoneda(valores.flujoNeto);
-    if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%'; // pendiente de implementar variación
+    if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%';
     
     if (elementos.sidebarTotalAhorros) elementos.sidebarTotalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
@@ -699,7 +703,8 @@ function cargarTablaPrestamos() {
         let porcentaje = prestamo.estado === 'Pagado' ? 100 : Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
-        const totalConMora = calcularTotalConMora(prestamo);
+        // Usar la nueva función calcularTotalPagar
+        const totalPagar = calcularTotalPagar(prestamo);
         const interesMora = calcularInteresMora(prestamo);
         const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
         
@@ -718,7 +723,7 @@ function cargarTablaPrestamos() {
             <td>${formatearFecha(prestamo.fechaDesembolso)}</td>
             <td>${formatearMoneda(prestamo.montoOriginal)}</td>
             <td>
-                <strong>${formatearMoneda(totalConMora)}</strong>
+                <strong>${formatearMoneda(totalPagar)}</strong>
                 ${tieneMora ? `
                 <br>
                 <div class="mora-detalle">
@@ -1103,7 +1108,10 @@ async function cargarSelectPrestamosPago() {
         if (!select) return;
         select.innerHTML = '<option value="">Seleccionar préstamo...</option>';
         if (appState.prestamos.length === 0) await cargarPrestamos();
-        const prestamosActivos = appState.prestamos.filter(p => (p.estado === 'Al día' || p.estado === 'En mora') && p.saldoPendiente > 0);
+        const prestamosActivos = appState.prestamos.filter(p => 
+            (p.estado === 'Al día' || p.estado === 'En mora' || p.estado === 'active') && 
+            p.saldoPendiente > 0
+        );
         if (prestamosActivos.length === 0) {
             const option = document.createElement('option');
             option.value = "";
@@ -1113,10 +1121,10 @@ async function cargarSelectPrestamosPago() {
             return;
         }
         prestamosActivos.forEach(prestamo => {
-            const totalConMora = calcularTotalConMora(prestamo);
+            const totalPagar = calcularTotalPagar(prestamo);
             const option = document.createElement('option');
             option.value = prestamo.id;
-            option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Total: ${formatearMoneda(totalConMora)})`;
+            option.textContent = `${prestamo.prestamo} - ${prestamo.cliente} (Total: ${formatearMoneda(totalPagar)})`;
             select.appendChild(option);
         });
     } catch (error) {
@@ -1243,9 +1251,9 @@ function verDetallePrestamo(id) {
     const prestamo = appState.prestamos.find(p => p.id == id);
     if (!prestamo) { mostrarNotificacion('Préstamo no encontrado', 'error'); return; }
     actualizarEstadoPorMora(prestamo);
-    const totalConMora = calcularTotalConMora(prestamo);
+    const totalPagar = calcularTotalPagar(prestamo);
     const interesMora = calcularInteresMora(prestamo);
-    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalConMora)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
+    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
     alert(mensaje);
 }
 
