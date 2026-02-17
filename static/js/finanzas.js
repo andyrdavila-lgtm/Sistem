@@ -889,7 +889,7 @@ async function registrarPago() {
         }
         const pagoData = {
             loan_id: parseInt(document.getElementById('pago-prestamo').value),
-            amount: parseFloat(document.getElementById('pago-monto').value),
+            amount: parseFloat(document.getElementById('pago-monto').value).toFixed(2),
             fecha: document.getElementById('pago-fecha').value,
             metodo: document.getElementById('pago-metodo').value,
             descripcion: document.getElementById('pago-descripcion').value,
@@ -1559,3 +1559,4 @@ window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 
 logDebug('✅ finanzas.js cargado correctamente');
+
