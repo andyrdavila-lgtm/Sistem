@@ -51,7 +51,7 @@ const API_CONFIG = {
         registrarAporte: '/api/campanias/aporte',
         detalleCampania: '/api/campanias/',
         finalizarCampania: '/api/campanias/',
-        // Nuevos endpoints para compromisos
+        // Compromisos
         compromisosCampania: '/api/campanias/compromisos',
         crearCompromiso: '/api/campanias/compromisos/crear',
         marcarCompromisoPagado: '/api/campanias/compromisos/pagar'
@@ -66,7 +66,7 @@ const CONFIG_MORA = {
     calcularMoraAutomatica: true
 };
 
-// Nueva configuración para multa fija por mora prolongada
+// Multa fija por mora prolongada (60 días o más)
 const MULTA_MORA = {
     diasMinimos: 60,        // a partir de 60 días
     montoFijo: 10           // $10 de multa
@@ -425,12 +425,13 @@ function calcularInteresMora(prestamo) {
     for (let dia = 1; dia <= diasMora; dia++) {
         const interesDelDia = saldo * tasaMoraDiaria;
         interesAcumulado += interesDelDia;
-        saldo += interesDelDia;
+        if (CONFIG_MORA.aplicarInteresCompuesto) {
+            saldo += interesDelDia;
+        }
     }
     return interesAcumulado;
 }
 
-// Nueva función: calcular multa fija por mora prolongada
 function calcularMultaMora(prestamo) {
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     if (diasMora >= MULTA_MORA.diasMinimos) {
@@ -788,16 +789,18 @@ function cargarTablaPrestamos() {
         return;
     }
     tbody.innerHTML = appState.prestamos.map(prestamo => {
+        // Calcular valores frescos
+        const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+        const interesMora = calcularInteresMora(prestamo);
+        const multa = calcularMultaMora(prestamo);
+        const totalPagar = (prestamo.saldoPendiente || 0) + interesMora + multa;
+        const tieneMora = diasMora > 0 && prestamo.estado !== 'Pagado';
+        
         let cuotasPagadas = prestamo.cuotasPagadas || 0;
         const plazoTotal = prestamo.plazoTotal || 1;
         if (prestamo.estado === 'Pagado') cuotasPagadas = plazoTotal;
         let porcentaje = prestamo.estado === 'Pagado' ? 100 : Math.min(100, Math.round((cuotasPagadas / plazoTotal) * 100));
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
-        
-        const interesMora = calcularInteresMora(prestamo);
-        const multa = calcularMultaMora(prestamo);
-        const totalPagar = (prestamo.saldoPendiente || 0) + interesMora + multa;
-        const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
         
         const unidadTiempo = prestamo.unidadTiempo || 'mensual';
         const traducciones = {
@@ -819,13 +822,13 @@ function cargarTablaPrestamos() {
                 <div class="mora-detalle">
                     <small class="text-danger">
                         <i class="fas fa-exclamation-triangle"></i>
-                        Mora: ${formatearMoneda(interesMora)} (${prestamo.diasMora} días)
+                        Mora: ${formatearMoneda(interesMora)} (${diasMora} días)
                         ${multa > 0 ? `<br>Multa: ${formatearMoneda(multa)}` : ''}
                     </small>
                 </div>
                 ` : ''}
             </td>
-            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${prestamo.diasMora} días` : '0'}</td>
+            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}</td>
             <td>
                 <div class="cuotas-progress">
                     <span class="cuotas-text">${cuotasPagadas} de ${plazoTotal} ${etiquetaPlazo}</span>
@@ -1774,7 +1777,7 @@ function calcularInteresesCobrados() {
 
 // ========== FUNCIONES DE OBRA SOCIAL / CAMPAÑAS ==========
 let campañas = [];
-let compromisosActuales = []; // Para almacenar compromisos de la campaña seleccionada
+let compromisosActuales = [];
 
 async function cargarCampanias() {
     try {
@@ -1834,7 +1837,6 @@ function cargarTablaCampanias() {
     }).join('');
 }
 
-// Funciones para gestionar compromisos de campaña
 async function mostrarCompromisos(campaniaId) {
     try {
         const response = await ApiService.get(`${API_CONFIG.endpoints.compromisosCampania}/${campaniaId}`);
@@ -1843,7 +1845,6 @@ async function mostrarCompromisos(campaniaId) {
             const campania = campañas.find(c => c.id == campaniaId);
             if (!campania) return;
             
-            // Mostrar panel de compromisos
             const panel = document.getElementById('compromisos-panel');
             const titulo = document.getElementById('compromisos-campania-titulo');
             const tbody = document.getElementById('compromisos-body');
@@ -1868,7 +1869,6 @@ async function mostrarCompromisos(campaniaId) {
                 `).join('');
             }
             
-            // Preparar select de clientes para nuevo compromiso
             await cargarSelectCliente('compromiso-cliente');
             document.getElementById('compromiso-campania-id').value = campaniaId;
             
@@ -1906,7 +1906,7 @@ async function agregarCompromiso() {
             mostrarNotificacion('Compromiso agregado', 'success');
             document.getElementById('compromiso-monto').value = '';
             document.getElementById('compromiso-fecha').value = '';
-            await mostrarCompromisos(campaniaId); // Recargar
+            await mostrarCompromisos(campaniaId);
         } else {
             throw new Error(response.message);
         }
@@ -1924,7 +1924,7 @@ async function marcarCompromisoPagado(compromisoId, campaniaId) {
         if (response.success) {
             mostrarNotificacion('Compromiso marcado como pagado', 'success');
             await mostrarCompromisos(campaniaId);
-            await cargarCampanias(); // Actualizar tabla de campañas
+            await cargarCampanias();
         } else {
             throw new Error(response.message);
         }
@@ -2170,7 +2170,6 @@ window.verificarCalculoP0014 = verificarCalculoP0014;
 window.calcularMoraForzada = calcularMoraForzada;
 window.verDatosReales = verDatosReales;
 window.generarReporte = generarReporte;
-// Funciones de obra social
 window.cargarCampanias = cargarCampanias;
 window.crearCampania = crearCampania;
 window.registrarAporte = registrarAporte;
@@ -2178,7 +2177,6 @@ window.verDetalleCampania = verDetalleCampania;
 window.cerrarDetalleCampania = cerrarDetalleCampania;
 window.finalizarCampania = finalizarCampania;
 window.abrirModalAporte = abrirModalAporte;
-// Nuevas funciones de compromisos
 window.mostrarCompromisos = mostrarCompromisos;
 window.agregarCompromiso = agregarCompromiso;
 window.marcarCompromisoPagado = marcarCompromisoPagado;
