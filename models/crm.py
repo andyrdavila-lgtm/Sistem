@@ -69,7 +69,7 @@ class Message(db.Model):
     def __repr__(self):
         return f'<Message {self.id} - {self.direction}>'
 
-class Campaign(db.Model):
+class CRMCampaign(db.Model):
     __tablename__ = 'crm_campaigns'
     
     id = db.Column(db.Integer, primary_key=True)
@@ -148,4 +148,5 @@ class CRMStats(db.Model):
     client = db.relationship('Client', backref=db.backref('crm_stats', lazy=True))
     
     def __repr__(self):
+
         return f'<CRMStats {self.date} - Client {self.client_id}>'
