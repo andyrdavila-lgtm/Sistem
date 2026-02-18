@@ -162,7 +162,7 @@ from models import (
     Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
     FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
     DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
-    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats
+    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats,Campaign, Contribution, Commitment, FinanceCustomer
 )
 
 # Inicializar extensiones
@@ -25235,8 +25235,6 @@ def crear_tablas_compras_basicas():
     except Exception as e:
         print(f"❌ Error creando tablas básicas de compras: {str(e)}")
         raise
-        
-from models import Campaign, Contribution, Commitment, FinanceCustomer  # ajusta imports
 
 # ========== CAMPAÑAS ==========
 
@@ -25604,6 +25602,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
