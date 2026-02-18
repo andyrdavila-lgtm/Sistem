@@ -1,5 +1,6 @@
 from .base import db, User, Client
 from .base import db, User, Client, ProductCategory, Product, InventoryAdjustment
+from .contribution import Contribution
 # models/__init__.py
 from .base import db
 from .base import (
@@ -26,3 +27,4 @@ __all__ = [
 ]
 
 __all__ = ['db', 'User', 'Client']
+
