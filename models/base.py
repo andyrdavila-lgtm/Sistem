@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
 from sqlalchemy import text, inspect
 import logging
-from .contribution import Contribution
+
 db = SQLAlchemy()
 
 # Configurar logging
@@ -863,6 +863,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
