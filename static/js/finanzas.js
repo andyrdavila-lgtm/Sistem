@@ -34,7 +34,7 @@ const API_CONFIG = {
         prestamosActivos: '/api/finanzas/prestamos/activos',
         clientes: '/api/finanzas/clientes',
         registrarAhorro: '/api/finanzas/ahorros/registrar',
-        depositarAhorro: '/api/finanzas/ahorros/depositar',   // NUEVO
+        depositarAhorro: '/api/finanzas/ahorros/depositar',
         registrarPrestamo: '/api/finanzas/prestamos/registrar',
         registrarPago: '/api/finanzas/pagos/registrar',
         registrarCliente: '/api/finanzas/clientes/registrar',
@@ -45,12 +45,16 @@ const API_CONFIG = {
         login: '/auth/login',
         logout: '/auth/logout',
         syncData: '/api/finanzas/sync-data',
-        // Nuevos endpoints para Obra Social
+        // Obra Social / Campañas
         campanias: '/api/campanias',
         crearCampania: '/api/campanias/crear',
         registrarAporte: '/api/campanias/aporte',
         detalleCampania: '/api/campanias/',
-        finalizarCampania: '/api/campanias/'
+        finalizarCampania: '/api/campanias/',
+        // Nuevos endpoints para compromisos
+        compromisosCampania: '/api/campanias/compromisos',
+        crearCompromiso: '/api/campanias/compromisos/crear',
+        marcarCompromisoPagado: '/api/campanias/compromisos/pagar'
     }
 };
 
@@ -60,6 +64,12 @@ const CONFIG_MORA = {
     diasGracia: 5,
     aplicarInteresCompuesto: true,
     calcularMoraAutomatica: true
+};
+
+// Nueva configuración para multa fija por mora prolongada
+const MULTA_MORA = {
+    diasMinimos: 60,        // a partir de 60 días
+    montoFijo: 10           // $10 de multa
 };
 
 const UNIDADES_TIEMPO = {
@@ -420,10 +430,20 @@ function calcularInteresMora(prestamo) {
     return interesAcumulado;
 }
 
+// Nueva función: calcular multa fija por mora prolongada
+function calcularMultaMora(prestamo) {
+    const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+    if (diasMora >= MULTA_MORA.diasMinimos) {
+        return MULTA_MORA.montoFijo;
+    }
+    return 0;
+}
+
 function calcularTotalPagar(prestamo) {
     const saldo = prestamo.saldoPendiente || 0;
     const mora = calcularInteresMora(prestamo);
-    return saldo + mora;
+    const multa = calcularMultaMora(prestamo);
+    return saldo + mora + multa;
 }
 
 function actualizarEstadoPorMora(prestamo) {
@@ -775,7 +795,8 @@ function cargarTablaPrestamos() {
         const claseProgreso = porcentaje < 30 ? 'bajo' : porcentaje < 70 ? 'medio' : 'alto';
         
         const interesMora = calcularInteresMora(prestamo);
-        const totalPagar = (prestamo.saldoPendiente || 0) + interesMora;
+        const multa = calcularMultaMora(prestamo);
+        const totalPagar = (prestamo.saldoPendiente || 0) + interesMora + multa;
         const tieneMora = prestamo.diasMora > 0 && prestamo.estado !== 'Pagado';
         
         const unidadTiempo = prestamo.unidadTiempo || 'mensual';
@@ -795,11 +816,11 @@ function cargarTablaPrestamos() {
             <td>
                 <strong>${formatearMoneda(totalPagar)}</strong>
                 ${tieneMora ? `
-                <br>
                 <div class="mora-detalle">
                     <small class="text-danger">
                         <i class="fas fa-exclamation-triangle"></i>
-                        Incluye ${formatearMoneda(interesMora)} de mora (${prestamo.diasMora} días)
+                        Mora: ${formatearMoneda(interesMora)} (${prestamo.diasMora} días)
+                        ${multa > 0 ? `<br>Multa: ${formatearMoneda(multa)}` : ''}
                     </small>
                 </div>
                 ` : ''}
@@ -938,7 +959,6 @@ async function registrarAhorro() {
     }
 }
 
-// NUEVA FUNCIÓN: abrir modal de depósito a cuenta existente
 async function abrirDepositoAhorro(id) {
     const ahorro = appState.ahorros.find(a => a.id == id);
     if (!ahorro) {
@@ -955,7 +975,6 @@ async function abrirDepositoAhorro(id) {
     openModal('deposito');
 }
 
-// NUEVA FUNCIÓN: registrar depósito a cuenta existente
 async function registrarDeposito() {
     try {
         const form = document.getElementById('depositoForm');
@@ -1356,7 +1375,8 @@ function verDetallePrestamo(id) {
     actualizarEstadoPorMora(prestamo);
     const totalPagar = calcularTotalPagar(prestamo);
     const interesMora = calcularInteresMora(prestamo);
-    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
+    const multa = calcularMultaMora(prestamo);
+    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
     alert(mensaje);
 }
 
@@ -1406,13 +1426,15 @@ async function registrarPagoPrestamo(id) {
 function actualizarInfoPagoModal(prestamo) {
     const saldoCapital = prestamo.saldoPendiente || 0;
     const interesMora = calcularInteresMora(prestamo);
-    const totalPagar = saldoCapital + interesMora;
+    const multa = calcularMultaMora(prestamo);
+    const totalPagar = saldoCapital + interesMora + multa;
     const cuota = prestamo.monthlyPayment || 0;
     
     const clienteInfo = document.getElementById('pago-cliente-info');
     const saldoInfo = document.getElementById('pago-saldo-info');
     const cuotaInfo = document.getElementById('pago-cuota-info');
     const moraInfo = document.getElementById('pago-mora-info');
+    const multaInfo = document.getElementById('pago-multa-info');
     const cargosInfo = document.getElementById('pago-cargos-info');
     const totalInfo = document.getElementById('pago-total-info');
     
@@ -1420,6 +1442,7 @@ function actualizarInfoPagoModal(prestamo) {
     if (saldoInfo) saldoInfo.textContent = formatearMoneda(saldoCapital).replace('US$', '').trim();
     if (cuotaInfo) cuotaInfo.textContent = formatearMoneda(cuota).replace('US$', '').trim();
     if (moraInfo) moraInfo.textContent = formatearMoneda(interesMora).replace('US$', '').trim();
+    if (multaInfo) multaInfo.textContent = formatearMoneda(multa).replace('US$', '').trim();
     if (cargosInfo) cargosInfo.textContent = formatearMoneda(prestamo.cargosAdicionales || 0).replace('US$', '').trim();
     if (totalInfo) totalInfo.textContent = formatearMoneda(totalPagar).replace('US$', '').trim();
 }
@@ -1511,7 +1534,7 @@ function formatearFechaCorta(fechaString) {
 function debugPrestamos() {
     console.log("=== DEBUG PRÉSTAMOS ===");
     appState.prestamos.forEach((p, i) => {
-        console.log(`${i+1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, Mora=${calcularInteresMora(p)}, DíasMora=${p.diasMora}, TasaMora=${(p.tasaMora * 100).toFixed(4)}%`);
+        console.log(`${i+1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, Mora=${calcularInteresMora(p)}, Multa=${calcularMultaMora(p)}, DíasMora=${p.diasMora}, TasaMora=${(p.tasaMora * 100).toFixed(4)}%`);
     });
     console.log("======================");
 }
@@ -1603,10 +1626,13 @@ function verDatosReales() {
 }
 
 // ========== GENERACIÓN DE REPORTE EXCEL ==========
-function generarReporte() {
+async function generarReporte() {
     try {
         mostrarNotificacion('Generando reporte...', 'info');
         
+        // Asegurar datos actualizados
+        await sincronizarDatos();
+
         const wb = XLSX.utils.book_new();
         
         // 1. Hoja de resumen
@@ -1656,6 +1682,7 @@ function generarReporte() {
         const intereses = appState.prestamos.map(p => {
             const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
             const interesMora = calcularInteresMora(p);
+            const multa = calcularMultaMora(p);
             return {
                 Préstamo: p.prestamo || '',
                 Cliente: p.cliente || '',
@@ -1665,11 +1692,12 @@ function generarReporte() {
                 'Interés Programado': interesProgramado,
                 'Días Mora': p.diasMora || 0,
                 'Interés Mora': interesMora,
-                'Total Interés': interesProgramado + interesMora
+                'Multa': multa,
+                'Total Interés + Multa': interesProgramado + interesMora + multa
             };
         });
         const wsIntereses = XLSX.utils.json_to_sheet(intereses, { 
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Días Mora', 'Interés Mora', 'Total Interés'] 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Días Mora', 'Interés Mora', 'Multa', 'Total Interés + Multa'] 
         });
         XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
 
@@ -1683,11 +1711,12 @@ function generarReporte() {
             'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
             'Días Mora': p.diasMora || 0,
             'Interés Mora': calcularInteresMora(p),
+            'Multa': calcularMultaMora(p),
             'Total a Pagar': calcularTotalPagar(p),
             Estado: p.estado || ''
         }));
         const wsPrestamos = XLSX.utils.json_to_sheet(prestamosActivos, { 
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Mora', 'Total a Pagar', 'Estado'] 
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Mora', 'Multa', 'Total a Pagar', 'Estado'] 
         });
         XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
 
@@ -1738,12 +1767,14 @@ function calcularInteresesCobrados() {
     return appState.prestamos.reduce((sum, p) => {
         const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
         const interesMora = calcularInteresMora(p);
-        return sum + interesProgramado + interesMora;
+        const multa = calcularMultaMora(p);
+        return sum + interesProgramado + interesMora + multa;
     }, 0);
 }
 
 // ========== FUNCIONES DE OBRA SOCIAL / CAMPAÑAS ==========
 let campañas = [];
+let compromisosActuales = []; // Para almacenar compromisos de la campaña seleccionada
 
 async function cargarCampanias() {
     try {
@@ -1792,6 +1823,7 @@ function cargarTablaCampanias() {
                 <div class="action-btn-group">
                     <button class="action-btn" onclick="verDetalleCampania(${c.id})" title="Ver detalles"><i class="fas fa-eye"></i></button>
                     <button class="action-btn success" onclick="abrirModalAporte(${c.id}, '${c.nombre}')" title="Registrar aporte"><i class="fas fa-donate"></i></button>
+                    <button class="action-btn info" onclick="mostrarCompromisos(${c.id})" title="Gestionar compromisos"><i class="fas fa-tasks"></i></button>
                     ${c.estado === 'activa' ? `
                     <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
                     ` : ''}
@@ -1800,6 +1832,111 @@ function cargarTablaCampanias() {
         </tr>
         `;
     }).join('');
+}
+
+// Funciones para gestionar compromisos de campaña
+async function mostrarCompromisos(campaniaId) {
+    try {
+        const response = await ApiService.get(`${API_CONFIG.endpoints.compromisosCampania}/${campaniaId}`);
+        if (response.success) {
+            compromisosActuales = response.compromisos || [];
+            const campania = campañas.find(c => c.id == campaniaId);
+            if (!campania) return;
+            
+            // Mostrar panel de compromisos
+            const panel = document.getElementById('compromisos-panel');
+            const titulo = document.getElementById('compromisos-campania-titulo');
+            const tbody = document.getElementById('compromisos-body');
+            
+            titulo.textContent = `Compromisos - ${campania.nombre}`;
+            
+            if (compromisosActuales.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
+            } else {
+                tbody.innerHTML = compromisosActuales.map(c => `
+                    <tr>
+                        <td>${c.cliente}</td>
+                        <td>${formatearMoneda(c.monto)}</td>
+                        <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}</span></td>
+                        <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}</td>
+                        <td>
+                            ${!c.pagado ? `
+                                <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `).join('');
+            }
+            
+            // Preparar select de clientes para nuevo compromiso
+            await cargarSelectCliente('compromiso-cliente');
+            document.getElementById('compromiso-campania-id').value = campaniaId;
+            
+            panel.style.display = 'block';
+        } else {
+            mostrarNotificacion('Error cargando compromisos', 'error');
+        }
+    } catch (error) {
+        logDebug('❌ Error cargando compromisos:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+async function agregarCompromiso() {
+    try {
+        const campaniaId = document.getElementById('compromiso-campania-id').value;
+        const clienteId = document.getElementById('compromiso-cliente').value;
+        const monto = parseNumber(document.getElementById('compromiso-monto').value);
+        const fechaCompromiso = document.getElementById('compromiso-fecha').value;
+        
+        if (!clienteId || monto <= 0) {
+            mostrarNotificacion('Complete todos los campos', 'warning');
+            return;
+        }
+        
+        const data = {
+            campania_id: parseInt(campaniaId),
+            customer_id: parseInt(clienteId),
+            monto: monto,
+            fecha_compromiso: fechaCompromiso || null
+        };
+        
+        const response = await ApiService.post(API_CONFIG.endpoints.crearCompromiso, data);
+        if (response.success) {
+            mostrarNotificacion('Compromiso agregado', 'success');
+            document.getElementById('compromiso-monto').value = '';
+            document.getElementById('compromiso-fecha').value = '';
+            await mostrarCompromisos(campaniaId); // Recargar
+        } else {
+            throw new Error(response.message);
+        }
+    } catch (error) {
+        logDebug('❌ Error agregando compromiso:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+async function marcarCompromisoPagado(compromisoId, campaniaId) {
+    try {
+        const response = await ApiService.post(API_CONFIG.endpoints.marcarCompromisoPagado, {
+            compromiso_id: compromisoId
+        });
+        if (response.success) {
+            mostrarNotificacion('Compromiso marcado como pagado', 'success');
+            await mostrarCompromisos(campaniaId);
+            await cargarCampanias(); // Actualizar tabla de campañas
+        } else {
+            throw new Error(response.message);
+        }
+    } catch (error) {
+        logDebug('❌ Error marcando compromiso:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+function cerrarPanelCompromisos() {
+    document.getElementById('compromisos-panel').style.display = 'none';
+    compromisosActuales = [];
 }
 
 async function crearCampania() {
@@ -2041,5 +2178,10 @@ window.verDetalleCampania = verDetalleCampania;
 window.cerrarDetalleCampania = cerrarDetalleCampania;
 window.finalizarCampania = finalizarCampania;
 window.abrirModalAporte = abrirModalAporte;
+// Nuevas funciones de compromisos
+window.mostrarCompromisos = mostrarCompromisos;
+window.agregarCompromiso = agregarCompromiso;
+window.marcarCompromisoPagado = marcarCompromisoPagado;
+window.cerrarPanelCompromisos = cerrarPanelCompromisos;
 
 logDebug('✅ finanzas.js cargado correctamente');
