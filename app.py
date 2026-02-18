@@ -25235,6 +25235,289 @@ def crear_tablas_compras_basicas():
     except Exception as e:
         print(f"❌ Error creando tablas básicas de compras: {str(e)}")
         raise
+        
+from models import Campaign, Contribution, Commitment, FinanceCustomer  # ajusta imports
+
+# ========== CAMPAÑAS ==========
+
+@app.route('/api/campanias', methods=['GET'])
+@login_required
+def listar_campanias():
+    """Lista todas las campañas del cliente actual"""
+    try:
+        client_id = current_user.client_id
+        campaigns = Campaign.query.filter_by(client_id=client_id).order_by(Campaign.created_at.desc()).all()
+        
+        result = []
+        for c in campaigns:
+            total_aportes = db.session.query(db.func.sum(Contribution.monto)).filter_by(campaign_id=c.id).scalar() or 0
+            progreso = (total_aportes / c.meta_monto * 100) if c.meta_monto > 0 else 0
+            result.append({
+                'id': c.id,
+                'nombre': c.nombre,
+                'descripcion': c.descripcion,
+                'meta_monto': float(c.meta_monto),
+                'total_aportes': float(total_aportes),
+                'progreso': round(progreso, 2),
+                'fecha_inicio': c.fecha_inicio.isoformat() if c.fecha_inicio else None,
+                'fecha_fin': c.fecha_fin.isoformat() if c.fecha_fin else None,
+                'estado': c.estado,
+                'created_at': c.created_at.isoformat() if c.created_at else None
+            })
+        
+        return jsonify({'success': True, 'campanias': result})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/crear', methods=['POST'])
+@login_required
+def crear_campania():
+    """Crea una nueva campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        # Validaciones
+        if not data.get('nombre') or not data.get('meta_monto'):
+            return jsonify({'success': False, 'message': 'Nombre y meta son obligatorios'}), 400
+        
+        campaign = Campaign(
+            client_id=client_id,
+            nombre=data['nombre'].strip(),
+            descripcion=data.get('descripcion', '').strip(),
+            meta_monto=data['meta_monto'],
+            fecha_inicio=datetime.strptime(data['fecha_inicio'], '%Y-%m-%d').date() if data.get('fecha_inicio') else datetime.today().date(),
+            fecha_fin=datetime.strptime(data['fecha_fin'], '%Y-%m-%d').date() if data.get('fecha_fin') else None,
+            estado='activa',
+            created_by=current_user.id
+        )
+        db.session.add(campaign)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Campaña creada', 'id': campaign.id})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/<int:id>', methods=['GET'])
+@login_required
+def detalle_campania(id):
+    """Obtiene detalles de una campaña con sus aportes"""
+    try:
+        client_id = current_user.client_id
+        campaign = Campaign.query.filter_by(id=id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        aportes = []
+        for a in Contribution.query.filter_by(campaign_id=id).order_by(Contribution.fecha.desc()).all():
+            cliente = FinanceCustomer.query.get(a.customer_id)
+            aportes.append({
+                'id': a.id,
+                'cliente': cliente.name if cliente else 'Cliente no encontrado',
+                'monto': float(a.monto),
+                'fecha': a.fecha.isoformat() if a.fecha else None,
+                'metodo': a.metodo,
+                'descripcion': a.descripcion
+            })
+        
+        total_aportes = sum(a['monto'] for a in aportes)
+        progreso = (total_aportes / float(campaign.meta_monto) * 100) if campaign.meta_monto > 0 else 0
+        
+        return jsonify({
+            'success': True,
+            'campania': {
+                'id': campaign.id,
+                'nombre': campaign.nombre,
+                'descripcion': campaign.descripcion,
+                'meta_monto': float(campaign.meta_monto),
+                'fecha_inicio': campaign.fecha_inicio.isoformat() if campaign.fecha_inicio else None,
+                'fecha_fin': campaign.fecha_fin.isoformat() if campaign.fecha_fin else None,
+                'estado': campaign.estado,
+                'total_aportes': total_aportes,
+                'progreso': round(progreso, 2),
+                'aportes': aportes
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/<int:id>/finalizar', methods=['POST'])
+@login_required
+def finalizar_campania(id):
+    """Marca una campaña como finalizada"""
+    try:
+        client_id = current_user.client_id
+        campaign = Campaign.query.filter_by(id=id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        campaign.estado = 'finalizada'
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Campaña finalizada'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/aporte', methods=['POST'])
+@login_required
+def registrar_aporte():
+    """Registra un aporte a una campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        # Validar que la campaña exista y pertenezca al cliente
+        campaign = Campaign.query.filter_by(id=data['campania_id'], client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no válida'}), 400
+        if campaign.estado != 'activa':
+            return jsonify({'success': False, 'message': 'La campaña no está activa'}), 400
+        
+        # Validar cliente
+        cliente = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
+        if not cliente:
+            return jsonify({'success': False, 'message': 'Cliente no válido'}), 400
+        
+        aporte = Contribution(
+            campaign_id=campaign.id,
+            customer_id=cliente.id,
+            monto=data['monto'],
+            fecha=datetime.strptime(data['fecha'], '%Y-%m-%d').date(),
+            metodo=data.get('metodo', ''),
+            descripcion=data.get('descripcion', ''),
+            created_by=current_user.id
+        )
+        db.session.add(aporte)
+        db.session.commit()
+        
+        # Opcional: si existe un compromiso pendiente para este cliente, marcarlo como pagado
+        compromiso = Commitment.query.filter_by(campaign_id=campaign.id, customer_id=cliente.id, pagado=False).first()
+        if compromiso:
+            compromiso.pagado = True
+            db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Aporte registrado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ========== COMPROMISOS ==========
+
+@app.route('/api/campanias/compromisos/<int:campania_id>', methods=['GET'])
+@login_required
+def listar_compromisos(campania_id):
+    """Lista los compromisos de una campaña"""
+    try:
+        client_id = current_user.client_id
+        # Verificar que la campaña pertenezca al cliente
+        campaign = Campaign.query.filter_by(id=campania_id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        compromisos = Commitment.query.filter_by(campaign_id=campania_id).all()
+        result = []
+        for c in compromisos:
+            cliente = FinanceCustomer.query.get(c.customer_id)
+            result.append({
+                'id': c.id,
+                'cliente': cliente.name if cliente else 'Cliente no encontrado',
+                'monto': float(c.monto),
+                'fecha_compromiso': c.fecha_compromiso.isoformat() if c.fecha_compromiso else None,
+                'pagado': c.pagado
+            })
+        
+        return jsonify({'success': True, 'compromisos': result})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/compromisos/crear', methods=['POST'])
+@login_required
+def crear_compromiso():
+    """Crea un nuevo compromiso para una campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        campaign = Campaign.query.filter_by(id=data['campania_id'], client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no válida'}), 400
+        
+        cliente = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
+        if not cliente:
+            return jsonify({'success': False, 'message': 'Cliente no válido'}), 400
+        
+        compromiso = Commitment(
+            campaign_id=campaign.id,
+            customer_id=cliente.id,
+            monto=data['monto'],
+            fecha_compromiso=datetime.strptime(data['fecha_compromiso'], '%Y-%m-%d').date() if data.get('fecha_compromiso') else None,
+            pagado=False,
+            created_by=current_user.id
+        )
+        db.session.add(compromiso)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Compromiso creado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/compromisos/pagar', methods=['POST'])
+@login_required
+def marcar_compromiso_pagado():
+    """Marca un compromiso como pagado y opcionalmente registra el aporte si no existe"""
+    try:
+        data = request.get_json()
+        compromiso_id = data['compromiso_id']
+        
+        compromiso = Commitment.query.get(compromiso_id)
+        if not compromiso:
+            return jsonify({'success': False, 'message': 'Compromiso no encontrado'}), 404
+        
+        # Verificar permiso del cliente
+        campaign = Campaign.query.get(compromiso.campaign_id)
+        if campaign.client_id != current_user.client_id:
+            return jsonify({'success': False, 'message': 'No autorizado'}), 403
+        
+        if compromiso.pagado:
+            return jsonify({'success': False, 'message': 'El compromiso ya estaba pagado'}), 400
+        
+        # Verificar si ya existe un aporte con este monto y cliente (para no duplicar)
+        aporte_existente = Contribution.query.filter_by(
+            campaign_id=compromiso.campaign_id,
+            customer_id=compromiso.customer_id,
+            monto=compromiso.monto
+        ).first()
+        
+        if not aporte_existente:
+            # Crear el aporte automáticamente
+            aporte = Contribution(
+                campaign_id=compromiso.campaign_id,
+                customer_id=compromiso.customer_id,
+                monto=compromiso.monto,
+                fecha=datetime.today().date(),
+                metodo='compromiso',
+                descripcion='Aporte automático por compromiso',
+                created_by=current_user.id
+            )
+            db.session.add(aporte)
+        
+        compromiso.pagado = True
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Compromiso marcado como pagado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
@@ -25321,6 +25604,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
