@@ -4,11 +4,11 @@ from .base import (
     Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
     FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
     DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
-    Campaign, Contribution, Commitment, LoanCharge  # <-- Agregados Contribution y Commitment, LoanCharge
+    Campaign, Contribution, Commitment, LoanCharge
 )
 
 from .crm import (
-    Contact, Conversation, Message, Campaign as CRMCampaign, CampaignContact,
+    Contact, Conversation, Message, CRMCampaign, CampaignContact,
     ChannelConfig, CRMStats
 )
 
@@ -18,7 +18,7 @@ __all__ = [
     'Product', 'InventoryAdjustment', 'FinanceCustomer', 'SavingsAccount',
     'Loan', 'Transaction', 'Payment', 'DigitalMenu', 'MenuSection',
     'MenuItem', 'MenuView', 'MenuRating', 'Order', 'OrderItem',
-    'Campaign', 'Contribution', 'Commitment', 'LoanCharge',  # <-- Agregados
+    'Campaign', 'Contribution', 'Commitment', 'LoanCharge',
     'Contact', 'Conversation', 'Message', 'CRMCampaign', 'CampaignContact',
     'ChannelConfig', 'CRMStats'
 ]
