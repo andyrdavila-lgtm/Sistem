@@ -1,3 +1,4 @@
+# models/crm.py
 from .base import db
 from datetime import datetime
 from sqlalchemy import Text
@@ -88,9 +89,10 @@ class CRMCampaign(db.Model):
     # Relaciones
     client = db.relationship('Client', backref=db.backref('crm_campaigns', lazy=True))
     creator = db.relationship('User', foreign_keys=[created_by])
+    # La relación inversa con CampaignContact se define en esa clase
     
     def __repr__(self):
-        return f'<Campaign {self.name}>'
+        return f'<CRMCampaign {self.name}>'
 
 class CampaignContact(db.Model):
     __tablename__ = 'crm_campaign_contacts'
@@ -105,7 +107,7 @@ class CampaignContact(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     # Relaciones
-    campaign = db.relationship('Campaign', backref=db.backref('campaign_contacts', lazy=True))
+    campaign = db.relationship('CRMCampaign', backref=db.backref('campaign_contacts', lazy=True))
     contact = db.relationship('Contact', backref=db.backref('campaign_contacts', lazy=True))
     
     def __repr__(self):
@@ -148,5 +150,4 @@ class CRMStats(db.Model):
     client = db.relationship('Client', backref=db.backref('crm_stats', lazy=True))
     
     def __repr__(self):
-
         return f'<CRMStats {self.date} - Client {self.client_id}>'
