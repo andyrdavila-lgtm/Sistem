@@ -620,19 +620,17 @@ function calcularKPILocales() {
 
     appState.movimientos.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
-        const tipo = m.tipo || '';
         const fecha = m.fecha || '';
         
-        // Clasificación según tipo real
-        if (tipo === 'Ingreso') {
+        // Clasificar por signo del monto (positivo = ingreso, negativo = egreso)
+        if (monto > 0) {
             ingresos += monto;
             if (fecha.startsWith(mesActual)) {
                 ingresosMes += monto;
             }
-        } else if (tipo === 'Crédito' || tipo === 'Salida') {
-            egresos += monto;
+        } else {
+            egresos += Math.abs(monto);
         }
-        // Otros tipos (si existen) se ignoran o se pueden manejar según necesidad
     });
 
     const flujoNeto = ingresos - egresos;
@@ -656,12 +654,10 @@ function calcularIngresosEgresos() {
     appState.movimientos.forEach(m => {
         if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
         const monto = parseFloat(m.monto) || 0;
-        const tipo = m.tipo || '';
-        
-        if (tipo === 'Ingreso') {
+        if (monto > 0) {
             ingresosMes += monto;
-        } else if (tipo === 'Crédito' || tipo === 'Salida') {
-            egresosMes += monto;
+        } else {
+            egresosMes += Math.abs(monto);
         }
     });
     
@@ -1156,15 +1152,17 @@ function isValidEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+// ========== FUNCIÓN CORREGIDA: getBadgeType ==========
 function getBadgeType(estado) {
     if (!estado) return 'info';
     const estadoLower = estado.toLowerCase();
-    if (estadoLower.includes('activo') || estadoLower.includes('completado') || estadoLower.includes('día') || estadoLower.includes('pagado') || estadoLower.includes('success')) return 'success';
+    if (estadoLower.includes('activo') || estadoLower.includes('active') || estadoLower.includes('completado') || estadoLower.includes('día') || estadoLower.includes('pagado') || estadoLower.includes('success')) return 'success';
     if (estadoLower.includes('mora') || estadoLower.includes('vencido') || estadoLower.includes('error') || estadoLower.includes('cancelado')) return 'danger';
     if (estadoLower.includes('pendiente') || estadoLower.includes('proceso') || estadoLower.includes('warning')) return 'warning';
     return 'info';
 }
 
+// ========== FUNCIÓN CORREGIDA: formatearTipoMovimiento ==========
 function formatearTipoMovimiento(tipo) {
     const tipos = {
         'deposito_ahorro': 'Depósito Ahorro',
@@ -1172,7 +1170,10 @@ function formatearTipoMovimiento(tipo) {
         'pago_prestamo': 'Pago Préstamo',
         'interes': 'Interés',
         'cargo_adicional': 'Cargo Adicional',
-        'retiro_ahorro': 'Retiro Ahorro'
+        'retiro_ahorro': 'Retiro Ahorro',
+        'otros_ingresos': 'Otros Ingresos',
+        'otros_egresos': 'Otros Egresos',
+        'otro': 'Otro'
     };
     return tipos[tipo] || tipo;
 }
@@ -1764,9 +1765,6 @@ async function generarReporte() {
         mostrarNotificacion('Error al generar el reporte', 'error');
     }
 }
-
-// ========== FUNCIÓN CORREGIDA: calcularIngresosEgresos (ya incluida arriba) ==========
-// (La función ya fue definida y corregida)
 
 function calcularInteresesCobrados() {
     return appState.prestamos.reduce((sum, p) => {
