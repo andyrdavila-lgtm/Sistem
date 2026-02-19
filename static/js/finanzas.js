@@ -591,6 +591,7 @@ async function actualizarDashboard() {
         if (response.success && response.data) {
             const data = response.data;
             data.flujo_neto = local.flujo_neto;
+            data.ingresos_intereses = local.ingresos_intereses; // Asegurar que el dato local se use
             actualizarKPI(data);
         } else {
             actualizarKPI(local);
@@ -601,7 +602,7 @@ async function actualizarDashboard() {
     }
 }
 
-// ========== FUNCIÓN MEJORADA: calcularKPILocales ==========
+// ========== FUNCIÓN calcularKPILocales (actualizada con ingresos_intereses) ==========
 function calcularKPILocales() {
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     const prestamosActivos = appState.prestamos.filter(p => 
@@ -651,16 +652,16 @@ function calcularKPILocales() {
     };
 }
 
-// ========== FUNCIÓN MEJORADA: actualizarKPI ==========
+// ========== FUNCIÓN actualizarKPI (nueva versión con ingresosIntereses) ==========
 function actualizarKPI(dashboardData) {
     const elementos = {
         totalAhorros: document.getElementById('total-ahorros'),
         prestamosActivos: document.getElementById('prestamos-activos'),
         ingresosMes: document.getElementById('ingresos-mes'),
         prestamosMora: document.getElementById('prestamos-mora'),
-        ingresosIntereses: document.getElementById('ingresos-intereses'), // NUEVO
         neto: document.getElementById('neto-monto'),
         netoPorcentaje: document.getElementById('neto-porcentaje'),
+        ingresosIntereses: document.getElementById('ingresos-intereses'), // nueva tarjeta
         sidebarTotalAhorros: document.getElementById('sidebar-total-ahorros'),
         sidebarPrestamosActivos: document.getElementById('sidebar-prestamos-activos'),
         sidebarMora: document.getElementById('sidebar-mora')
@@ -671,22 +672,56 @@ function actualizarKPI(dashboardData) {
         prestamosActivos: dashboardData.prestamos_activos || 0,
         ingresosMes: dashboardData.ingresos_mes || 0,
         prestamosMora: dashboardData.prestamos_mora || 0,
-        ingresosIntereses: dashboardData.ingresos_intereses || 0,
-        flujoNeto: dashboardData.flujo_neto || 0
+        flujoNeto: dashboardData.flujo_neto || 0,
+        ingresosIntereses: dashboardData.ingresos_intereses || 0
     };
     
     if (elementos.totalAhorros) elementos.totalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.prestamosActivos) elementos.prestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.ingresosMes) elementos.ingresosMes.textContent = formatearMoneda(valores.ingresosMes);
     if (elementos.prestamosMora) elementos.prestamosMora.textContent = valores.prestamosMora;
-    if (elementos.ingresosIntereses) elementos.ingresosIntereses.textContent = formatearMoneda(valores.ingresosIntereses);
     if (elementos.neto) elementos.neto.textContent = formatearMoneda(valores.flujoNeto);
-    if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%';
+    if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%'; // puedes calcular tendencia si quieres
+    if (elementos.ingresosIntereses) elementos.ingresosIntereses.textContent = formatearMoneda(valores.ingresosIntereses);
     
-    // Sidebar
     if (elementos.sidebarTotalAhorros) elementos.sidebarTotalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.sidebarMora) elementos.sidebarMora.textContent = valores.prestamosMora;
+}
+
+function calcularIngresosEgresos() {
+    const hoy = new Date();
+    const mesActual = hoy.toISOString().substring(0, 7);
+    let ingresosMes = 0;
+    let egresosMes = 0;
+    
+    appState.movimientos.forEach(m => {
+        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
+        const monto = parseFloat(m.monto) || 0;
+        if (monto > 0) {
+            ingresosMes += monto;
+        } else {
+            egresosMes += Math.abs(monto);
+        }
+    });
+    
+    const flujoNeto = ingresosMes - egresosMes;
+    return { ingresosMes, egresosMes, flujoNeto };
+}
+
+// ========== INTERFAZ DE USUARIO ==========
+function actualizarUI() {
+    logDebug('🎯 Actualizando interfaz...');
+    aplicarActualizacionMora();
+    cargarTablaMovimientos();
+    cargarTablaAhorros();
+    cargarTablaPrestamos();
+    cargarTablaClientes();
+    const kpis = calcularKPILocales();
+    actualizarKPI(kpis);
+    actualizarTimestamp();
+    cargarProximosVencimientos();
+    logDebug('✅ UI actualizada');
 }
 
 function actualizarTimestamp() {
@@ -1129,7 +1164,6 @@ function isValidEmail(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-// ========== FUNCIÓN CORREGIDA: getBadgeType ==========
 function getBadgeType(estado) {
     if (!estado) return 'info';
     const estadoLower = estado.toLowerCase();
@@ -1139,7 +1173,6 @@ function getBadgeType(estado) {
     return 'info';
 }
 
-// ========== FUNCIÓN CORREGIDA: formatearTipoMovimiento ==========
 function formatearTipoMovimiento(tipo) {
     const tipos = {
         'deposito_ahorro': 'Depósito Ahorro',
