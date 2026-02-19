@@ -20760,144 +20760,60 @@ def finanzas_ahorros():
 @app.route('/api/finanzas/prestamos', methods=['GET'])
 @login_required
 def finanzas_prestamos():
-    """Obtener préstamos - VERSIÓN CORREGIDA Y ROBUSTA"""
     try:
         client_id = current_user.client_id
+        print(f"🔍 Buscando préstamos para client_id: {client_id}")
         
-        if not client_id:
-            return jsonify({
-                'success': True,
-                'prestamos': [],
-                'message': 'Usuario no tiene cliente asignado'
-            })
-
-        print(f"🔍 Buscando préstamos para cliente_id: {client_id}")
+        from sqlalchemy import text
+        query = text("""
+            SELECT 
+                l.id,
+                l.loan_number,
+                l.customer_id,
+                l.disbursement_date,
+                l.original_amount,
+                l.outstanding_balance,
+                l.interest_rate,           -- ← AGREGADO
+                l.tasa_mora,                -- ← AGREGADO
+                l.status,
+                l.next_due_date,
+                l.term_months,
+                COALESCE(l.cuotas_pagadas, 0) as cuotas_pagadas,
+                fc.name as customer_name
+            FROM loans l
+            LEFT JOIN finance_customers fc ON l.customer_id = fc.id
+            WHERE l.client_id = :client_id
+            ORDER BY l.disbursement_date DESC
+        """)
         
-        # Verificar si la tabla existe
-        from sqlalchemy import inspect, text
-        inspector = inspect(db.engine)
+        result = db.session.execute(query, {'client_id': client_id}).fetchall()
+        print(f"✅ Préstamos encontrados en BD: {len(result)}")
         
-        table_names = inspector.get_table_names()
-        print(f"📋 Tablas disponibles: {table_names}")
-        
-        if 'loans' not in table_names:
-            print("⚠️ Tabla loans no existe")
-            return jsonify({
-                'success': True,
-                'prestamos': [],
-                'message': 'Tabla de préstamos no configurada'
-            })
-
-        # Consulta segura con manejo de errores
-        try:
-            query = text("""
-                SELECT 
-                    l.id,
-                    l.loan_number,
-                    l.customer_id,
-                    l.disbursement_date,
-                    l.original_amount,
-                    l.outstanding_balance,
-                    l.status,
-                    l.next_due_date,
-                    l.term_months,
-                    COALESCE(l.cuotas_pagadas, 0) as cuotas_pagadas,
-                    fc.name as customer_name
-                FROM loans l
-                LEFT JOIN finance_customers fc ON l.customer_id = fc.id
-                WHERE l.client_id = :client_id
-                ORDER BY l.disbursement_date DESC
-            """)
-            
-            result = db.session.execute(query, {'client_id': client_id}).fetchall()
-            print(f"✅ Préstamos encontrados en BD: {len(result)}")
-            
-        except Exception as query_error:
-            print(f"❌ Error en consulta SQL: {str(query_error)}")
-            # Fallback a consulta básica
-            try:
-                query = text("SELECT * FROM loans WHERE client_id = :client_id")
-                result = db.session.execute(query, {'client_id': client_id}).fetchall()
-            except Exception as fallback_error:
-                print(f"❌ Error en consulta fallback: {str(fallback_error)}")
-                result = []
-
         prestamos_data = []
         for row in result:
-            try:
-                # Manejar diferentes estructuras de resultado
-                if hasattr(row, '_mapping'):
-                    row_dict = dict(row._mapping)
-                else:
-                    # Mapeo manual basado en la consulta
-                    row_dict = {
-                        'id': row[0] if len(row) > 0 else 0,
-                        'loan_number': row[1] if len(row) > 1 else f'P-{row[0]}',
-                        'customer_id': row[2] if len(row) > 2 else 0,
-                        'disbursement_date': row[3] if len(row) > 3 else None,
-                        'original_amount': row[4] if len(row) > 4 else 0,
-                        'outstanding_balance': row[5] if len(row) > 5 else 0,
-                        'status': row[6] if len(row) > 6 else 'active',
-                        'next_due_date': row[7] if len(row) > 7 else None,
-                        'term_months': row[8] if len(row) > 8 else 12,
-                        'cuotas_pagadas': row[9] if len(row) > 9 else 0,
-                        'customer_name': row[10] if len(row) > 10 else 'Cliente'
-                    }
-
-                # Manejo seguro de fechas
-                fecha_desembolso = None
-                if row_dict['disbursement_date']:
-                    if hasattr(row_dict['disbursement_date'], 'isoformat'):
-                        fecha_desembolso = row_dict['disbursement_date'].isoformat()
-                    else:
-                        fecha_desembolso = str(row_dict['disbursement_date'])
-
-                proximo_vencimiento = None
-                if row_dict['next_due_date']:
-                    if hasattr(row_dict['next_due_date'], 'isoformat'):
-                        proximo_vencimiento = row_dict['next_due_date'].isoformat()
-                    else:
-                        proximo_vencimiento = str(row_dict['next_due_date'])
-
-                prestamo_info = {
-                    'id': row_dict['id'],
-                    'prestamo': row_dict['loan_number'],
-                    'cliente': row_dict.get('customer_name', f'Cliente {row_dict["customer_id"]}'),
-                    'fechaDesembolso': fecha_desembolso,
-                    'montoOriginal': float(row_dict['original_amount']),
-                    'saldoPendiente': float(row_dict['outstanding_balance']),
-                    'cuotasPagadas': int(row_dict['cuotas_pagadas']),
-                    'term_months': int(row_dict['term_months']),
-                    'proximoVencimiento': proximo_vencimiento,
-                    'estado': row_dict['status']
-                }
-                prestamos_data.append(prestamo_info)
-                
-            except Exception as row_error:
-                print(f"❌ Error procesando fila de préstamo: {str(row_error)}")
-                continue
-
-        # Aplicar filtro de estado si se proporciona
-        estado_filter = request.args.get('estado', 'all')
-        if estado_filter != 'all':
-            prestamos_data = [p for p in prestamos_data if p['estado'].lower() == estado_filter.lower()]
-
-        print(f"✅ {len(prestamos_data)} préstamos procesados exitosamente")
+            row_dict = dict(row._mapping)
+            prestamos_data.append({
+                'id': row_dict['id'],
+                'prestamo': row_dict['loan_number'],
+                'cliente': row_dict.get('customer_name', f'Cliente {row_dict["customer_id"]}'),
+                'fechaDesembolso': row_dict['disbursement_date'].isoformat() if row_dict['disbursement_date'] else None,
+                'montoOriginal': float(row_dict['original_amount']),
+                'saldoPendiente': float(row_dict['outstanding_balance']),
+                'tasaInteres': float(row_dict['interest_rate']) if row_dict['interest_rate'] is not None else 0,
+                'tasa_mora': float(row_dict['tasa_mora']) if row_dict['tasa_mora'] is not None else 0.001333,
+                'cuotasPagadas': int(row_dict['cuotas_pagadas']),
+                'term_months': int(row_dict['term_months']),
+                'proximoVencimiento': row_dict['next_due_date'].isoformat() if row_dict['next_due_date'] else None,
+                'estado': row_dict['status']
+            })
         
-        return jsonify({
-            'success': True,
-            'prestamos': prestamos_data
-        })
+        return jsonify({'success': True, 'prestamos': prestamos_data})
         
     except Exception as e:
-        print(f"❌ Error crítico en finanzas_prestamos: {str(e)}")
+        print(f"❌ Error en finanzas_prestamos: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({
-            'success': False, 
-            'message': f'Error interno del servidor: {str(e)}',
-            'prestamos': []  # Siempre retornar array vacío en caso de error
-        }), 500
+        return jsonify({'success': False, 'message': str(e), 'prestamos': []}), 500
         
 @app.route('/api/finanzas/init-test-data', methods=['POST'])
 @login_required
@@ -25620,6 +25536,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
