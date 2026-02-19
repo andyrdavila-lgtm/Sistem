@@ -601,6 +601,7 @@ async function actualizarDashboard() {
     }
 }
 
+// ========== FUNCIÓN CORREGIDA: calcularKPILocales ==========
 function calcularKPILocales() {
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     const prestamosActivos = appState.prestamos.filter(p => 
@@ -609,35 +610,29 @@ function calcularKPILocales() {
     const prestamosMora = appState.prestamos.filter(p => 
         p.estado && p.estado.toLowerCase().includes('en mora')
     ).length;
+    
     const hoy = new Date();
     const mesActual = hoy.toISOString().substring(0, 7);
-    const ingresosMes = appState.movimientos
-        .filter(m => m.tipo === 'pago_prestamo' && m.fecha && m.fecha.startsWith(mesActual))
-        .reduce((sum, m) => sum + (m.monto || 0), 0);
-
-    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'];
-    const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro'];
-
+    
     let ingresos = 0;
     let egresos = 0;
+    let ingresosMes = 0;
 
     appState.movimientos.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
         const tipo = m.tipo || '';
-        const concepto = (m.concepto || m.descripcion || '').toLowerCase();
-        const montoAbs = Math.abs(monto);
-
-        const esDesembolsoEspecial = tipo === 'desembolso_prestamo' && 
-            concepto.includes('desembolso préstamo especial deuda papa');
-
-        if (tiposIngreso.includes(tipo)) {
-            ingresos += montoAbs;
-        } else if (tiposEgreso.includes(tipo) && !esDesembolsoEspecial) {
-            egresos += montoAbs;
-        } else if (!tiposIngreso.includes(tipo) && !tiposEgreso.includes(tipo)) {
-            if (monto >= 0) ingresos += monto;
-            else egresos += montoAbs;
+        const fecha = m.fecha || '';
+        
+        // Clasificación según tipo real
+        if (tipo === 'Ingreso') {
+            ingresos += monto;
+            if (fecha.startsWith(mesActual)) {
+                ingresosMes += monto;
+            }
+        } else if (tipo === 'Crédito' || tipo === 'Salida') {
+            egresos += monto;
         }
+        // Otros tipos (si existen) se ignoran o se pueden manejar según necesidad
     });
 
     const flujoNeto = ingresos - egresos;
@@ -649,6 +644,29 @@ function calcularKPILocales() {
         ingresos_mes: ingresosMes,
         flujo_neto: flujoNeto
     };
+}
+
+// ========== FUNCIÓN CORREGIDA: calcularIngresosEgresos ==========
+function calcularIngresosEgresos() {
+    const hoy = new Date();
+    const mesActual = hoy.toISOString().substring(0, 7);
+    let ingresosMes = 0;
+    let egresosMes = 0;
+    
+    appState.movimientos.forEach(m => {
+        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
+        const monto = parseFloat(m.monto) || 0;
+        const tipo = m.tipo || '';
+        
+        if (tipo === 'Ingreso') {
+            ingresosMes += monto;
+        } else if (tipo === 'Crédito' || tipo === 'Salida') {
+            egresosMes += monto;
+        }
+    });
+    
+    const flujoNeto = ingresosMes - egresosMes;
+    return { ingresosMes, egresosMes, flujoNeto };
 }
 
 // ========== INTERFAZ DE USUARIO ==========
@@ -1747,24 +1765,8 @@ async function generarReporte() {
     }
 }
 
-function calcularIngresosEgresos() {
-    const hoy = new Date();
-    const mesActual = hoy.toISOString().substring(0, 7);
-    let ingresosMes = 0;
-    let egresosMes = 0;
-    appState.movimientos.forEach(m => {
-        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
-        const monto = parseFloat(m.monto) || 0;
-        const tipo = m.tipo || '';
-        if (['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(tipo)) {
-            ingresosMes += Math.abs(monto);
-        } else if (['desembolso_prestamo', 'retiro_ahorro'].includes(tipo)) {
-            egresosMes += Math.abs(monto);
-        }
-    });
-    const flujoNeto = ingresosMes - egresosMes;
-    return { ingresosMes, egresosMes, flujoNeto };
-}
+// ========== FUNCIÓN CORREGIDA: calcularIngresosEgresos (ya incluida arriba) ==========
+// (La función ya fue definida y corregida)
 
 function calcularInteresesCobrados() {
     return appState.prestamos.reduce((sum, p) => {
