@@ -601,7 +601,7 @@ async function actualizarDashboard() {
     }
 }
 
-// ========== FUNCIÓN CORREGIDA: calcularKPILocales ==========
+// ========== FUNCIÓN MEJORADA: calcularKPILocales ==========
 function calcularKPILocales() {
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     const prestamosActivos = appState.prestamos.filter(p => 
@@ -617,16 +617,22 @@ function calcularKPILocales() {
     let ingresos = 0;
     let egresos = 0;
     let ingresosMes = 0;
+    let ingresosIntereses = 0;
 
     appState.movimientos.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
         const fecha = m.fecha || '';
+        const tipo = m.tipo || '';
         
-        // Clasificar por signo del monto (positivo = ingreso, negativo = egreso)
+        // Clasificar por signo (ingreso/egreso)
         if (monto > 0) {
             ingresos += monto;
             if (fecha.startsWith(mesActual)) {
                 ingresosMes += monto;
+                // Si es de tipo 'interes', sumar a intereses
+                if (tipo === 'interes') {
+                    ingresosIntereses += monto;
+                }
             }
         } else {
             egresos += Math.abs(monto);
@@ -640,63 +646,32 @@ function calcularKPILocales() {
         prestamos_activos: prestamosActivos,
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosMes,
+        ingresos_intereses: ingresosIntereses,
         flujo_neto: flujoNeto
     };
 }
 
-// ========== FUNCIÓN CORREGIDA: calcularIngresosEgresos ==========
-function calcularIngresosEgresos() {
-    const hoy = new Date();
-    const mesActual = hoy.toISOString().substring(0, 7);
-    let ingresosMes = 0;
-    let egresosMes = 0;
-    
-    appState.movimientos.forEach(m => {
-        if (!m.fecha || !m.fecha.startsWith(mesActual)) return;
-        const monto = parseFloat(m.monto) || 0;
-        if (monto > 0) {
-            ingresosMes += monto;
-        } else {
-            egresosMes += Math.abs(monto);
-        }
-    });
-    
-    const flujoNeto = ingresosMes - egresosMes;
-    return { ingresosMes, egresosMes, flujoNeto };
-}
-
-// ========== INTERFAZ DE USUARIO ==========
-function actualizarUI() {
-    logDebug('🎯 Actualizando interfaz...');
-    aplicarActualizacionMora();
-    cargarTablaMovimientos();
-    cargarTablaAhorros();
-    cargarTablaPrestamos();
-    cargarTablaClientes();
-    const kpis = calcularKPILocales();
-    actualizarKPI(kpis);
-    actualizarTimestamp();
-    cargarProximosVencimientos();
-    logDebug('✅ UI actualizada');
-}
-
+// ========== FUNCIÓN MEJORADA: actualizarKPI ==========
 function actualizarKPI(dashboardData) {
     const elementos = {
         totalAhorros: document.getElementById('total-ahorros'),
         prestamosActivos: document.getElementById('prestamos-activos'),
         ingresosMes: document.getElementById('ingresos-mes'),
         prestamosMora: document.getElementById('prestamos-mora'),
+        ingresosIntereses: document.getElementById('ingresos-intereses'), // NUEVO
         neto: document.getElementById('neto-monto'),
         netoPorcentaje: document.getElementById('neto-porcentaje'),
         sidebarTotalAhorros: document.getElementById('sidebar-total-ahorros'),
         sidebarPrestamosActivos: document.getElementById('sidebar-prestamos-activos'),
         sidebarMora: document.getElementById('sidebar-mora')
     };
+    
     const valores = {
         totalAhorros: dashboardData.total_ahorros || 0,
         prestamosActivos: dashboardData.prestamos_activos || 0,
         ingresosMes: dashboardData.ingresos_mes || 0,
         prestamosMora: dashboardData.prestamos_mora || 0,
+        ingresosIntereses: dashboardData.ingresos_intereses || 0,
         flujoNeto: dashboardData.flujo_neto || 0
     };
     
@@ -704,9 +679,11 @@ function actualizarKPI(dashboardData) {
     if (elementos.prestamosActivos) elementos.prestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.ingresosMes) elementos.ingresosMes.textContent = formatearMoneda(valores.ingresosMes);
     if (elementos.prestamosMora) elementos.prestamosMora.textContent = valores.prestamosMora;
+    if (elementos.ingresosIntereses) elementos.ingresosIntereses.textContent = formatearMoneda(valores.ingresosIntereses);
     if (elementos.neto) elementos.neto.textContent = formatearMoneda(valores.flujoNeto);
     if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%';
     
+    // Sidebar
     if (elementos.sidebarTotalAhorros) elementos.sidebarTotalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.sidebarMora) elementos.sidebarMora.textContent = valores.prestamosMora;
@@ -1837,6 +1814,7 @@ function cargarTablaCampanias() {
     }).join('');
 }
 
+// ========== FUNCIÓN CORREGIDA: mostrarCompromisos ==========
 async function mostrarCompromisos(campaniaId) {
     try {
         const response = await ApiService.get(`${API_CONFIG.endpoints.compromisosCampania}/${campaniaId}`);
@@ -1849,30 +1827,32 @@ async function mostrarCompromisos(campaniaId) {
             const titulo = document.getElementById('compromisos-campania-titulo');
             const tbody = document.getElementById('compromisos-body');
             
-            titulo.textContent = `Compromisos - ${campania.nombre}`;
+            if (titulo) titulo.textContent = `Compromisos - ${campania.nombre}`;
             
-            if (compromisosActuales.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
-            } else {
-                tbody.innerHTML = compromisosActuales.map(c => `
-                    <tr>
-                        <td>${c.cliente}</td>
-                        <td>${formatearMoneda(c.monto)}</td>
-                        <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}</span></td>
-                        <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}</td>
-                        <td>
-                            ${!c.pagado ? `
-                                <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
-                            ` : ''}
-                        </td>
-                    </tr>
-                `).join('');
+            if (tbody) {
+                if (compromisosActuales.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
+                } else {
+                    tbody.innerHTML = compromisosActuales.map(c => `
+                        <tr>
+                            <td>${c.cliente}</td>
+                            <td>${formatearMoneda(c.monto)}</td>
+                            <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}</span></td>
+                            <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}</td>
+                            <td>
+                                ${!c.pagado ? `
+                                    <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
+                                ` : ''}
+                            </td>
+                        </tr>
+                    `).join('');
+                }
             }
             
             await cargarSelectCliente('compromiso-cliente');
             document.getElementById('compromiso-campania-id').value = campaniaId;
             
-            panel.style.display = 'block';
+            if (panel) panel.style.display = 'block';
         } else {
             mostrarNotificacion('Error cargando compromisos', 'error');
         }
