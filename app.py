@@ -21383,38 +21383,40 @@ import random, time
 def finanzas_registrar_prestamo():
     try:
         data = request.get_json()
+        # Ignorar cualquier loan_number que venga del frontend (para evitar duplicados)
+        data.pop('loan_number', None)
+        
         print("📤 Datos recibidos para préstamo:", data)
 
         client_id = current_user.client_id
         user_id = current_user.id
 
-        # Validación básica
+        # Validación básica de campos requeridos
         required_fields = ['customer_id', 'original_amount', 'interest_rate', 'term_months']
         for field in required_fields:
             if field not in data:
                 return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
 
-        # Verificar cliente
+        # Verificar que el cliente existe
         customer = FinanceCustomer.query.filter_by(
             id=data['customer_id'],
             client_id=client_id
         ).first()
-
         if not customer:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
 
-        # 🔥 CORRECCIÓN CLAVE
+        # Generar número de préstamo único (formato: P-<client_id>-<secuencia>)
         loan_count = Loan.query.filter_by(client_id=client_id).count()
         loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
 
-        disbursement_date = (
-            datetime.strptime(data['disbursement_date'], '%Y-%m-%d')
-            if data.get('disbursement_date')
-            else datetime.utcnow()
-        )
+        # Procesar fecha de desembolso
+        try:
+            disbursement_date = datetime.strptime(data['disbursement_date'], '%Y-%m-%d').date()
+        except (KeyError, ValueError):
+            disbursement_date = datetime.utcnow().date()
 
+        # Frecuencia de pago
         payment_frequency = data.get('payment_frequency', 'mensual')
-
         frequency_map = {
             'diario': 1,
             'semanal': 7,
@@ -21424,23 +21426,34 @@ def finanzas_registrar_prestamo():
             'semestral': 180,
             'anual': 365
         }
+        days_to_add = frequency_map.get(payment_frequency, 30)
+        next_due_date = disbursement_date + timedelta(days=days_to_add)
 
-        next_due_date = disbursement_date + timedelta(
-            days=frequency_map.get(payment_frequency, 30)
-        )
-
+        # Montos y tasas
         original_amount = float(data['original_amount'])
-        interest_rate = float(data['interest_rate'])
+        interest_rate = float(data['interest_rate'])  # en porcentaje mensual
         term_months = int(data['term_months'])
 
+        # Calcular cuota mensual (interés compuesto)
         if interest_rate > 0:
-            monthly_rate = interest_rate / 100 / 12
-            monthly_payment = original_amount * (
-                monthly_rate * (1 + monthly_rate) ** term_months
-            ) / ((1 + monthly_rate) ** term_months - 1)
+            monthly_rate = interest_rate / 100  # tasa mensual en decimal
+            # Fórmula de cuota fija (sistema francés)
+            monthly_payment = original_amount * (monthly_rate * (1 + monthly_rate) ** term_months) / ((1 + monthly_rate) ** term_months - 1)
         else:
             monthly_payment = original_amount / term_months
 
+        # Calcular total de intereses y monto total
+        total_amount = monthly_payment * term_months
+        total_interest = total_amount - original_amount
+
+        # Tasa de mora (se espera en formato decimal diario, por ejemplo 0.001333 para 4% mensual)
+        tasa_mora = float(data.get('late_fee_rate', 0.04/30))
+        frecuencia_mora = data.get('late_fee_frequency', 'diario')
+
+        # Cargos adicionales
+        cargos_adicionales = float(data.get('additional_charges', 0))
+
+        # Crear el préstamo
         nuevo_prestamo = Loan(
             client_id=client_id,
             customer_id=data['customer_id'],
@@ -21453,30 +21466,34 @@ def finanzas_registrar_prestamo():
             disbursement_date=disbursement_date,
             next_due_date=next_due_date,
             unidad_tiempo=payment_frequency,
-            tasa_mora=float(data.get('late_fee_rate', 0)),
-            frecuencia_mora=data.get('late_fee_frequency', 'diario'),
-            cargos_adicionales=float(data.get('additional_charges', 0)),
+            tasa_mora=tasa_mora,
+            frecuencia_mora=frecuencia_mora,
+            cargos_adicionales=cargos_adicionales,
             guarantee_type=data.get('collateral', ''),
             description=data.get('description', ''),
             status='active',
-            created_by=user_id
+            created_by=user_id,
+            total_interest=total_interest,
+            total_amount=total_amount
         )
 
         db.session.add(nuevo_prestamo)
-        db.session.commit()
+        db.session.flush()  # Para obtener el ID sin commit
 
-        # ✅ MOVIMIENTO CORRECTO
+        # Registrar la transacción de desembolso
         movimiento = Transaction(
             client_id=client_id,
             customer_id=nuevo_prestamo.customer_id,
             transaction_type='desembolso_prestamo',
-            concepto=f"Desembolso préstamo {nuevo_prestamo.loan_number}",
-            monto=original_amount,
-            saldo=nuevo_prestamo.outstanding_balance,
-            fecha=datetime.utcnow(),
-            estado='completed'
+            concept=f"Desembolso préstamo {nuevo_prestamo.loan_number}",
+            amount=original_amount,
+            balance_after=original_amount,
+            transaction_date=disbursement_date,
+            status='completed',
+            related_entity_id=nuevo_prestamo.id,
+            related_entity_type='loan',
+            created_by=user_id
         )
-
         db.session.add(movimiento)
         db.session.commit()
 
@@ -21489,9 +21506,10 @@ def finanzas_registrar_prestamo():
 
     except Exception as e:
         db.session.rollback()
-        print("❌ Error:", e)
-        return jsonify({'success': False, 'message': str(e)}), 500
-
+        print("❌ Error registrando préstamo:", str(e))
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Error interno del servidor: {str(e)}'}), 500
 
 @app.route('/health', methods=['GET'])
 def health_status():
@@ -25602,6 +25620,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
