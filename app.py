@@ -21537,12 +21537,12 @@ def finanzas_prestamos_activos():
         client_id = current_user.client_id
         
         # Solo préstamos que están activos y no pagados completamente
-        prestamos = nuevo_prestamo.query.filter_by(
+        prestamos = Loan.query.filter_by(
             client_id=client_id
         ).filter(
-            nuevo_prestamo.status.in_(['Al día', 'En mora', 'active'])
+            Loan.status.in_(['Al día', 'En mora', 'active'])
         ).filter(
-            nuevo_prestamo.outstanding_balance > 0
+            Loan.outstanding_balance > 0
         ).all()
         
         prestamos_data = []
@@ -21563,7 +21563,6 @@ def finanzas_prestamos_activos():
     except Exception as e:
         print(f"Error obteniendo préstamos activos: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
-
 
 @app.route('/api/finanzas/clientes/registrar', methods=['POST'])
 @login_required
@@ -25620,6 +25619,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
