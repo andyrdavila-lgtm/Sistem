@@ -240,7 +240,7 @@ def calcular_mora_prestamo(loan_id):
 class Campaign(db.Model):
     __tablename__ = 'campaigns'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, nullable=False)  # multi‑tenant
     nombre = db.Column(db.String(200), nullable=False)
     descripcion = db.Column(db.Text)
@@ -259,7 +259,7 @@ class Campaign(db.Model):
 class Contribution(db.Model):
     __tablename__ = 'contributions'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     monto = db.Column(db.Numeric(10,2), nullable=False)
@@ -276,7 +276,7 @@ class Contribution(db.Model):
 class Commitment(db.Model):
     __tablename__ = 'commitments'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     campaign_id = db.Column(db.Integer, db.ForeignKey('campaigns.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     monto = db.Column(db.Numeric(10,2), nullable=False)
@@ -290,7 +290,7 @@ class Commitment(db.Model):
 class BusinessType(db.Model):
     __tablename__ = 'business_types'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     name = db.Column(db.String(50), nullable=False, unique=True)
     description = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -300,7 +300,7 @@ class BusinessType(db.Model):
 class Client(db.Model):
     __tablename__ = 'clients'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     business_name = db.Column(db.String(255), nullable=False)
     owner_names = db.Column(db.String(255), nullable=False)
     owner_email = db.Column(db.String(255), nullable=False)
@@ -332,7 +332,7 @@ class Client(db.Model):
 class User(db.Model):
     __tablename__ = 'users'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(128), nullable=False)
@@ -382,7 +382,7 @@ class User(db.Model):
 class Module(db.Model):
     __tablename__ = 'modules'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     name = db.Column(db.String(100), nullable=False, unique=True)
     display_name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
@@ -402,7 +402,7 @@ class Module(db.Model):
 class UserModule(db.Model):
     __tablename__ = 'user_modules'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     module_id = db.Column(db.Integer, db.ForeignKey('modules.id'), nullable=False)
     can_view = db.Column(db.Boolean, default=True)
@@ -418,7 +418,7 @@ class UserModule(db.Model):
 class ClientModuleAssignment(db.Model):
     __tablename__ = 'client_module_assignments'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     module_id = db.Column(db.Integer, db.ForeignKey('modules.id'), nullable=False)
     is_active = db.Column(db.Boolean, default=True)
@@ -435,7 +435,7 @@ class ClientModuleAssignment(db.Model):
 class ClientModule(db.Model):
     __tablename__ = 'client_modules'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     module_id = db.Column(db.Integer, db.ForeignKey('modules.id'), nullable=False)
     is_active = db.Column(db.Boolean, default=True)
@@ -451,7 +451,7 @@ class ClientModule(db.Model):
 class Subclient(db.Model):
     __tablename__ = 'subclients'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     business_name = db.Column(db.String(200), nullable=False)
     contact_name = db.Column(db.String(100))
@@ -472,7 +472,7 @@ class Subclient(db.Model):
 class FinanceCustomer(db.Model):
     __tablename__ = 'finance_customers'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(255), nullable=False)
     identification = db.Column(db.String(50), nullable=False)
@@ -547,7 +547,7 @@ class Loan(db.Model):
 class LoanCharge(db.Model):
     __tablename__ = 'loan_charges'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'), nullable=False)
     charge_type = db.Column(db.String(50), nullable=False)
     amount = db.Column(db.Numeric(15,2), nullable=False)
@@ -563,7 +563,7 @@ class LoanCharge(db.Model):
 class Transaction(db.Model):
     __tablename__ = 'transactions'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('finance_customers.id'), nullable=False)
     transaction_type = db.Column(db.String(50), nullable=False)
@@ -657,7 +657,7 @@ class Transaction(db.Model):
 class Payment(db.Model):
     __tablename__ = 'payments'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     loan_id = db.Column(db.Integer, db.ForeignKey('loans.id'), nullable=False)
     amount = db.Column(db.Numeric(15,2), nullable=False)
@@ -678,7 +678,7 @@ class Payment(db.Model):
 class ProductCategory(db.Model):
     __tablename__ = 'product_categories'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
@@ -694,7 +694,7 @@ class ProductCategory(db.Model):
 class Product(db.Model):
     __tablename__ = 'products'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
@@ -718,7 +718,7 @@ class Product(db.Model):
 class InventoryAdjustment(db.Model):
     __tablename__ = 'inventory_adjustments'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     adjustment_type = db.Column(db.String(50), nullable=False)
@@ -742,7 +742,7 @@ class InventoryAdjustment(db.Model):
 class DigitalMenu(db.Model):
     __tablename__ = 'digital_menus'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(100), nullable=False, default='Menú Principal')
     description = db.Column(db.Text)
@@ -760,7 +760,7 @@ class DigitalMenu(db.Model):
 class MenuSection(db.Model):
     __tablename__ = 'menu_sections'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     digital_menu_id = db.Column(db.Integer, db.ForeignKey('digital_menus.id'), nullable=False)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     name = db.Column(db.String(100), nullable=False)
@@ -778,7 +778,7 @@ class MenuSection(db.Model):
 class MenuItem(db.Model):
     __tablename__ = 'menu_items'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     menu_section_id = db.Column(db.Integer, db.ForeignKey('menu_sections.id'), nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
@@ -798,7 +798,7 @@ class MenuItem(db.Model):
 class MenuView(db.Model):
     __tablename__ = 'menu_views'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     digital_menu_id = db.Column(db.Integer, db.ForeignKey('digital_menus.id'), nullable=False)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     session_id = db.Column(db.String(100))
@@ -815,7 +815,7 @@ class MenuView(db.Model):
 class MenuRating(db.Model):
     __tablename__ = 'menu_ratings'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     digital_menu_id = db.Column(db.Integer, db.ForeignKey('digital_menus.id'), nullable=False)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     rating = db.Column(db.Integer, nullable=False)
@@ -831,7 +831,7 @@ class MenuRating(db.Model):
 class Order(db.Model):
     __tablename__ = 'orders'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     client_id = db.Column(db.Integer, db.ForeignKey('clients.id'), nullable=False)
     customer_name = db.Column(db.String(100), nullable=False)
     customer_phone = db.Column(db.String(20), nullable=False)
@@ -851,7 +851,7 @@ class Order(db.Model):
 class OrderItem(db.Model):
     __tablename__ = 'order_items'
     
-    id = db.Column(db.Integer, primary_key=True)
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     order_id = db.Column(db.Integer, db.ForeignKey('orders.id'), nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     product_name = db.Column(db.String(100), nullable=False)
@@ -863,6 +863,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
