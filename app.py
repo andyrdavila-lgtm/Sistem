@@ -448,6 +448,13 @@ class GeneradorClaveAcceso:
 # =============================================================================
 # CLASE SERVICIOSRI REAL CORREGIDA - SOLO PRODUCCIÓN
 # =============================================================================
+def capitalizar_texto(texto):
+    """Convierte a formato título: primera letra mayúscula de cada palabra"""
+    if not texto:
+        return ''
+    palabras = texto.split()
+    palabras_cap = [p.capitalize() for p in palabras]
+    return ' '.join(palabras_cap)
 
 class ServicioSRIReal:
     def __init__(self, ambiente='produccion'):
@@ -21105,6 +21112,8 @@ def finanzas_proximos_vencimientos():
             'vencimientos': []
         })
 
+
+
 @app.route('/api/finanzas/ahorros/depositar', methods=['POST'])
 @login_required
 def finanzas_depositar_ahorro():
@@ -21486,58 +21495,131 @@ def finanzas_prestamos_activos():
 @app.route('/api/finanzas/clientes/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_cliente():
-    """Registrar nuevo cliente financiero"""
     try:
         data = request.get_json()
-        print("Datos recibidos:", data)  # Para debug
         client_id = current_user.client_id
-        
-        # Validar campos requeridos
+
         if not data.get('nombre') or not data.get('identificacion'):
-            return jsonify({
-                'success': False, 
-                'message': 'El nombre y la identificación son campos requeridos'
-            }), 400
-        
-        # Verificar si ya existe un cliente con esa identificación
+            return jsonify({'success': False, 'message': 'Nombre e identificación requeridos'}), 400
+
+        # Capitalizar campos de texto
+        nombre = capitalizar_texto(data['nombre'])
+        direccion = capitalizar_texto(data.get('direccion', ''))
+        email = data.get('email', '').strip().lower()  # email siempre en minúsculas
+
+        # Verificar unicidad de identificación
         existing = FinanceCustomer.query.filter_by(
             identification=data['identificacion'],
             client_id=client_id
         ).first()
-        
         if existing:
-            return jsonify({
-                'success': False, 
-                'message': 'Ya existe un cliente con esta identificación'
-            }), 400
-        
-        # Crear cliente - CORREGIDO: usar los nombres correctos del modelo
+            return jsonify({'success': False, 'message': 'Ya existe un cliente con esta identificación'}), 400
+
         nuevo_cliente = FinanceCustomer(
             client_id=client_id,
-            name=data['nombre'],  # Usar 'name' no 'nombre'
+            name=nombre,
             identification=data['identificacion'],
             phone=data.get('telefono', ''),
-            email=data.get('email', ''),
-            address=data.get('direccion', ''),
+            email=email,
+            address=direccion,
             created_by=current_user.id
         )
         db.session.add(nuevo_cliente)
         db.session.commit()
-        
+
         return jsonify({
             'success': True,
             'message': 'Cliente registrado correctamente',
             'cliente_id': nuevo_cliente.id
         })
-        
     except Exception as e:
         db.session.rollback()
         print(f"Error registrando cliente: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500     
+
+@app.route('/api/finanzas/ahorros/registrar', methods=['POST'])
+@login_required
+def finanzas_registrar_ahorro():
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        user_id = current_user.id
+
+        # Validar campos requeridos
+        customer_id = data.get('customer_id')
+        monto_inicial = float(data.get('monto', 0))
+        fecha_str = data.get('fecha')
+        tipo_cuenta = data.get('tipo', 'Ahorros')
+
+        if not customer_id:
+            return jsonify({'success': False, 'message': 'Cliente requerido'}), 400
+
+        # Verificar que el cliente exista y pertenezca al mismo client_id
+        customer = FinanceCustomer.query.filter_by(id=customer_id, client_id=client_id).first()
+        if not customer:
+            return jsonify({'success': False, 'message': 'Cliente no válido'}), 404
+
+        # Generar número de cuenta único
+        import random
+        account_number = f"AH-{customer_id}-{random.randint(1000, 9999)}"
+        while SavingsAccount.query.filter_by(account_number=account_number).first():
+            account_number = f"AH-{customer_id}-{random.randint(1000, 9999)}"
+
+        # Procesar fecha de apertura
+        if fecha_str:
+            try:
+                opening_date = datetime.strptime(fecha_str, '%Y-%m-%d').date()
+            except:
+                opening_date = datetime.utcnow().date()
+        else:
+            opening_date = datetime.utcnow().date()
+
+        # Crear la cuenta
+        nueva_cuenta = SavingsAccount(
+            client_id=client_id,
+            customer_id=customer_id,
+            account_number=account_number,
+            account_type=tipo_cuenta,
+            opening_date=opening_date,
+            current_balance=monto_inicial,
+            interest_rate=0.0,
+            accumulated_interest=0.0,
+            status='active',
+            created_by=user_id
+        )
+        db.session.add(nueva_cuenta)
+        db.session.flush()  # Para obtener el ID sin commit
+
+        # Si hay monto inicial, registrar transacción de depósito
+        if monto_inicial > 0:
+            movimiento = Transaction(
+                client_id=client_id,
+                customer_id=customer_id,
+                transaction_type='deposito_ahorro',
+                concept='Apertura de cuenta',
+                amount=monto_inicial,
+                balance_after=monto_inicial,
+                transaction_date=opening_date,
+                status='completed',
+                related_entity_id=nueva_cuenta.id,
+                related_entity_type='savings',
+                created_by=user_id
+            )
+            db.session.add(movimiento)
+
+        db.session.commit()
         return jsonify({
-            'success': False, 
-            'message': f'Error al registrar cliente: {str(e)}'
-        }), 500
-        
+            'success': True,
+            'message': 'Cuenta de ahorro creada correctamente',
+            'account_number': account_number
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error registrando ahorro: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
 # Agregar estas rutas en app.py después de las rutas existentes
 
 # =============================================
@@ -25538,6 +25620,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
