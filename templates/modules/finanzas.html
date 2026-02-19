@@ -443,7 +443,7 @@
                     <button class="btn btn-secondary" onclick="generarReporte()">
                         <i class="fas fa-chart-bar"></i> Reporte
                     </button>
-                    <button class="btn btn-primary" onclick="actualizarDatos()">
+                    <button class="btn btn-primary" id="sincronizar-btn" onclick="actualizarDatos()">
                         <i class="fas fa-sync-alt"></i> Actualizar
                     </button>
                 </div>
@@ -451,7 +451,7 @@
             
             <!-- Contenido del Módulo Financiero -->
             <div class="dashboard-content">
-                <!-- Estadísticas Financieras (con nueva tarjeta de Flujo Neto) -->
+                <!-- Estadísticas Financieras (con nueva tarjeta de Flujo Neto y nueva tarjeta Ingresos por Intereses) -->
                 <div class="finance-stats">
                     <div class="finance-stat-card">
                         <div class="finance-stat-icon">
@@ -481,6 +481,17 @@
                         <div class="finance-stat-label">Ingresos del Mes</div>
                         <div class="finance-stat-trend positive">
                             <i class="fas fa-arrow-up"></i> <span id="trend-ingresos">0%</span>
+                        </div>
+                    </div>
+                    <!-- NUEVA TARJETA: INGRESOS POR INTERESES -->
+                    <div class="finance-stat-card">
+                        <div class="finance-stat-icon">
+                            <i class="fas fa-percentage"></i>
+                        </div>
+                        <div class="finance-stat-number" id="ingresos-intereses">$0</div>
+                        <div class="finance-stat-label">Ingresos por Intereses</div>
+                        <div class="finance-stat-trend positive">
+                            <i class="fas fa-arrow-up"></i> <span id="trend-intereses">0%</span>
                         </div>
                     </div>
                     <div class="finance-stat-card">
