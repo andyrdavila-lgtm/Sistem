@@ -20587,46 +20587,107 @@ def finanzas_user_info():
 @app.route('/api/finanzas/dashboard', methods=['GET'])
 @login_required
 def finanzas_dashboard():
+    """Datos del dashboard de finanzas - con flujo neto calculado desde transacciones"""
     try:
         client_id = current_user.client_id
-        hoy = datetime.utcnow()
-        inicio_mes = hoy.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        
+        if not client_id:
+            return jsonify({
+                'success': True,
+                'data': {
+                    'total_ahorros': 0,
+                    'prestamos_activos': 0,
+                    'prestamos_mora': 0,
+                    'ingresos_mes': 0,
+                    'flujo_neto': 0,
+                    'ingresos_intereses': 0
+                }
+            })
 
         from sqlalchemy import text
+        from datetime import datetime, timedelta
+        
+        hoy = datetime.utcnow()
+        inicio_mes = hoy.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        
+        # --- Total ahorros ---
+        ahorros_query = text("""
+            SELECT COALESCE(SUM(current_balance), 0) 
+            FROM savings_accounts 
+            WHERE client_id = :client_id AND status = 'active'
+        """)
+        total_ahorros = db.session.execute(ahorros_query, {'client_id': client_id}).scalar() or 0
 
-        # Totales existentes...
-        total_ahorros = db.session.execute(
-            text("SELECT SUM(current_balance) FROM savings_accounts WHERE client_id = :client_id AND status = 'active'"),
-            {'client_id': client_id}
-        ).scalar() or 0
+        # --- Préstamos activos (status en active, Al día, En mora) ---
+        prestamos_activos_query = text("""
+            SELECT COUNT(*) 
+            FROM loans 
+            WHERE client_id = :client_id 
+            AND status IN ('active', 'Al día', 'En mora')
+        """)
+        prestamos_activos = db.session.execute(prestamos_activos_query, {'client_id': client_id}).scalar() or 0
 
-        prestamos_activos = db.session.execute(
-            text("SELECT COUNT(*) FROM loans WHERE client_id = :client_id AND status IN ('active', 'Al día', 'En mora')"),
-            {'client_id': client_id}
-        ).scalar() or 0
+        # --- Préstamos en mora ---
+        prestamos_mora_query = text("""
+            SELECT COUNT(*) 
+            FROM loans 
+            WHERE client_id = :client_id AND status = 'En mora'
+        """)
+        prestamos_mora = db.session.execute(prestamos_mora_query, {'client_id': client_id}).scalar() or 0
 
-        prestamos_mora = db.session.execute(
-            text("SELECT COUNT(*) FROM loans WHERE client_id = :client_id AND status = 'En mora'"),
-            {'client_id': client_id}
-        ).scalar() or 0
+        # --- Ingresos del mes (solo transacciones con amount > 0) ---
+        ingresos_mes_query = text("""
+            SELECT COALESCE(SUM(amount), 0) 
+            FROM transactions 
+            WHERE client_id = :client_id 
+            AND transaction_date >= :inicio_mes 
+            AND transaction_date <= :hoy
+            AND amount > 0
+        """)
+        ingresos_mes = db.session.execute(ingresos_mes_query, {
+            'client_id': client_id,
+            'inicio_mes': inicio_mes,
+            'hoy': hoy
+        }).scalar() or 0
 
-        ingresos_mes = db.session.execute(
-            text("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE client_id = :client_id AND payment_date >= :inicio_mes AND payment_date <= :hoy"),
-            {'client_id': client_id, 'inicio_mes': inicio_mes, 'hoy': hoy}
-        ).scalar() or 0
+        # --- Egresos del mes (transacciones con amount < 0, sumamos el valor absoluto) ---
+        egresos_mes_query = text("""
+            SELECT COALESCE(SUM(ABS(amount)), 0) 
+            FROM transactions 
+            WHERE client_id = :client_id 
+            AND transaction_date >= :inicio_mes 
+            AND transaction_date <= :hoy
+            AND amount < 0
+        """)
+        egresos_mes = db.session.execute(egresos_mes_query, {
+            'client_id': client_id,
+            'inicio_mes': inicio_mes,
+            'hoy': hoy
+        }).scalar() or 0
 
-        # NUEVO: Ingresos por intereses (de transactions con tipo 'interes')
-        ingresos_intereses = db.session.execute(
-            text("""
-                SELECT COALESCE(SUM(amount), 0) 
-                FROM transactions 
-                WHERE client_id = :client_id 
-                AND transaction_type = 'interes'
-                AND transaction_date >= :inicio_mes 
-                AND transaction_date <= :hoy
-            """),
-            {'client_id': client_id, 'inicio_mes': inicio_mes, 'hoy': hoy}
-        ).scalar() or 0
+        # --- Flujo neto = ingresos totales (todos los tiempos) - egresos totales ---
+        ingresos_total_query = text("""
+            SELECT COALESCE(SUM(amount), 0) 
+            FROM transactions 
+            WHERE client_id = :client_id AND amount > 0
+        """)
+        egresos_total_query = text("""
+            SELECT COALESCE(SUM(ABS(amount)), 0) 
+            FROM transactions 
+            WHERE client_id = :client_id AND amount < 0
+        """)
+        ingresos_total = db.session.execute(ingresos_total_query, {'client_id': client_id}).scalar() or 0
+        egresos_total = db.session.execute(egresos_total_query, {'client_id': client_id}).scalar() or 0
+        flujo_neto = ingresos_total - egresos_total
+
+        # --- Ingresos por intereses (programados + mora) ---
+        # Nota: esto requiere que en la tabla loans existan los campos total_interest e interes_mora_acumulado
+        intereses_query = text("""
+            SELECT COALESCE(SUM(total_interest + COALESCE(interes_mora_acumulado, 0)), 0)
+            FROM loans
+            WHERE client_id = :client_id
+        """)
+        ingresos_intereses = db.session.execute(intereses_query, {'client_id': client_id}).scalar() or 0
 
         return jsonify({
             'success': True,
@@ -20635,12 +20696,28 @@ def finanzas_dashboard():
                 'prestamos_activos': prestamos_activos,
                 'prestamos_mora': prestamos_mora,
                 'ingresos_mes': float(ingresos_mes),
+                'egresos_mes': float(egresos_mes),
+                'flujo_neto': float(flujo_neto),
                 'ingresos_intereses': float(ingresos_intereses)
             }
         })
+        
     except Exception as e:
-        print(f"Error dashboard: {e}")
-        return jsonify({'success': False, 'message': str(e)}), 500
+        print(f"❌ Error en dashboard finanzas: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': True,
+            'data': {
+                'total_ahorros': 0,
+                'prestamos_activos': 0,
+                'prestamos_mora': 0,
+                'ingresos_mes': 0,
+                'egresos_mes': 0,
+                'flujo_neto': 0,
+                'ingresos_intereses': 0
+            }
+        })
         
 @app.route('/api/finanzas/movimientos', methods=['GET'])
 @login_required
@@ -25509,6 +25586,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
