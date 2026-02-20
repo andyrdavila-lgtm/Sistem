@@ -20916,10 +20916,10 @@ def finanzas_user_info():
 @app.route('/api/finanzas/dashboard', methods=['GET'])
 @login_required
 def finanzas_dashboard():
-    """Datos del dashboard de finanzas - con flujo neto calculado desde transacciones"""
+    """Datos del dashboard de finanzas - con cálculo correcto de ingresos por intereses"""
     try:
         client_id = current_user.client_id
-        
+
         if not client_id:
             return jsonify({
                 'success': True,
@@ -20935,10 +20935,10 @@ def finanzas_dashboard():
 
         from sqlalchemy import text
         from datetime import datetime, timedelta
-        
+
         hoy = datetime.utcnow()
         inicio_mes = hoy.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        
+
         # --- Total ahorros ---
         ahorros_query = text("""
             SELECT COALESCE(SUM(current_balance), 0) 
@@ -20964,7 +20964,7 @@ def finanzas_dashboard():
         """)
         prestamos_mora = db.session.execute(prestamos_mora_query, {'client_id': client_id}).scalar() or 0
 
-        # --- Ingresos del mes (solo transacciones con amount > 0) ---
+        # --- Ingresos del mes (transacciones de ingreso) ---
         ingresos_mes_query = text("""
             SELECT COALESCE(SUM(amount), 0) 
             FROM transactions 
@@ -20979,7 +20979,7 @@ def finanzas_dashboard():
             'hoy': hoy
         }).scalar() or 0
 
-        # --- Egresos del mes (transacciones con amount < 0, sumamos el valor absoluto) ---
+        # --- Egresos del mes (valor absoluto) ---
         egresos_mes_query = text("""
             SELECT COALESCE(SUM(ABS(amount)), 0) 
             FROM transactions 
@@ -20994,7 +20994,7 @@ def finanzas_dashboard():
             'hoy': hoy
         }).scalar() or 0
 
-        # --- Flujo neto = ingresos totales (todos los tiempos) - egresos totales ---
+        # --- Flujo neto total (histórico) ---
         ingresos_total_query = text("""
             SELECT COALESCE(SUM(amount), 0) 
             FROM transactions 
@@ -21009,14 +21009,24 @@ def finanzas_dashboard():
         egresos_total = db.session.execute(egresos_total_query, {'client_id': client_id}).scalar() or 0
         flujo_neto = ingresos_total - egresos_total
 
-        # --- Ingresos por intereses (programados + mora) ---
-        # Nota: esto requiere que en la tabla loans existan los campos total_interest e interes_mora_acumulado
-        intereses_query = text("""
-            SELECT COALESCE(SUM(total_interest + COALESCE(interes_mora_acumulado, 0)), 0)
-            FROM loans
-            WHERE client_id = :client_id
+        # --- Ingresos por intereses (CORREGIDO) ---
+        # Intereses de mora pagados (transacciones tipo 'interes')
+        intereses_mora_query = text("""
+            SELECT COALESCE(SUM(amount), 0)
+            FROM transactions
+            WHERE client_id = :client_id AND transaction_type = 'interes'
         """)
-        ingresos_intereses = db.session.execute(intereses_query, {'client_id': client_id}).scalar() or 0
+        intereses_mora = db.session.execute(intereses_mora_query, {'client_id': client_id}).scalar() or 0
+
+        # Intereses programados de préstamos ya pagados (se asume que fueron cobrados)
+        intereses_programados_query = text("""
+            SELECT COALESCE(SUM(total_interest), 0)
+            FROM loans
+            WHERE client_id = :client_id AND status = 'Pagado'
+        """)
+        intereses_programados = db.session.execute(intereses_programados_query, {'client_id': client_id}).scalar() or 0
+
+        ingresos_intereses = float(intereses_mora + intereses_programados)
 
         return jsonify({
             'success': True,
@@ -21027,10 +21037,10 @@ def finanzas_dashboard():
                 'ingresos_mes': float(ingresos_mes),
                 'egresos_mes': float(egresos_mes),
                 'flujo_neto': float(flujo_neto),
-                'ingresos_intereses': float(ingresos_intereses)
+                'ingresos_intereses': ingresos_intereses
             }
         })
-        
+
     except Exception as e:
         print(f"❌ Error en dashboard finanzas: {str(e)}")
         import traceback
@@ -21466,7 +21476,7 @@ def finanzas_depositar_ahorro():
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
-    """Registrar pago de préstamo (versión corregida)"""
+    """Registrar pago de préstamo (versión corregida con separación de intereses)"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para pago:", data)
@@ -21487,7 +21497,7 @@ def finanzas_registrar_pago():
 
         # Opcional: corregir automáticamente el estado si está mal
         if loan.status == 'Pagado' and loan.outstanding_balance > 0:
-            loan.status = 'Al día' 
+            loan.status = 'Al día'
 
         # Convertir monto a Decimal
         amount = Decimal(str(data['amount']))
@@ -21499,35 +21509,44 @@ def finanzas_registrar_pago():
             days_late = (today - loan.next_due_date).days
             days_late = max(0, days_late - 5)  # días de gracia
 
-        # Tasa de mora diaria (usar Decimal)
-        late_fee_rate = Decimal(str(loan.tasa_mora)) if hasattr(loan, 'tasa_mora') and loan.tasa_mora else Decimal('0.001333')
+        # Tasa de mora diaria
+        late_fee_rate = Decimal(str(loan.tasa_mora)) if loan.tasa_mora else Decimal('0.001333')
         late_interest = Decimal('0')
         if days_late > 0:
             late_interest = loan.outstanding_balance * late_fee_rate * days_late
 
-        # --- Aplicar el pago ---
-        # Primero se pagan los intereses de mora
+        # --- Registrar intereses de mora como transacción separada ---
         interest_paid = min(amount, late_interest)
         remaining = amount - interest_paid
 
-        # Luego se aplica al capital
+        if interest_paid > 0:
+            transaccion_interes = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='interes',
+                concept=f"Interés de mora - Préstamo {loan.loan_number}",
+                amount=interest_paid,
+                balance_after=loan.outstanding_balance,  # no afecta capital
+                transaction_date=data.get('fecha', today),
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=user_id
+            )
+            db.session.add(transaccion_interes)
+
+        # --- Aplicar pago a capital ---
         principal_payment = min(remaining, loan.outstanding_balance)
         loan.outstanding_balance -= principal_payment
 
-        # Registrar intereses de mora pagados (opcional)
+        # --- Actualizar intereses acumulados (si se lleva campo) ---
         if hasattr(loan, 'interes_mora_acumulado'):
             loan.interes_mora_acumulado = max(Decimal('0'), loan.interes_mora_acumulado - interest_paid)
 
         # --- Actualizar cuotas pagadas ---
-        # Solo incrementar si el pago cubre al menos una cuota completa (según monthly_payment)
         if loan.monthly_payment and loan.monthly_payment > 0:
-            # Cuotas completas en este pago
             cuotas_completas = int(principal_payment // loan.monthly_payment)
             loan.cuotas_pagadas = (loan.cuotas_pagadas or 0) + cuotas_completas
-        else:
-            # Si no hay monthly_payment (préstamos de cuota única), no incrementamos cuotas
-            # El progreso se verá por el saldo restante
-            pass
 
         # --- Actualizar fecha de último pago ---
         loan.fecha_ultimo_pago = datetime.utcnow()
@@ -21560,20 +21579,19 @@ def finanzas_registrar_pago():
         else:
             loan.status = 'Al día'
             loan.dias_mora = 0
-            # No reseteamos interes_mora_acumulado porque ya se restó lo pagado
 
-        # Guardar cambios
+        # Guardar cambios del préstamo
         db.session.add(loan)
 
-        # Crear la transacción
+        # --- Transacción principal de pago (capital) ---
         movimiento = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
             transaction_type='pago_prestamo',
             concept=f"Pago de préstamo {loan.loan_number} - {data.get('descripcion', '')}",
-            amount=amount,
+            amount=principal_payment,
             balance_after=loan.outstanding_balance,
-            transaction_date=data.get('fecha', datetime.utcnow().date()),
+            transaction_date=data.get('fecha', today),
             status='completed',
             related_entity_id=loan.id,
             related_entity_type='loan',
@@ -21586,7 +21604,8 @@ def finanzas_registrar_pago():
             'success': True,
             'message': 'Pago registrado correctamente',
             'new_balance': float(loan.outstanding_balance),
-            'payment_id': movimiento.id
+            'payment_id': movimiento.id,
+            'interest_paid': float(interest_paid)
         })
 
     except Exception as e:
@@ -25915,6 +25934,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
