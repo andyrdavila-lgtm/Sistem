@@ -1,4 +1,4 @@
-// ========== finanzas.js - VERSIÓN COMPLETA Y CORREGIDA ==========
+// ========== finanzas.js - VERSIÓN CORREGIDA ==========
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -65,13 +65,12 @@ const API_CONFIG = {
 
 // ========== CONFIGURACIÓN FINANCIERA ==========
 const CONFIG_MORA = {
-    tasaMoraDiaria: (0.04 / 30), // 4% mensual = 0.1333% diario
+    tasaMoraDiaria: (0.04 / 30),
     diasGracia: 5,
     aplicarInteresCompuesto: true,
     calcularMoraAutomatica: true
 };
 
-// Multa fija por mora prolongada (60 días o más) - solo aplica desde 2026
 const MULTA_MORA = {
     diasMinimos: 60,
     montoFijo: 10,
@@ -286,7 +285,6 @@ function transformarPrestamo(prestamo) {
             estado = 'Al día';
         }
 
-        // Si la tasa de interés es 0%, la mora también debe ser 0
         if (tasaInteres == 0) {
             tasaMoraDecimal = 0;
         }
@@ -314,8 +312,7 @@ function transformarPrestamo(prestamo) {
             garantia: prestamo.guarantee_type || prestamo.garantia || '',
             descripcion: prestamo.description || '',
             createdAt: prestamo.created_at,
-            // Para refinanciamiento
-            interes_pagado: prestamo.interes_pagado || false // debe venir del backend
+            interes_pagado: prestamo.interes_pagado || false
         };
     } catch (error) {
         console.error('❌ Error transformando préstamo:', error);
@@ -430,9 +427,7 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
-    // Si la tasa de interés del préstamo es 0, no hay mora
     if (prestamo.tasaInteres == 0) return 0;
-
     const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0
         ? prestamo.tasaMora
         : (0.04 / 30);
@@ -451,7 +446,6 @@ function calcularInteresMora(prestamo) {
 }
 
 function calcularMultaMora(prestamo) {
-    // Solo aplica si la fecha de desembolso es >= 2026-01-01
     if (prestamo.fechaDesembolso && prestamo.fechaDesembolso >= MULTA_MORA.fechaInicioAplicacion) {
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
         if (diasMora >= MULTA_MORA.diasMinimos) {
@@ -611,11 +605,9 @@ async function actualizarDashboard() {
 
         if (response.success && response.data) {
             const data = response.data;
-            // Sobrescribir con los valores filtrados (ingresos, flujo, intereses)
             data.flujo_neto = local.flujo_neto;
             data.ingresos_intereses = local.ingresos_intereses;
             data.ingresos_mes = local.ingresos_mes;
-            // Mantener los valores actuales de ahorros y préstamos (sin filtrar)
             data.total_ahorros = local.total_ahorros;
             data.prestamos_activos = local.prestamos_activos;
             data.prestamos_mora = local.prestamos_mora;
@@ -629,7 +621,7 @@ async function actualizarDashboard() {
     }
 }
 
-// ========== FUNCIÓN calcularKPILocales con filtros ==========
+// ========== FUNCIÓN calcularKPILocales con filtros (CORREGIDA) ==========
 function calcularKPILocales(filtros = null) {
     // Valores actuales (sin filtrar)
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
@@ -640,23 +632,20 @@ function calcularKPILocales(filtros = null) {
         p.estado && p.estado.toLowerCase().includes('en mora')
     ).length;
 
-    // Definir tipos de ingreso y egreso
-    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos'];
+    // Definir tipos de ingreso y egreso (agregado 'ajuste_contable' como ingreso)
+    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos', 'ajuste_contable'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
 
-    // Si no hay filtros de fecha, usar mes actual
     let fechaInicio = filtros?.fechaInicio;
     let fechaFin = filtros?.fechaFin;
     const tipoFiltro = filtros?.tipo;
     const estadoFiltro = filtros?.estado;
 
-    if (!fechaInicio && !fechaFin) {
-        const hoy = new Date();
-        const mesActual = hoy.toISOString().substring(0, 7);
-        fechaInicio = `${mesActual}-01`;
-        const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split('T')[0];
-        fechaFin = ultimoDia;
-    }
+    // Si no hay filtros de fecha, usar todo el histórico (en lugar del mes actual)
+    // Así el flujo neto mostrado será el total histórico cuando no hay filtros.
+    // Si se desea un comportamiento diferente, se puede ajustar.
+    // Por ahora, si no hay fechas, no aplicamos filtro de fecha.
+    let usarFechas = !!(fechaInicio && fechaFin);
 
     let ingresosPeriodo = 0;
     let egresosPeriodo = 0;
@@ -664,8 +653,10 @@ function calcularKPILocales(filtros = null) {
 
     // Filtrar movimientos
     const movimientosFiltrados = appState.movimientos.filter(m => {
-        if (fechaInicio && m.fecha < fechaInicio) return false;
-        if (fechaFin && m.fecha > fechaFin) return false;
+        if (usarFechas) {
+            if (fechaInicio && m.fecha < fechaInicio) return false;
+            if (fechaFin && m.fecha > fechaFin) return false;
+        }
         if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
         if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
         return true;
@@ -691,6 +682,16 @@ function calcularKPILocales(filtros = null) {
     });
 
     const flujoNetoPeriodo = ingresosPeriodo - egresosPeriodo;
+
+    // Log para depuración (opcional)
+    logDebug('📊 Cálculo KPI:', {
+        filtros,
+        movimientosFiltrados: movimientosFiltrados.length,
+        ingresosPeriodo,
+        egresosPeriodo,
+        flujoNetoPeriodo,
+        ingresosInteresesPeriodo
+    });
 
     return {
         total_ahorros: totalAhorros,
@@ -1236,6 +1237,7 @@ function formatearTipoMovimiento(tipo) {
         'retiro_ahorro': 'Retiro Ahorro',
         'otros_ingresos': 'Otros Ingresos',
         'otros_egresos': 'Otros Egresos',
+        'ajuste_contable': 'Ajuste Contable',
         'otro': 'Otro'
     };
     return tipos[tipo] || tipo;
@@ -1391,7 +1393,7 @@ function aplicarFiltros() {
     };
     cargarTablaMovimientos();
     actualizarIndicadorFiltros();
-    actualizarDashboard(); // Actualizar KPI con filtros
+    actualizarDashboard();
 }
 
 function limpiarFiltros() {
@@ -1562,7 +1564,6 @@ function verHistorialAhorro(id) {
         return;
     }
 
-    // Filtrar movimientos relacionados con esta cuenta
     const movimientosAhorro = appState.movimientos.filter(m =>
         (m.related_entity_id && m.related_entity_id == id && m.related_entity_type === 'savings') ||
         (m.cliente === ahorro.cliente && (m.tipo === 'deposito_ahorro' || m.tipo === 'retiro_ahorro' || m.tipo === 'interes'))
@@ -1615,7 +1616,6 @@ async function abrirRefinanciamiento(loanId) {
         return;
     }
 
-    // Verificar si los intereses están pagados (necesita propiedad del backend)
     const interesPagado = prestamo.interes_pagado || false;
 
     const modal = document.getElementById('refinanciarModal');
@@ -1663,7 +1663,6 @@ async function pagarInteresesRefinanciamiento() {
         if (response.success) {
             mostrarNotificacion('Intereses pagados correctamente', 'success');
             await cargarPrestamos();
-            // Avanzar al paso 2
             document.getElementById('refinanciar-step1').style.display = 'none';
             document.getElementById('refinanciar-step2').style.display = 'block';
             document.getElementById('refinanciar-confirmar').style.display = 'inline-block';
@@ -1908,7 +1907,7 @@ async function generarReporte() {
 
         // 2. Hoja de ingresos
         const ingresos = appState.movimientos.filter(m =>
-            ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional'].includes(m.tipo)
+            ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos', 'ajuste_contable'].includes(m.tipo)
         ).map(m => ({
             Fecha: formatearFecha(m.fecha),
             Cliente: m.cliente || '',
@@ -1921,7 +1920,7 @@ async function generarReporte() {
 
         // 3. Hoja de egresos
         const egresos = appState.movimientos.filter(m =>
-            ['desembolso_prestamo', 'retiro_ahorro'].includes(m.tipo)
+            ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'].includes(m.tipo)
         ).map(m => ({
             Fecha: formatearFecha(m.fecha),
             Cliente: m.cliente || '',
@@ -2423,6 +2422,6 @@ window.abrirRefinanciamiento = abrirRefinanciamiento;
 window.pagarInteresesRefinanciamiento = pagarInteresesRefinanciamiento;
 window.confirmarRefinanciamiento = confirmarRefinanciamiento;
 window.cerrarRefinanciamiento = cerrarRefinanciamiento;
-window.actualizarUI = actualizarUI;  // ← Exportación clave para evitar el error
+window.actualizarUI = actualizarUI;
 
 logDebug('✅ finanzas.js cargado correctamente');
