@@ -20542,6 +20542,335 @@ def calcular_mora_automatica():
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
 
+@app.route('/api/finanzas/prestamos/pagar-intereses', methods=['POST'])
+@login_required
+def pagar_intereses_prestamo():
+    """Pagar solo los intereses pendientes de un préstamo (para refinanciamiento)"""
+    try:
+        data = request.get_json()
+        loan_id = data.get('loan_id')
+        monto_pagado = data.get('amount')  # opcional, si se quiere especificar monto
+
+        if not loan_id:
+            return jsonify({'success': False, 'message': 'Se requiere loan_id'}), 400
+
+        client_id = current_user.client_id
+        loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
+        if not loan:
+            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
+
+        # Calcular intereses pendientes (programados + mora)
+        from datetime import date
+        today = date.today()
+
+        # Intereses programados totales (originalmente calculados)
+        total_interest_programado = loan.total_interest or 0
+
+        # Intereses ya pagados (suma de transacciones de tipo 'interes' para este préstamo)
+        interes_pagado = db.session.execute(
+            text("SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE client_id = :client_id AND related_entity_id = :loan_id AND related_entity_type = 'loan' AND transaction_type = 'interes'"),
+            {'client_id': client_id, 'loan_id': loan_id}
+        ).scalar() or 0
+
+        # Intereses de mora acumulados (del campo del préstamo o calcular)
+        interes_mora = loan.interes_mora_acumulado or 0
+
+        interes_total_pendiente = total_interest_programado - interes_pagado + interes_mora
+
+        if interes_total_pendiente <= 0:
+            return jsonify({'success': False, 'message': 'No hay intereses pendientes'}), 400
+
+        # Si no se especifica monto, se paga todo
+        if monto_pagado is None:
+            monto_pagado = interes_total_pendiente
+        else:
+            monto_pagado = Decimal(str(monto_pagado))
+            if monto_pagado > interes_total_pendiente:
+                return jsonify({'success': False, 'message': 'El monto excede los intereses pendientes'}), 400
+
+        # Registrar transacción de pago de intereses
+        movimiento = Transaction(
+            client_id=client_id,
+            customer_id=loan.customer_id,
+            transaction_type='interes',
+            concept=f"Pago de intereses para refinanciamiento - Préstamo {loan.loan_number}",
+            amount=monto_pagado,
+            balance_after=loan.outstanding_balance,  # el capital no cambia
+            transaction_date=today,
+            status='completed',
+            related_entity_id=loan.id,
+            related_entity_type='loan',
+            created_by=current_user.id
+        )
+        db.session.add(movimiento)
+
+        # Actualizar el campo de intereses pagados si existe en el modelo (opcional)
+        # Podrías tener un campo 'interes_pagado' en Loan, o simplemente confiar en las transacciones.
+        # Si decides mantener un campo, actualízalo aquí.
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': 'Intereses pagados correctamente',
+            'monto_pagado': float(monto_pagado)
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error pagando intereses: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/finanzas/prestamos/refinanciar', methods=['POST'])
+@login_required
+def refinanciar_prestamo():
+    """Refinanciar un préstamo existente: crea uno nuevo y marca el original como refinanciado"""
+    try:
+        data = request.get_json()
+        loan_id = data.get('loan_id')
+        new_amount = data.get('new_amount')
+        new_interest_rate = data.get('new_interest_rate')
+        new_term_months = data.get('new_term_months')
+        new_payment_frequency = data.get('new_payment_frequency', 'mensual')
+        new_disbursement_date = data.get('new_disbursement_date')
+        additional_charges = data.get('additional_charges', 0)
+        collateral = data.get('collateral', '')
+        description = data.get('description', '')
+
+        if not all([loan_id, new_amount, new_interest_rate, new_term_months]):
+            return jsonify({'success': False, 'message': 'Faltan campos requeridos'}), 400
+
+        client_id = current_user.client_id
+        user_id = current_user.id
+
+        # Buscar préstamo original
+        original_loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
+        if not original_loan:
+            return jsonify({'success': False, 'message': 'Préstamo original no encontrado'}), 404
+
+        # Verificar que los intereses estén pagados (opcional, el frontend ya lo controla)
+        # Aquí podrías agregar una validación adicional consultando transacciones
+
+        # Generar número de préstamo único
+        loan_count = Loan.query.filter_by(client_id=client_id).count()
+        new_loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
+
+        # Procesar fecha de desembolso
+        try:
+            disbursement_date = datetime.strptime(new_disbursement_date, '%Y-%m-%d').date()
+        except (KeyError, ValueError, TypeError):
+            disbursement_date = datetime.utcnow().date()
+
+        # Calcular cuota mensual (sistema francés)
+        amount = Decimal(str(new_amount))
+        rate = Decimal(str(new_interest_rate)) / 100  # tasa mensual en decimal
+        term = int(new_term_months)
+
+        if rate > 0:
+            monthly_payment = amount * (rate * (1 + rate) ** term) / ((1 + rate) ** term - 1)
+        else:
+            monthly_payment = amount / term
+
+        total_amount = monthly_payment * term
+        total_interest = total_amount - amount
+
+        # Calcular próxima fecha de vencimiento
+        frequency_map = {
+            'diario': 1,
+            'semanal': 7,
+            'mensual': 30,
+            'bimestral': 60,
+            'trimestral': 90,
+            'semestral': 180,
+            'anual': 365
+        }
+        days_to_add = frequency_map.get(new_payment_frequency, 30)
+        next_due_date = disbursement_date + timedelta(days=days_to_add)
+
+        # Crear nuevo préstamo
+        new_loan = Loan(
+            client_id=client_id,
+            customer_id=original_loan.customer_id,
+            loan_number=new_loan_number,
+            original_amount=amount,
+            outstanding_balance=amount,
+            interest_rate=Decimal(str(new_interest_rate)),
+            term_months=term,
+            disbursement_date=disbursement_date,
+            guarantee_type=collateral,
+            next_due_date=next_due_date,
+            cuotas_pagadas=0,
+            status='active',
+            description=description,
+            monthly_payment=monthly_payment,
+            total_interest=total_interest,
+            total_amount=total_amount,
+            tasa_mora=original_loan.tasa_mora,  # mantener misma tasa de mora o permitir cambiarla
+            cargos_adicionales=Decimal(str(additional_charges)),
+            unidad_tiempo=new_payment_frequency,
+            frecuencia_mora=original_loan.frecuencia_mora,
+            created_by=user_id
+        )
+        db.session.add(new_loan)
+        db.session.flush()  # obtener ID
+
+        # Marcar préstamo original como refinanciado (podrías agregar un campo 'refinanciado_a')
+        original_loan.status = 'refinanciado'
+        original_loan.refinanciado_a = new_loan.id  # necesitas agregar este campo al modelo
+
+        # Registrar desembolso del nuevo préstamo como transacción
+        movimiento = Transaction(
+            client_id=client_id,
+            customer_id=original_loan.customer_id,
+            transaction_type='desembolso_prestamo',
+            concept=f"Refinanciamiento - Nuevo préstamo {new_loan_number}",
+            amount=amount,
+            balance_after=amount,
+            transaction_date=disbursement_date,
+            status='completed',
+            related_entity_id=new_loan.id,
+            related_entity_type='loan',
+            created_by=user_id
+        )
+        db.session.add(movimiento)
+
+        # Si hay cargos adicionales, registrarlos como transacción separada (tipo 'cargo_adicional')
+        if additional_charges > 0:
+            cargo = Transaction(
+                client_id=client_id,
+                customer_id=original_loan.customer_id,
+                transaction_type='cargo_adicional',
+                concept=f"Cargos por refinanciamiento - Préstamo {new_loan_number}",
+                amount=Decimal(str(additional_charges)),
+                balance_after=amount,  # podría no afectar el saldo del préstamo, es un gasto aparte
+                transaction_date=disbursement_date,
+                status='completed',
+                related_entity_id=new_loan.id,
+                related_entity_type='loan',
+                created_by=user_id
+            )
+            db.session.add(cargo)
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': 'Préstamo refinanciado correctamente',
+            'new_loan_id': new_loan.id,
+            'new_loan_number': new_loan_number
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error refinanciando préstamo: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/finanzas/ahorros/<int:ahorro_id>/movimientos', methods=['GET'])
+@login_required
+def historial_ahorro(ahorro_id):
+    """Obtener el historial de movimientos de una cuenta de ahorro"""
+    try:
+        client_id = current_user.client_id
+
+        # Verificar que la cuenta pertenezca al cliente
+        cuenta = SavingsAccount.query.filter_by(id=ahorro_id, client_id=client_id).first()
+        if not cuenta:
+            return jsonify({'success': False, 'message': 'Cuenta no encontrada'}), 404
+
+        # Obtener transacciones relacionadas con esta cuenta (por related_entity_id)
+        movimientos = Transaction.query.filter_by(
+            client_id=client_id,
+            related_entity_id=ahorro_id,
+            related_entity_type='savings'
+        ).order_by(Transaction.transaction_date.desc()).all()
+
+        movimientos_data = []
+        for mov in movimientos:
+            movimientos_data.append({
+                'id': mov.id,
+                'fecha': mov.transaction_date.isoformat(),
+                'tipo': mov.transaction_type,
+                'concepto': mov.concept,
+                'monto': float(mov.amount),
+                'saldo': float(mov.balance_after) if mov.balance_after else 0,
+                'estado': mov.status
+            })
+
+        return jsonify({
+            'success': True,
+            'ahorro_id': ahorro_id,
+            'cuenta': cuenta.account_number,
+            'cliente': cuenta.customer.name if cuenta.customer else '',
+            'movimientos': movimientos_data
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo historial de ahorro: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/finanzas/prestamos/<int:loan_id>', methods=['GET'])
+@login_required
+def detalle_prestamo(loan_id):
+    """Obtener información detallada de un préstamo, incluyendo intereses y multas calculados al momento"""
+    try:
+        client_id = current_user.client_id
+        loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
+        if not loan:
+            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
+
+        # Calcular valores actualizados
+        from datetime import date
+        today = date.today()
+        dias_mora = 0
+        interes_mora = 0
+        multa = 0
+
+        if loan.next_due_date and loan.next_due_date < today and loan.outstanding_balance > 0:
+            dias_mora = (today - loan.next_due_date).days
+            # Aplicar días de gracia si corresponde (ej. 5 días)
+            dias_mora = max(0, dias_mora - 5)
+            # Tasa de mora diaria
+            tasa_mora_diaria = float(loan.tasa_mora) if loan.tasa_mora else 0.001333
+            if loan.interest_rate > 0:  # solo si hay intereses
+                interes_mora = float(loan.outstanding_balance) * tasa_mora_diaria * dias_mora
+            # Multa por mora prolongada (ej. 60+ días)
+            if dias_mora >= 60 and loan.disbursement_date >= date(2026, 1, 1):
+                multa = 10.0
+
+        # Obtener nombre del cliente
+        customer_name = loan.customer.name if loan.customer else ''
+
+        return jsonify({
+            'success': True,
+            'prestamo': {
+                'id': loan.id,
+                'loan_number': loan.loan_number,
+                'cliente': customer_name,
+                'fecha_desembolso': loan.disbursement_date.isoformat() if loan.disbursement_date else None,
+                'monto_original': float(loan.original_amount),
+                'saldo_pendiente': float(loan.outstanding_balance),
+                'tasa_interes': float(loan.interest_rate),
+                'plazo_total': loan.term_months,
+                'cuotas_pagadas': loan.cuotas_pagadas,
+                'proximo_vencimiento': loan.next_due_date.isoformat() if loan.next_due_date else None,
+                'fecha_ultimo_pago': loan.fecha_ultimo_pago.isoformat() if loan.fecha_ultimo_pago else None,
+                'estado': loan.status,
+                'dias_mora': dias_mora,
+                'interes_mora': interes_mora,
+                'multa': multa,
+                'total_a_pagar': float(loan.outstanding_balance) + interes_mora + multa,
+                'tasa_mora_diaria': float(loan.tasa_mora) if loan.tasa_mora else 0,
+                'garantia': loan.guarantee_type,
+                'descripcion': loan.description
+            }
+        })
+
+    except Exception as e:
+        print(f"❌ Error obteniendo detalle de préstamo: {str(e)}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
 @app.route('/api/finanzas/prestamos/<int:loan_id>/calcular-mora', methods=['POST'])
 @login_required
 def calcular_mora_prestamo(loan_id):
@@ -25586,6 +25915,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
