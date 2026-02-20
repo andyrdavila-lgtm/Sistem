@@ -1,3 +1,4 @@
+// ========== finanzas.js - VERSIÓN COMPLETA CON TODAS LAS FUNCIONALIDADES ==========
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -57,7 +58,9 @@ const API_CONFIG = {
         marcarCompromisoPagado: '/api/campanias/compromisos/pagar',
         // Refinanciamiento
         refinanciarPrestamo: '/api/finanzas/prestamos/refinanciar',
-        pagarIntereses: '/api/finanzas/prestamos/pagar-intereses'
+        pagarIntereses: '/api/finanzas/prestamos/pagar-intereses',
+        // Historial de ahorro
+        historialAhorro: '/api/finanzas/ahorros'
     }
 };
 
@@ -71,9 +74,9 @@ const CONFIG_MORA = {
 
 // Multa fija por mora prolongada (60 días o más) - solo aplica desde 2026
 const MULTA_MORA = {
-    diasMinimos: 60,        // a partir de 60 días
-    montoFijo: 10,          // $10 de multa
-    fechaInicioAplicacion: '2026-01-01' // solo aplica a préstamos con fecha >= esta fecha
+    diasMinimos: 60,
+    montoFijo: 10,
+    fechaInicioAplicacion: '2026-01-01' // solo préstamos con fecha >= esta fecha
 };
 
 const UNIDADES_TIEMPO = {
@@ -85,6 +88,13 @@ const UNIDADES_TIEMPO = {
     semestral: { label: 'Semestral', dias: 180, meses: 6 },
     anual: { label: 'Anual', dias: 365, meses: 12 }
 };
+
+// ========== VARIABLES GLOBALES PARA REFINANCIAMIENTO ==========
+let refinanciamientoLoanId = null;
+
+// ========== VARIABLES PARA CAMPAÑAS ==========
+let campañas = [];
+let compromisosActuales = [];
 
 // ========== FUNCIONES DE UTILIDAD ==========
 function logDebug(mensaje, datos = null) {
@@ -124,7 +134,6 @@ function formatearMoneda(monto) {
     }).format(monto || 0);
 }
 
-// ========== NORMALIZACIÓN DE FECHAS ==========
 function normalizarFecha(fechaStr) {
     if (!fechaStr) return '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return fechaStr;
@@ -136,6 +145,34 @@ function normalizarFecha(fechaStr) {
         }
     }
     return fechaStr;
+}
+
+function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function getBadgeType(estado) {
+    if (!estado) return 'info';
+    const estadoLower = estado.toLowerCase();
+    if (estadoLower.includes('activo') || estadoLower.includes('active') || estadoLower.includes('completado') || estadoLower.includes('día') || estadoLower.includes('pagado') || estadoLower.includes('success')) return 'success';
+    if (estadoLower.includes('mora') || estadoLower.includes('vencido') || estadoLower.includes('error') || estadoLower.includes('cancelado')) return 'danger';
+    if (estadoLower.includes('pendiente') || estadoLower.includes('proceso') || estadoLower.includes('warning')) return 'warning';
+    return 'info';
+}
+
+function formatearTipoMovimiento(tipo) {
+    const tipos = {
+        'deposito_ahorro': 'Depósito Ahorro',
+        'desembolso_prestamo': 'Desembolso Préstamo',
+        'pago_prestamo': 'Pago Préstamo',
+        'interes': 'Interés',
+        'cargo_adicional': 'Cargo Adicional',
+        'retiro_ahorro': 'Retiro Ahorro',
+        'otros_ingresos': 'Otros Ingresos',
+        'otros_egresos': 'Otros Egresos',
+        'otro': 'Otro'
+    };
+    return tipos[tipo] || tipo;
 }
 
 // ========== SERVICIO API ==========
@@ -302,7 +339,8 @@ function transformarPrestamo(prestamo) {
             garantia: prestamo.guarantee_type || prestamo.garantia || '',
             descripcion: prestamo.description || '',
             createdAt: prestamo.created_at,
-            interes_pagado: prestamo.interes_pagado || false  // Campo necesario para refinanciamiento
+            // Campos para refinanciamiento (deben venir del backend)
+            interes_pagado: prestamo.interes_pagado || false
         };
     } catch (error) {
         console.error('❌ Error transformando préstamo:', error);
@@ -418,7 +456,6 @@ function calcularDiasMora(fechaVencimiento) {
 }
 
 function calcularInteresMora(prestamo) {
-    // Si la tasa de interés del préstamo es 0, no hay mora
     if (prestamo.tasaInteres == 0) return 0;
     
     const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0 
@@ -438,9 +475,8 @@ function calcularInteresMora(prestamo) {
     return interesAcumulado;
 }
 
-// ========== FUNCIÓN MODIFICADA: calcularMultaMora (solo aplica desde 2026) ==========
 function calcularMultaMora(prestamo) {
-    // Verificar si el préstamo tiene fecha de desembolso y si es posterior a la fecha de inicio de la multa
+    // Solo aplica si la fecha de desembolso es >= 2026-01-01
     if (prestamo.fechaDesembolso && prestamo.fechaDesembolso >= MULTA_MORA.fechaInicioAplicacion) {
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
         if (diasMora >= MULTA_MORA.diasMinimos) {
@@ -596,16 +632,14 @@ async function cargarMovimientos() {
 async function actualizarDashboard() {
     try {
         const response = await ApiService.get(API_CONFIG.endpoints.dashboard);
-        // Calcular KPIs locales con los filtros actuales
         const local = calcularKPILocales(appState.filtros);
 
         if (response.success && response.data) {
             const data = response.data;
-            // Sobrescribir con los valores filtrados
+            // Sobrescribir con valores filtrados
             data.flujo_neto = local.flujo_neto;
             data.ingresos_intereses = local.ingresos_intereses;
             data.ingresos_mes = local.ingresos_mes;
-            // Mantener los valores actuales de ahorros y préstamos
             data.total_ahorros = local.total_ahorros;
             data.prestamos_activos = local.prestamos_activos;
             data.prestamos_mora = local.prestamos_mora;
@@ -619,9 +653,8 @@ async function actualizarDashboard() {
     }
 }
 
-// ========== FUNCIÓN calcularKPILocales (modificada para aceptar filtros) ==========
+// ========== NUEVA FUNCIÓN calcularKPILocales (con filtros y clasificación por tipo) ==========
 function calcularKPILocales(filtros = null) {
-    // Valores actuales (sin filtrar)
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     const prestamosActivos = appState.prestamos.filter(p => 
         p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora'))
@@ -630,17 +663,19 @@ function calcularKPILocales(filtros = null) {
         p.estado && p.estado.toLowerCase().includes('en mora')
     ).length;
 
-    // Si no hay filtros, usar mes actual como rango por defecto
+    // Definir tipos de ingreso y egreso
+    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos'];
+    const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
+
     let fechaInicio = filtros?.fechaInicio;
     let fechaFin = filtros?.fechaFin;
-    const tipo = filtros?.tipo;
-    const estado = filtros?.estado;
+    const tipoFiltro = filtros?.tipo;
+    const estadoFiltro = filtros?.estado;
 
     if (!fechaInicio && !fechaFin) {
         const hoy = new Date();
         const mesActual = hoy.toISOString().substring(0, 7);
         fechaInicio = `${mesActual}-01`;
-        // Último día del mes
         const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).toISOString().split('T')[0];
         fechaFin = ultimoDia;
     }
@@ -649,27 +684,30 @@ function calcularKPILocales(filtros = null) {
     let egresosPeriodo = 0;
     let ingresosInteresesPeriodo = 0;
 
-    // Filtrar movimientos por fecha, tipo y estado
     const movimientosFiltrados = appState.movimientos.filter(m => {
-        // Filtro de fecha
         if (fechaInicio && m.fecha < fechaInicio) return false;
         if (fechaFin && m.fecha > fechaFin) return false;
-        // Filtro de tipo
-        if (tipo && !m.tipo.toLowerCase().includes(tipo.toLowerCase())) return false;
-        // Filtro de estado
-        if (estado && !m.estado?.toLowerCase().includes(estado.toLowerCase())) return false;
+        if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
+        if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
         return true;
     });
 
     movimientosFiltrados.forEach(m => {
-        const monto = parseFloat(m.monto) || 0;
-        if (monto > 0) {
+        const monto = Math.abs(parseFloat(m.monto) || 0);
+        const tipo = m.tipo;
+
+        if (tiposIngreso.includes(tipo)) {
             ingresosPeriodo += monto;
-            if (m.tipo === 'interes') {
+            if (tipo === 'interes') {
                 ingresosInteresesPeriodo += monto;
             }
+        } else if (tiposEgreso.includes(tipo)) {
+            egresosPeriodo += monto;
         } else {
-            egresosPeriodo += Math.abs(monto);
+            // Fallback: usar signo del monto original
+            const montoOriginal = parseFloat(m.monto) || 0;
+            if (montoOriginal > 0) ingresosPeriodo += montoOriginal;
+            else egresosPeriodo += Math.abs(montoOriginal);
         }
     });
 
@@ -679,7 +717,7 @@ function calcularKPILocales(filtros = null) {
         total_ahorros: totalAhorros,
         prestamos_activos: prestamosActivos,
         prestamos_mora: prestamosMora,
-        ingresos_mes: ingresosPeriodo,           // Ingresos del período filtrado
+        ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
         flujo_neto: flujoNetoPeriodo
     };
@@ -740,21 +778,6 @@ function calcularIngresosEgresos() {
     
     const flujoNeto = ingresosMes - egresosMes;
     return { ingresosMes, egresosMes, flujoNeto };
-}
-
-// ========== INTERFAZ DE USUARIO ==========
-function actualizarUI() {
-    logDebug('🎯 Actualizando interfaz...');
-    aplicarActualizacionMora();
-    cargarTablaMovimientos();
-    cargarTablaAhorros();
-    cargarTablaPrestamos();
-    cargarTablaClientes();
-    const kpis = calcularKPILocales(appState.filtros);
-    actualizarKPI(kpis);
-    actualizarTimestamp();
-    cargarProximosVencimientos();
-    logDebug('✅ UI actualizada');
 }
 
 function actualizarTimestamp() {
@@ -822,7 +845,7 @@ function cargarTablaAhorros() {
             <td><span class="badge badge-${estadoClass}">${estado}</span></td>
             <td>
                 <div class="action-btn-group">
-                    <!-- Botón Ver detalle ahora abre el historial -->
+                    <!-- Botón Ver historial -->
                     <button class="action-btn" onclick="verHistorialAhorro(${ahorro.id})" title="Ver historial"><i class="fas fa-history"></i></button>
                     ${(estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo') && saldo > 0 ? `
                     <button class="action-btn success" onclick="abrirDepositoAhorro(${ahorro.id})" title="Depositar"><i class="fas fa-plus-circle"></i></button>
@@ -833,60 +856,6 @@ function cargarTablaAhorros() {
         </tr>
         `;
     }).join('');
-}
-
-// ========== NUEVA FUNCIÓN: verHistorialAhorro ==========
-function verHistorialAhorro(id) {
-    const ahorro = appState.ahorros.find(a => a.id == id);
-    if (!ahorro) {
-        mostrarNotificacion('Cuenta no encontrada', 'error');
-        return;
-    }
-
-    // Filtrar movimientos relacionados con esta cuenta
-    // Suponiendo que los movimientos tienen un campo 'ahorro_id' o se pueden filtrar por cliente y tipo
-    const movimientosAhorro = appState.movimientos.filter(m => 
-        (m.ahorro_id && m.ahorro_id == id) || 
-        (m.cliente === ahorro.cliente && (m.tipo === 'deposito_ahorro' || m.tipo === 'retiro_ahorro' || m.tipo === 'interes'))
-    );
-
-    // Ordenar por fecha descendente
-    movimientosAhorro.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
-
-    // Mostrar en un modal
-    const modal = document.getElementById('historialAhorroModal');
-    if (!modal) {
-        mostrarNotificacion('No se encontró el modal de historial', 'error');
-        return;
-    }
-
-    const titulo = document.getElementById('historial-ahorro-titulo');
-    if (titulo) titulo.textContent = `Historial de ${ahorro.cuenta} - ${ahorro.cliente}`;
-
-    const tbody = document.getElementById('historial-ahorro-body');
-    if (!tbody) return;
-
-    if (movimientosAhorro.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta</td></tr>';
-    } else {
-        tbody.innerHTML = movimientosAhorro.map(m => `
-            <tr>
-                <td>${formatearFecha(m.fecha)}</td>
-                <td>${formatearTipoMovimiento(m.tipo)}</td>
-                <td>${m.concepto || '-'}</td>
-                <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${formatearMoneda(m.monto)}</td>
-                <td>${formatearMoneda(m.saldo || 0)}</td>
-            </tr>
-        `).join('');
-    }
-
-    modal.style.display = 'flex';
-}
-
-// Función para cerrar el modal de historial
-function cerrarHistorialAhorro() {
-    const modal = document.getElementById('historialAhorroModal');
-    if (modal) modal.style.display = 'none';
 }
 
 function cargarTablaPrestamos() {
@@ -903,7 +872,6 @@ function cargarTablaPrestamos() {
         return;
     }
     tbody.innerHTML = appState.prestamos.map(prestamo => {
-        // Calcular valores frescos
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
         const interesMora = calcularInteresMora(prestamo);
         const multa = calcularMultaMora(prestamo);
@@ -953,11 +921,9 @@ function cargarTablaPrestamos() {
             <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}</td>
             <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
             <td>
-                <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
-                    <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
-                </div>
+                <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
+                <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
+                <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
             </td>
         </tr>
         `;
@@ -993,7 +959,296 @@ function cargarTablaClientes() {
     `).join('');
 }
 
-// ========== FUNCIONES PRINCIPALES ==========
+// ========== FUNCIONES DE VISTA ==========
+function verDetalleCliente(id) {
+    const cliente = appState.clientes.find(c => c.id == id);
+    if (!cliente) { mostrarNotificacion('Cliente no encontrado', 'error'); return; }
+    const mensaje = `👤 Cliente: ${cliente.nombre}\n📝 Identificación: ${cliente.identificacion}\n📞 Teléfono: ${cliente.telefono || 'No especificado'}\n📧 Email: ${cliente.email || 'No especificado'}\n🏠 Dirección: ${cliente.direccion || 'No especificado'}\n💰 Ahorro Total: ${formatearMoneda(cliente.ahorroTotal)}\n📊 Préstamos Activos: ${cliente.prestamosActivos || 0}\n📅 Estado: ${cliente.estado}`;
+    alert(mensaje);
+}
+
+function editarCliente(id) {
+    const cliente = appState.clientes.find(c => c.id == id);
+    if (!cliente) { mostrarNotificacion('Cliente no encontrado', 'error'); return; }
+    mostrarNotificacion(`Función de edición para cliente ${cliente.nombre} no implementada aún.`, 'info');
+}
+
+function verDetallePrestamo(id) {
+    const prestamo = appState.prestamos.find(p => p.id == id);
+    if (!prestamo) { mostrarNotificacion('Préstamo no encontrado', 'error'); return; }
+    actualizarEstadoPorMora(prestamo);
+    const totalPagar = calcularTotalPagar(prestamo);
+    const interesMora = calcularInteresMora(prestamo);
+    const multa = calcularMultaMora(prestamo);
+    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
+    alert(mensaje);
+}
+
+async function registrarPagoPrestamo(id) {
+    try {
+        console.log("Abriendo modal de pago para préstamo:", id);
+        await openModal('pago');
+        
+        setTimeout(async () => {
+            const select = document.getElementById('pago-prestamo');
+            const prestamo = appState.prestamos.find(p => p.id == id);
+            
+            if (!prestamo) {
+                mostrarNotificacion('Préstamo no encontrado', 'error');
+                return;
+            }
+            
+            if (prestamo.saldoPendiente <= 0) {
+                mostrarNotificacion('Este préstamo ya no tiene saldo pendiente', 'warning');
+                closeModal('pago');
+                return;
+            }
+            
+            if (prestamo.estado === 'Pagado' && prestamo.saldoPendiente > 0) {
+                mostrarNotificacion('Atención: El préstamo está marcado como pagado pero tiene saldo pendiente. Se corregirá automáticamente al registrar el pago.', 'warning');
+            }
+            
+            if (select) {
+                select.value = id;
+                select.dispatchEvent(new Event('change'));
+            }
+            
+            actualizarInfoPagoModal(prestamo);
+            
+            const totalPagar = calcularTotalPagar(prestamo);
+            const montoInput = document.getElementById('pago-monto');
+            if (montoInput) {
+                montoInput.value = totalPagar.toFixed(2);
+            }
+        }, 500);
+    } catch (error) {
+        console.error('❌ Error preparando pago:', error);
+        mostrarNotificacion('Error al cargar información del préstamo', 'error');
+    }
+}
+
+function actualizarInfoPagoModal(prestamo) {
+    const saldoCapital = prestamo.saldoPendiente || 0;
+    const interesMora = calcularInteresMora(prestamo);
+    const multa = calcularMultaMora(prestamo);
+    const totalPagar = saldoCapital + interesMora + multa;
+    const cuota = prestamo.monthlyPayment || 0;
+    
+    const clienteInfo = document.getElementById('pago-cliente-info');
+    const saldoInfo = document.getElementById('pago-saldo-info');
+    const cuotaInfo = document.getElementById('pago-cuota-info');
+    const moraInfo = document.getElementById('pago-mora-info');
+    const multaInfo = document.getElementById('pago-multa-info');
+    const cargosInfo = document.getElementById('pago-cargos-info');
+    const totalInfo = document.getElementById('pago-total-info');
+    
+    if (clienteInfo) clienteInfo.textContent = prestamo.cliente || '-';
+    if (saldoInfo) saldoInfo.textContent = formatearMoneda(saldoCapital).replace('US$', '').trim();
+    if (cuotaInfo) cuotaInfo.textContent = formatearMoneda(cuota).replace('US$', '').trim();
+    if (moraInfo) moraInfo.textContent = formatearMoneda(interesMora).replace('US$', '').trim();
+    if (multaInfo) multaInfo.textContent = formatearMoneda(multa).replace('US$', '').trim();
+    if (cargosInfo) cargosInfo.textContent = formatearMoneda(prestamo.cargosAdicionales || 0).replace('US$', '').trim();
+    if (totalInfo) totalInfo.textContent = formatearMoneda(totalPagar).replace('US$', '').trim();
+}
+
+function abrirRetiroAhorro(id) {
+    const ahorro = appState.ahorros.find(a => a.id == id);
+    if (!ahorro) {
+        mostrarNotificacion('Cuenta no encontrada', 'error');
+        return;
+    }
+    document.getElementById('retiro-cuenta-id').value = ahorro.id;
+    document.getElementById('retiro-cuenta-numero').value = ahorro.cuenta || '';
+    document.getElementById('retiro-cliente-nombre').value = ahorro.cliente || '';
+    document.getElementById('retiro-saldo-disponible').value = formatearMoneda(ahorro.saldoActual).replace('US$', '').trim();
+    document.getElementById('retiro-fecha').value = new Date().toISOString().split('T')[0];
+    document.getElementById('retiro-monto').value = '';
+    document.getElementById('retiro-motivo').value = '';
+    document.getElementById('retiro-descripcion').value = '';
+    openModal('retiro');
+}
+
+// ========== NUEVA FUNCIÓN: verHistorialAhorro ==========
+async function verHistorialAhorro(ahorroId) {
+    const ahorro = appState.ahorros.find(a => a.id == ahorroId);
+    if (!ahorro) {
+        mostrarNotificacion('Cuenta no encontrada', 'error');
+        return;
+    }
+
+    try {
+        // Intentar obtener historial desde API
+        let movimientos = [];
+        const response = await ApiService.get(`${API_CONFIG.endpoints.historialAhorro}/${ahorroId}/movimientos`).catch(() => null);
+        if (response && response.success) {
+            movimientos = response.movimientos;
+        } else {
+            // Fallback: filtrar localmente
+            movimientos = appState.movimientos.filter(m => 
+                (m.related_entity_id == ahorroId && m.related_entity_type === 'savings') ||
+                (m.cliente === ahorro.cliente && ['deposito_ahorro', 'retiro_ahorro', 'interes'].includes(m.tipo))
+            );
+        }
+
+        movimientos.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+        const modal = document.getElementById('historialAhorroModal');
+        if (!modal) {
+            mostrarNotificacion('No se encontró el modal de historial', 'error');
+            return;
+        }
+
+        const titulo = document.getElementById('historial-ahorro-titulo');
+        if (titulo) titulo.textContent = `Historial de ${ahorro.cuenta} - ${ahorro.cliente}`;
+
+        const tbody = document.getElementById('historial-ahorro-body');
+        if (!tbody) return;
+
+        if (movimientos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta</td></tr>';
+        } else {
+            tbody.innerHTML = movimientos.map(m => `
+                <tr>
+                    <td>${formatearFecha(m.fecha)}</td>
+                    <td>${formatearTipoMovimiento(m.tipo)}</td>
+                    <td>${m.concepto || '-'}</td>
+                    <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${formatearMoneda(m.monto)}</td>
+                    <td>${formatearMoneda(m.saldo || 0)}</td>
+                </tr>
+            `).join('');
+        }
+
+        modal.style.display = 'flex';
+    } catch (error) {
+        logDebug('❌ Error cargando historial de ahorro:', error);
+        mostrarNotificacion('Error al cargar historial', 'error');
+    }
+}
+
+function cerrarHistorialAhorro() {
+    const modal = document.getElementById('historialAhorroModal');
+    if (modal) modal.style.display = 'none';
+}
+
+// ========== NUEVAS FUNCIONES PARA REFINANCIAMIENTO ==========
+async function abrirRefinanciamiento(loanId) {
+    refinanciamientoLoanId = loanId;
+    const prestamo = appState.prestamos.find(p => p.id == loanId);
+    if (!prestamo) {
+        mostrarNotificacion('Préstamo no encontrado', 'error');
+        return;
+    }
+
+    const modal = document.getElementById('refinanciarModal');
+    const step1 = document.getElementById('refinanciar-step1');
+    const step2 = document.getElementById('refinanciar-step2');
+    const mensajeInteres = document.getElementById('refinanciar-mensaje-interes');
+    const btnPagarIntereses = document.getElementById('refinanciar-pagar-intereses');
+    const btnConfirmar = document.getElementById('refinanciar-confirmar');
+
+    const interesPagado = prestamo.interes_pagado || false;
+
+    if (!interesPagado) {
+        step1.style.display = 'block';
+        step2.style.display = 'none';
+        mensajeInteres.textContent = 'Los intereses de este préstamo no están completamente pagados. Debe pagarlos antes de refinanciar.';
+        btnPagarIntereses.style.display = 'inline-block';
+        btnConfirmar.style.display = 'none';
+    } else {
+        step1.style.display = 'none';
+        step2.style.display = 'block';
+        btnConfirmar.style.display = 'inline-block';
+        document.getElementById('refinanciar-monto').value = prestamo.saldoPendiente.toFixed(2);
+        document.getElementById('refinanciar-tasa').value = prestamo.tasaInteres;
+        document.getElementById('refinanciar-plazo').value = prestamo.plazoTotal;
+        document.getElementById('refinanciar-frecuencia').value = prestamo.unidadTiempo || 'mensual';
+        document.getElementById('refinanciar-fecha').value = new Date().toISOString().split('T')[0];
+        document.getElementById('refinanciar-cargos').value = '0';
+        document.getElementById('refinanciar-garantia').value = prestamo.garantia || '';
+        document.getElementById('refinanciar-descripcion').value = '';
+    }
+
+    modal.style.display = 'flex';
+}
+
+async function pagarInteresesRefinanciamiento() {
+    try {
+        const prestamo = appState.prestamos.find(p => p.id == refinanciamientoLoanId);
+        if (!prestamo) throw new Error('Préstamo no encontrado');
+
+        const response = await ApiService.post(API_CONFIG.endpoints.pagarIntereses, {
+            loan_id: refinanciamientoLoanId
+        });
+
+        if (response.success) {
+            mostrarNotificacion('Intereses pagados correctamente', 'success');
+            await cargarPrestamos();
+            document.getElementById('refinanciar-step1').style.display = 'none';
+            document.getElementById('refinanciar-step2').style.display = 'block';
+            document.getElementById('refinanciar-confirmar').style.display = 'inline-block';
+            const prestamoActualizado = appState.prestamos.find(p => p.id == refinanciamientoLoanId);
+            document.getElementById('refinanciar-monto').value = prestamoActualizado.saldoPendiente.toFixed(2);
+            document.getElementById('refinanciar-tasa').value = prestamoActualizado.tasaInteres;
+            document.getElementById('refinanciar-plazo').value = prestamoActualizado.plazoTotal;
+            document.getElementById('refinanciar-frecuencia').value = prestamoActualizado.unidadTiempo || 'mensual';
+        } else {
+            throw new Error(response.message || 'Error al pagar intereses');
+        }
+    } catch (error) {
+        logDebug('❌ Error pagando intereses:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+async function confirmarRefinanciamiento() {
+    try {
+        const monto = parseNumber(document.getElementById('refinanciar-monto').value);
+        const tasa = parseNumber(document.getElementById('refinanciar-tasa').value);
+        const plazo = parseInt(document.getElementById('refinanciar-plazo').value, 10);
+        const frecuencia = document.getElementById('refinanciar-frecuencia').value;
+        const fecha = document.getElementById('refinanciar-fecha').value;
+        const cargos = parseNumber(document.getElementById('refinanciar-cargos').value) || 0;
+        const garantia = document.getElementById('refinanciar-garantia').value;
+        const descripcion = document.getElementById('refinanciar-descripcion').value;
+
+        if (!monto || monto <= 0) throw new Error('Monto inválido');
+        if (!tasa || tasa < 0) throw new Error('Tasa inválida');
+        if (!plazo || plazo <= 0) throw new Error('Plazo inválido');
+
+        const data = {
+            loan_id: refinanciamientoLoanId,
+            new_amount: monto.toFixed(2),
+            new_interest_rate: tasa.toFixed(2),
+            new_term_months: plazo,
+            new_payment_frequency: frecuencia,
+            new_disbursement_date: fecha,
+            additional_charges: cargos.toFixed(2),
+            collateral: garantia,
+            description: descripcion
+        };
+
+        const response = await ApiService.post(API_CONFIG.endpoints.refinanciarPrestamo, data);
+        if (response.success) {
+            mostrarNotificacion('Préstamo refinanciado exitosamente', 'success');
+            closeModal('refinanciar');
+            await cargarPrestamos();
+            await cargarMovimientos();
+            actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error al refinanciar');
+        }
+    } catch (error) {
+        logDebug('❌ Error refinanciando:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
+function cerrarRefinanciamiento() {
+    closeModal('refinanciar');
+    refinanciamientoLoanId = null;
+}
+
+// ========== FUNCIONES PRINCIPALES (registrar, depositar, etc.) ==========
 async function registrarPrestamo() {
     try {
         const form = document.getElementById('prestamoForm');
@@ -1250,35 +1505,6 @@ async function retirarAhorro() {
     }
 }
 
-// ========== FUNCIONES AUXILIARES ==========
-function isValidEmail(email) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-function getBadgeType(estado) {
-    if (!estado) return 'info';
-    const estadoLower = estado.toLowerCase();
-    if (estadoLower.includes('activo') || estadoLower.includes('active') || estadoLower.includes('completado') || estadoLower.includes('día') || estadoLower.includes('pagado') || estadoLower.includes('success')) return 'success';
-    if (estadoLower.includes('mora') || estadoLower.includes('vencido') || estadoLower.includes('error') || estadoLower.includes('cancelado')) return 'danger';
-    if (estadoLower.includes('pendiente') || estadoLower.includes('proceso') || estadoLower.includes('warning')) return 'warning';
-    return 'info';
-}
-
-function formatearTipoMovimiento(tipo) {
-    const tipos = {
-        'deposito_ahorro': 'Depósito Ahorro',
-        'desembolso_prestamo': 'Desembolso Préstamo',
-        'pago_prestamo': 'Pago Préstamo',
-        'interes': 'Interés',
-        'cargo_adicional': 'Cargo Adicional',
-        'retiro_ahorro': 'Retiro Ahorro',
-        'otros_ingresos': 'Otros Ingresos',
-        'otros_egresos': 'Otros Egresos',
-        'otro': 'Otro'
-    };
-    return tipos[tipo] || tipo;
-}
-
 // ========== MODALES ==========
 async function openModal(tipo) {
     try {
@@ -1299,10 +1525,10 @@ async function openModal(tipo) {
                     await cargarSelectPrestamosPago();
                     break;
                 case 'retiro':
-                    // Los datos se cargan en abrirRetiroAhorro
+                    // Datos cargados en abrirRetiroAhorro
                     break;
                 case 'deposito':
-                    // Los datos se cargan en abrirDepositoAhorro
+                    // Datos cargados en abrirDepositoAhorro
                     break;
                 case 'cliente':
                     break;
@@ -1432,8 +1658,7 @@ function aplicarFiltros() {
     };
     cargarTablaMovimientos();
     actualizarIndicadorFiltros();
-    // Actualizar los KPI con los nuevos filtros
-    actualizarDashboard();
+    actualizarDashboard(); // Actualizar KPI con filtros
 }
 
 function limpiarFiltros() {
@@ -1445,8 +1670,7 @@ function limpiarFiltros() {
     appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '', cliente: '' };
     cargarTablaMovimientos();
     document.getElementById('filter-indicator').style.display = 'none';
-    // Actualizar KPI con filtros vacíos (se usará mes actual)
-    actualizarDashboard();
+    actualizarDashboard(); // Recalcular KPI sin filtros (mes actual)
 }
 
 function actualizarIndicadorFiltros() {
@@ -1486,246 +1710,6 @@ async function cargarDatosTab(tabId) {
         case 'clientes': await cargarClientes(); cargarTablaClientes(); break;
         case 'campanias': await cargarCampanias(); break;
     }
-}
-
-// ========== FUNCIONES DE VISTA ==========
-function verDetalleCliente(id) {
-    const cliente = appState.clientes.find(c => c.id == id);
-    if (!cliente) { mostrarNotificacion('Cliente no encontrado', 'error'); return; }
-    const mensaje = `👤 Cliente: ${cliente.nombre}\n📝 Identificación: ${cliente.identificacion}\n📞 Teléfono: ${cliente.telefono || 'No especificado'}\n📧 Email: ${cliente.email || 'No especificado'}\n🏠 Dirección: ${cliente.direccion || 'No especificado'}\n💰 Ahorro Total: ${formatearMoneda(cliente.ahorroTotal)}\n📊 Préstamos Activos: ${cliente.prestamosActivos || 0}\n📅 Estado: ${cliente.estado}`;
-    alert(mensaje);
-}
-
-function editarCliente(id) {
-    const cliente = appState.clientes.find(c => c.id == id);
-    if (!cliente) { mostrarNotificacion('Cliente no encontrado', 'error'); return; }
-    mostrarNotificacion(`Función de edición para cliente ${cliente.nombre} no implementada aún.`, 'info');
-}
-
-function verDetallePrestamo(id) {
-    const prestamo = appState.prestamos.find(p => p.id == id);
-    if (!prestamo) { mostrarNotificacion('Préstamo no encontrado', 'error'); return; }
-    actualizarEstadoPorMora(prestamo);
-    const totalPagar = calcularTotalPagar(prestamo);
-    const interesMora = calcularInteresMora(prestamo);
-    const multa = calcularMultaMora(prestamo);
-    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
-    alert(mensaje);
-}
-
-async function registrarPagoPrestamo(id) {
-    try {
-        console.log("Abriendo modal de pago para préstamo:", id);
-        await openModal('pago');
-        
-        setTimeout(async () => {
-            const select = document.getElementById('pago-prestamo');
-            const prestamo = appState.prestamos.find(p => p.id == id);
-            
-            if (!prestamo) {
-                mostrarNotificacion('Préstamo no encontrado', 'error');
-                return;
-            }
-            
-            if (prestamo.saldoPendiente <= 0) {
-                mostrarNotificacion('Este préstamo ya no tiene saldo pendiente', 'warning');
-                closeModal('pago');
-                return;
-            }
-            
-            if (prestamo.estado === 'Pagado' && prestamo.saldoPendiente > 0) {
-                mostrarNotificacion('Atención: El préstamo está marcado como pagado pero tiene saldo pendiente. Se corregirá automáticamente al registrar el pago.', 'warning');
-            }
-            
-            if (select) {
-                select.value = id;
-                select.dispatchEvent(new Event('change'));
-            }
-            
-            actualizarInfoPagoModal(prestamo);
-            
-            const totalPagar = calcularTotalPagar(prestamo);
-            const montoInput = document.getElementById('pago-monto');
-            if (montoInput) {
-                montoInput.value = totalPagar.toFixed(2);
-            }
-        }, 500);
-    } catch (error) {
-        console.error('❌ Error preparando pago:', error);
-        mostrarNotificacion('Error al cargar información del préstamo', 'error');
-    }
-}
-
-function actualizarInfoPagoModal(prestamo) {
-    const saldoCapital = prestamo.saldoPendiente || 0;
-    const interesMora = calcularInteresMora(prestamo);
-    const multa = calcularMultaMora(prestamo);
-    const totalPagar = saldoCapital + interesMora + multa;
-    const cuota = prestamo.monthlyPayment || 0;
-    
-    const clienteInfo = document.getElementById('pago-cliente-info');
-    const saldoInfo = document.getElementById('pago-saldo-info');
-    const cuotaInfo = document.getElementById('pago-cuota-info');
-    const moraInfo = document.getElementById('pago-mora-info');
-    const multaInfo = document.getElementById('pago-multa-info');
-    const cargosInfo = document.getElementById('pago-cargos-info');
-    const totalInfo = document.getElementById('pago-total-info');
-    
-    if (clienteInfo) clienteInfo.textContent = prestamo.cliente || '-';
-    if (saldoInfo) saldoInfo.textContent = formatearMoneda(saldoCapital).replace('US$', '').trim();
-    if (cuotaInfo) cuotaInfo.textContent = formatearMoneda(cuota).replace('US$', '').trim();
-    if (moraInfo) moraInfo.textContent = formatearMoneda(interesMora).replace('US$', '').trim();
-    if (multaInfo) multaInfo.textContent = formatearMoneda(multa).replace('US$', '').trim();
-    if (cargosInfo) cargosInfo.textContent = formatearMoneda(prestamo.cargosAdicionales || 0).replace('US$', '').trim();
-    if (totalInfo) totalInfo.textContent = formatearMoneda(totalPagar).replace('US$', '').trim();
-}
-
-function abrirRetiroAhorro(id) {
-    const ahorro = appState.ahorros.find(a => a.id == id);
-    if (!ahorro) {
-        mostrarNotificacion('Cuenta no encontrada', 'error');
-        return;
-    }
-    document.getElementById('retiro-cuenta-id').value = ahorro.id;
-    document.getElementById('retiro-cuenta-numero').value = ahorro.cuenta || '';
-    document.getElementById('retiro-cliente-nombre').value = ahorro.cliente || '';
-    document.getElementById('retiro-saldo-disponible').value = formatearMoneda(ahorro.saldoActual).replace('US$', '').trim();
-    document.getElementById('retiro-fecha').value = new Date().toISOString().split('T')[0];
-    document.getElementById('retiro-monto').value = '';
-    document.getElementById('retiro-motivo').value = '';
-    document.getElementById('retiro-descripcion').value = '';
-    openModal('retiro');
-}
-
-// ========== FUNCIONES DE REFINANCIAMIENTO ==========
-let refinanciamientoLoanId = null;
-
-async function abrirRefinanciamiento(loanId) {
-    refinanciamientoLoanId = loanId;
-    const prestamo = appState.prestamos.find(p => p.id == loanId);
-    if (!prestamo) {
-        mostrarNotificacion('Préstamo no encontrado', 'error');
-        return;
-    }
-
-    // Verificar si los intereses están pagados (necesita propiedad del backend)
-    const interesPagado = prestamo.interes_pagado || false;
-
-    // Preparar el modal
-    const modal = document.getElementById('refinanciarModal');
-    const step1 = document.getElementById('refinanciar-step1');
-    const step2 = document.getElementById('refinanciar-step2');
-    const mensajeInteres = document.getElementById('refinanciar-mensaje-interes');
-    const btnPagarIntereses = document.getElementById('refinanciar-pagar-intereses');
-    const btnSiguiente = document.getElementById('refinanciar-siguiente');
-    const btnCancelar = document.getElementById('refinanciar-cancelar');
-    const btnConfirmar = document.getElementById('refinanciar-confirmar');
-
-    if (!interesPagado) {
-        // Mostrar paso 1
-        step1.style.display = 'block';
-        step2.style.display = 'none';
-        mensajeInteres.textContent = 'Los intereses de este préstamo no están completamente pagados. Debe pagarlos antes de refinanciar.';
-        btnPagarIntereses.style.display = 'inline-block';
-        btnSiguiente.style.display = 'none';
-        if (btnConfirmar) btnConfirmar.style.display = 'none';
-    } else {
-        // Ir directamente al paso 2
-        step1.style.display = 'none';
-        step2.style.display = 'block';
-        if (btnConfirmar) btnConfirmar.style.display = 'inline-block';
-        // Cargar datos del préstamo en el formulario
-        document.getElementById('refinanciar-monto').value = prestamo.saldoPendiente.toFixed(2);
-        document.getElementById('refinanciar-tasa').value = prestamo.tasaInteres;
-        document.getElementById('refinanciar-plazo').value = prestamo.plazoTotal;
-        document.getElementById('refinanciar-frecuencia').value = prestamo.unidadTiempo || 'mensual';
-        document.getElementById('refinanciar-fecha').value = new Date().toISOString().split('T')[0];
-        document.getElementById('refinanciar-cargos').value = '0';
-        document.getElementById('refinanciar-garantia').value = prestamo.garantia || '';
-        document.getElementById('refinanciar-descripcion').value = '';
-    }
-
-    modal.style.display = 'flex';
-}
-
-async function pagarInteresesRefinanciamiento() {
-    try {
-        const prestamo = appState.prestamos.find(p => p.id == refinanciamientoLoanId);
-        if (!prestamo) throw new Error('Préstamo no encontrado');
-
-        const response = await ApiService.post(API_CONFIG.endpoints.pagarIntereses, {
-            loan_id: refinanciamientoLoanId
-        });
-
-        if (response.success) {
-            mostrarNotificacion('Intereses pagados correctamente', 'success');
-            // Actualizar datos del préstamo
-            await cargarPrestamos();
-            // Avanzar al paso 2
-            document.getElementById('refinanciar-step1').style.display = 'none';
-            document.getElementById('refinanciar-step2').style.display = 'block';
-            document.getElementById('refinanciar-confirmar').style.display = 'inline-block';
-            // Cargar datos actualizados
-            const prestamoActualizado = appState.prestamos.find(p => p.id == refinanciamientoLoanId);
-            document.getElementById('refinanciar-monto').value = prestamoActualizado.saldoPendiente.toFixed(2);
-            document.getElementById('refinanciar-tasa').value = prestamoActualizado.tasaInteres;
-            document.getElementById('refinanciar-plazo').value = prestamoActualizado.plazoTotal;
-            document.getElementById('refinanciar-frecuencia').value = prestamoActualizado.unidadTiempo || 'mensual';
-        } else {
-            throw new Error(response.message || 'Error al pagar intereses');
-        }
-    } catch (error) {
-        logDebug('❌ Error pagando intereses:', error);
-        mostrarNotificacion(error.message, 'error');
-    }
-}
-
-async function confirmarRefinanciamiento() {
-    try {
-        const monto = parseNumber(document.getElementById('refinanciar-monto').value);
-        const tasa = parseNumber(document.getElementById('refinanciar-tasa').value);
-        const plazo = parseInt(document.getElementById('refinanciar-plazo').value, 10);
-        const frecuencia = document.getElementById('refinanciar-frecuencia').value;
-        const fecha = document.getElementById('refinanciar-fecha').value;
-        const cargos = parseNumber(document.getElementById('refinanciar-cargos').value) || 0;
-        const garantia = document.getElementById('refinanciar-garantia').value;
-        const descripcion = document.getElementById('refinanciar-descripcion').value;
-
-        if (!monto || monto <= 0) throw new Error('Monto inválido');
-        if (!tasa || tasa < 0) throw new Error('Tasa inválida');
-        if (!plazo || plazo <= 0) throw new Error('Plazo inválido');
-
-        const data = {
-            loan_id: refinanciamientoLoanId,
-            new_amount: monto.toFixed(2),
-            new_interest_rate: tasa.toFixed(2),
-            new_term_months: plazo,
-            new_payment_frequency: frecuencia,
-            new_disbursement_date: fecha,
-            additional_charges: cargos.toFixed(2),
-            collateral: garantia,
-            description: descripcion
-        };
-
-        const response = await ApiService.post(API_CONFIG.endpoints.refinanciarPrestamo, data);
-        if (response.success) {
-            mostrarNotificacion('Préstamo refinanciado exitosamente', 'success');
-            closeModal('refinanciar');
-            await cargarPrestamos();
-            await cargarMovimientos();
-            actualizarUI();
-        } else {
-            throw new Error(response.message || 'Error al refinanciar');
-        }
-    } catch (error) {
-        logDebug('❌ Error refinanciando:', error);
-        mostrarNotificacion(error.message, 'error');
-    }
-}
-
-function cerrarRefinanciamiento() {
-    closeModal('refinanciar');
-    refinanciamientoLoanId = null;
 }
 
 // ========== NOTIFICACIONES ==========
@@ -1894,7 +1878,6 @@ async function generarReporte() {
     try {
         mostrarNotificacion('Generando reporte...', 'info');
         
-        // Asegurar datos actualizados
         await sincronizarDatos();
 
         const wb = XLSX.utils.book_new();
@@ -2018,9 +2001,6 @@ function calcularInteresesCobrados() {
 }
 
 // ========== FUNCIONES DE OBRA SOCIAL / CAMPAÑAS ==========
-let campañas = [];
-let compromisosActuales = [];
-
 async function cargarCampanias() {
     try {
         const response = await ApiService.get(API_CONFIG.endpoints.campanias);
@@ -2079,7 +2059,6 @@ function cargarTablaCampanias() {
     }).join('');
 }
 
-// ========== FUNCIÓN CORREGIDA: mostrarCompromisos ==========
 async function mostrarCompromisos(campaniaId) {
     try {
         const response = await ApiService.get(`${API_CONFIG.endpoints.compromisosCampania}/${campaniaId}`);
@@ -2116,9 +2095,7 @@ async function mostrarCompromisos(campaniaId) {
             
             await cargarSelectCliente('compromiso-cliente');
             const inputCampaniaId = document.getElementById('compromiso-campania-id');
-            if (inputCampaniaId) {
-                inputCampaniaId.value = campaniaId;
-            }
+            if (inputCampaniaId) inputCampaniaId.value = campaniaId;
             
             if (panel) panel.style.display = 'block';
         } else {
@@ -2370,12 +2347,9 @@ function configurarEventListeners() {
                 const prestamo = appState.prestamos.find(p => p.id == loanId);
                 if (prestamo) {
                     actualizarInfoPagoModal(prestamo);
-                    
                     const totalPagar = calcularTotalPagar(prestamo);
                     const montoInput = document.getElementById('pago-monto');
-                    if (montoInput) {
-                        montoInput.value = totalPagar.toFixed(2);
-                    }
+                    if (montoInput) montoInput.value = totalPagar.toFixed(2);
                 }
             }
         });
@@ -2429,10 +2403,9 @@ window.mostrarCompromisos = mostrarCompromisos;
 window.agregarCompromiso = agregarCompromiso;
 window.marcarCompromisoPagado = marcarCompromisoPagado;
 window.cerrarPanelCompromisos = cerrarPanelCompromisos;
-// Nuevas funciones para historial de ahorro
+// Nuevas funciones
 window.verHistorialAhorro = verHistorialAhorro;
 window.cerrarHistorialAhorro = cerrarHistorialAhorro;
-// Funciones de refinanciamiento
 window.abrirRefinanciamiento = abrirRefinanciamiento;
 window.pagarInteresesRefinanciamiento = pagarInteresesRefinanciamiento;
 window.confirmarRefinanciamiento = confirmarRefinanciamiento;
