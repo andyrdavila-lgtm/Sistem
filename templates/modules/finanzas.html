@@ -478,7 +478,7 @@
                             <i class="fas fa-money-bill-wave"></i>
                         </div>
                         <div class="finance-stat-number" id="ingresos-mes">$0</div>
-                        <div class="finance-stat-label">Ingresos del Mes</div>
+                        <div class="finance-stat-label">Ingresos del Período</div>
                         <div class="finance-stat-trend positive">
                             <i class="fas fa-arrow-up"></i> <span id="trend-ingresos">0%</span>
                         </div>
@@ -510,7 +510,7 @@
                             <i class="fas fa-chart-line"></i>
                         </div>
                         <div class="finance-stat-number" id="neto-monto">$0</div>
-                        <div class="finance-stat-label">Flujo Neto</div>
+                        <div class="finance-stat-label">Flujo Neto del Período</div>
                         <div class="finance-stat-trend" id="neto-porcentaje">0%</div>
                     </div>
                 </div>
@@ -801,6 +801,43 @@
                             </table>
                         </div>
                         <button class="btn btn-primary" onclick="cerrarDetalleCampania()">Cerrar</button>
+                    </div>
+
+                    <!-- Panel de compromisos -->
+                    <div id="compromisos-panel" style="margin-top: 20px; display: none;">
+                        <h3 id="compromisos-campania-titulo">Compromisos</h3>
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Cliente</th>
+                                        <th>Monto</th>
+                                        <th>Estado</th>
+                                        <th>Fecha Compromiso</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="compromisos-body"></tbody>
+                            </table>
+                        </div>
+                        <h4>Agregar nuevo compromiso</h4>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Cliente</label>
+                                <select id="compromiso-cliente" class="form-select"></select>
+                            </div>
+                            <div class="form-group">
+                                <label>Monto</label>
+                                <input type="number" id="compromiso-monto" step="0.01" class="form-input">
+                            </div>
+                            <div class="form-group">
+                                <label>Fecha compromiso</label>
+                                <input type="date" id="compromiso-fecha" class="form-input">
+                            </div>
+                            <input type="hidden" id="compromiso-campania-id">
+                            <button class="btn btn-primary" onclick="agregarCompromiso()">Agregar</button>
+                            <button class="btn btn-secondary" onclick="cerrarPanelCompromisos()">Cerrar</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1311,6 +1348,111 @@
                 <button type="button" class="btn btn-primary" onclick="registrarAporte()">
                     <i class="fas fa-save"></i> Registrar Aporte
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Historial de Ahorro -->
+    <div class="modal-overlay" id="historialAhorroModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="historial-ahorro-titulo">Historial de Ahorro</h3>
+                <button class="modal-close" onclick="cerrarHistorialAhorro()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Tipo</th>
+                                <th>Concepto</th>
+                                <th>Monto</th>
+                                <th>Saldo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historial-ahorro-body">
+                            <!-- Se llena con JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="cerrarHistorialAhorro()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Refinanciamiento de Préstamo -->
+    <div class="modal-overlay" id="refinanciarModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3><i class="fas fa-sync-alt"></i> Refinanciar Préstamo</h3>
+                <button class="modal-close" onclick="cerrarRefinanciamiento()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Paso 1: Verificar intereses -->
+                <div id="refinanciar-step1">
+                    <p id="refinanciar-mensaje-interes"></p>
+                    <button id="refinanciar-pagar-intereses" class="btn btn-primary" onclick="pagarInteresesRefinanciamiento()">Pagar intereses pendientes</button>
+                    <button id="refinanciar-siguiente" class="btn btn-secondary" style="display:none;">Siguiente</button>
+                </div>
+                <!-- Paso 2: Formulario de refinanciamiento -->
+                <div id="refinanciar-step2" style="display:none;">
+                    <form id="refinanciarForm">
+                        <input type="hidden" id="refinanciar-prestamo-id">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Monto a refinanciar *</label>
+                                <input type="number" class="form-input" id="refinanciar-monto" step="0.01" min="0" required placeholder="0.00">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Nueva tasa de interés (%) *</label>
+                                <input type="number" class="form-input" id="refinanciar-tasa" step="0.01" min="0" required placeholder="0.00">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Nuevo plazo *</label>
+                                <input type="number" class="form-input" id="refinanciar-plazo" min="1" required placeholder="12">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Frecuencia de pago</label>
+                                <select class="form-select" id="refinanciar-frecuencia">
+                                    <option value="diario">Diario</option>
+                                    <option value="semanal">Semanal</option>
+                                    <option value="mensual" selected>Mensual</option>
+                                    <option value="bimestral">Bimestral</option>
+                                    <option value="trimestral">Trimestral</option>
+                                    <option value="semestral">Semestral</option>
+                                    <option value="anual">Anual</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Fecha de desembolso *</label>
+                                <input type="date" class="form-input" id="refinanciar-fecha" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Cargos adicionales ($)</label>
+                                <input type="number" class="form-input" id="refinanciar-cargos" step="0.01" min="0" value="0.00">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Garantía</label>
+                            <input type="text" class="form-input" id="refinanciar-garantia" placeholder="Opcional">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Descripción</label>
+                            <textarea class="form-input" id="refinanciar-descripcion" rows="2" placeholder="Opcional"></textarea>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="cerrarRefinanciamiento()">Cancelar</button>
+                <button id="refinanciar-confirmar" class="btn btn-primary" onclick="confirmarRefinanciamiento()" style="display:none;">Confirmar refinanciamiento</button>
             </div>
         </div>
     </div>
