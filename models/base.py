@@ -539,6 +539,7 @@ class Loan(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    refinanciado_a = db.Column(db.Integer, db.ForeignKey('loans.id'), nullable=True)
     
     client = db.relationship('Client', backref=db.backref('loans', lazy=True))
     customer = db.relationship('FinanceCustomer', backref=db.backref('loans', lazy=True))
@@ -863,6 +864,7 @@ class OrderItem(db.Model):
     
     def __repr__(self):
         return f'<OrderItem {self.product_name} x{self.quantity}>'
+
 
 
 
