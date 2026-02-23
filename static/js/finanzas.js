@@ -611,6 +611,9 @@ async function actualizarDashboard() {
             data.total_ahorros = local.total_ahorros;
             data.prestamos_activos = local.prestamos_activos;
             data.prestamos_mora = local.prestamos_mora;
+            // Nuevos campos
+            data.ingresos_ahorros_mes = local.ingresos_ahorros_mes;
+            data.ingresos_prestamos_mes = local.ingresos_prestamos_mes;
             actualizarKPI(data);
         } else {
             actualizarKPI(local);
@@ -632,31 +635,35 @@ function calcularKPILocales(filtros = null) {
         p.estado && p.estado.toLowerCase().includes('en mora')
     ).length;
 
-    // Definir tipos de ingreso y egreso (agregado 'ajuste_contable' como ingreso)
+    // Definir tipos de ingreso y egreso
     const tiposIngreso = ['pago_prestamo'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
 
+    // Determinar fechas a usar: si no hay filtros de fecha, usar el mes actual
     let fechaInicio = filtros?.fechaInicio;
     let fechaFin = filtros?.fechaFin;
+
+    if (!fechaInicio || !fechaFin) {
+        const hoy = new Date();
+        const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+        fechaInicio = primerDiaMes.toISOString().split('T')[0];
+        fechaFin = hoy.toISOString().split('T')[0];
+        logDebug(`📅 Usando mes actual por defecto: ${fechaInicio} a ${fechaFin}`);
+    }
+
     const tipoFiltro = filtros?.tipo;
     const estadoFiltro = filtros?.estado;
-
-    // Si no hay filtros de fecha, usar todo el histórico (en lugar del mes actual)
-    // Así el flujo neto mostrado será el total histórico cuando no hay filtros.
-    // Si se desea un comportamiento diferente, se puede ajustar.
-    // Por ahora, si no hay fechas, no aplicamos filtro de fecha.
-    let usarFechas = !!(fechaInicio && fechaFin);
 
     let ingresosPeriodo = 0;
     let egresosPeriodo = 0;
     let ingresosInteresesPeriodo = 0;
+    let ingresosAhorros = 0;
+    let ingresosPrestamos = 0;
 
-    // Filtrar movimientos
+    // Filtrar movimientos por fechas y otros filtros
     const movimientosFiltrados = appState.movimientos.filter(m => {
-        if (usarFechas) {
-            if (fechaInicio && m.fecha < fechaInicio) return false;
-            if (fechaFin && m.fecha > fechaFin) return false;
-        }
+        if (m.fecha < fechaInicio) return false;
+        if (m.fecha > fechaFin) return false;
         if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
         if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
         return true;
@@ -666,6 +673,14 @@ function calcularKPILocales(filtros = null) {
         const monto = Math.abs(parseFloat(m.monto) || 0);
         const tipo = m.tipo;
 
+        // Acumular por tipo específico para desglose
+        if (tipo === 'deposito_ahorro') {
+            ingresosAhorros += monto;
+        } else if (tipo === 'pago_prestamo') {
+            ingresosPrestamos += monto;
+        }
+
+        // Clasificación general
         if (tiposIngreso.includes(tipo)) {
             ingresosPeriodo += monto;
             if (tipo === 'interes') {
@@ -683,14 +698,16 @@ function calcularKPILocales(filtros = null) {
 
     const flujoNetoPeriodo = ingresosPeriodo - egresosPeriodo;
 
-    // Log para depuración (opcional)
-    logDebug('📊 Cálculo KPI:', {
-        filtros,
+    logDebug('📊 Cálculo KPI con mes actual:', {
+        fechaInicio,
+        fechaFin,
         movimientosFiltrados: movimientosFiltrados.length,
         ingresosPeriodo,
         egresosPeriodo,
         flujoNetoPeriodo,
-        ingresosInteresesPeriodo
+        ingresosInteresesPeriodo,
+        ingresosAhorros,
+        ingresosPrestamos
     });
 
     return {
@@ -699,7 +716,9 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoPeriodo
+        flujo_neto: flujoNetoPeriodo,
+        ingresos_ahorros_mes: ingresosAhorros,
+        ingresos_prestamos_mes: ingresosPrestamos
     };
 }
 
@@ -715,7 +734,10 @@ function actualizarKPI(dashboardData) {
         sidebarTotalAhorros: document.getElementById('sidebar-total-ahorros'),
         sidebarPrestamosActivos: document.getElementById('sidebar-prestamos-activos'),
         sidebarMora: document.getElementById('sidebar-mora'),
-        sidebarNeto: document.getElementById('sidebar-neto-monto')
+        sidebarNeto: document.getElementById('sidebar-neto-monto'),
+        // Nuevos elementos para desglose
+        ingresosAhorros: document.getElementById('ingresos-ahorros-mes'),
+        ingresosPrestamos: document.getElementById('ingresos-prestamos-mes')
     };
 
     const valores = {
@@ -724,7 +746,9 @@ function actualizarKPI(dashboardData) {
         ingresosMes: dashboardData.ingresos_mes || 0,
         prestamosMora: dashboardData.prestamos_mora || 0,
         flujoNeto: dashboardData.flujo_neto || 0,
-        ingresosIntereses: dashboardData.ingresos_intereses || 0
+        ingresosIntereses: dashboardData.ingresos_intereses || 0,
+        ingresosAhorros: dashboardData.ingresos_ahorros_mes || 0,
+        ingresosPrestamos: dashboardData.ingresos_prestamos_mes || 0
     };
 
     if (elementos.totalAhorros) elementos.totalAhorros.textContent = formatearMoneda(valores.totalAhorros);
@@ -739,6 +763,10 @@ function actualizarKPI(dashboardData) {
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.sidebarMora) elementos.sidebarMora.textContent = valores.prestamosMora;
     if (elementos.sidebarNeto) elementos.sidebarNeto.textContent = formatearMoneda(valores.flujoNeto);
+
+    // Actualizar desglose si los elementos existen
+    if (elementos.ingresosAhorros) elementos.ingresosAhorros.textContent = formatearMoneda(valores.ingresosAhorros);
+    if (elementos.ingresosPrestamos) elementos.ingresosPrestamos.textContent = formatearMoneda(valores.ingresosPrestamos);
 }
 
 function calcularIngresosEgresos() {
@@ -2494,4 +2522,3 @@ window.cerrarRefinanciamiento = cerrarRefinanciamiento;
 window.actualizarUI = actualizarUI;
 
 logDebug('✅ finanzas.js cargado correctamente');
-
