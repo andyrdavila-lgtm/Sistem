@@ -633,7 +633,7 @@ function calcularKPILocales(filtros = null) {
     ).length;
 
     // Definir tipos de ingreso y egreso (agregado 'ajuste_contable' como ingreso)
-    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos', 'ajuste_contable'];
+    const tiposIngreso = ['pago_prestamo'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
 
     let fechaInicio = filtros?.fechaInicio;
@@ -2494,3 +2494,4 @@ window.cerrarRefinanciamiento = cerrarRefinanciamiento;
 window.actualizarUI = actualizarUI;
 
 logDebug('✅ finanzas.js cargado correctamente');
+
