@@ -761,6 +761,21 @@ function calcularIngresosEgresos() {
     return { ingresosMes, egresosMes, flujoNeto };
 }
 
+// ========== NUEVA FUNCIÓN: OBJETIVO CUENTAS DE AHORRO ==========
+function calcularObjetivoCuentasAhorro() {
+    // Base: 1 de febrero de 2026 con valor 320
+    const fechaBase = new Date(2026, 1, 1); // Mes 1 = febrero
+    const valorBase = 320;
+    const hoy = new Date();
+    
+    // Diferencia en meses completos
+    let meses = (hoy.getFullYear() - fechaBase.getFullYear()) * 12 + (hoy.getMonth() - fechaBase.getMonth());
+    // Si hoy es después del día base en el mes actual, no afecta porque ya estamos en ese mes
+    // La diferencia de meses enteros es suficiente
+    
+    return valorBase + meses * 20;
+}
+
 // ========== INTERFAZ DE USUARIO ==========
 function actualizarUI() {
     logDebug('🎯 Actualizando interfaz...');
@@ -822,12 +837,31 @@ function cargarTablaAhorros() {
     const tbody = document.getElementById('ahorros-body');
     const counter = document.getElementById('ahorros-counter');
     if (!tbody) return;
-    if (counter) counter.textContent = `${appState.ahorros.length} cuenta${appState.ahorros.length !== 1 ? 's' : ''}`;
-    if (appState.ahorros.length === 0) {
+
+    // Aplicar filtros
+    let ahorrosFiltrados = [...appState.ahorros];
+    const { cliente, estado } = appState.filtros;
+    if (cliente) {
+        ahorrosFiltrados = ahorrosFiltrados.filter(a => a.cliente && a.cliente.toLowerCase().includes(cliente.toLowerCase()));
+    }
+    if (estado) {
+        ahorrosFiltrados = ahorrosFiltrados.filter(a => a.estado && a.estado.toLowerCase().includes(estado.toLowerCase()));
+    }
+
+    if (counter) counter.textContent = `${ahorrosFiltrados.length} cuenta${ahorrosFiltrados.length !== 1 ? 's' : ''}`;
+
+    // Actualizar objetivo de cuentas (si existe el elemento)
+    const objetivoEl = document.getElementById('ahorros-objetivo');
+    if (objetivoEl) {
+        objetivoEl.textContent = calcularObjetivoCuentasAhorro();
+    }
+
+    if (ahorrosFiltrados.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" class="text-center">No hay cuentas de ahorro</td></tr>';
         return;
     }
-    tbody.innerHTML = appState.ahorros.map(ahorro => {
+
+    tbody.innerHTML = ahorrosFiltrados.map(ahorro => {
         const saldo = ahorro.saldoActual || 0;
         const estado = ahorro.estado || 'Inactivo';
         const estadoClass = estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo' ? 'success' : 'secondary';
@@ -861,12 +895,25 @@ function cargarTablaPrestamos() {
         return;
     }
     aplicarActualizacionMora();
-    if (counter) counter.textContent = `${appState.prestamos.length} préstamo${appState.prestamos.length !== 1 ? 's' : ''}`;
-    if (appState.prestamos.length === 0) {
+
+    // Aplicar filtros
+    let prestamosFiltrados = [...appState.prestamos];
+    const { cliente, estado } = appState.filtros;
+    if (cliente) {
+        prestamosFiltrados = prestamosFiltrados.filter(p => p.cliente && p.cliente.toLowerCase().includes(cliente.toLowerCase()));
+    }
+    if (estado) {
+        prestamosFiltrados = prestamosFiltrados.filter(p => p.estado && p.estado.toLowerCase().includes(estado.toLowerCase()));
+    }
+
+    if (counter) counter.textContent = `${prestamosFiltrados.length} préstamo${prestamosFiltrados.length !== 1 ? 's' : ''}`;
+
+    if (prestamosFiltrados.length === 0) {
         tbody.innerHTML = '<tr><td colspan="11" class="text-center">No hay préstamos</td></tr>';
         return;
     }
-    tbody.innerHTML = appState.prestamos.map(prestamo => {
+
+    tbody.innerHTML = prestamosFiltrados.map(prestamo => {
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
         const interesMora = calcularInteresMora(prestamo);
         const multa = calcularMultaMora(prestamo);
@@ -931,12 +978,25 @@ function cargarTablaClientes() {
     const tbody = document.getElementById('clientes-body');
     const counter = document.getElementById('clientes-counter');
     if (!tbody) return;
-    if (counter) counter.textContent = appState.clientes.length === 0 ? 'No se pudieron cargar los clientes' : `${appState.clientes.length} cliente${appState.clientes.length !== 1 ? 's' : ''}`;
-    if (appState.clientes.length === 0) {
+
+    // Aplicar filtros
+    let clientesFiltrados = [...appState.clientes];
+    const { cliente, estado } = appState.filtros;
+    if (cliente) {
+        clientesFiltrados = clientesFiltrados.filter(c => c.nombre && c.nombre.toLowerCase().includes(cliente.toLowerCase()));
+    }
+    if (estado) {
+        clientesFiltrados = clientesFiltrados.filter(c => c.estado && c.estado.toLowerCase().includes(estado.toLowerCase()));
+    }
+
+    if (counter) counter.textContent = clientesFiltrados.length === 0 ? 'No se pudieron cargar los clientes' : `${clientesFiltrados.length} cliente${clientesFiltrados.length !== 1 ? 's' : ''}`;
+
+    if (clientesFiltrados.length === 0) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center"><div style="color: #dc3545; padding: 20px;"><i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 10px;"></i><p>Error al cargar clientes desde el servidor</p><small>Por favor, contacta al administrador del sistema.</small></div></td></tr>`;
         return;
     }
-    tbody.innerHTML = appState.clientes.map(cliente => `
+
+    tbody.innerHTML = clientesFiltrados.map(cliente => `
         <tr>
             <td>${cliente.id}</td>
             <td>${cliente.nombre}</td>
@@ -1391,9 +1451,9 @@ function aplicarFiltros() {
         estado: document.getElementById('filter-estado').value,
         cliente: document.getElementById('filter-cliente').value
     };
-    cargarTablaMovimientos();
+    actualizarUI(); // Recarga todas las tablas con los filtros aplicados
     actualizarIndicadorFiltros();
-    actualizarDashboard();
+    // actualizarDashboard() se llama dentro de actualizarUI a través de actualizarKPI
 }
 
 function limpiarFiltros() {
@@ -1403,9 +1463,8 @@ function limpiarFiltros() {
     document.getElementById('filter-estado').value = '';
     document.getElementById('filter-cliente').value = '';
     appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '', cliente: '' };
-    cargarTablaMovimientos();
+    actualizarUI();
     document.getElementById('filter-indicator').style.display = 'none';
-    actualizarDashboard();
 }
 
 function actualizarIndicadorFiltros() {
@@ -2030,12 +2089,22 @@ function cargarTablaCampanias() {
     const tbody = document.getElementById('campanias-body');
     const counter = document.getElementById('campanias-counter');
     if (!tbody) return;
-    if (counter) counter.textContent = `${campañas.length} campaña${campañas.length !== 1 ? 's' : ''}`;
-    if (campañas.length === 0) {
+
+    // Aplicar filtros (solo estado, ya que cliente no aplica directamente)
+    let campaniasFiltradas = [...campañas];
+    const { estado } = appState.filtros;
+    if (estado) {
+        campaniasFiltradas = campaniasFiltradas.filter(c => c.estado && c.estado.toLowerCase().includes(estado.toLowerCase()));
+    }
+
+    if (counter) counter.textContent = `${campaniasFiltradas.length} campaña${campaniasFiltradas.length !== 1 ? 's' : ''}`;
+
+    if (campaniasFiltradas.length === 0) {
         tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas</td></tr>';
         return;
     }
-    tbody.innerHTML = campañas.map(c => {
+
+    tbody.innerHTML = campaniasFiltradas.map(c => {
         const progreso = c.progreso || 0;
         const claseProgreso = progreso < 30 ? 'bajo' : progreso < 70 ? 'medio' : 'alto';
         return `
