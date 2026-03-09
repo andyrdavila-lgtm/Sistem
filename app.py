@@ -1833,6 +1833,26 @@ def full_table_diagnosis():
             'traceback': traceback.format_exc()
         }), 500
 
+@app.route('/api/facturacion/diagnostico-conectividad-simple', methods=['GET'])
+def diagnostico_conectividad_simple():
+    """Prueba de conectividad simple con el SRI (solo GET a la URL base)."""
+    import requests
+    try:
+        url = 'https://cel.sri.gob.ec'
+        response = requests.get(url, timeout=10, verify=False)
+        return jsonify({
+            'success': True,
+            'status_code': response.status_code,
+            'headers': dict(response.headers),
+            'content_preview': response.text[:500]
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        })
+
+
 @app.route('/api/debug/test-complete-flow')
 def test_complete_flow():
     """Probar flujo completo de login y redirección"""
@@ -25945,6 +25965,7 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
+
 
 
 
