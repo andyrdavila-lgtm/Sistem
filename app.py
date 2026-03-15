@@ -25975,6 +25975,60 @@ def marcar_compromiso_pagado():
         db.session.rollback()
         return jsonify({'success': False, 'message': str(e)}), 500
 
+@app.route('/api/superadmin/users/<int:user_id>', methods=['DELETE'])
+@superadmin_required
+def superadmin_delete_user(user_id):
+    """
+    Elimina un usuario y todas sus dependencias conocidas.
+    """
+    try:
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
+
+        # No permitir auto-eliminación
+        if user.id == current_user.id:
+            return jsonify({'success': False, 'message': 'No puedes eliminar tu propia cuenta'}), 400
+
+        from sqlalchemy import text
+
+        # 1. Eliminar dependencias en user_modules (si existe la tabla)
+        try:
+            db.session.execute(text("DELETE FROM user_modules WHERE user_id = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando user_modules (puede ignorarse si no existe): {e}")
+
+        # 2. Eliminar dependencias en orders (si existe)
+        try:
+            db.session.execute(text("DELETE FROM orders WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando orders: {e}")
+
+        # 3. Eliminar dependencias en transactions (si existe)
+        try:
+            db.session.execute(text("DELETE FROM transactions WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando transactions: {e}")
+
+        # 4. Eliminar dependencias en facturas (si existe)
+        try:
+            db.session.execute(text("DELETE FROM facturas WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando facturas: {e}")
+
+        # 5. Finalmente eliminar el usuario
+        db.session.delete(user)
+        db.session.commit()
+
+        return jsonify({'success': True, 'message': 'Usuario eliminado correctamente'})
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error eliminando usuario {user_id}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
 def sincronizar_cuentas_por_pagar():
@@ -26060,139 +26114,3 @@ if __name__ == '__main__':
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port, debug=True)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
