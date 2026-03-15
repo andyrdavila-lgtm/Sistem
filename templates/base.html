@@ -3,15 +3,47 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}SistemaCOM{% endblock %}</title>
+    <title>{% block title %}A&D Company Global - Sistema de Gestión{% endblock %}</title>
     
     <!-- CSS Global -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
-    <link rel="icon" type="image/jpeg" href="static/img/Isologo.png">
+    <!-- Favicon (Isologo) -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/Isologo.png') }}">
     
-    <!-- Estilos adicionales para el scroll del menú -->
-    {% block extra_css %}{% endblock %}
+    <!-- Estilos adicionales para el scroll del menú y colores corporativos -->
+    {% block extra_css %}
+    <style>
+        :root {
+            --color-primary-light: #A7EBF2;
+            --color-primary-medium: #54ACBF;
+            --color-primary-dark: #26658C;
+            --color-secondary-dark: #023859;
+            --color-secondary-darker: #011C40;
+        }
+        /* Ajuste para el logo dentro del menú */
+        .company-logo {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .company-logo img {
+            height: 40px;
+            width: auto;
+            margin-right: 10px;
+        }
+        .company-logo span {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--color-primary-light);
+        }
+        .nav-menu-header {
+            padding-top: 10px;
+        }
+    </style>
+    {% endblock %}
 </head>
 <body>
     <!-- Overlay para cerrar menú -->
@@ -25,8 +57,12 @@
         
         <!-- Menú desplegable -->
         <div class="nav-menu" id="navMenu">
-            <!-- Header del menú -->
+            <!-- Header del menú con logo de la empresa -->
             <div class="nav-menu-header">
+                <div class="company-logo">
+                    <img src="{{ url_for('static', filename='img/Logo.jpg') }}" alt="A&D Company Global">
+                    <span>A&D Global</span>
+                </div>
                 <div class="user-info">
                     <div class="user-avatar">
                         <i class="fas fa-user"></i>
@@ -233,5 +269,4 @@
     
     {% block extra_js %}{% endblock %}
 </body>
-
 </html>
