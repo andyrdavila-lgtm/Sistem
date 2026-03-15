@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>A&D Company Global - Soluciones de Gestión Empresarial</title>
-    <!-- Favicon / Isologo -->
+    <!-- Favicon / Isologo (ruta en minúsculas) -->
     <link rel="icon" type="image/jpeg" href="static/img/isologo.jpg">
     <style>
         :root {
@@ -55,7 +55,7 @@
         }
         
         .logo img {
-            height: 0px; /* Ajusta según el tamaño de tu logo */
+            height: 80px;   /* Aumentamos el tamaño del logo */
             width: auto;
             display: block;
         }
@@ -320,7 +320,7 @@
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
             gap: 30px;
-            max-width: 900px; /* Reducido para solo 2 tarjetas */
+            max-width: 900px;
             margin: 0 auto;
         }
         
@@ -550,7 +550,8 @@
     <header>
         <div class="container header-container">
             <div class="logo">
-                <img src="static/img/Logo.jpg" alt="A&D Company Global Logo">
+                <!-- Logo en minúsculas para consistencia -->
+                <img src="static/img/logo.jpg" alt="A&D Company Global Logo">
             </div>
             
             <button class="menu-toggle" id="menuToggle">☰</button>
