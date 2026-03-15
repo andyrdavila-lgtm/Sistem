@@ -8228,6 +8228,69 @@ def update_order_payment_status(order_id):
         print(f"Error actualizando estado de pago: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
+@app.route('/api/superadmin/users/<int:user_id>', methods=['GET', 'PUT', 'DELETE'])
+@superadmin_required
+def superadmin_user_detail(user_id):
+    try:
+        user = User.query.get_or_404(user_id)
+        
+        if request.method == 'GET':
+            # Devolver datos del usuario
+            user_data = {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'full_name': user.full_name,
+                'role': user.role,
+                'client_id': user.client_id,
+                'is_active': user.is_active,
+                'is_blocked': user.is_blocked,
+                'phone': user.phone,
+                'department': user.department,
+                'created_at': user.created_at.isoformat() if user.created_at else None,
+                'last_login': user.last_login.isoformat() if user.last_login else None
+            }
+            return jsonify({'success': True, 'user': user_data})
+        
+        elif request.method == 'PUT':
+            data = request.get_json()
+            # Actualizar campos permitidos
+            if 'full_name' in data:
+                user.full_name = data['full_name']
+            if 'email' in data:
+                user.email = data['email']
+            if 'role' in data:
+                user.role = data['role']
+            if 'client_id' in data:
+                user.client_id = data['client_id'] if data['client_id'] else None
+            if 'is_active' in data:
+                user.is_active = data['is_active']
+            if 'is_blocked' in data:
+                user.is_blocked = data['is_blocked']
+            if 'phone' in data:
+                user.phone = data['phone']
+            if 'department' in data:
+                user.department = data['department']
+            if 'password' in data and data['password']:
+                from werkzeug.security import generate_password_hash
+                user.password_hash = generate_password_hash(data['password'])
+            
+            user.updated_at = datetime.utcnow()
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Usuario actualizado correctamente'})
+        
+        elif request.method == 'DELETE':
+            # Desactivar usuario (soft delete)
+            user.is_active = False
+            user.updated_at = datetime.utcnow()
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Usuario desactivado correctamente'})
+    
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en superadmin_user_detail: {str(e)}")
+        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
 @app.route('/api/orders/<int:order_id>/delivery-status', methods=['PUT'])
 @login_required
 def update_order_delivery_status(order_id):
