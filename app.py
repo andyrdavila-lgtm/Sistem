@@ -24676,38 +24676,6 @@ def get_ordenes_compra():
             'message': f'Error obteniendo órdenes: {str(e)}'
         })
 
-@app.route('/api/superadmin/users/<int:user_id>', methods=['DELETE'])
-@superadmin_required
-def superadmin_delete_user(user_id):
-    """
-    Elimina un usuario específico (solo superadmin).
-    Previene la auto-eliminación y maneja errores de base de datos.
-    """
-    try:
-        user = User.query.get(user_id)
-        if not user:
-            return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
-
-        # No permitir que el superadmin se elimine a sí mismo
-        if user.id == current_user.id:
-            return jsonify({'success': False, 'message': 'No puedes eliminar tu propia cuenta'}), 400
-
-        # Eliminar registros relacionados (si tu base de datos no tiene CASCADE automático)
-        # Por ejemplo, eliminar asignaciones de módulos del usuario
-        from sqlalchemy import text
-        db.session.execute(text("DELETE FROM user_modules WHERE user_id = :user_id"), {'user_id': user_id})
-
-        # Eliminar el usuario
-        db.session.delete(user)
-        db.session.commit()
-
-        return jsonify({'success': True, 'message': 'Usuario eliminado correctamente'})
-
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error eliminando usuario {user_id}: {str(e)}")
-        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
-
 @app.route('/api/compras/ordenes', methods=['POST'])
 @login_required
 def crear_orden_compra():
