@@ -705,11 +705,14 @@ class Product(db.Model):
     category = db.Column(db.String(100))
     low_stock_threshold = db.Column(db.Integer, default=0)
     is_active = db.Column(db.Boolean, default=True)
+    unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'))
+    is_raw_material = db.Column(db.Boolean, default=False)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
     # Relaciones
+    unit = db.relationship('UnitOfMeasure')
     client = db.relationship('Client', backref=db.backref('products', lazy=True))
     creator = db.relationship('User', foreign_keys=[created_by])
     
