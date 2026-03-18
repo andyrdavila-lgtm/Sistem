@@ -209,21 +209,23 @@ class Recipe(db.Model):
     ingredients = db.relationship('RecipeIngredient', backref='recipe', cascade='all, delete-orphan', lazy='dynamic')
 
 class RecipeIngredient(db.Model):
-    __tablename__ = 'recipe_ingredients'  # ✅ Nombre correcto: plural
-    __table_args__ = {'extend_existing': True}
+    __tablename__ = 'recipe_ingredients'
+    # Si la tabla ya existe y quieres evitar conflictos con Alembic, puedes mantener:
+    # __table_args__ = {'extend_existing': True}
 
-    
     id = db.Column(db.Integer, primary_key=True)
-    recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'), nullable=False)
+    recipe_id = db.Column(db.Integer, db.ForeignKey('recipes.id'), nullable=False)  # Ajusta nullable según necesidad
     ingredient_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
-    quantity = db.Column(db.Float, nullable=False)
-    unit = db.Column(db.String(20), default='unidad')
+    quantity = db.Column(db.Numeric(12,3), nullable=False)
+    unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'))  # Nueva FK
+    notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+    # Si quieres updated_at, añádelo:
+    # updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
     # Relaciones
     ingredient = db.relationship('Product', foreign_keys=[ingredient_id])
-
+    unit = db.relationship('UnitOfMeasure')  # Opcional, para acceder a la unidad
 # models.py
 from app import db
 from datetime import datetime
@@ -248,6 +250,65 @@ class Cliente(db.Model):
     # Relaciones
     prestamos = db.relationship('Prestamo', backref='cliente_rel', lazy=True)
     movimientos = db.relationship('Movimiento', backref='cliente_mov', lazy=True)
+
+class InventoryTransaction(db.Model):
+    __tablename__ = 'inventory_transactions'
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'))
+    transaction_type = db.Column(db.String(20))  # 'purchase', 'sale', 'adjustment', 'production'
+    quantity = db.Column(db.Numeric(12,3))  # Cantidad en la unidad base del producto
+    unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'))  # Unidad original (opcional)
+    quantity_original = db.Column(db.Numeric(12,3))  # Cantidad original (antes de conversión)
+    reference_id = db.Column(db.Integer)  # ID de orden de compra, venta, etc.
+    reference_type = db.Column(db.String(20))
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
+
+class UnitOfMeasure(db.Model):
+    __tablename__ = 'units_of_measure'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False)
+    symbol = db.Column(db.String(10), nullable=False)
+    description = db.Column(db.Text)
+    base_unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'))
+    conversion_factor = db.Column(db.Numeric(18,9), nullable=False, default=1)
+    is_base = db.Column(db.Boolean, nullable=False, default=False)
+    category = db.Column(db.String(30), nullable=False)
+    decimal_places = db.Column(db.Integer, default=2)
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relación para la unidad base
+    base_unit = db.relationship('UnitOfMeasure', remote_side=[id])
+    
+    def convert_to_base(self, quantity):
+        """Convierte cantidad en esta unidad a la cantidad en la unidad base."""
+        return quantity * self.conversion_factor
+    
+    def convert_from_base(self, quantity_base):
+        """Convierte cantidad en unidad base a esta unidad."""
+        return quantity_base / self.conversion_factor
+    
+    @staticmethod
+    def convert(quantity, from_unit, to_unit):
+        """Convierte cantidad de from_unit a to_unit (misma categoría)."""
+        if from_unit.category != to_unit.category:
+            raise ValueError(f"Cannot convert between {from_unit.category} and {to_unit.category}")
+        base_qty = quantity * from_unit.conversion_factor
+        return base_qty / to_unit.conversion_factor
+
+class PurchaseOrderItem(db.Model):
+    __tablename__ = 'purchase_order_items'
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_order_id = db.Column(db.Integer, db.ForeignKey('purchase_orders.id'))
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'))
+    quantity = db.Column(db.Numeric(12,3), nullable=False)  # Cantidad en la unidad de compra
+    unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'))  # Unidad de compra
+    price = db.Column(db.Numeric(10,2))
+    # ... otros campos
 
 # ========== MODELO TRANSACTION (Movimientos) - SOLO UNA DEFINICIÓN ==========
 # Luego define Prestamo
@@ -1257,41 +1318,45 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # === FUNCIONES DE MANEJO DE INVENTARIO ===
 def deduct_inventory_for_order(order_id):
-    """Descontar productos del inventario para una orden"""
-    try:
-        from sqlalchemy import text
-        
-        # Obtener items de la orden
-        items_query = text("""
-            SELECT product_id, quantity 
-            FROM order_items 
-            WHERE order_id = :order_id
-        """)
-        
-        items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-        
-        for item in items:
-            # Descontar del inventario
-            update_inv_query = text("""
-                UPDATE products 
-                SET stock = stock - :quantity 
-                WHERE id = :product_id AND stock >= :quantity
-            """)
-            
-            result = db.session.execute(update_inv_query, {
-                'product_id': item.product_id,
-                'quantity': item.quantity
-            })
-            
-            if result.rowcount == 0:
-                raise Exception(f'Stock insuficiente para el producto {item.product_id}')
-        
-        return True
-        
-    except Exception as e:
-        db.session.rollback()
-        raise e
-
+    """Descontar inventario para una orden usando conversión de unidades."""
+    order = Order.query.get(order_id)
+    if not order:
+        return
+    
+    for item in order.items:
+        product = item.product
+        if product.is_raw_material:
+            # Producto simple, descontar directamente
+            # Nota: item.quantity es la cantidad vendida, pero asumimos que está en la misma unidad que la del producto?
+            # En el formulario de venta, podríamos permitir seleccionar unidad de venta, pero por simplicidad asumimos que la unidad de venta es la misma que la del producto.
+            # Si no, habría que tener un campo unit_id en order_items.
+            # Por ahora, asumimos que la unidad de venta es la unidad base del producto.
+            base_qty = item.quantity  # si la unidad de venta es la misma que la base
+            product.stock -= base_qty
+        else:
+            # Producto con receta
+            recipe = product.recipe
+            for ing in recipe.ingredients:
+                ingredient = ing.ingredient
+                # Cantidad necesaria en la unidad de la receta
+                needed = ing.quantity * item.quantity
+                # Convertir a la unidad base del ingrediente
+                base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                ingredient.stock -= base_needed
+                # Registrar transacción
+                trans = InventoryTransaction(
+                    product_id=ingredient.id,
+                    transaction_type='sale',
+                    quantity=-base_needed,
+                    unit_id=ingredient.unit_id,
+                    quantity_original=needed,
+                    reference_id=order.id,
+                    reference_type='sale',
+                    notes=f'Venta orden {order.id}',
+                    created_by=order.created_by
+                )
+                db.session.add(trans)
+                
 def return_inventory_for_order(order_id):
     """Devolver productos al inventario (para cancelaciones)"""
     try:
@@ -15704,111 +15769,111 @@ def test_conectividad_sri():
 @app.route('/api/recipes', methods=['GET'])
 @login_required
 def get_recipes():
+    """
+    Obtiene todas las recetas del cliente actual.
+    Devuelve para cada receta:
+        - id: ID de la receta (Recipe.id)
+        - name: nombre de la receta
+        - description: descripción
+        - product_id: ID del producto final asociado
+        - product_name: nombre del producto final
+        - product_category: categoría del producto final
+        - product_price: precio de venta del producto final
+        - product_unit: unidad del producto final (símbolo)
+        - cost_price: costo total de los ingredientes
+        - sale_price: (igual a product_price)
+        - ingredient_count: número de ingredientes
+        - total_quantity: suma de cantidades de ingredientes
+        - ingredients: lista de ingredientes con:
+            - id: ID del detalle de ingrediente (RecipeIngredient.id)
+            - ingredient_id: ID del producto ingrediente
+            - name: nombre del ingrediente
+            - category: categoría del ingrediente
+            - quantity: cantidad
+            - unit: unidad del ingrediente (símbolo)
+            - cost: costo del ingrediente (quantity * precio)
+            - note: nota adicional
+            - created_at: fecha de creación del detalle
+        - client_id: ID del cliente
+        - created_at: fecha de creación de la receta (la más antigua de sus ingredientes o la de la receta)
+    """
     try:
         client_id = current_user.client_id
-        print(f"👤 Obteniendo recetas para cliente: {client_id}")
-        
-        # ✅ CONSULTA MÁS SIMPLE - Primero obtenemos productos únicos con recetas
-        query = text("""
-            SELECT DISTINCT 
-                r.product_id,
-                r.client_id,
-                r.name as recipe_name,
-                r.description,
-                p.name as product_name,
-                p.category as product_category,
-                p.price as product_price,
-                p.unit as product_unit
-            FROM recipes r
-            JOIN products p ON r.product_id = p.id
-            WHERE r.client_id = :client_id
-            ORDER BY r.product_id
-        """)
-        
-        result = db.session.execute(query, {'client_id': client_id})
-        
-        recipes_list = []
-        for row in result:
-            # Obtener ingredientes para esta receta (producto)
-            ing_query = text("""
-                SELECT 
-                    r.id,
-                    r.ingredient_id,
-                    mp.name as ingredient_name,
-                    mp.category as ingredient_category,
-                    mp.price as ingredient_price,
-                    mp.unit as ingredient_unit,
-                    r.quantity,
-                    r.unit as recipe_unit,
-                    r.description as ingredient_note,
-                    r.created_at
-                FROM recipes r
-                LEFT JOIN products mp ON r.ingredient_id = mp.id
-                WHERE r.product_id = :product_id 
-                AND r.client_id = :client_id
-                ORDER BY r.created_at
-            """)
-            
-            ingredients_result = db.session.execute(
-                ing_query, {'product_id': row.product_id, 'client_id': client_id}
-            )
-            
-            ingredients = []
-            total_cost = 0
-            ingredient_count = 0
-            earliest_date = None
-            
-            for ing in ingredients_result:
-                ingredient_count += 1
-                ingredient_price = ing.ingredient_price or 0
-                cost = ing.quantity * ingredient_price
+        current_app.logger.info(f"Obteniendo recetas para cliente: {client_id}")
+
+        # Obtener todas las recetas del cliente (con sus productos e ingredientes)
+        recipes = Recipe.query.filter_by(client_id=client_id).all()
+        result = []
+
+        for recipe in recipes:
+            # Producto final asociado (puede ser None)
+            product = recipe.product
+            product_name = product.name if product else ''
+            product_category = product.category if product else ''
+            product_price = float(product.price) if product and product.price else 0.0
+            product_unit = product.unit.symbol if product and product.unit else ''
+
+            # Procesar ingredientes
+            ingredients_list = []
+            total_cost = 0.0
+            total_quantity = 0.0
+            earliest_date = recipe.created_at  # por defecto la fecha de la receta
+
+            for ing in recipe.ingredients:
+                ingredient = ing.ingredient
+                ingredient_name = ingredient.name if ingredient else 'Desconocido'
+                ingredient_category = ingredient.category if ingredient else ''
+                ingredient_price = float(ingredient.price) if ingredient and ingredient.price else 0.0
+                ingredient_unit = ing.unit.symbol if ing.unit else ''
+
+                quantity = float(ing.quantity)
+                cost = quantity * ingredient_price
                 total_cost += cost
-                
-                # Guardar la fecha más temprana
-                if not earliest_date or (ing.created_at and ing.created_at < earliest_date):
+                total_quantity += quantity
+
+                # Actualizar la fecha más temprana (created_at del ingrediente)
+                if ing.created_at and (not earliest_date or ing.created_at < earliest_date):
                     earliest_date = ing.created_at
-                
-                ingredients.append({
+
+                ingredients_list.append({
                     'id': ing.id,
                     'ingredient_id': ing.ingredient_id,
-                    'name': ing.ingredient_name,
-                    'ingredient_name': ing.ingredient_name,
-                    'category': ing.ingredient_category,
-                    'quantity': float(ing.quantity),
-                    'unit': ing.recipe_unit or ing.ingredient_unit or 'unidad',
+                    'name': ingredient_name,
+                    'ingredient_name': ingredient_name,  # duplicado para compatibilidad
+                    'category': ingredient_category,
+                    'quantity': quantity,
+                    'unit': ingredient_unit,
                     'cost': cost,
-                    'note': ing.ingredient_note,
+                    'note': ing.note or '',
                     'created_at': ing.created_at.isoformat() if ing.created_at else None
                 })
-            
-            recipes_list.append({
-                'id': row.product_id,
-                'name': row.recipe_name or row.product_name,
-                'description': row.description,
-                'product_id': row.product_id,
-                'product_name': row.product_name,
-                'product_category': row.product_category,
-                'product_price': float(row.product_price) if row.product_price else 0,
-                'product_unit': row.product_unit,
+
+            result.append({
+                'id': recipe.id,
+                'name': recipe.name,
+                'description': recipe.description or '',
+                'product_id': recipe.product_id,
+                'product_name': product_name,
+                'product_category': product_category,
+                'product_price': product_price,
+                'product_unit': product_unit,
                 'cost_price': total_cost,
-                'sale_price': float(row.product_price) if row.product_price else 0,
-                'ingredient_count': ingredient_count,
-                'total_quantity': sum([ing['quantity'] for ing in ingredients]),
-                'ingredients': ingredients,
-                'client_id': row.client_id,
+                'sale_price': product_price,  # por compatibilidad
+                'ingredient_count': len(ingredients_list),
+                'total_quantity': total_quantity,
+                'ingredients': ingredients_list,
+                'client_id': recipe.client_id,
                 'created_at': earliest_date.isoformat() if earliest_date else None
             })
-        
-        print(f"✅ Recetas cargadas: {len(recipes_list)} para cliente {client_id}")
-        return jsonify({'success': True, 'recipes': recipes_list})
-    
+
+        current_app.logger.info(f"Recetas cargadas: {len(result)} para cliente {client_id}")
+        return jsonify({'success': True, 'recipes': result})
+
     except Exception as e:
-        print(f"❌ Error en get_recipes: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        current_app.logger.error(f"Error en get_recipes: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
+            'message': 'Error interno del servidor'
         }), 500
         
 @app.route('/api/debug/recipes-detail', methods=['GET'])
@@ -16179,79 +16244,171 @@ def enviar_factura_email():
 @app.route('/api/recipes', methods=['POST'])
 @login_required
 def create_recipe():
+    """
+    Crea o reemplaza una receta para un producto final.
+    Espera un JSON con:
+        - product_id (int): ID del producto final (obligatorio)
+        - name (str, opcional): Nombre de la receta (si no se envía, se usa el nombre del producto)
+        - description (str, opcional): Descripción de la receta
+        - ingredients (list): Lista de ingredientes, cada uno con:
+            - ingredient_id (int): ID del producto ingrediente
+            - quantity (float): Cantidad necesaria
+            - unit_id (int): ID de la unidad de medida para esta cantidad
+            - notes (str, opcional): Nota adicional
+    Si ya existe una receta para el producto, se elimina y se crea una nueva.
+    """
     try:
-        data = request.json
-        print(f"📥 Datos recibidos para crear receta: {data}")
-        
+        data = request.get_json()
         client_id = current_user.client_id
-        
-        if not data.get('product_id'):
-            return jsonify({'success': False, 'message': 'product_id es requerido'}), 400
-        
+
+        # --- Validaciones básicas ---
         product_id = data.get('product_id')
-        recipe_name = data.get('name', '')
-        recipe_description = data.get('description', '')
-        ingredients = data.get('ingredients', [])
-        
-        # Verificar que el producto pertenece al cliente
-        product = Product.query.get(product_id)
-        if not product:
-            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
-        
-        if product.client_id != client_id:
-            return jsonify({'success': False, 'message': 'Producto no pertenece a su cliente'}), 403
-        
-        # Eliminar ingredientes existentes para este producto
-        delete_query = text("DELETE FROM recipes WHERE product_id = :product_id AND client_id = :client_id")
-        db.session.execute(delete_query, {'product_id': product_id, 'client_id': client_id})
-        
-        # Insertar nuevos ingredientes
-        for ingredient in ingredients:
-            ingredient_id = ingredient.get('ingredient_id')
-            quantity = ingredient.get('quantity')
-            unit = ingredient.get('unit', 'unidad')
-            note = ingredient.get('note', '')
-            
-            # Verificar que el ingrediente pertenece al cliente
-            ingredient_product = Product.query.get(ingredient_id)
-            if not ingredient_product or ingredient_product.client_id != client_id:
+        if not product_id:
+            return jsonify({'success': False, 'message': 'product_id es requerido'}), 400
+
+        # Verificar que el producto final existe y pertenece al cliente
+        producto = Product.query.filter_by(id=product_id, client_id=client_id).first()
+        if not producto:
+            return jsonify({
+                'success': False,
+                'message': 'Producto no encontrado o no pertenece al cliente'
+            }), 404
+
+        # Validar lista de ingredientes
+        ingredients_data = data.get('ingredients', [])
+        if not ingredients_data:
+            return jsonify({
+                'success': False,
+                'message': 'Debe incluir al menos un ingrediente'
+            }), 400
+
+        # --- Eliminar receta anterior si existe (reemplazo) ---
+        # Buscar receta existente para este producto (puede haber una sola por producto según lógica anterior)
+        receta_existente = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
+        if receta_existente:
+            # Eliminar ingredientes asociados (cascade puede hacerlo automático si está configurado)
+            RecipeIngredient.query.filter_by(recipe_id=receta_existente.id).delete()
+            db.session.delete(receta_existente)
+            db.session.flush()  # para asegurar que se libere el ID
+
+        # --- Crear nueva receta ---
+        recipe_name = data.get('name', '').strip() or producto.name
+        recipe_description = data.get('description', '').strip()
+
+        nueva_receta = Recipe(
+            name=recipe_name,
+            description=recipe_description,
+            product_id=producto.id,
+            client_id=client_id,
+            created_by=current_user.id,
+            updated_at=datetime.utcnow()  # si el modelo tiene este campo
+        )
+        db.session.add(nueva_receta)
+        db.session.flush()  # para obtener el ID antes de agregar ingredientes
+
+        # --- Procesar ingredientes ---
+        ingredientes_agregados = 0
+        errores = []
+
+        for idx, ing_data in enumerate(ingredients_data):
+            # Validar campos requeridos por ingrediente
+            if 'ingredient_id' not in ing_data or 'quantity' not in ing_data:
+                errores.append(f"Ingrediente {idx+1}: faltan campos requeridos (ingredient_id, quantity)")
                 continue
-            
-            insert_query = text("""
-                INSERT INTO recipes 
-                (product_id, ingredient_id, quantity, unit, client_id, name, description, created_at, updated_at)
-                VALUES 
-                (:product_id, :ingredient_id, :quantity, :unit, :client_id, :name, :description, NOW(), NOW())
-            """)
-            
-            db.session.execute(insert_query, {
-                'product_id': product_id,
-                'ingredient_id': ingredient_id,
-                'quantity': quantity,
-                'unit': unit,
-                'client_id': client_id,
-                'name': recipe_name or product.name,
-                'description': recipe_description or note
-            })
-        
+
+            # Buscar ingrediente (producto) y verificar que pertenezca al cliente
+            ingrediente = Product.query.filter_by(
+                id=ing_data['ingredient_id'],
+                client_id=client_id
+            ).first()
+            if not ingrediente:
+                errores.append(f"Ingrediente {idx+1}: producto ID {ing_data['ingredient_id']} no encontrado o no válido")
+                continue
+
+            # Validar cantidad
+            try:
+                cantidad = float(ing_data['quantity'])
+                if cantidad <= 0:
+                    raise ValueError
+            except (ValueError, TypeError):
+                errores.append(f"Ingrediente {idx+1}: cantidad debe ser un número positivo")
+                continue
+
+            # Determinar unidad de medida
+            unit_id = None
+            # Prioridad: si se envía unit_id, usarlo
+            if 'unit_id' in ing_data and ing_data['unit_id']:
+                unit_id = ing_data['unit_id']
+            else:
+                # Compatibilidad con frontend antiguo: buscar por nombre/símbolo en el campo 'unit'
+                unit_str = ing_data.get('unit', '').strip()
+                if unit_str:
+                    unidad = UnitOfMeasure.query.filter(
+                        (UnitOfMeasure.name.ilike(unit_str)) |
+                        (UnitOfMeasure.symbol.ilike(unit_str))
+                    ).filter(
+                        (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None))
+                    ).first()
+                    if unidad:
+                        unit_id = unidad.id
+
+            if not unit_id:
+                errores.append(f"Ingrediente {idx+1}: unidad de medida no especificada o no válida")
+                continue
+
+            # Verificar que la unidad existe y es accesible
+            unidad = UnitOfMeasure.query.filter(
+                UnitOfMeasure.id == unit_id,
+                (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None))
+            ).first()
+            if not unidad:
+                errores.append(f"Ingrediente {idx+1}: unidad de medida ID {unit_id} no válida")
+                continue
+
+            # Crear detalle de ingrediente
+            detalle = RecipeIngredient(
+                recipe_id=nueva_receta.id,
+                ingredient_id=ingrediente.id,
+                quantity=cantidad,
+                unit_id=unidad.id,
+                notes=ing_data.get('notes', '').strip()
+            )
+            db.session.add(detalle)
+            ingredientes_agregados += 1
+
+        # Si no se pudo agregar ningún ingrediente, revertir y responder error
+        if ingredientes_agregados == 0:
+            db.session.rollback()
+            return jsonify({
+                'success': False,
+                'message': 'No se pudo agregar ningún ingrediente válido',
+                'errores': errores
+            }), 400
+
+        # Confirmar transacción
         db.session.commit()
-        
+
+        # Logging
+        current_app.logger.info(f"Receta '{nueva_receta.name}' (ID: {nueva_receta.id}) creada para producto {producto.id} por usuario {current_user.id}")
+
         return jsonify({
-            'success': True, 
+            'success': True,
             'message': 'Receta creada exitosamente',
-            'product_id': product_id
-        })
-        
+            'recipe_id': nueva_receta.id,
+            'product_id': producto.id,
+            'ingredientes_agregados': ingredientes_agregados,
+            'errores': errores if errores else None
+        }), 201
+
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en create_recipe: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        current_app.logger.error(f"Error al crear receta: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
-            'message': f'Error al crear receta: {str(e)}'
+            'message': 'Error interno del servidor',
+            'error': str(e)  # En producción puedes omitir el detalle
         }), 500
-
+        
 @app.route('/api/recipes/<int:product_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(product_id):
@@ -22508,109 +22665,131 @@ def update_producto_api(product_id):
 @app.route('/api/products', methods=['POST'])
 @login_required
 def create_product():
-    """Crear producto - VERSIÓN SIMPLE después de unificar columnas"""
+    """
+    Crea un nuevo producto o materia prima en el sistema.
+    Espera un JSON con los siguientes campos:
+        - name (str): Nombre del producto (obligatorio)
+        - price (float): Precio unitario (obligatorio, >0)
+        - stock (float): Cantidad inicial en inventario (obligatorio, >=0)
+        - unit_id (int): ID de la unidad de medida (obligatorio, debe existir)
+        - category (str, opcional): Categoría (default 'General')
+        - description (str, opcional): Descripción detallada
+        - low_stock_threshold (int, opcional): Umbral de stock bajo (default 0)
+        - is_raw_material (bool, opcional): True si es materia prima. Si no se envía,
+          se deduce de la categoría (compatibilidad con frontend antiguo)
+        - location (str, opcional): Ubicación en almacén
+        - supplier (str, opcional): Proveedor (especialmente para materias primas)
+        - payment_status (str, opcional): Estado de pago (para materias primas)
+        - notes (str, opcional): Notas adicionales
+        - image_url (str, opcional): URL de imagen
+        - sku (str, opcional): Código SKU único (si no se provee, se puede generar)
+        - code (str, opcional): Código interno alternativo
+        - brand (str, opcional): Marca (default 'General')
+    """
     try:
         data = request.get_json()
         client_id = current_user.client_id
-        
-        # Validar campos requeridos (ahora siempre en inglés)
-        required_fields = ['name', 'price', 'stock', 'unit']
-        for field in required_fields:
-            if not data.get(field):
-                return jsonify({
-                    'success': False,
-                    'message': f'Campo requerido faltante: {field}'
-                }), 400
-        
-        # Determinar si es materia prima basado en la categoría
-        category = data.get('category', 'General')
-        is_raw_material = (
-            'materia prima' in category.lower() or
-            'raw material' in category.lower()
-        )
-        
-        # Siempre insertar en la MISMA tabla (products), pero marcar si es materia prima
-        from sqlalchemy import text
-        
-        if is_raw_material:
-            # Es materia prima - usar tabla 'products' pero con campos adicionales
-            query = text("""
-                INSERT INTO products 
-                (name, category, price, stock, unit, low_stock_threshold, 
-                 is_raw_material, location, supplier, payment_status, notes,
-                 image_url, is_active, client_id, created_by, created_at,
-                 sku, code, brand)
-                VALUES (:name, :category, :price, :stock, :unit, :low_stock_threshold,
-                        :is_raw_material, :location, :supplier, :payment_status, :notes,
-                        :image_url, :is_active, :client_id, :created_by, NOW(),
-                        :sku, :code, :brand)
-                RETURNING id
-            """)
-            
-            params = {
-                'name': data['name'],
-                'category': category,
-                'price': float(data['price']),
-                'stock': float(data['stock']),
-                'unit': data['unit'],
-                'low_stock_threshold': int(data.get('low_stock_threshold', 0)),
-                'is_raw_material': True,
-                'location': data.get('location', ''),
-                'supplier': data.get('supplier', ''),
-                'payment_status': data.get('payment_status', ''),
-                'notes': data.get('notes', ''),
-                'image_url': data.get('image_url', ''),
-                'is_active': True,
-                'client_id': client_id,
-                'created_by': current_user.id,
-                'sku': data.get('sku', ''),
-                'code': data.get('code', ''),
-                'brand': data.get('brand', 'General')
-            }
+
+        # --- Validaciones de campos obligatorios ---
+        required_fields = ['name', 'price', 'stock', 'unit_id']
+        missing = [field for field in required_fields if not data.get(field)]
+        if missing:
+            return jsonify({
+                'success': False,
+                'message': f'Campos requeridos faltantes: {", ".join(missing)}'
+            }), 400
+
+        # Validar tipos y rangos básicos
+        try:
+            price = float(data['price'])
+            if price <= 0:
+                return jsonify({'success': False, 'message': 'El precio debe ser mayor a cero'}), 400
+        except (ValueError, TypeError):
+            return jsonify({'success': False, 'message': 'El precio debe ser un número válido'}), 400
+
+        try:
+            stock = float(data['stock'])
+            if stock < 0:
+                return jsonify({'success': False, 'message': 'El stock no puede ser negativo'}), 400
+        except (ValueError, TypeError):
+            return jsonify({'success': False, 'message': 'El stock debe ser un número válido'}), 400
+
+        # Validar que la unidad de medida existe y pertenece al cliente (o es global)
+        unit = UnitOfMeasure.query.filter(
+            (UnitOfMeasure.id == data['unit_id']) &
+            ((UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)))  # unidades globales o del cliente
+        ).first()
+        if not unit:
+            return jsonify({
+                'success': False,
+                'message': 'La unidad de medida especificada no existe o no está disponible para este cliente'
+            }), 400
+
+        # --- Determinar si es materia prima ---
+        if 'is_raw_material' in data:
+            is_raw_material = bool(data['is_raw_material'])
         else:
-            # Producto normal
-            query = text("""
-                INSERT INTO products 
-                (name, category, price, stock, unit, low_stock_threshold,
-                 is_raw_material, image_url, is_active, client_id, created_by, created_at,
-                 sku, code, brand)
-                VALUES (:name, :category, :price, :stock, :unit, :low_stock_threshold,
-                        :is_raw_material, :image_url, :is_active, :client_id, :created_by, NOW(),
-                        :sku, :code, :brand)
-                RETURNING id
-            """)
-            
-            params = {
-                'name': data['name'],
-                'category': category,
-                'price': float(data['price']),
-                'stock': float(data['stock']),
-                'unit': data['unit'],
-                'low_stock_threshold': int(data.get('low_stock_threshold', 0)),
-                'is_raw_material': False,
-                'image_url': data.get('image_url', ''),
-                'is_active': True,
-                'client_id': client_id,
-                'created_by': current_user.id,
-                'sku': data.get('sku', ''),
-                'code': data.get('code', ''),
-                'brand': data.get('brand', 'General')
-            }
-        
-        result = db.session.execute(query, params)
-        new_id = result.fetchone()[0]
+            # Compatibilidad con versiones anteriores: lo deducimos de la categoría
+            category = data.get('category', 'General')
+            is_raw_material = (
+                'materia prima' in category.lower() or
+                'raw material' in category.lower()
+            )
+
+        # --- Generar SKU automático si no se proporciona ---
+        sku = data.get('sku', '').strip()
+        if not sku:
+            # Ejemplo: generar un SKU único basado en nombre + timestamp (mejor usar lógica más robusta)
+            import hashlib
+            import time
+            base = f"{data['name']}-{client_id}-{time.time()}"
+            sku = hashlib.md5(base.encode()).hexdigest()[:12].upper()
+
+        # --- Crear instancia del modelo Product ---
+        product = Product(
+            name=data['name'].strip(),
+            description=data.get('description', '').strip(),
+            category=data.get('category', 'General').strip(),
+            price=price,
+            stock=stock,
+            unit_id=unit.id,
+            low_stock_threshold=int(data.get('low_stock_threshold', 0)),
+            is_raw_material=is_raw_material,
+            location=data.get('location', '').strip(),
+            supplier=data.get('supplier', '').strip(),
+            payment_status=data.get('payment_status', '').strip() if is_raw_material else None,
+            notes=data.get('notes', '').strip(),
+            image_url=data.get('image_url', '').strip(),
+            is_active=True,
+            client_id=client_id,
+            created_by=current_user.id,
+            sku=sku,
+            code=data.get('code', '').strip() or None,  # si viene vacío, guardar NULL
+            brand=data.get('brand', 'General').strip()
+        )
+
+        db.session.add(product)
         db.session.commit()
-        
+
+        # Log de creación
+        current_app.logger.info(f"Producto creado ID={product.id} '{product.name}' por usuario {current_user.id}")
+
         return jsonify({
             'success': True,
             'message': 'Producto creado exitosamente',
-            'id': new_id,
-            'is_raw_material': is_raw_material
-        })
-        
+            'id': product.id,
+            'sku': product.sku,
+            'is_raw_material': product.is_raw_material
+        }), 201
+
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'message': str(e)}), 400        
+        current_app.logger.error(f"Error al crear producto: {str(e)}", exc_info=True)
+        return jsonify({
+            'success': False,
+            'message': 'Error interno del servidor',
+            'error': str(e)  # En producción, podrías omitir el detalle
+        }), 500
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
@@ -24679,91 +24858,142 @@ def get_ordenes_compra():
 @app.route('/api/compras/ordenes', methods=['POST'])
 @login_required
 def crear_orden_compra():
-    """Crear nueva orden de compra - VERSIÓN SIMPLIFICADA Y CORREGIDA"""
+    """
+    Crea una nueva orden de compra.
+    Espera un JSON con:
+        - proveedor_id (int): ID del proveedor
+        - fecha_entrega (str, opcional): fecha en formato YYYY-MM-DD
+        - observaciones (str, opcional)
+        - items (list): lista de objetos con:
+            - producto_id (int)
+            - unit_id (int): ID de la unidad de medida para este ítem
+            - cantidad (float)
+            - precio_unitario (float)
+    """
     try:
         data = request.get_json()
-        
-        from sqlalchemy import text
-        
-        print(f"📦 Datos recibidos para crear orden: {data}")
-        
-        # Generar número de orden
-        count_query = text("SELECT COUNT(*) FROM ordenes_compra WHERE client_id = :client_id")
-        count_result = db.session.execute(count_query, {'client_id': current_user.client_id}).scalar()
-        numero_orden = f"OC-{count_result + 1:04d}"
-        
-        # Calcular total
-        productos = data.get('productos', [])
-        total = sum(item['cantidad'] * item['precio_unitario'] for item in productos)
-        
-        print(f"📦 Creando orden: {numero_orden}, Total: {total}, Productos: {len(productos)}")
-        
-        # Insertar orden - CONSULTA SIMPLIFICADA
-        insert_orden_query = text("""
-            INSERT INTO ordenes_compra 
-            (numero_orden, proveedor_id, fecha_entrega, total, estado, observaciones, client_id)
-            VALUES 
-            (:numero_orden, :proveedor_id, :fecha_entrega, :total, 'pendiente', :observaciones, :client_id)
-        """)
-        
-        result = db.session.execute(insert_orden_query, {
-            'numero_orden': numero_orden,
-            'proveedor_id': data.get('proveedor_id'),
-            'fecha_entrega': data.get('fecha_entrega'),
-            'total': total,
-            'observaciones': data.get('observaciones', ''),
-            'client_id': current_user.client_id
-        })
-        
-        # Obtener ID de la orden insertada
-        orden_id_query = text("SELECT id FROM ordenes_compra WHERE numero_orden = :numero_orden")
-        orden_id_result = db.session.execute(orden_id_query, {'numero_orden': numero_orden}).fetchone()
-        orden_id = orden_id_result[0] if orden_id_result else None
-        
-        if not orden_id:
-            raise Exception("No se pudo obtener el ID de la orden creada")
-        
-        print(f"✅ Orden creada con ID: {orden_id}")
-        
-        # Insertar detalles de la orden
-        if productos:
-            for producto in productos:
-                subtotal = producto.get('cantidad', 0) * producto.get('precio_unitario', 0)
-                
-                insert_detalle_query = text("""
-                    INSERT INTO orden_compra_detalles 
-                    (orden_id, producto_id, cantidad, precio_unitario, subtotal)
-                    VALUES 
-                    (:orden_id, :producto_id, :cantidad, :precio_unitario, :subtotal)
-                """)
-                
-                print(f"📋 Insertando producto: {producto}")
-                
-                db.session.execute(insert_detalle_query, {
-                    'orden_id': orden_id,
-                    'producto_id': producto.get('producto_id'),
-                    'cantidad': producto.get('cantidad'),
-                    'precio_unitario': producto.get('precio_unitario'),
-                    'subtotal': subtotal
-                })
-        
+        client_id = current_user.client_id
+
+        # --- Validaciones básicas ---
+        if not data.get('proveedor_id'):
+            return jsonify({'success': False, 'message': 'El proveedor es requerido'}), 400
+
+        items = data.get('items', [])
+        if not items:
+            return jsonify({'success': False, 'message': 'Debe incluir al menos un producto'}), 400
+
+        # --- Generar número de orden (similar al original) ---
+        from sqlalchemy import func
+        ultimo_numero = db.session.query(func.count(PurchaseOrder.id)) \
+            .filter(PurchaseOrder.client_id == client_id) \
+            .scalar() or 0
+        numero_orden = f"OC-{ultimo_numero + 1:04d}"
+
+        # --- Crear la orden principal ---
+        orden = PurchaseOrder(
+            numero_orden=numero_orden,
+            proveedor_id=data['proveedor_id'],
+            fecha_entrega=data.get('fecha_entrega'),
+            estado='pendiente',  # estado inicial
+            observaciones=data.get('observaciones', ''),
+            client_id=client_id,
+            created_by=current_user.id
+        )
+        db.session.add(orden)
+        db.session.flush()  # para obtener el ID antes de insertar detalles
+
+        total_orden = 0.0
+
+        # --- Procesar cada ítem ---
+        for idx, item_data in enumerate(items):
+            # Validar campos requeridos en cada ítem
+            required_item = ['producto_id', 'unit_id', 'cantidad', 'precio_unitario']
+            missing = [f for f in required_item if f not in item_data]
+            if missing:
+                return jsonify({
+                    'success': False,
+                    'message': f'Item {idx+1}: campos faltantes {missing}'
+                }), 400
+
+            # Verificar que el producto existe y pertenece al cliente
+            producto = Product.query.filter_by(id=item_data['producto_id'], client_id=client_id).first()
+            if not producto:
+                return jsonify({
+                    'success': False,
+                    'message': f'Item {idx+1}: producto no encontrado o no pertenece al cliente'
+                }), 400
+
+            # Verificar que la unidad de medida existe (global o del cliente)
+            unidad = UnitOfMeasure.query.filter(
+                (UnitOfMeasure.id == item_data['unit_id']) &
+                ((UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)))
+            ).first()
+            if not unidad:
+                return jsonify({
+                    'success': False,
+                    'message': f'Item {idx+1}: unidad de medida no válida'
+                }), 400
+
+            # Validar cantidad y precio positivos
+            try:
+                cantidad = float(item_data['cantidad'])
+                if cantidad <= 0:
+                    raise ValueError
+            except (ValueError, TypeError):
+                return jsonify({
+                    'success': False,
+                    'message': f'Item {idx+1}: cantidad debe ser un número positivo'
+                }), 400
+
+            try:
+                precio = float(item_data['precio_unitario'])
+                if precio < 0:
+                    raise ValueError
+            except (ValueError, TypeError):
+                return jsonify({
+                    'success': False,
+                    'message': f'Item {idx+1}: precio unitario debe ser un número no negativo'
+                }), 400
+
+            subtotal = cantidad * precio
+            total_orden += subtotal
+
+            # Crear detalle de orden
+            detalle = PurchaseOrderItem(
+                purchase_order_id=orden.id,
+                product_id=producto.id,
+                quantity=cantidad,
+                unit_id=unidad.id,
+                price=precio,
+                subtotal=subtotal
+                # Si el modelo incluye otros campos como descripción, agregar aquí
+            )
+            db.session.add(detalle)
+
+        # Actualizar el total de la orden
+        orden.total = total_orden
+
         db.session.commit()
-        
+
+        # Log de éxito
+        current_app.logger.info(f"Orden de compra {numero_orden} creada por usuario {current_user.id}")
+
         return jsonify({
             'success': True,
             'message': 'Orden de compra creada exitosamente',
             'numero_orden': numero_orden,
-            'orden_id': orden_id
-        })
-        
+            'orden_id': orden.id
+        }), 201
+
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando orden: {str(e)}")
+        current_app.logger.error(f"Error al crear orden de compra: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
-            'message': f'Error creando orden: {str(e)}'
+            'message': 'Error interno del servidor',
+            'error': str(e)  # En producción puedes omitir el detalle
         }), 500
-
+        
 @app.route('/api/compras/ordenes/<int:orden_id>', methods=['GET'])
 @login_required
 def get_orden_compra_detalle(orden_id):
@@ -24933,194 +25163,146 @@ def verificar_estructura_completa():
 @app.route('/api/compras/ordenes/<int:orden_id>/recibido', methods=['PUT'])
 @login_required
 def marcar_orden_recibida(orden_id):
-    """Marcar orden como recibida y actualizar inventario - CORREGIDA"""
+    """
+    Marca una orden de compra como recibida y actualiza el inventario.
+    - Verifica que la orden exista y pertenezca al cliente actual.
+    - Valida que la orden esté en un estado que permita recepción (pendiente, pagado, en-proceso).
+    - Por cada ítem:
+        * Convierte la cantidad de la unidad de compra a la unidad base del producto.
+        * Actualiza el stock del producto.
+        * Registra una transacción de inventario.
+    - Cambia el estado de la orden a 'recibido' y guarda la fecha de recepción.
+    """
     try:
-        from sqlalchemy import text
-        import traceback
-        
-        print(f"📦 Iniciando proceso para marcar orden {orden_id} como recibida...")
-        
-        # 1. LIMPIAR TRANSACCIÓN PREVIA
-        db.session.rollback()
-        db.session.execute(text("SELECT 1"))  # Verificar conexión
-        print("✅ Transacción limpiada exitosamente")
+        # Obtener la orden asegurando que pertenezca al cliente actual
+        orden = PurchaseOrder.query.filter_by(
+            id=orden_id,
+            client_id=current_user.client_id
+        ).first()
 
-        # 2. VERIFICAR ORDEN
-        orden_query = text("""
-            SELECT id, numero_orden, proveedor_id, total, estado 
-            FROM ordenes_compra 
-            WHERE id = :orden_id AND client_id = :client_id
-        """)
-        
-        orden_result = db.session.execute(orden_query, {
-            'orden_id': orden_id,
-            'client_id': current_user.client_id
-        }).fetchone()
-        
-        if not orden_result:
+        if not orden:
             return jsonify({
                 'success': False,
                 'message': 'Orden no encontrada'
             }), 404
-        
-        orden_id = orden_result[0]
-        numero_orden = orden_result[1]
-        proveedor_id = orden_result[2]
-        total_orden = float(orden_result[3]) if orden_result[3] else 0
-        estado_actual = orden_result[4]
-        
-        print(f"✅ Orden encontrada: {numero_orden}, Estado: {estado_actual}, Total: ${total_orden}")
 
-        # 3. VALIDAR ESTADO
-        if estado_actual not in ['pendiente', 'pagado', 'en-proceso']:
+        # Validar estado actual
+        estados_permitidos = ['pendiente', 'pagado', 'en-proceso']
+        if orden.estado not in estados_permitidos:
             return jsonify({
                 'success': False,
-                'message': f'No se puede marcar como recibida una orden en estado "{estado_actual}"'
+                'message': f'No se puede marcar como recibida una orden en estado "{orden.estado}"'
             }), 400
 
-        # 4. OBTENER DETALLES DE LA ORDEN
-        detalles_query = text("""
-            SELECT producto_id, cantidad, precio_unitario
-            FROM orden_compra_detalles 
-            WHERE orden_id = :orden_id
-        """)
-        
-        detalles_result = db.session.execute(detalles_query, {'orden_id': orden_id}).fetchall()
-        
-        if not detalles_result:
+        if orden.estado == 'recibido':
             return jsonify({
                 'success': False,
-                'message': 'La orden no tiene productos'
+                'message': 'La orden ya fue recibida anteriormente'
             }), 400
-        
-        print(f"📋 Encontrados {len(detalles_result)} productos en la orden")
 
-        # 5. ACTUALIZAR INVENTARIO
-        actualizaciones_exitosas = 0
-        productos_con_error = []
-        
-        for detalle in detalles_result:
-            producto_id = detalle[0]
-            cantidad = detalle[1]
-            precio_unitario = detalle[2]
-            
+        # Verificar que la orden tenga ítems
+        if not orden.items or len(orden.items) == 0:
+            return jsonify({
+                'success': False,
+                'message': 'La orden no tiene productos asociados'
+            }), 400
+
+        productos_actualizados = 0
+        errores = []
+
+        # Procesar cada ítem de la orden
+        for item in orden.items:
             try:
-                print(f"🔄 Actualizando producto {producto_id}: +{cantidad} unidades")
-                
-                # Actualizar stock del producto
-                update_stock_query = text("""
-                    UPDATE products 
-                    SET stock = COALESCE(stock, 0) + :cantidad,
-                        updated_at = NOW()
-                    WHERE id = :producto_id
-                """)
-                
-                result = db.session.execute(update_stock_query, {
-                    'producto_id': producto_id,
-                    'cantidad': cantidad
-                })
-                
-                if result.rowcount == 0:
-                    print(f"⚠️ Producto {producto_id} no encontrado")
-                    productos_con_error.append(producto_id)
+                producto = item.product
+                if not producto:
+                    errores.append(f"Producto ID {item.product_id} no encontrado")
                     continue
-                
-                # Registrar movimiento de inventario
-                try:
-                    insert_movimiento_query = text("""
-                        INSERT INTO inventory_movements 
-                        (product_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
-                        VALUES 
-                        (:product_id, 'entrada', :quantity, 'compra', :orden_id, :notes, NOW())
-                    """)
-                    
-                    db.session.execute(insert_movimiento_query, {
-                        'product_id': producto_id,
-                        'quantity': cantidad,
-                        'orden_id': orden_id,
-                        'notes': f'Recepción orden compra {numero_orden}'
-                    })
-                except Exception as mov_error:
-                    print(f"⚠️ Error registrando movimiento (tabla puede no existir): {mov_error}")
-                
-                # Actualizar costo
-                try:
-                    update_costo_query = text("""
-                        UPDATE products 
-                        SET cost_price = :precio_unitario,
-                            updated_at = NOW()
-                        WHERE id = :producto_id
-                    """)
-                    
-                    db.session.execute(update_costo_query, {
-                        'producto_id': producto_id,
-                        'precio_unitario': precio_unitario
-                    })
-                except Exception as costo_error:
-                    print(f"⚠️ Error actualizando costo producto {producto_id}: {costo_error}")
-                
-                actualizaciones_exitosas += 1
-                print(f"✅ Producto {producto_id} actualizado exitosamente")
-                
-            except Exception as product_error:
-                print(f"❌ Error actualizando producto {producto_id}: {product_error}")
-                productos_con_error.append(producto_id)
+
+                # Validar que el producto pertenezca al mismo cliente (seguridad adicional)
+                if producto.client_id != current_user.client_id:
+                    errores.append(f"Producto {producto.id} no pertenece al cliente")
+                    continue
+
+                # Convertir cantidad de la unidad de compra a la unidad base del producto
+                # Asumiendo que existe una función auxiliar convert_units(cantidad, from_unit_id, to_unit_id)
+                cantidad_base = convert_units(
+                    quantity=item.quantity,
+                    from_unit_id=item.unit_id,
+                    to_unit_id=producto.unit_id
+                )
+
+                if cantidad_base is None:
+                    errores.append(f"No se pudo convertir unidades para el producto {producto.id}")
+                    continue
+
+                # Actualizar stock del producto
+                producto.stock = (producto.stock or 0) + cantidad_base
+                db.session.add(producto)
+
+                # Registrar transacción de inventario
+                transaccion = InventoryTransaction(
+                    product_id=producto.id,
+                    transaction_type='purchase',  # o 'entrada' según tu esquema
+                    quantity=cantidad_base,
+                    unit_id=producto.unit_id,
+                    quantity_original=item.quantity,
+                    original_unit_id=item.unit_id,
+                    reference_id=orden.id,
+                    reference_type='purchase_order',
+                    notes=f'Recepción de orden {orden.numero_orden}',
+                    created_by=current_user.id,
+                    created_at=datetime.utcnow()
+                )
+                db.session.add(transaccion)
+
+                productos_actualizados += 1
+
+            except Exception as e:
+                errores.append(f"Error con producto ID {item.product_id}: {str(e)}")
                 continue
 
-        # 6. ACTUALIZAR ESTADO DE LA ORDEN
-        print(f"🔄 Actualizando estado de la orden a 'recibido'")
-        
-        update_orden_query = text("""
-            UPDATE ordenes_compra 
-            SET estado = 'recibido',
-                fecha_recepcion = NOW(),
-                updated_at = NOW()
-            WHERE id = :orden_id AND client_id = :client_id
-        """)
-        
-        result = db.session.execute(update_orden_query, {
-            'orden_id': orden_id,
-            'client_id': current_user.client_id
-        })
-        
-        if result.rowcount == 0:
+        # Si no se pudo actualizar ningún producto, considerar error
+        if productos_actualizados == 0:
             db.session.rollback()
             return jsonify({
                 'success': False,
-                'message': 'No se pudo actualizar el estado de la orden'
+                'message': 'No se pudo actualizar el inventario para ningún producto',
+                'errores': errores
             }), 500
-            
-        print("✅ Estado de orden actualizado exitosamente")
 
-        # 7. CONFIRMAR TODOS LOS CAMBIOS
+        # Actualizar estado de la orden
+        orden.estado = 'recibido'
+        orden.fecha_recepcion = datetime.utcnow()
+        db.session.add(orden)
+
+        # Confirmar todos los cambios
         db.session.commit()
-        
-        mensaje = f'✅ Orden {numero_orden} marcada como recibida. '
-        mensaje += f'Inventario actualizado para {actualizaciones_exitosas} producto(s).'
-        
-        if productos_con_error:
-            mensaje += f' Errores en {len(productos_con_error)} producto(s).'
-        
-        print(f"🎉 Proceso completado: {mensaje}")
-        
+
+        # Log de éxito
+        current_app.logger.info(f"Orden {orden.numero_orden} marcada como recibida por usuario {current_user.id}")
+
+        mensaje = f'Orden {orden.numero_orden} marcada como recibida. Inventario actualizado para {productos_actualizados} producto(s).'
+        if errores:
+            mensaje += f' Se presentaron errores en {len(errores)} producto(s).'
+
         return jsonify({
             'success': True,
             'message': mensaje,
-            'productos_actualizados': actualizaciones_exitosas,
-            'productos_con_error': productos_con_error,
-            'numero_orden': numero_orden
-        })
-        
+            'orden_id': orden.id,
+            'numero_orden': orden.numero_orden,
+            'productos_actualizados': productos_actualizados,
+            'errores': errores if errores else None
+        }), 200
+
     except Exception as e:
         db.session.rollback()
-        print(f"❌ ERROR CRÍTICO marcando orden como recibida: {str(e)}")
-        traceback.print_exc()
-        
+        current_app.logger.error(f"Error al marcar orden {orden_id} como recibida: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
-            'message': f'Error crítico en el sistema: {str(e)}'
-        }), 500  
-
+            'message': 'Error interno del servidor',
+            'error': str(e)  # En producción puedes omitir el detalle
+        }), 500
+        
 @app.route('/api/compras/reparar-transacciones', methods=['POST'])
 @login_required
 def reparar_transacciones_compras():
@@ -25996,6 +26178,40 @@ def superadmin_delete_user(user_id):
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
+@app.route('/api/units', methods=['GET'])
+@login_required
+def get_units():
+    units = UnitOfMeasure.query.filter_by(is_active=True).all()
+    return jsonify([{
+        'id': u.id,
+        'name': u.name,
+        'symbol': u.symbol,
+        'category': u.category,
+        'decimal_places': u.decimal_places
+    } for u in units])
+
+@app.route('/api/units/category/<category>', methods=['GET'])
+@login_required
+def get_units_by_category(category):
+    units = UnitOfMeasure.query.filter_by(category=category, is_active=True).all()
+    return jsonify([{'id': u.id, 'name': u.name, 'symbol': u.symbol} for u in units])
+
+@app.route('/api/units/convert', methods=['POST'])
+@login_required
+def convert_units_api():
+    data = request.get_json()
+    try:
+        result = convert_units(
+            data['quantity'],
+            data['from_unit_id'],
+            data['to_unit_id']
+        )
+        return jsonify({'success': True, 'result': float(result)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
 
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
