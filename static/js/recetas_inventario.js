@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CON UNIDADES DE MEDIDA COMPLETAMENTE INTEGRADAS
+// recetas_inventario.js - VERSIÓN FINAL CON UNIDADES Y CORRECCIÓN DE ERRORES
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -11,7 +11,25 @@ let currentRecipeIngredients = [];
 let editingRecipeId = null;
 let inventoryHistory = [];
 let currentClientId = null;
-let units = []; // <-- NUEVO: almacena todas las unidades disponibles
+let units = []; // Unidades de medida
+
+// =============================================
+// FUNCIÓN DE VERIFICACIÓN DE PERMISOS (definida temprano)
+// =============================================
+async function checkUserPermissions() {
+    try {
+        if (!currentClientId) {
+            throw new Error('No se ha establecido client_id');
+        }
+        console.log(`🔐 Verificando permisos para cliente: ${currentClientId}`);
+        // Aquí puedes agregar lógica real si es necesario
+        return true;
+    } catch (error) {
+        console.error('❌ Error verificando permisos:', error);
+        showNotification('Error de permisos. Contacte al administrador.', 'error');
+        return false;
+    }
+}
 
 // =============================================
 // INICIALIZACIÓN DE LA APLICACIÓN
@@ -25,14 +43,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (clientId) {
                 currentClientId = clientId;
                 console.log(`🔑 Client ID establecido: ${currentClientId}`);
-                // Primero cargar unidades, luego el resto
                 return loadUnits();
             } else {
                 throw new Error('No se pudo obtener el client_id');
             }
         })
         .then(() => {
-            // Una vez que las unidades están cargadas, inicializar la app
             initializeApp();
         })
         .catch(error => {
@@ -43,16 +59,15 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 async function getCurrentClientId() {
-    // (misma función que antes, sin cambios)
     try {
         let clientId = localStorage.getItem('currentClientId') || sessionStorage.getItem('currentClientId');
-        if (clientId) {
-            return parseInt(clientId);
-        }
+        if (clientId) return parseInt(clientId);
+        
         if (window.currentUser && window.currentUser.client_id) {
             localStorage.setItem('currentClientId', window.currentUser.client_id);
             return window.currentUser.client_id;
         }
+        
         const cookies = document.cookie.split(';').reduce((acc, cookie) => {
             const [key, value] = cookie.trim().split('=');
             acc[key] = value;
@@ -62,16 +77,19 @@ async function getCurrentClientId() {
             localStorage.setItem('currentClientId', cookies.client_id);
             return parseInt(cookies.client_id);
         }
+        
         const result = await apiCall('/api/user/profile');
         if (result.success && result.user && result.user.client_id) {
             localStorage.setItem('currentClientId', result.user.client_id);
             return result.user.client_id;
         }
+        
         const authResult = await apiCall('/api/auth/check');
         if (authResult.success && authResult.user && authResult.user.client_id) {
             localStorage.setItem('currentClientId', authResult.user.client_id);
             return authResult.user.client_id;
         }
+        
         return null;
     } catch (error) {
         console.error('❌ Error en getCurrentClientId:', error);
@@ -79,7 +97,6 @@ async function getCurrentClientId() {
     }
 }
 
-// ✅ NUEVA FUNCIÓN: Cargar unidades de medida desde el backend
 async function loadUnits() {
     try {
         console.log('📏 Cargando unidades de medida...');
@@ -103,14 +120,18 @@ async function loadUnits() {
         return units;
     } catch (error) {
         console.error('❌ Error cargando unidades:', error);
-        units = []; // o el array por defecto
+        units = []; // o el array por defecto si prefieres
         return units;
     }
 }
+
 async function initializeApp() {
     try {
-        const hasPermission = await checkUserPermissions();
-        if (!hasPermission) return;
+        // Ya no llamamos a checkUserPermissions, solo verificamos clientId
+        if (!currentClientId) {
+            showNotification('Error: No se pudo identificar el cliente', 'error');
+            return;
+        }
         
         console.log(`✅ Inicializando aplicación para cliente: ${currentClientId}`);
         
@@ -119,7 +140,7 @@ async function initializeApp() {
         await loadInventoryHistory();
         
         setupEventListeners();
-        populateUnitSelects(); // <-- Llenar selects de unidad después de cargar
+        populateUnitSelects(); // Llenar selects de unidad después de cargar
         updateStatistics();
         updateStockAlerts();
         
@@ -131,7 +152,6 @@ async function initializeApp() {
     }
 }
 
-// ✅ NUEVA FUNCIÓN: Llenar todos los selects de unidad con las opciones cargadas
 function populateUnitSelects() {
     const unitSelects = [
         document.getElementById('inventory-unit'),
@@ -140,7 +160,6 @@ function populateUnitSelects() {
     
     unitSelects.forEach(select => {
         if (!select) return;
-        // Guardar el valor seleccionado actual (si hay)
         const currentValue = select.value;
         select.innerHTML = '<option value="">Seleccionar unidad</option>';
         units.forEach(u => {
@@ -149,7 +168,6 @@ function populateUnitSelects() {
             option.textContent = `${u.name} (${u.symbol})`;
             select.appendChild(option);
         });
-        // Restaurar valor si existía y es válido
         if (currentValue && units.some(u => u.id == currentValue)) {
             select.value = currentValue;
         }
@@ -173,18 +191,14 @@ function showClientInfo() {
 }
 
 // =============================================
-// FUNCIONES API CALL MEJORADAS
+// FUNCIONES API CALL
 // =============================================
 
 async function apiCall(url, options = {}) {
-    // (sin cambios, igual que antes)
     try {
         console.log(`📡 API Call: ${url}`, options.method || 'GET');
         const response = await fetch(url, {
-            headers: {
-                'Content-Type': 'application/json',
-                ...options.headers
-            },
+            headers: { 'Content-Type': 'application/json', ...options.headers },
             ...options
         });
 
@@ -214,7 +228,6 @@ async function apiCall(url, options = {}) {
 // =============================================
 
 async function loadProducts() {
-    // (sin cambios, igual que antes, pero ahora los productos pueden incluir unit_id y unit_info)
     try {
         if (!currentClientId) {
             console.error('❌ Error: currentClientId no está definido');
@@ -258,18 +271,6 @@ async function loadProducts() {
             console.log(`✅ Productos cargados (filtrados por cliente ${currentClientId}): ${products.length}/${allProducts.length}`);
             console.log(`✅ Materias primas identificadas (del cliente ${currentClientId}): ${rawMaterials.length}`);
             
-            products.slice(0, Math.min(10, products.length)).forEach((p, i) => {
-                const isRawMaterial = rawMaterials.some(rm => rm.id === p.id);
-                console.log(`  ${i+1}. ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}", ¿Es MP?: ${isRawMaterial ? 'SÍ' : 'NO'}`);
-            });
-            
-            const otherClientProducts = allProducts.filter(p => p.client_id !== currentClientId);
-            if (otherClientProducts.length > 0) {
-                console.log(`⚠️  Se omitieron ${otherClientProducts.length} productos de otros clientes`);
-                const otherClients = [...new Set(otherClientProducts.map(p => p.client_id))];
-                console.log(`   Clientes omitidos: ${otherClients.join(', ')}`);
-            }
-            
             updateProductSelectors();
             updateInventoryTable();
             
@@ -295,7 +296,6 @@ async function loadProducts() {
 }
 
 async function loadRecipes() {
-    // (sin cambios)
     try {
         if (!currentClientId) {
             console.error('❌ Error: currentClientId no está definido');
@@ -340,7 +340,6 @@ async function loadRecipes() {
 }
 
 async function loadInventoryHistory() {
-    // (sin cambios)
     try {
         if (!currentClientId) {
             console.error('❌ Error: currentClientId no está definido en loadInventoryHistory');
@@ -421,7 +420,6 @@ function setupEventListeners() {
 }
 
 async function runDiagnostic() {
-    // (sin cambios)
     try {
         console.log('🔍 Ejecutando diagnóstico...');
         console.log('📊 ESTADO ACTUAL DEL SISTEMA:');
@@ -505,7 +503,7 @@ function addIngredient() {
     
     const materialId = parseInt(materialSelect.value);
     const quantity = parseFloat(quantityInput.value);
-    const unitId = unitSelect.value; // Ahora es el ID de la unidad
+    const unitId = unitSelect.value; // ID de la unidad
     
     if (!materialId || isNaN(materialId)) {
         showNotification('Por favor seleccione una materia prima', 'warning');
@@ -531,7 +529,6 @@ function addIngredient() {
         return;
     }
     
-    // Obtener información de la unidad seleccionada
     const selectedUnit = units.find(u => u.id == unitId);
     if (!selectedUnit) {
         showNotification('Unidad no válida', 'error');
@@ -679,7 +676,7 @@ async function saveRecipe(e) {
             ingredients: currentRecipeIngredients.map(ing => ({
                 ingredient_id: ing.materialId,
                 quantity: ing.quantity,
-                unit_id: ing.unit_id   // <-- Enviar unit_id en lugar de unit string
+                unit_id: ing.unit_id   // Enviar unit_id
             }))
         };
         
@@ -733,7 +730,6 @@ async function saveRecipe(e) {
 }
 
 function editRecipe(recipeId) {
-    // (sin cambios)
     console.log(`✏️ Editando receta ID: ${recipeId}`);
     const recipe = recipes.find(r => r.id === recipeId || r.product_id === recipeId);
     if (!recipe) {
@@ -771,7 +767,6 @@ function editRecipe(recipeId) {
 }
 
 async function deleteRecipe(recipeId) {
-    // (sin cambios)
     const recipe = recipes.find(r => r.id === recipeId || r.product_id === recipeId);
     if (!recipe) {
         showNotification('Receta no encontrada', 'error');
@@ -822,7 +817,6 @@ function clearRecipeForm() {
 // =============================================
 
 async function simulateSale() {
-    // (sin cambios)
     const productSelect = document.getElementById('sale-product');
     const quantityInput = document.getElementById('sale-quantity');
     
@@ -959,7 +953,7 @@ async function saveInventoryProduct(e) {
     const productData = {
         name: nameInput.value.trim(),
         stock: parseFloat(quantityInput.value) || 0,
-        unit_id: parseInt(unitId),           // <-- Enviar unit_id
+        unit_id: parseInt(unitId),
         unit_symbol: selectedUnit ? selectedUnit.symbol : 'ud',
         location: locationInput ? locationInput.value.trim() : '',
         supplier: supplierInput.value.trim(),
@@ -1015,7 +1009,6 @@ async function saveInventoryProduct(e) {
 }
 
 async function adjustInventory() {
-    // (sin cambios)
     const productSelect = document.getElementById('adjust-product');
     const adjustmentTypeSelect = document.getElementById('adjust-type');
     const quantityInput = document.getElementById('adjust-quantity');
@@ -1123,7 +1116,6 @@ async function adjustInventory() {
 // =============================================
 
 function updateProductSelectors() {
-    // (sin cambios mayores, pero ahora los selects de unidad se llenan con populateUnitSelects)
     const productSelect = document.getElementById('recipe-product-select');
     const ingredientSelect = document.getElementById('ingredient-material');
     const saleProductSelect = document.getElementById('sale-product');
@@ -1197,7 +1189,6 @@ function updateProductSelectors() {
 }
 
 function updateRecipesTable() {
-    // (sin cambios)
     const tbody = document.getElementById('recipes-body');
     if (!tbody) {
         console.error('❌ No se encontró el tbody de recetas');
@@ -1265,7 +1256,6 @@ function updateRecipesTable() {
 }
 
 function updateInventoryTable() {
-    // (sin cambios)
     const tbody = document.getElementById('inventory-body');
     if (!tbody) {
         console.error('❌ No se encontró el tbody de inventario');
@@ -1322,7 +1312,6 @@ function updateInventoryTable() {
 }
 
 function updateHistoryTable() {
-    // (sin cambios)
     const tbody = document.getElementById('history-body');
     if (!tbody) {
         console.log('ℹ️ No se encontró tabla de historial en el HTML');
@@ -1393,7 +1382,6 @@ function updateHistoryTable() {
 // =============================================
 
 function updateStatistics() {
-    // (sin cambios)
     try {
         console.log('📊 Actualizando estadísticas...');
         const totalRawMaterials = rawMaterials.length;
