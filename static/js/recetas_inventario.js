@@ -89,18 +89,24 @@ async function loadUnits() {
         } else if (result.success && result.units) {
             units = result.units;
         } else {
-            console.warn('⚠️ No se pudieron cargar unidades, usando array vacío');
-            units = [];
+            console.warn('⚠️ No se pudieron cargar unidades, usando array por defecto');
+            units = [
+                { id: 1, name: 'kilogramo', symbol: 'kg' },
+                { id: 2, name: 'gramo', symbol: 'g' },
+                { id: 3, name: 'litro', symbol: 'l' },
+                { id: 4, name: 'mililitro', symbol: 'ml' },
+                { id: 5, name: 'unidad', symbol: 'ud' },
+                { id: 6, name: 'docena', symbol: 'doc' }
+            ];
         }
         console.log(`✅ Unidades cargadas: ${units.length}`);
         return units;
     } catch (error) {
         console.error('❌ Error cargando unidades:', error);
-        units = [];
+        units = []; // o el array por defecto
         return units;
     }
 }
-
 async function initializeApp() {
     try {
         const hasPermission = await checkUserPermissions();
