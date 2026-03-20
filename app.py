@@ -1318,30 +1318,31 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # === FUNCIONES DE MANEJO DE INVENTARIO ===
 def deduct_inventory_for_order(order_id):
-    """Descontar inventario para una orden usando conversión de unidades."""
     order = Order.query.get(order_id)
     if not order:
         return
-    
     for item in order.items:
         product = item.product
         if product.is_raw_material:
-            # Producto simple, descontar directamente
-            # Nota: item.quantity es la cantidad vendida, pero asumimos que está en la misma unidad que la del producto?
-            # En el formulario de venta, podríamos permitir seleccionar unidad de venta, pero por simplicidad asumimos que la unidad de venta es la misma que la del producto.
-            # Si no, habría que tener un campo unit_id en order_items.
-            # Por ahora, asumimos que la unidad de venta es la unidad base del producto.
-            base_qty = item.quantity  # si la unidad de venta es la misma que la base
-            product.stock -= base_qty
+            product.stock -= item.quantity
         else:
-            # Producto con receta
-            recipe = product.recipe
+            # Asumiendo que hay una relación one-to-one llamada 'recipe'
+            recipe = product.recipe   # esto debe existir
+            if not recipe:
+                print(f"⚠️ Producto {product.id} no tiene receta, no se descuenta inventario")
+                continue
             for ing in recipe.ingredients:
                 ingredient = ing.ingredient
-                # Cantidad necesaria en la unidad de la receta
                 needed = ing.quantity * item.quantity
-                # Convertir a la unidad base del ingrediente
-                base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                # Convertir unidades si es necesario
+                if ing.unit_id and ingredient.unit_id and ing.unit_id != ingredient.unit_id:
+                    try:
+                        base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                    except Exception as e:
+                        print(f"Error en conversión: {e}")
+                        base_needed = needed
+                else:
+                    base_needed = needed
                 ingredient.stock -= base_needed
                 # Registrar transacción
                 trans = InventoryTransaction(
