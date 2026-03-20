@@ -66,9 +66,7 @@
                                     <label class="form-label">Vincular a producto existente</label>
                                     <select id="recipe-product-select" class="form-input">
                                         <option value="">-- Seleccionar producto --</option>
-                                        <option value="1">Pizza Margarita</option>
-                                        <option value="2">Hamburguesa Clásica</option>
-                                        <option value="3">Ensalada César</option>
+                                        <!-- Los productos se cargarán dinámicamente -->
                                     </select>
                                 </div>
                             </div>
@@ -118,54 +116,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="recipes-body">
-                                    <tr>
-                                        <td>Pizza Margarita</td>
-                                        <td>
-                                            <div class="ingredient-summary">
-                                                <span class="ingredient-count">5 ingredientes</span>
-                                                <div class="ingredient-details">
-                                                    Harina (500g), Queso Mozzarella (200g), Salsa Tomate (150ml), Albahaca (10g), Aceite de Oliva (30ml)
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>$4.75</td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Hamburguesa Clásica</td>
-                                        <td>
-                                            <div class="ingredient-summary">
-                                                <span class="ingredient-count">8 ingredientes</span>
-                                                <div class="ingredient-details">
-                                                    Carne Molida (200g), Pan de Hamburguesa (1 unidad), Queso Cheddar (50g), Lechuga (30g), Tomate (50g), Cebolla (30g), Salsa Especial (20ml), Tocino (2 tiras)
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>$6.20</td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Ensalada César</td>
-                                        <td>
-                                            <div class="ingredient-summary">
-                                                <span class="ingredient-count">6 ingredientes</span>
-                                                <div class="ingredient-details">
-                                                    Lechuga Romana (150g), Pollo Asado (100g), Crutones (30g), Queso Parmesano (20g), Salsa César (50ml), Limón (1/2 unidad)
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td>$5.45</td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
+                                    <!-- Los datos se cargarán dinámicamente -->
                                 </tbody>
                             </table>
                         </div>
@@ -240,13 +191,7 @@
                                     <label class="form-label">Unidad de Medida *</label>
                                     <select class="form-input" id="inventory-unit" required>
                                         <option value="">Seleccionar</option>
-                                        <option value="unidades">Unidades</option>
-                                        <option value="kg">Kilogramos</option>
-                                        <option value="g">Gramos</option>
-                                        <option value="l">Litros</option>
-                                        <option value="ml">Mililitros</option>
-                                        <option value="cajas">Cajas</option>
-                                        <option value="paquetes">Paquetes</option>
+                                        <!-- Las opciones se cargarán dinámicamente desde la base de datos -->
                                     </select>
                                 </div>
                                 <div class="form-group">
@@ -307,45 +252,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="inventory-body">
-                                    <tr>
-                                        <td>Harina de Trigo</td>
-                                        <td>25.5</td>
-                                        <td>kg</td>
-                                        <td>Almacén A</td>
-                                        <td>Distribuidora Alimentos</td>
-                                        <td>$45.00</td>
-                                        <td><span class="status-badge status-paid">Pagado</span></td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Aceite de Oliva</td>
-                                        <td>10</td>
-                                        <td>l</td>
-                                        <td>Almacén B</td>
-                                        <td>Aceites Premium</td>
-                                        <td>$120.00</td>
-                                        <td><span class="status-badge status-pending">Pendiente</span></td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Queso Mozzarella</td>
-                                        <td>15</td>
-                                        <td>kg</td>
-                                        <td>Refrigerador 1</td>
-                                        <td>Lácteos Frescos</td>
-                                        <td>$75.50</td>
-                                        <td><span class="status-badge status-paid">Pagado</span></td>
-                                        <td>
-                                            <button class="action-btn primary">Editar</button>
-                                            <button class="action-btn danger">Eliminar</button>
-                                        </td>
-                                    </tr>
+                                    <!-- Los datos se cargarán dinámicamente -->
                                 </tbody>
                             </table>
                         </div>
@@ -368,11 +275,7 @@
                         <label class="form-label">Materia Prima</label>
                         <select class="form-input" id="ingredient-material" required>
                             <option value="">Seleccionar materia prima</option>
-                            <option value="1">Harina de Trigo</option>
-                            <option value="2">Aceite de Oliva</option>
-                            <option value="3">Queso Mozzarella</option>
-                            <option value="4">Tomate</option>
-                            <option value="5">Sal</option>
+                            <!-- Las opciones se cargarán dinámicamente -->
                         </select>
                     </div>
                     <div class="form-group">
@@ -382,11 +285,8 @@
                     <div class="form-group">
                         <label class="form-label">Unidad</label>
                         <select class="form-input" id="ingredient-unit" required>
-                            <option value="g">Gramos</option>
-                            <option value="kg">Kilogramos</option>
-                            <option value="ml">Mililitros</option>
-                            <option value="l">Litros</option>
-                            <option value="unidades">Unidades</option>
+                            <option value="">Seleccionar unidad</option>
+                            <!-- Las opciones se cargarán dinámicamente desde la base de datos -->
                         </select>
                     </div>
                 </form>
@@ -397,9 +297,7 @@
             </div>
         </div>
     </div>
-{% endblock %}
 
-{% block extra_js %}
+    <!-- Script externo (sin inline JS) -->
     <script src="{{ url_for('static', filename='js/recetas_inventario.js') }}"></script>
-
 {% endblock %}
