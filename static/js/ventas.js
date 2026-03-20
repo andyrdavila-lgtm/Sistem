@@ -615,7 +615,6 @@ async function handleOrderSubmit(e) {
                 product_id: item.product.id,
                 quantity: item.quantity,
                 price: item.product.price,
-                product_name: item.product.name
             }))
         };
 
