@@ -1,4 +1,5 @@
 // static/js/compras.js - MÓDULO DE COMPRAS CON SOPORTE PARA UNIDADES DE MEDIDA
+// Versión corregida: validación de unidades en productos y órdenes
 
 // Variables globales específicas de compras
 let currentCompras = [];
@@ -17,7 +18,7 @@ async function verificarEndpointsCompras() {
         '/api/compras/ordenes/1',
         '/api/compras/proveedores',
         '/api/compras/stats',
-        '/api/units'                  // Nuevo endpoint
+        '/api/units'
     ];
     
     console.log('🔍 Verificando endpoints de compras...');
@@ -45,9 +46,7 @@ async function verificarTablasCompras() {
         console.log('🔧 Verificando tablas de compras...');
         const response = await fetch('/api/compras/crear-tablas', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            }
+            headers: { 'Content-Type': 'application/json' }
         });
         
         const result = await response.json();
@@ -67,9 +66,7 @@ async function verificarEstructuraCompleta() {
         console.log('🔧 Verificando estructura completa de tablas...');
         const response = await fetch('/api/compras/verificar-estructura-completa', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            }
+            headers: { 'Content-Type': 'application/json' }
         });
         
         const result = await response.json();
@@ -158,8 +155,6 @@ async function initializeComprasModule() {
         setupComprasFilters();
         await loadProveedores();
         await loadOrdenesCompra();
-        
-        await actualizarResumenCuentasPorPagar();
         
         try {
             await loadProximasEntregas();
@@ -767,7 +762,6 @@ function renderProductosComprasTable(productos) {
     }
     
     productos.forEach(producto => {
-        // Buscar la unidad base
         const unit = currentUnits.find(u => u.id == producto.unit_id) || { symbol: producto.unit || 'N/A' };
         const unitSymbol = unit.symbol || unit.name || producto.unit || 'N/A';
         
@@ -946,7 +940,7 @@ function updateProductosSelects() {
     const unitSelects = document.querySelectorAll('.unit-select');
     unitSelects.forEach(select => {
         const currentValue = select.value;
-        select.innerHTML = '<option value="">Unidad</option>';
+        select.innerHTML = '<option value="">Seleccionar unidad</option>';
         
         currentUnits.forEach(unit => {
             const option = document.createElement('option');
@@ -955,8 +949,10 @@ function updateProductosSelects() {
             select.appendChild(option);
         });
         
-        if (currentValue) {
+        if (currentValue && currentUnits.some(u => u.id == currentValue)) {
             select.value = currentValue;
+        } else {
+            select.value = '';
         }
     });
 }
@@ -1070,7 +1066,7 @@ function agregarProducto() {
             </div>
             <div class="form-group">
                 <select class="form-select unit-select" required>
-                    <option value="">Unidad</option>
+                    <option value="">Seleccionar unidad</option>
                 </select>
             </div>
             <div class="form-group">
@@ -1145,6 +1141,7 @@ async function registrarOrden() {
         
         const productos = [];
         let productosValidos = false;
+        let unidadFaltante = false;
         
         document.querySelectorAll('.producto-item').forEach(item => {
             const productoId = item.querySelector('.producto-select').value;
@@ -1152,19 +1149,27 @@ async function registrarOrden() {
             const cantidad = parseFloat(item.querySelector('.cantidad-input').value);
             const precio = parseFloat(item.querySelector('.precio-input').value);
             
-            if (productoId && unitId && cantidad && precio) {
-                productos.push({
-                    producto_id: parseInt(productoId),
-                    unit_id: parseInt(unitId),          // ← NUEVO: unidad de compra
-                    cantidad: cantidad,
-                    precio_unitario: precio
-                });
-                productosValidos = true;
+            // Validar que todos los campos estén presentes
+            if (!productoId || !unitId || !cantidad || !precio) {
+                if (!unitId) unidadFaltante = true;
+                return;
             }
+            
+            productos.push({
+                producto_id: parseInt(productoId),
+                unit_id: parseInt(unitId),
+                cantidad: cantidad,
+                precio_unitario: precio
+            });
+            productosValidos = true;
         });
         
         if (!productosValidos) {
-            showComprasNotification('Agregue al menos un producto válido con unidad', 'error');
+            if (unidadFaltante) {
+                showComprasNotification('Falta seleccionar la unidad de medida para uno o más productos', 'error');
+            } else {
+                showComprasNotification('Complete todos los campos de los productos (producto, unidad, cantidad, precio)', 'error');
+            }
             return;
         }
         
@@ -1273,43 +1278,42 @@ async function registrarProveedor() {
 // 31. Registrar producto (con unidad base)
 async function registrarProducto() {
     try {
-        const productoData = {
-            codigo: document.getElementById('producto-codigo').value,
-            nombre: document.getElementById('producto-nombre').value,
-            categoria: document.getElementById('producto-categoria').value,
-            proveedor_id: document.getElementById('producto-proveedor').value,
-            precio: parseFloat(document.getElementById('producto-precio').value) || 0,
-            unit_id: parseInt(document.getElementById('producto-unidad').value) || null, // ← NUEVO
-            descripcion: document.getElementById('producto-descripcion').value,
-            es_materia_prima: document.getElementById('producto-es-materia-prima')?.checked || false
-        };
+        const codigo = document.getElementById('producto-codigo').value;
+        const nombre = document.getElementById('producto-nombre').value;
+        const categoria = document.getElementById('producto-categoria').value;
+        const proveedor_id = document.getElementById('producto-proveedor').value;
+        const precio = parseFloat(document.getElementById('producto-precio').value) || 0;
+        const unit_id = parseInt(document.getElementById('producto-unidad').value);
+        const descripcion = document.getElementById('producto-descripcion').value;
+        const es_materia_prima = document.getElementById('producto-es-materia-prima')?.checked || false;
         
-        if (!productoData.codigo || !productoData.nombre) {
-            showComprasNotification('Complete los campos requeridos', 'error');
+        // Validación obligatoria de unidad
+        if (!unit_id || isNaN(unit_id)) {
+            showComprasNotification('Debe seleccionar una unidad base para el producto', 'error');
             return;
         }
         
-        if (!productoData.unit_id) {
-            showComprasNotification('Debe seleccionar una unidad base', 'error');
+        if (!nombre || !precio) {
+            showComprasNotification('Complete los campos requeridos (nombre y precio)', 'error');
             return;
         }
         
-        console.log('📤 Registrando producto:', productoData);
+        console.log('📤 Registrando producto:', { codigo, nombre, categoria, proveedor_id, precio, unit_id });
         
-        const proveedor = currentProveedores.find(p => p.id == productoData.proveedor_id);
+        const proveedor = currentProveedores.find(p => p.id == proveedor_id);
         const proveedorNombre = proveedor ? proveedor.nombre : 'N/A';
         
         const apiData = {
-            name: productoData.nombre,
-            sku: productoData.codigo,
-            price: productoData.precio,
-            category: productoData.categoria,
-            description: productoData.descripcion,
-            unit_id: productoData.unit_id,               // ← enviar unit_id
+            name: nombre,
+            sku: codigo,
+            price: precio,
+            category: categoria,
+            description: descripcion,
+            unit_id: unit_id,
             proveedor: proveedorNombre,
             stock: 0,
             is_active: true,
-            is_raw_material: productoData.es_materia_prima
+            is_raw_material: es_materia_prima
         };
         
         console.log('📤 Enviando a API:', apiData);
