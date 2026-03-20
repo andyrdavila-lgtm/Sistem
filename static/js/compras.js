@@ -1,4 +1,4 @@
-// static/js/compras.js - MÓDULO DE COMPRAS CORREGIDO CON VERIFICACIÓN DE TABLAS Y ESTRUCTURA
+// static/js/compras.js - MÓDULO DE COMPRAS CON SOPORTE PARA UNIDADES DE MEDIDA
 
 // Variables globales específicas de compras
 let currentCompras = [];
@@ -6,6 +6,7 @@ let currentProveedores = [];
 let currentOrdenes = [];
 let currentProductosCompras = [];
 let currentHistorialCompras = [];
+let currentUnits = [];               // Unidades de medida
 let editingOrdenId = null;
 let editingProveedorId = null;
 
@@ -13,9 +14,10 @@ let editingProveedorId = null;
 async function verificarEndpointsCompras() {
     const endpoints = [
         '/api/compras/ordenes',
-        '/api/compras/ordenes/1', // Probar con una orden que debería existir
+        '/api/compras/ordenes/1',
         '/api/compras/proveedores',
-        '/api/compras/stats'
+        '/api/compras/stats',
+        '/api/units'                  // Nuevo endpoint
     ];
     
     console.log('🔍 Verificando endpoints de compras...');
@@ -85,7 +87,6 @@ async function verificarEstructuraCompleta() {
 function fixIncorrectOnClickEvents() {
     console.log('🔧 Corrigiendo eventos onclick incorrectos...');
     
-    // Buscar y corregir todos los elementos con onclick mal formado
     const elements = document.querySelectorAll('[onclick*="OC("]');
     elements.forEach(element => {
         const onclickAttr = element.getAttribute('onclick');
@@ -101,13 +102,11 @@ function fixIncorrectOnClickEvents() {
         }
     });
     
-    // También corregir cualquier otro patrón incorrecto
     const allElements = document.querySelectorAll('[onclick]');
     allElements.forEach(element => {
         const onclickAttr = element.getAttribute('onclick');
         if (onclickAttr && onclickAttr.includes('OC') && !onclickAttr.includes('openModal')) {
             console.warn('⚠️ Elemento con onclick potencialmente incorrecto:', element);
-            // Intentar corregir automáticamente
             if (onclickAttr.includes('orden')) {
                 element.setAttribute('onclick', "openModal('orden')");
             } else if (onclickAttr.includes('proveedor')) {
@@ -119,31 +118,49 @@ function fixIncorrectOnClickEvents() {
     });
 }
 
+// Cargar unidades de medida
+async function loadUnidades() {
+    try {
+        console.log('📏 Cargando unidades de medida...');
+        const response = await fetch('/api/units');
+        if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`);
+        }
+        const result = await response.json();
+        if (Array.isArray(result)) {
+            currentUnits = result;
+        } else if (result.success && Array.isArray(result.units)) {
+            currentUnits = result.units;
+        } else {
+            currentUnits = [];
+            console.warn('⚠️ Formato de respuesta de unidades inesperado:', result);
+        }
+        console.log('✅ Unidades cargadas:', currentUnits.length);
+        return currentUnits;
+    } catch (error) {
+        console.error('❌ Error cargando unidades:', error);
+        currentUnits = [];
+        return [];
+    }
+}
+
 // 1. Inicialización del módulo de compras
-// Modificar initializeComprasModule para incluir contabilidad
 async function initializeComprasModule() {
     console.log('🛒 Inicializando módulo de compras...');
     
     try {
-        // Verificar endpoints (solo para debugging)
         await verificarEndpointsCompras();
-        
-        // Primero verificar las tablas básicas
         await verificarTablasCompras();
-        
-        // Luego verificar la estructura completa (incluye contabilidad)
         await verificarEstructuraCompleta();
-        
+        await loadUnidades();                       // Cargar unidades primero
         await loadComprasData();
         setupComprasEventListeners();
         setupComprasFilters();
         await loadProveedores();
         await loadOrdenesCompra();
         
-        // Cargar información de contabilidad
         await actualizarResumenCuentasPorPagar();
         
-        // Cargar próximas entregas de forma segura
         try {
             await loadProximasEntregas();
         } catch (entregasError) {
@@ -152,7 +169,6 @@ async function initializeComprasModule() {
         
         await updateComprasStats();
         
-        // Sincronizar con módulo de productos si está disponible
         syncWithProductsModule();
         
         console.log('✅ Módulo de compras inicializado correctamente');
@@ -167,13 +183,11 @@ async function initializeComprasModule() {
 function syncWithProductsModule() {
     console.log('🔄 Sincronizando módulo de compras con productos...');
     
-    // Si el módulo de productos está disponible, usar sus datos
     if (typeof currentProducts !== 'undefined' && currentProducts.length > 0) {
         console.log('✅ Usando datos existentes del módulo de productos:', currentProducts.length);
         currentProductosCompras = currentProducts;
         updateProductosSelects();
     } else {
-        // Si no, cargar productos específicamente para compras
         console.log('🔄 Cargando productos específicos para compras...');
         loadProductosCompras();
     }
@@ -183,7 +197,6 @@ function syncWithProductsModule() {
 function setupComprasEventListeners() {
     console.log('🔧 Configurando event listeners de compras...');
     
-    // Tabs de compras
     const comprasTabs = document.querySelectorAll('.content-tab');
     comprasTabs.forEach(tab => {
         tab.addEventListener('click', function() {
@@ -193,7 +206,6 @@ function setupComprasEventListeners() {
         });
     });
     
-    // Filtros
     const clearFiltersBtn = document.getElementById('clear-filters');
     const exportBtn = document.getElementById('export-btn');
     
@@ -205,7 +217,6 @@ function setupComprasEventListeners() {
         exportBtn.addEventListener('click', exportComprasReport);
     }
     
-    // Formularios modales
     setupModalEventListeners();
 }
 
@@ -232,11 +243,9 @@ async function aplicarFiltros() {
         estado: document.getElementById('filter-estado')?.value || ''
     };
     
-    // Mostrar indicador de filtros activos
     mostrarIndicadorFiltros(filtros);
     
     try {
-        // Cargar órdenes con filtros
         const queryParams = new URLSearchParams();
         Object.entries(filtros).forEach(([key, value]) => {
             if (value) queryParams.append(key, value);
@@ -273,7 +282,7 @@ function mostrarIndicadorFiltros(filtros) {
     }
     if (filtros.proveedor_id) {
         const proveedorSelect = document.getElementById('filter-proveedor');
-        const proveedorNombre = proveedorSelect.options[proveedorSelect.selectedIndex].text;
+        const proveedorNombre = proveedorSelect.options[proveedorSelect.selectedIndex]?.text || '';
         filtrosActivos.push(`Proveedor: ${proveedorNombre}`);
     }
     if (filtros.estado) {
@@ -288,7 +297,7 @@ function mostrarIndicadorFiltros(filtros) {
     }
 }
 
-// 7. Función mejorada para cargar próximas entregas
+// 7. Cargar próximas entregas
 async function loadProximasEntregas() {
     try {
         console.log('📅 Intentando cargar próximas entregas...');
@@ -334,10 +343,9 @@ async function loadProximasEntregasFallback() {
     if (!container) return;
     
     try {
-        // Usar órdenes pendientes como fallback
         const ordenesPendientes = currentOrdenes.filter(orden => 
             orden.estado === 'pendiente' || orden.estado === 'en-proceso'
-        ).slice(0, 3); // Máximo 3
+        ).slice(0, 3);
         
         if (ordenesPendientes.length > 0) {
             container.innerHTML = '';
@@ -391,31 +399,26 @@ function formatearFechaRelativa(fechaString) {
 function showComprasTab(tabName) {
     console.log('🔀 Mostrando pestaña de compras:', tabName);
     
-    // Ocultar todos los contenidos de pestañas
     const tabContents = document.querySelectorAll('.tab-content');
     tabContents.forEach(content => {
         content.classList.remove('active');
     });
     
-    // Remover active de todos los botones de pestañas
     const tabs = document.querySelectorAll('.content-tab');
     tabs.forEach(tab => {
         tab.classList.remove('active');
     });
     
-    // Mostrar pestaña seleccionada
     const activeTabContent = document.getElementById(`${tabName}-content`);
     if (activeTabContent) {
         activeTabContent.classList.add('active');
     }
     
-    // Activar botón correspondiente
     const activeTabButton = document.querySelector(`.content-tab[data-tab="${tabName}"]`);
     if (activeTabButton) {
         activeTabButton.classList.add('active');
     }
     
-    // Cargar datos específicos de la pestaña
     switch(tabName) {
         case 'ordenes':
             loadOrdenesCompra();
@@ -437,7 +440,6 @@ async function loadComprasData() {
     try {
         console.log('📦 Cargando datos de compras...');
         
-        // Cargar en paralelo
         await Promise.all([
             loadComprasStats(),
             loadProveedores(),
@@ -464,7 +466,6 @@ async function loadComprasStats() {
         }
     } catch (error) {
         console.error('Error cargando estadísticas de compras:', error);
-        // No usar datos de prueba
         updateComprasStatsUI({
             total_compras: 0,
             ordenes_pendientes: 0,
@@ -476,7 +477,6 @@ async function loadComprasStats() {
 
 // 13. Actualizar UI de estadísticas
 function updateComprasStatsUI(stats) {
-    // Sidebar
     const sidebarTotal = document.getElementById('sidebar-total-compras');
     const sidebarOrdenes = document.getElementById('sidebar-ordenes-pendientes');
     const sidebarProveedores = document.getElementById('sidebar-proveedores');
@@ -485,7 +485,6 @@ function updateComprasStatsUI(stats) {
     if (sidebarOrdenes) sidebarOrdenes.textContent = stats.ordenes_pendientes || 0;
     if (sidebarProveedores) sidebarProveedores.textContent = stats.proveedores_activos || 0;
     
-    // Main stats - remover tendencias fijas
     const mainTotal = document.getElementById('total-compras');
     const mainOrdenes = document.getElementById('ordenes-activas');
     const mainEntregas = document.getElementById('entregas-pendientes');
@@ -493,11 +492,8 @@ function updateComprasStatsUI(stats) {
     
     if (mainTotal) {
         mainTotal.textContent = `$${(stats.total_compras || 0).toFixed(2)}`;
-        // Remover o actualizar tendencia dinámicamente
         const trendElement = mainTotal.parentElement.querySelector('.finance-stat-trend');
-        if (trendElement) {
-            trendElement.textContent = ''; // Limpiar tendencia fija
-        }
+        if (trendElement) trendElement.textContent = '';
     }
     if (mainOrdenes) {
         mainOrdenes.textContent = stats.ordenes_pendientes || 0;
@@ -529,12 +525,10 @@ async function loadProveedores() {
         const result = await response.json();
         
         if (result.success) {
-            // FILTRAR: Solo mostrar proveedores activos
             currentProveedores = result.proveedores.filter(proveedor => 
                 proveedor.estado === 'activo'
             );
             
-            // Guardar todos los proveedores por si los necesitamos
             window.allProveedores = result.proveedores;
             
             renderProveedoresTable(currentProveedores);
@@ -555,6 +549,7 @@ async function loadProveedores() {
         updateFiltroProveedores();
     }
 }
+
 // 15. Actualizar filtro de proveedores
 function updateFiltroProveedores() {
     const filtroProveedor = document.getElementById('filter-proveedor');
@@ -572,7 +567,6 @@ function updateFiltroProveedores() {
         }
     });
     
-    // Restaurar valor si existe
     if (currentValue) {
         filtroProveedor.value = currentValue;
     }
@@ -646,7 +640,6 @@ async function loadOrdenesCompra() {
     } catch (error) {
         console.error('Error cargando órdenes:', error);
         showComprasNotification('Error cargando órdenes: ' + error.message, 'error');
-        // No usar datos de prueba
         currentOrdenes = [];
         renderOrdenesTable(currentOrdenes);
     }
@@ -673,7 +666,6 @@ function renderOrdenesTable(ordenes) {
     ordenes.forEach(orden => {
         const row = document.createElement('tr');
         
-        // Determinar qué botones mostrar según el estado
         const puedePagar = orden.estado === 'pendiente' || orden.estado === 'recibido';
         const puedeRecibir = orden.estado === 'pendiente' || orden.estado === 'pagado';
         const puedeCancelar = orden.estado === 'pendiente';
@@ -719,12 +711,10 @@ async function loadProductosCompras() {
     try {
         console.log('📦 Cargando productos para compras...');
         
-        // Intentar usar los productos del módulo de productos si están disponibles
         if (typeof currentProducts !== 'undefined' && currentProducts.length > 0) {
             currentProductosCompras = currentProducts;
             console.log('✅ Usando productos del módulo de productos:', currentProductosCompras.length);
         } else {
-            // Usar API general de productos
             console.log('🔄 Usando API general de productos...');
             const response = await fetch('/api/products');
             
@@ -734,7 +724,6 @@ async function loadProductosCompras() {
             
             const result = await response.json();
             
-            // Manejar diferentes formatos de respuesta
             if (result.success) {
                 currentProductosCompras = result.products || result.data || [];
             } else if (Array.isArray(result)) {
@@ -753,14 +742,13 @@ async function loadProductosCompras() {
     } catch (error) {
         console.error('Error cargando productos para compras:', error);
         showComprasNotification('Error cargando productos: ' + error.message, 'error');
-        // No usar datos de prueba
         currentProductosCompras = [];
         renderProductosComprasTable(currentProductosCompras);
         updateProductosSelects();
     }
 }
 
-// 20. Renderizar tabla de productos para compras
+// 20. Renderizar tabla de productos para compras (con unidad base)
 function renderProductosComprasTable(productos) {
     const tbody = document.getElementById('productos-body');
     if (!tbody) return;
@@ -779,12 +767,16 @@ function renderProductosComprasTable(productos) {
     }
     
     productos.forEach(producto => {
+        // Buscar la unidad base
+        const unit = currentUnits.find(u => u.id == producto.unit_id) || { symbol: producto.unit || 'N/A' };
+        const unitSymbol = unit.symbol || unit.name || producto.unit || 'N/A';
+        
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${producto.sku || producto.codigo || 'N/A'}</td>
             <td><strong>${producto.name}</strong></td>
             <td>${producto.category || 'General'}</td>
-            <td>${producto.proveedor || 'N/A'}</td>
+            <td>${unitSymbol}</td>
             <td>$${producto.price?.toFixed(2) || '0.00'}</td>
             <td>${producto.stock || 0}</td>
             <td>
@@ -823,7 +815,6 @@ async function loadHistorialCompras() {
     } catch (error) {
         console.error('Error cargando historial:', error);
         showComprasNotification('Error cargando historial: ' + error.message, 'error');
-        // No usar datos de prueba
         currentHistorialCompras = [];
         renderHistorialTable(currentHistorialCompras);
     }
@@ -903,12 +894,11 @@ function getOrdenEstadoText(estado) {
     return texts[estado] || estado;
 }
 
-// 24. Actualizar selects con datos cargados - CORREGIDO
+// 24. Actualizar selects con datos cargados
 function updateProveedoresSelect() {
     const selects = document.querySelectorAll('select[id*="proveedor"]');
     
     selects.forEach(select => {
-        // Excluir específicamente el select de condiciones de pago
         if (select.id !== 'filter-proveedor' && select.id !== 'proveedor-condiciones') {
             const currentValue = select.value;
             select.innerHTML = '<option value="">Seleccionar proveedor</option>';
@@ -922,7 +912,6 @@ function updateProveedoresSelect() {
                 }
             });
             
-            // Restaurar valor seleccionado si existe
             if (currentValue) {
                 select.value = currentValue;
             }
@@ -930,6 +919,7 @@ function updateProveedoresSelect() {
     });
 }
 
+// Actualizar selects de productos y unidades
 function updateProductosSelects() {
     const selects = document.querySelectorAll('.producto-select');
     
@@ -947,26 +937,41 @@ function updateProductosSelects() {
             }
         });
         
-        // Restaurar valor seleccionado si existe
+        if (currentValue) {
+            select.value = currentValue;
+        }
+    });
+    
+    // Actualizar selects de unidades en filas de productos
+    const unitSelects = document.querySelectorAll('.unit-select');
+    unitSelects.forEach(select => {
+        const currentValue = select.value;
+        select.innerHTML = '<option value="">Unidad</option>';
+        
+        currentUnits.forEach(unit => {
+            const option = document.createElement('option');
+            option.value = unit.id;
+            option.textContent = `${unit.name} (${unit.symbol})`;
+            select.appendChild(option);
+        });
+        
         if (currentValue) {
             select.value = currentValue;
         }
     });
 }
 
-// 25. Manejo de modales - ACTUALIZADO PARA INCLUIR IMPUESTOS
+// 25. Manejo de modales
 function setupModalEventListeners() {
-    // Cálculo automático de totales en orden
     document.addEventListener('input', function(e) {
         if (e.target.classList.contains('cantidad-input') || 
             e.target.classList.contains('precio-input') ||
             e.target.classList.contains('producto-select') ||
-            e.target.id === 'orden-impuestos') {  // ← AGREGAR ESTA LÍNEA
+            e.target.id === 'orden-impuestos') {
             calcularTotalesOrden();
         }
     });
     
-    // Cambio de producto en select
     document.addEventListener('change', function(e) {
         if (e.target.classList.contains('producto-select') && e.target.value) {
             const productoId = e.target.value;
@@ -989,7 +994,6 @@ function openModal(type) {
     if (modal) {
         modal.style.display = 'flex';
         
-        // Inicializar modal según tipo
         switch(type) {
             case 'orden':
                 inicializarModalOrden();
@@ -1010,21 +1014,18 @@ function closeModal(type) {
         modal.style.display = 'none';
         document.getElementById(`${type}Form`).reset();
         
-        // Limpiar estados de edición
         if (type === 'orden') editingOrdenId = null;
         if (type === 'proveedor') editingProveedorId = null;
     }
 }
 
 function inicializarModalOrden() {
-    // Limpiar lista de productos
     const productosLista = document.getElementById('productos-lista');
     if (productosLista) {
         productosLista.innerHTML = '';
-        agregarProducto(); // Agregar primera línea
+        agregarProducto();
     }
     
-    // Establecer fecha de entrega por defecto (3 días desde hoy)
     const fechaEntrega = document.getElementById('orden-fecha-entrega');
     if (fechaEntrega) {
         const today = new Date();
@@ -1036,12 +1037,21 @@ function inicializarModalOrden() {
 }
 
 function inicializarModalProveedor() {
-    // Resetear formulario
     editingProveedorId = null;
 }
 
 function inicializarModalProducto() {
-    // Resetear formulario
+    // Cargar unidades en el select del modal de producto
+    const unitSelect = document.getElementById('producto-unidad');
+    if (unitSelect) {
+        unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+        currentUnits.forEach(unit => {
+            const option = document.createElement('option');
+            option.value = unit.id;
+            option.textContent = `${unit.name} (${unit.symbol})`;
+            unitSelect.appendChild(option);
+        });
+    }
 }
 
 // 27. Manejo de productos en orden
@@ -1059,7 +1069,12 @@ function agregarProducto() {
                 </select>
             </div>
             <div class="form-group">
-                <input type="number" class="form-input cantidad-input" placeholder="Cantidad" min="1" required value="1">
+                <select class="form-select unit-select" required>
+                    <option value="">Unidad</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <input type="number" class="form-input cantidad-input" placeholder="Cantidad" min="0.001" step="0.001" required value="1">
             </div>
             <div class="form-group">
                 <input type="number" class="form-input precio-input" placeholder="Precio Unitario" step="0.01" min="0" required>
@@ -1073,7 +1088,7 @@ function agregarProducto() {
     `;
     
     productosLista.appendChild(productoItem);
-    updateProductosSelects();
+    updateProductosSelects(); // Esto también actualiza los unit-select
     calcularTotalesOrden();
 }
 
@@ -1087,7 +1102,7 @@ function eliminarProducto(button) {
     }
 }
 
-// 27. Manejo de productos en orden - FUNCIÓN CALCULAR TOTALES CORREGIDA
+// 28. Calcular totales orden
 function calcularTotalesOrden() {
     let subtotal = 0;
     
@@ -1097,10 +1112,9 @@ function calcularTotalesOrden() {
         subtotal += cantidad * precio;
     });
     
-    const impuestos = parseFloat(document.getElementById('orden-impuestos').value) || 0;
+    const impuestos = parseFloat(document.getElementById('orden-impuestos')?.value) || 0;
     const total = subtotal + impuestos;
     
-    // Actualizar los campos de solo lectura
     const subtotalElement = document.getElementById('orden-subtotal');
     const totalElement = document.getElementById('orden-total');
     
@@ -1114,7 +1128,7 @@ function calcularTotalesOrden() {
     console.log(`🧮 Cálculo: Subtotal: $${subtotal.toFixed(2)} + Impuestos: $${impuestos.toFixed(2)} = Total: $${total.toFixed(2)}`);
 }
 
-// 28. Registrar orden
+// 29. Registrar orden (con unidades)
 async function registrarOrden() {
     try {
         console.log('🔄 Registrando orden...');
@@ -1122,25 +1136,26 @@ async function registrarOrden() {
         const proveedorId = document.getElementById('orden-proveedor').value;
         const fechaEntrega = document.getElementById('orden-fecha-entrega').value;
         const observaciones = document.getElementById('orden-observaciones').value;
-        const impuestos = parseFloat(document.getElementById('orden-impuestos').value) || 0;
+        const impuestos = parseFloat(document.getElementById('orden-impuestos')?.value) || 0;
         
         if (!proveedorId || !fechaEntrega) {
             showComprasNotification('Complete todos los campos requeridos', 'error');
             return;
         }
         
-        // Recopilar productos
         const productos = [];
         let productosValidos = false;
         
         document.querySelectorAll('.producto-item').forEach(item => {
             const productoId = item.querySelector('.producto-select').value;
+            const unitId = item.querySelector('.unit-select').value;
             const cantidad = parseFloat(item.querySelector('.cantidad-input').value);
             const precio = parseFloat(item.querySelector('.precio-input').value);
             
-            if (productoId && cantidad && precio) {
+            if (productoId && unitId && cantidad && precio) {
                 productos.push({
                     producto_id: parseInt(productoId),
+                    unit_id: parseInt(unitId),          // ← NUEVO: unidad de compra
                     cantidad: cantidad,
                     precio_unitario: precio
                 });
@@ -1149,7 +1164,7 @@ async function registrarOrden() {
         });
         
         if (!productosValidos) {
-            showComprasNotification('Agregue al menos un producto válido', 'error');
+            showComprasNotification('Agregue al menos un producto válido con unidad', 'error');
             return;
         }
         
@@ -1184,7 +1199,6 @@ async function registrarOrden() {
             await loadOrdenesCompra();
             await loadComprasStats();
             
-            // Cargar próximas entregas de forma segura
             try {
                 await loadProximasEntregas();
             } catch (entregasError) {
@@ -1200,7 +1214,7 @@ async function registrarOrden() {
     }
 }
 
-// 29. Registrar proveedor
+// 30. Registrar proveedor
 async function registrarProveedor() {
     try {
         const proveedorData = {
@@ -1256,7 +1270,7 @@ async function registrarProveedor() {
     }
 }
 
-// 30. Registrar producto
+// 31. Registrar producto (con unidad base)
 async function registrarProducto() {
     try {
         const productoData = {
@@ -1265,8 +1279,9 @@ async function registrarProducto() {
             categoria: document.getElementById('producto-categoria').value,
             proveedor_id: document.getElementById('producto-proveedor').value,
             precio: parseFloat(document.getElementById('producto-precio').value) || 0,
-            unidad: document.getElementById('producto-unidad').value,
-            descripcion: document.getElementById('producto-descripcion').value
+            unit_id: parseInt(document.getElementById('producto-unidad').value) || null, // ← NUEVO
+            descripcion: document.getElementById('producto-descripcion').value,
+            es_materia_prima: document.getElementById('producto-es-materia-prima')?.checked || false
         };
         
         if (!productoData.codigo || !productoData.nombre) {
@@ -1274,23 +1289,27 @@ async function registrarProducto() {
             return;
         }
         
+        if (!productoData.unit_id) {
+            showComprasNotification('Debe seleccionar una unidad base', 'error');
+            return;
+        }
+        
         console.log('📤 Registrando producto:', productoData);
         
-        // Buscar el nombre del proveedor para incluirlo en los datos
         const proveedor = currentProveedores.find(p => p.id == productoData.proveedor_id);
         const proveedorNombre = proveedor ? proveedor.nombre : 'N/A';
         
-        // Preparar datos para la API
         const apiData = {
             name: productoData.nombre,
             sku: productoData.codigo,
             price: productoData.precio,
             category: productoData.categoria,
             description: productoData.descripcion,
-            unit: productoData.unidad,
+            unit_id: productoData.unit_id,               // ← enviar unit_id
             proveedor: proveedorNombre,
             stock: 0,
-            is_active: true
+            is_active: true,
+            is_raw_material: productoData.es_materia_prima
         };
         
         console.log('📤 Enviando a API:', apiData);
@@ -1314,7 +1333,6 @@ async function registrarProducto() {
             showComprasNotification('✅ Producto registrado exitosamente', 'success');
             closeModal('producto');
             
-            // Actualizar listas en ambos módulos
             await loadProductosCompras();
             if (typeof loadProducts === 'function') {
                 setTimeout(() => loadProducts(), 500);
@@ -1329,7 +1347,7 @@ async function registrarProducto() {
     }
 }
 
-// 31. Funciones de edición
+// 32. Funciones de edición
 function editarProveedor(proveedorId) {
     const proveedor = currentProveedores.find(p => p.id == proveedorId);
     if (!proveedor) return;
@@ -1347,7 +1365,7 @@ function editarProveedor(proveedorId) {
     openModal('proveedor');
 }
 
-// 32. Funciones de eliminación
+// 33. Funciones de eliminación
 async function eliminarProveedor(proveedorId) {
     if (!confirm('¿Está seguro de que desea eliminar este proveedor? Esta acción lo marcará como inactivo.')) {
         return;
@@ -1384,11 +1402,9 @@ async function eliminarProveedor(proveedorId) {
         if (result.success) {
             showComprasNotification('✅ Proveedor marcado como inactivo exitosamente', 'success');
             
-            // ACTUALIZACIÓN INMEDIATA: Remover de la lista local
             currentProveedores = currentProveedores.filter(p => p.id != proveedorId);
             
-            // Recargar datos
-            await loadProveedores(); // Esto cargará solo los activos
+            await loadProveedores();
             await loadComprasStats();
             
             console.log('🔄 Lista de proveedores actualizada. Proveedores activos:', currentProveedores.length);
@@ -1402,6 +1418,7 @@ async function eliminarProveedor(proveedorId) {
         showComprasNotification('❌ Error eliminando proveedor: ' + error.message, 'error');
     }
 }
+
 async function cancelarOrden(ordenId) {
     if (!confirm('¿Está seguro de que desea cancelar esta orden? Esta acción no se puede deshacer.')) {
         return;
@@ -1428,7 +1445,6 @@ async function cancelarOrden(ordenId) {
             await loadOrdenesCompra();
             await loadComprasStats();
             
-            // Cargar próximas entregas de forma segura
             try {
                 await loadProximasEntregas();
             } catch (entregasError) {
@@ -1443,7 +1459,7 @@ async function cancelarOrden(ordenId) {
     }
 }
 
-// 33. Funciones de visualización
+// 34. Funciones de visualización
 function verOrden(ordenId) {
     console.log('👀 Viendo orden:', ordenId);
     
@@ -1486,7 +1502,6 @@ function seleccionarProducto(productoId) {
     console.log('🛒 Seleccionando producto para compra:', productoId);
     openModal('orden');
     
-    // Buscar el producto y agregarlo automáticamente
     setTimeout(() => {
         const producto = currentProductosCompras.find(p => p.id == productoId);
         if (producto) {
@@ -1497,14 +1512,20 @@ function seleccionarProducto(productoId) {
                 if (precioInput) {
                     precioInput.value = producto.price || 0;
                 }
+                // Sugerir la unidad base del producto
+                if (producto.unit_id) {
+                    const unitSelect = primerSelect.closest('.producto-item').querySelector('.unit-select');
+                    if (unitSelect) {
+                        unitSelect.value = producto.unit_id;
+                    }
+                }
                 calcularTotalesOrden();
             }
         }
     }, 100);
 }
 
-// 34. Marcar como recibido con actualización de inventario - MEJORADA
-// 34. Marcar como recibido con actualización de inventario - CORREGIDA
+// 35. Marcar como recibido
 async function marcarComoRecibido(ordenId) {
     try {
         console.log('🔄 Marcando como recibido...');
@@ -1515,10 +1536,8 @@ async function marcarComoRecibido(ordenId) {
         
         console.log('📦 Marcando orden como recibida:', ordenId);
         
-        // Obtener client_id del contexto actual
         const clientId = window.currentClientId || 1;
         
-        // Marcar la orden como recibida
         const response = await fetch(`/api/compras/ordenes/${ordenId}/recibido`, {
             method: 'PUT',
             headers: {
@@ -1533,7 +1552,6 @@ async function marcarComoRecibido(ordenId) {
             const errorText = await response.text();
             console.error('❌ Error en respuesta:', errorText);
             
-            // Intentar parsear como JSON, si falla usar texto plano
             let errorMessage = 'Error desconocido';
             try {
                 const errorResult = JSON.parse(errorText);
@@ -1555,18 +1573,15 @@ async function marcarComoRecibido(ordenId) {
             
             showComprasNotification(mensaje, 'success');
             
-            // Actualizar interfaces
             await loadOrdenesCompra();
             await loadComprasStats();
             
-            // Cargar próximas entregas de forma segura
             try {
                 await loadProximasEntregas();
             } catch (entregasError) {
                 console.warn('⚠️ No se pudieron actualizar próximas entregas:', entregasError.message);
             }
             
-            // Forzar actualización del módulo de productos
             if (typeof loadProducts === 'function') {
                 setTimeout(() => {
                     loadProducts();
@@ -1574,7 +1589,6 @@ async function marcarComoRecibido(ordenId) {
                 }, 1000);
             }
             
-            // Actualizar también la tabla de productos en compras
             await loadProductosCompras();
             
         } else {
@@ -1584,7 +1598,6 @@ async function marcarComoRecibido(ordenId) {
     } catch (error) {
         console.error('❌ Error marcando como recibido:', error);
         
-        // Mensaje más específico según el tipo de error
         let mensajeError = error.message;
         if (error.message.includes('transaction is aborted')) {
             mensajeError = 'Error de transacción en la base de datos. Por favor, contacte al administrador del sistema.';
@@ -1651,10 +1664,9 @@ async function repararTransaccionesCompras() {
     }
 }
 
-// Hacer disponible globalmente
 window.repararTransaccionesCompras = repararTransaccionesCompras;
 
-// 35. Marcar como pagado
+// 36. Marcar como pagado
 async function marcarComoPagado(ordenId) {
     try {
         console.log('💰 Marcando como pagado:', ordenId);
@@ -1681,7 +1693,6 @@ async function marcarComoPagado(ordenId) {
             await loadOrdenesCompra();
             await loadComprasStats();
             
-            // Actualizar contabilidad si el módulo está disponible
             if (typeof cargarBalanceGeneralReal === 'function') {
                 setTimeout(() => {
                     cargarBalanceGeneralReal();
@@ -1689,7 +1700,6 @@ async function marcarComoPagado(ordenId) {
                 }, 1000);
             }
             
-            // Cargar próximas entregas de forma segura
             try {
                 await loadProximasEntregas();
             } catch (entregasError) {
@@ -1734,7 +1744,6 @@ async function actualizarResumenCuentasPorPagar() {
         const cuentasPendientes = cuentas.filter(cuenta => cuenta.estado === 'pendiente');
         const totalPendiente = cuentasPendientes.reduce((sum, cuenta) => sum + cuenta.monto, 0);
         
-        // Actualizar UI
         const elementoTotal = document.getElementById('total-cuentas-por-pagar');
         const elementoCantidad = document.getElementById('cantidad-cuentas-pendientes');
         
@@ -1752,7 +1761,7 @@ async function actualizarResumenCuentasPorPagar() {
     }
 }
 
-// 36. Funciones de filtros
+// 37. Funciones de filtros
 function clearAllFilters() {
     const filterFechaInicio = document.getElementById('filter-fecha-inicio');
     const filterFechaFin = document.getElementById('filter-fecha-fin');
@@ -1767,12 +1776,11 @@ function clearAllFilters() {
     const indicator = document.getElementById('filter-indicator');
     if (indicator) indicator.style.display = 'none';
     
-    // Recargar datos sin filtros
     loadOrdenesCompra();
     showComprasNotification('Filtros limpiados', 'success');
 }
 
-// 37. Funciones de exportación
+// 38. Funciones de exportación
 async function exportComprasReport() {
     try {
         console.log('📊 Generando reporte de compras...');
@@ -1827,7 +1835,7 @@ function generarReporteCompras() {
     exportComprasReport();
 }
 
-// 38. Función de descarga CSV
+// 39. Función de descarga CSV
 function downloadCSV(csvContent, filename) {
     const blob = new Blob(['\uFEFF' + csvContent], { 
         type: 'text/csv;charset=utf-8;' 
@@ -1842,16 +1850,13 @@ function downloadCSV(csvContent, filename) {
     document.body.removeChild(link);
 }
 
-// 39. Sistema de notificaciones
+// 40. Sistema de notificaciones
 function showComprasNotification(message, type) {
-    // Usar la función de notificación del módulo de productos si está disponible
     if (typeof showNotification === 'function') {
         showNotification(message, type);
     } else {
-        // Implementación alternativa básica
         console.log(`📢 [${type.toUpperCase()}] ${message}`);
         
-        // Crear notificación visual básica
         const notification = document.createElement('div');
         notification.style.cssText = `
             position: fixed;
@@ -1880,7 +1885,6 @@ function showComprasNotification(message, type) {
         notification.textContent = message;
         document.body.appendChild(notification);
         
-        // Auto-remover después de 5 segundos
         setTimeout(() => {
             if (notification.parentNode) {
                 notification.parentNode.removeChild(notification);
@@ -1889,38 +1893,35 @@ function showComprasNotification(message, type) {
     }
 }
 
-// 40. Actualización de estadísticas
+// 41. Actualización de estadísticas
 function updateComprasStats() {
     loadComprasStats();
 }
 
-// 41. Inicialización cuando el DOM está listo
+// 42. Inicialización cuando el DOM está listo
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de compras...');
     
     setTimeout(() => {
-        // Primero corregir eventos onclick incorrectos
         fixIncorrectOnClickEvents();
-        
-        // Luego inicializar el módulo
         initializeComprasModule();
         
-        // Verificar que se inicializó correctamente
         setTimeout(() => {
             console.log('✅ Módulo de compras inicializado completamente');
             console.log('🏢 Proveedores cargados:', currentProveedores.length);
             console.log('📋 Órdenes cargadas:', currentOrdenes.length);
             console.log('📦 Productos para compras:', currentProductosCompras.length);
+            console.log('📏 Unidades cargadas:', currentUnits.length);
         }, 1000);
     }, 100);
 });
 
-// 42. Manejo de errores global
+// 43. Manejo de errores global
 window.addEventListener('error', function(e) {
     console.error('❌ Error no capturado en módulo compras:', e.error);
 });
 
-// 43. Hacer funciones disponibles globalmente
+// 44. Hacer funciones disponibles globalmente
 window.initializeComprasModule = initializeComprasModule;
 window.openModal = openModal;
 window.closeModal = closeModal;
@@ -1945,7 +1946,4 @@ window.verificarEstructuraTabla = verificarEstructuraCompleta;
 window.verificarEstructuraCompleta = verificarEstructuraCompleta;
 window.verificarEndpointsCompras = verificarEndpointsCompras;
 
-
 console.log('✅ Módulo de compras cargado completamente');
-
-
