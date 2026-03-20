@@ -24858,140 +24858,128 @@ def get_ordenes_compra():
 @app.route('/api/compras/ordenes', methods=['POST'])
 @login_required
 def crear_orden_compra():
-    """
-    Crea una nueva orden de compra.
-    Espera un JSON con:
-        - proveedor_id (int): ID del proveedor
-        - fecha_entrega (str, opcional): fecha en formato YYYY-MM-DD
-        - observaciones (str, opcional)
-        - items (list): lista de objetos con:
-            - producto_id (int)
-            - unit_id (int): ID de la unidad de medida para este ítem
-            - cantidad (float)
-            - precio_unitario (float)
-    """
+    """Crear nueva orden de compra - VERSIÓN CORREGIDA CON SQL DIRECTO Y SOPORTE DE UNIDADES"""
     try:
         data = request.get_json()
         client_id = current_user.client_id
+        user_id = current_user.id
 
-        # --- Validaciones básicas ---
+        print(f"📦 Datos recibidos para crear orden: {data}")
+
+        # Validar datos requeridos
         if not data.get('proveedor_id'):
             return jsonify({'success': False, 'message': 'El proveedor es requerido'}), 400
 
-        items = data.get('items') or data.get('productos', [])
-        if not items:
+        productos = data.get('productos', [])
+        if not productos:
             return jsonify({'success': False, 'message': 'Debe incluir al menos un producto'}), 400
 
-        # --- Generar número de orden (similar al original) ---
-        from sqlalchemy import func
-        ultimo_numero = db.session.query(func.count(PurchaseOrder.id)) \
-            .filter(PurchaseOrder.client_id == client_id) \
-            .scalar() or 0
-        numero_orden = f"OC-{ultimo_numero + 1:04d}"
+        from sqlalchemy import text
+        from datetime import datetime
 
-        # --- Crear la orden principal ---
-        orden = PurchaseOrder(
-            numero_orden=numero_orden,
-            proveedor_id=data['proveedor_id'],
-            fecha_entrega=data.get('fecha_entrega'),
-            estado='pendiente',  # estado inicial
-            observaciones=data.get('observaciones', ''),
-            client_id=client_id,
-            created_by=current_user.id
-        )
-        db.session.add(orden)
-        db.session.flush()  # para obtener el ID antes de insertar detalles
+        # Generar número de orden
+        count_query = text("SELECT COUNT(*) FROM ordenes_compra WHERE client_id = :client_id")
+        count_result = db.session.execute(count_query, {'client_id': client_id}).scalar()
+        numero_orden = f"OC-{count_result + 1:04d}"
 
-        total_orden = 0.0
+        # Calcular total
+        total = sum(item.get('cantidad', 0) * item.get('precio_unitario', 0) for item in productos)
 
-        # --- Procesar cada ítem ---
-        for idx, item_data in enumerate(items):
-            # Validar campos requeridos en cada ítem
-            required_item = ['producto_id', 'unit_id', 'cantidad', 'precio_unitario']
-            missing = [f for f in required_item if f not in item_data]
+        # Insertar orden - CONSULTA CORREGIDA PARA POSTGRESQL (usando RETURNING id)
+        insert_orden_query = text("""
+            INSERT INTO ordenes_compra 
+                (numero_orden, proveedor_id, fecha_entrega, total, estado, observaciones, client_id, created_by, created_at)
+            VALUES 
+                (:numero_orden, :proveedor_id, :fecha_entrega, :total, 'pendiente', :observaciones, :client_id, :created_by, NOW())
+            RETURNING id
+        """)
+
+        result = db.session.execute(insert_orden_query, {
+            'numero_orden': numero_orden,
+            'proveedor_id': data.get('proveedor_id'),
+            'fecha_entrega': data.get('fecha_entrega'),
+            'total': total,
+            'observaciones': data.get('observaciones', ''),
+            'client_id': client_id,
+            'created_by': user_id
+        })
+        orden_id = result.scalar()  # Obtener el ID generado
+
+        print(f"✅ Orden creada con ID: {orden_id}")
+
+        # Insertar detalles de la orden
+        for idx, producto in enumerate(productos):
+            # Validar campos del producto
+            required_product_fields = ['producto_id', 'cantidad', 'precio_unitario', 'unit_id']
+            missing = [f for f in required_product_fields if f not in producto]
             if missing:
+                # Si falta algún campo, hacemos rollback y devolvemos error
+                db.session.rollback()
                 return jsonify({
                     'success': False,
-                    'message': f'Item {idx+1}: campos faltantes {missing}'
+                    'message': f'Producto {idx+1}: campos faltantes {missing}'
                 }), 400
 
-            # Verificar que el producto existe y pertenece al cliente
-            producto = Product.query.filter_by(id=item_data['producto_id'], client_id=client_id).first()
-            if not producto:
+            producto_id = producto['producto_id']
+            cantidad = float(producto['cantidad'])
+            precio_unitario = float(producto['precio_unitario'])
+            unit_id = int(producto['unit_id'])
+            subtotal = cantidad * precio_unitario
+
+            # Opcional: verificar que el producto exista y pertenezca al cliente
+            check_product = text("SELECT id FROM products WHERE id = :id AND client_id = :client_id")
+            prod_exists = db.session.execute(check_product, {'id': producto_id, 'client_id': client_id}).fetchone()
+            if not prod_exists:
+                db.session.rollback()
                 return jsonify({
                     'success': False,
-                    'message': f'Item {idx+1}: producto no encontrado o no pertenece al cliente'
+                    'message': f'Producto {producto_id} no encontrado o no pertenece al cliente'
                 }), 400
 
-            # Verificar que la unidad de medida existe (global o del cliente)
-            unidad = UnitOfMeasure.query.filter(
-                (UnitOfMeasure.id == item_data['unit_id']) &
-                ((UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)))
-            ).first()
-            if not unidad:
+            # Verificar que la unidad exista (opcional, pero recomendado)
+            check_unit = text("SELECT id FROM units_of_measure WHERE id = :id")
+            unit_exists = db.session.execute(check_unit, {'id': unit_id}).fetchone()
+            if not unit_exists:
+                db.session.rollback()
                 return jsonify({
                     'success': False,
-                    'message': f'Item {idx+1}: unidad de medida no válida'
+                    'message': f'Unidad de medida {unit_id} no encontrada'
                 }), 400
 
-            # Validar cantidad y precio positivos
-            try:
-                cantidad = float(item_data['cantidad'])
-                if cantidad <= 0:
-                    raise ValueError
-            except (ValueError, TypeError):
-                return jsonify({
-                    'success': False,
-                    'message': f'Item {idx+1}: cantidad debe ser un número positivo'
-                }), 400
+            # Insertar detalle
+            insert_detalle_query = text("""
+                INSERT INTO orden_compra_detalles 
+                    (orden_id, producto_id, cantidad, precio_unitario, subtotal, unit_id)
+                VALUES 
+                    (:orden_id, :producto_id, :cantidad, :precio_unitario, :subtotal, :unit_id)
+            """)
 
-            try:
-                precio = float(item_data['precio_unitario'])
-                if precio < 0:
-                    raise ValueError
-            except (ValueError, TypeError):
-                return jsonify({
-                    'success': False,
-                    'message': f'Item {idx+1}: precio unitario debe ser un número no negativo'
-                }), 400
-
-            subtotal = cantidad * precio
-            total_orden += subtotal
-
-            # Crear detalle de orden
-            detalle = PurchaseOrderItem(
-                purchase_order_id=orden.id,
-                product_id=producto.id,
-                quantity=cantidad,
-                unit_id=unidad.id,
-                price=precio,
-                subtotal=subtotal
-                # Si el modelo incluye otros campos como descripción, agregar aquí
-            )
-            db.session.add(detalle)
-
-        # Actualizar el total de la orden
-        orden.total = total_orden
+            db.session.execute(insert_detalle_query, {
+                'orden_id': orden_id,
+                'producto_id': producto_id,
+                'cantidad': cantidad,
+                'precio_unitario': precio_unitario,
+                'subtotal': subtotal,
+                'unit_id': unit_id
+            })
 
         db.session.commit()
-
-        # Log de éxito
-        current_app.logger.info(f"Orden de compra {numero_orden} creada por usuario {current_user.id}")
 
         return jsonify({
             'success': True,
             'message': 'Orden de compra creada exitosamente',
             'numero_orden': numero_orden,
-            'orden_id': orden.id
-        }), 201
+            'orden_id': orden_id
+        })
 
     except Exception as e:
         db.session.rollback()
-        current_app.logger.error(f"Error al crear orden de compra: {str(e)}", exc_info=True)
+        print(f"❌ Error creando orden: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({
             'success': False,
-            'message': 'Error interno del servidor',
-            'error': str(e)  # En producción puedes omitir el detalle
+            'message': f'Error interno del servidor: {str(e)}'
         }), 500
         
 @app.route('/api/compras/ordenes/<int:orden_id>', methods=['GET'])
