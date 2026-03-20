@@ -36,7 +36,6 @@ from flask import jsonify, request
 from datetime import datetime
 import random
 from dashboard_routes import dashboard_bp
-from utils.units import convert_units
 import re
 
 # Agregar después de las importaciones existentes
@@ -25210,15 +25209,24 @@ def marcar_orden_recibida(orden_id):
                     errores.append(f"Producto {producto_id}: falta unidad de compra o unidad de producto")
                     continue
 
-                # Convertir cantidad a la unidad base del producto
-                try:
-                    cantidad_base = convert_units(cantidad, unit_id, product_unit_id)
-                except Exception as conv_error:
-                    errores.append(f"Producto {producto_id}: error en conversión de unidades: {str(conv_error)}")
+                # Obtener factores de conversión
+                unidades = db.session.execute(
+                    text("""
+                        SELECT id, conversion_factor FROM units_of_measure WHERE id IN (:unit_id, :product_unit_id)
+                    """),
+                    {'unit_id': unit_id, 'product_unit_id': product_unit_id}
+                ).fetchall()
+                if len(unidades) != 2:
+                    errores.append(f"Producto {producto_id}: no se encontraron las unidades especificadas")
                     continue
 
+                unit_factors = {u.id: u.conversion_factor for u in unidades}
+                factor_compra = unit_factors.get(unit_id, 1)
+                factor_producto = unit_factors.get(product_unit_id, 1)
+                cantidad_producto = (cantidad * factor_compra) / factor_producto
+
                 # Actualizar stock
-                new_stock = current_stock + cantidad_base
+                new_stock = current_stock + cantidad_producto
                 update_stock = text("""
                     UPDATE products SET stock = :stock WHERE id = :id AND client_id = :client_id
                 """)
@@ -25234,7 +25242,7 @@ def marcar_orden_recibida(orden_id):
                 db.session.execute(insert_history, {
                     'product_id': producto_id,
                     'movement_type': 'purchase',
-                    'quantity': cantidad_base,
+                    'quantity': cantidad_producto,
                     'previous_quantity': current_stock,
                     'new_quantity': new_stock,
                     'reason': f'Recepción de orden {orden.numero_orden}',
@@ -25273,8 +25281,6 @@ def marcar_orden_recibida(orden_id):
 
     except Exception as e:
         db.session.rollback()
-        # Si tienes `current_app` definido (Flask), úsalo para loguear
-        # current_app.logger.error(f"Error al marcar orden {orden_id} como recibida: {str(e)}", exc_info=True)
         print(f"❌ Error al marcar orden {orden_id} como recibida: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor', 'error': str(e)}), 500
         
