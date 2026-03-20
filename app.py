@@ -24878,7 +24878,7 @@ def crear_orden_compra():
         if not data.get('proveedor_id'):
             return jsonify({'success': False, 'message': 'El proveedor es requerido'}), 400
 
-        items = data.get('items', [])
+        items = data.get('items') or data.get('productos', [])
         if not items:
             return jsonify({'success': False, 'message': 'Debe incluir al menos un producto'}), 400
 
