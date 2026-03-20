@@ -36,6 +36,7 @@ from flask import jsonify, request
 from datetime import datetime
 import random
 from dashboard_routes import dashboard_bp
+from utils.units import convert_units
 import re
 
 # Agregar después de las importaciones existentes
@@ -25151,145 +25152,131 @@ def verificar_estructura_completa():
 @app.route('/api/compras/ordenes/<int:orden_id>/recibido', methods=['PUT'])
 @login_required
 def marcar_orden_recibida(orden_id):
-    """
-    Marca una orden de compra como recibida y actualiza el inventario.
-    - Verifica que la orden exista y pertenezca al cliente actual.
-    - Valida que la orden esté en un estado que permita recepción (pendiente, pagado, en-proceso).
-    - Por cada ítem:
-        * Convierte la cantidad de la unidad de compra a la unidad base del producto.
-        * Actualiza el stock del producto.
-        * Registra una transacción de inventario.
-    - Cambia el estado de la orden a 'recibido' y guarda la fecha de recepción.
-    """
     try:
-        # Obtener la orden asegurando que pertenezca al cliente actual
-        orden = PurchaseOrder.query.filter_by(
-            id=orden_id,
-            client_id=current_user.client_id
-        ).first()
+        from sqlalchemy import text
+        client_id = current_user.client_id
 
+        # 1. Obtener la orden
+        orden_query = text("""
+            SELECT id, numero_orden, proveedor_id, estado, fecha_entrega, observaciones
+            FROM ordenes_compra
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        orden = db.session.execute(orden_query, {'orden_id': orden_id, 'client_id': client_id}).fetchone()
         if not orden:
-            return jsonify({
-                'success': False,
-                'message': 'Orden no encontrada'
-            }), 404
+            return jsonify({'success': False, 'message': 'Orden no encontrada'}), 404
 
-        # Validar estado actual
-        estados_permitidos = ['pendiente', 'pagado', 'en-proceso']
-        if orden.estado not in estados_permitidos:
-            return jsonify({
-                'success': False,
-                'message': f'No se puede marcar como recibida una orden en estado "{orden.estado}"'
-            }), 400
+        estado = orden.estado
+        if estado not in ['pendiente', 'pagado', 'en-proceso']:
+            return jsonify({'success': False, 'message': f'Estado "{estado}" no permite recepción'}), 400
+        if estado == 'recibido':
+            return jsonify({'success': False, 'message': 'La orden ya fue recibida'}), 400
 
-        if orden.estado == 'recibido':
-            return jsonify({
-                'success': False,
-                'message': 'La orden ya fue recibida anteriormente'
-            }), 400
+        # 2. Obtener los detalles de la orden
+        items_query = text("""
+            SELECT od.id, od.producto_id, od.cantidad, od.precio_unitario, od.unit_id,
+                   p.name as product_name, p.stock as current_stock, p.unit_id as product_unit_id
+            FROM orden_compra_detalles od
+            LEFT JOIN products p ON od.producto_id = p.id
+            WHERE od.orden_id = :orden_id
+        """)
+        items = db.session.execute(items_query, {'orden_id': orden_id}).fetchall()
+        if not items:
+            return jsonify({'success': False, 'message': 'La orden no tiene productos'}), 400
 
-        # Verificar que la orden tenga ítems
-        if not orden.items or len(orden.items) == 0:
-            return jsonify({
-                'success': False,
-                'message': 'La orden no tiene productos asociados'
-            }), 400
-
-        productos_actualizados = 0
+        # 3. Procesar cada producto
+        actualizados = 0
         errores = []
 
-        # Procesar cada ítem de la orden
-        for item in orden.items:
+        for item in items:
             try:
-                producto = item.product
-                if not producto:
-                    errores.append(f"Producto ID {item.product_id} no encontrado")
+                producto_id = item.producto_id
+                cantidad = item.cantidad
+                unit_id = item.unit_id
+                product_unit_id = item.product_unit_id
+                current_stock = item.current_stock or 0
+
+                # Verificar que el producto pertenece al cliente
+                product_check = db.session.execute(
+                    text("SELECT id FROM products WHERE id = :id AND client_id = :client_id"),
+                    {'id': producto_id, 'client_id': client_id}
+                ).fetchone()
+                if not product_check:
+                    errores.append(f"Producto {producto_id} no pertenece al cliente")
                     continue
 
-                # Validar que el producto pertenezca al mismo cliente (seguridad adicional)
-                if producto.client_id != current_user.client_id:
-                    errores.append(f"Producto {producto.id} no pertenece al cliente")
+                # Validar unidades
+                if not unit_id or not product_unit_id:
+                    errores.append(f"Producto {producto_id}: falta unidad de compra o unidad de producto")
                     continue
 
-                # Convertir cantidad de la unidad de compra a la unidad base del producto
-                # Asumiendo que existe una función auxiliar convert_units(cantidad, from_unit_id, to_unit_id)
-                cantidad_base = convert_units(
-                    quantity=item.quantity,
-                    from_unit_id=item.unit_id,
-                    to_unit_id=producto.unit_id
-                )
-
-                if cantidad_base is None:
-                    errores.append(f"No se pudo convertir unidades para el producto {producto.id}")
+                # Convertir cantidad a la unidad base del producto
+                try:
+                    cantidad_base = convert_units(cantidad, unit_id, product_unit_id)
+                except Exception as conv_error:
+                    errores.append(f"Producto {producto_id}: error en conversión de unidades: {str(conv_error)}")
                     continue
 
-                # Actualizar stock del producto
-                producto.stock = (producto.stock or 0) + cantidad_base
-                db.session.add(producto)
+                # Actualizar stock
+                new_stock = current_stock + cantidad_base
+                update_stock = text("""
+                    UPDATE products SET stock = :stock WHERE id = :id AND client_id = :client_id
+                """)
+                db.session.execute(update_stock, {'stock': new_stock, 'id': producto_id, 'client_id': client_id})
 
-                # Registrar transacción de inventario
-                transaccion = InventoryTransaction(
-                    product_id=producto.id,
-                    transaction_type='purchase',  # o 'entrada' según tu esquema
-                    quantity=cantidad_base,
-                    unit_id=producto.unit_id,
-                    quantity_original=item.quantity,
-                    original_unit_id=item.unit_id,
-                    reference_id=orden.id,
-                    reference_type='purchase_order',
-                    notes=f'Recepción de orden {orden.numero_orden}',
-                    created_by=current_user.id,
-                    created_at=datetime.utcnow()
-                )
-                db.session.add(transaccion)
+                # Registrar transacción en inventory_history
+                insert_history = text("""
+                    INSERT INTO inventory_history
+                    (product_id, movement_type, quantity, previous_quantity, new_quantity, reason, user_id, created_at)
+                    VALUES
+                    (:product_id, :movement_type, :quantity, :previous_quantity, :new_quantity, :reason, :user_id, NOW())
+                """)
+                db.session.execute(insert_history, {
+                    'product_id': producto_id,
+                    'movement_type': 'purchase',
+                    'quantity': cantidad_base,
+                    'previous_quantity': current_stock,
+                    'new_quantity': new_stock,
+                    'reason': f'Recepción de orden {orden.numero_orden}',
+                    'user_id': current_user.id
+                })
 
-                productos_actualizados += 1
-
+                actualizados += 1
             except Exception as e:
-                errores.append(f"Error con producto ID {item.product_id}: {str(e)}")
+                errores.append(f"Error procesando producto {item.producto_id}: {str(e)}")
                 continue
 
-        # Si no se pudo actualizar ningún producto, considerar error
-        if productos_actualizados == 0:
+        if actualizados == 0:
             db.session.rollback()
-            return jsonify({
-                'success': False,
-                'message': 'No se pudo actualizar el inventario para ningún producto',
-                'errores': errores
-            }), 500
+            return jsonify({'success': False, 'message': 'No se pudo actualizar ningún producto', 'errores': errores}), 500
 
-        # Actualizar estado de la orden
-        orden.estado = 'recibido'
-        orden.fecha_recepcion = datetime.utcnow()
-        db.session.add(orden)
+        # 4. Actualizar estado de la orden
+        update_orden = text("""
+            UPDATE ordenes_compra
+            SET estado = 'recibido', fecha_recepcion = NOW()
+            WHERE id = :orden_id AND client_id = :client_id
+        """)
+        db.session.execute(update_orden, {'orden_id': orden_id, 'client_id': client_id})
 
-        # Confirmar todos los cambios
         db.session.commit()
 
-        # Log de éxito
-        current_app.logger.info(f"Orden {orden.numero_orden} marcada como recibida por usuario {current_user.id}")
-
-        mensaje = f'Orden {orden.numero_orden} marcada como recibida. Inventario actualizado para {productos_actualizados} producto(s).'
+        mensaje = f'Orden {orden.numero_orden} marcada como recibida. Inventario actualizado para {actualizados} producto(s).'
         if errores:
-            mensaje += f' Se presentaron errores en {len(errores)} producto(s).'
+            mensaje += f' Errores en {len(errores)} producto(s).'
 
         return jsonify({
             'success': True,
             'message': mensaje,
-            'orden_id': orden.id,
-            'numero_orden': orden.numero_orden,
-            'productos_actualizados': productos_actualizados,
+            'productos_actualizados': actualizados,
             'errores': errores if errores else None
-        }), 200
+        })
 
     except Exception as e:
         db.session.rollback()
-        current_app.logger.error(f"Error al marcar orden {orden_id} como recibida: {str(e)}", exc_info=True)
-        return jsonify({
-            'success': False,
-            'message': 'Error interno del servidor',
-            'error': str(e)  # En producción puedes omitir el detalle
-        }), 500
+        # Si tienes `current_app` definido (Flask), úsalo para loguear
+        # current_app.logger.error(f"Error al marcar orden {orden_id} como recibida: {str(e)}", exc_info=True)
+        print(f"❌ Error al marcar orden {orden_id} como recibida: {str(e)}")
+        return jsonify({'success': False, 'message': 'Error interno del servidor', 'error': str(e)}), 500
         
 @app.route('/api/compras/reparar-transacciones', methods=['POST'])
 @login_required
