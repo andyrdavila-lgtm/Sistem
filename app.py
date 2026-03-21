@@ -15804,7 +15804,7 @@ def get_recipes():
     """
     try:
         client_id = current_user.client_id
-        current_app.logger.info(f"Obteniendo recetas para cliente: {client_id}")
+        app.logger.info(f"Obteniendo recetas para cliente: {client_id}")
 
         # Obtener todas las recetas del cliente (con sus productos e ingredientes)
         recipes = Recipe.query.filter_by(client_id=client_id).all()
@@ -15875,7 +15875,7 @@ def get_recipes():
         return jsonify({'success': True, 'recipes': result})
 
     except Exception as e:
-        current_app.logger.error(f"Error en get_recipes: {str(e)}", exc_info=True)
+        app.logger.error(f"Error en get_recipes: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': 'Error interno del servidor'
@@ -16394,7 +16394,7 @@ def create_recipe():
         db.session.commit()
 
         # Logging
-        current_app.logger.info(f"Receta '{nueva_receta.name}' (ID: {nueva_receta.id}) creada para producto {producto.id} por usuario {current_user.id}")
+        app.logger.info(f"Receta '{nueva_receta.name}' (ID: {nueva_receta.id}) creada para producto {producto.id} por usuario {current_user.id}")
 
         return jsonify({
             'success': True,
@@ -16407,7 +16407,7 @@ def create_recipe():
 
     except Exception as e:
         db.session.rollback()
-        current_app.logger.error(f"Error al crear receta: {str(e)}", exc_info=True)
+        app.logger.error(f"Error al crear receta: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': 'Error interno del servidor',
