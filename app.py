@@ -15871,7 +15871,7 @@ def get_recipes():
                 'created_at': earliest_date.isoformat() if earliest_date else None
             })
 
-        current_app.logger.info(f"Recetas cargadas: {len(result)} para cliente {client_id}")
+        app.logger.info(f"Recetas cargadas: {len(result)} para cliente {client_id}")
         return jsonify({'success': True, 'recipes': result})
 
     except Exception as e:
@@ -22777,7 +22777,7 @@ def create_product():
         db.session.commit()
 
         # Log de creación
-        current_app.logger.info(f"Producto creado ID={product.id} '{product.name}' por usuario {current_user.id}")
+        app.logger.info(f"Producto creado ID={product.id} '{product.name}' por usuario {current_user.id}")
 
         return jsonify({
             'success': True,
@@ -22789,7 +22789,7 @@ def create_product():
 
     except Exception as e:
         db.session.rollback()
-        current_app.logger.error(f"Error al crear producto: {str(e)}", exc_info=True)
+        app.logger.error(f"Error al crear producto: {str(e)}", exc_info=True)
         return jsonify({
             'success': False,
             'message': 'Error interno del servidor',
