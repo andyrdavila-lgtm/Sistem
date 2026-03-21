@@ -6,7 +6,6 @@ import requests
 from zeep import Client as ZeepClient
 from zeep.transports import Transport
 from requests import Session
-from models import UnitOfMeasure
 from lxml import etree
 import xml.etree.ElementTree as ET
 from flask import make_response
