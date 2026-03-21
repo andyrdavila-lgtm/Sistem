@@ -26183,7 +26183,21 @@ def convert_units_api():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 400
 
-
+@app.route('/api/debug/fix-recipes-table', methods=['POST'])
+def fix_recipes_table():
+    try:
+        from sqlalchemy import text
+        inspector = inspect(db.engine)
+        columns = [col['name'] for col in inspector.get_columns('recipes')]
+        if 'product_id' not in columns:
+            db.session.execute(text("ALTER TABLE recipes ADD COLUMN product_id INTEGER REFERENCES products(id)"))
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Columna product_id agregada a recipes'})
+        else:
+            return jsonify({'success': True, 'message': 'La columna product_id ya existe'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
