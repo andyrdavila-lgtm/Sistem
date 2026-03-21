@@ -108,12 +108,12 @@ async function loadUnits() {
         } else {
             console.warn('⚠️ No se pudieron cargar unidades, usando array por defecto');
             units = [
-                { id: 1, name: 'kilogramo', symbol: 'kg' },
-                { id: 2, name: 'gramo', symbol: 'g' },
-                { id: 3, name: 'litro', symbol: 'l' },
-                { id: 4, name: 'mililitro', symbol: 'ml' },
-                { id: 5, name: 'unidad', symbol: 'ud' },
-                { id: 6, name: 'docena', symbol: 'doc' }
+                { id: 1, name: 'kilogramo', symbol: 'kg', category: 'mass' },
+                { id: 2, name: 'gramo', symbol: 'g', category: 'mass' },
+                { id: 3, name: 'litro', symbol: 'l', category: 'volume' },
+                { id: 4, name: 'mililitro', symbol: 'ml', category: 'volume' },
+                { id: 5, name: 'unidad', symbol: 'ud', category: 'unit' },
+                { id: 6, name: 'docena', symbol: 'doc', category: 'unit' }
             ];
         }
         console.log(`✅ Unidades cargadas: ${units.length}`);
@@ -164,7 +164,7 @@ function populateUnitSelects() {
         select.innerHTML = '<option value="">Seleccionar unidad</option>';
         units.forEach(u => {
             const option = document.createElement('option');
-            option.value = u.id;
+            option.value = u.id;          // Usamos el ID real
             option.textContent = `${u.name} (${u.symbol})`;
             select.appendChild(option);
         });
@@ -250,7 +250,11 @@ async function loadProducts() {
                 showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador si cree que esto es un error.`, 'warning');
             }
             
+            // Clasificar materias primas usando el campo is_raw_material (si existe) o por categoría
             rawMaterials = products.filter(p => {
+                // Si el producto tiene el campo is_raw_material, úsalo
+                if (p.is_raw_material !== undefined) return p.is_raw_material === true;
+                // Fallback: categoría
                 const categoryName = (p.category || '').toLowerCase().trim();
                 const isRawMaterial = 
                     categoryName === 'materia prima' ||
@@ -480,6 +484,8 @@ function openIngredientModal() {
     if (modal) {
         modal.style.display = 'flex';
         document.getElementById('ingredient-material').focus();
+        // Asegurar que el select de unidades esté poblado
+        populateUnitSelects();
     }
 }
 
@@ -532,6 +538,13 @@ function addIngredient() {
     const selectedUnit = units.find(u => u.id == unitId);
     if (!selectedUnit) {
         showNotification('Unidad no válida', 'error');
+        return;
+    }
+    
+    // Validación extra: la unidad seleccionada debe ser compatible con la unidad base del ingrediente
+    const ingredientBaseUnit = units.find(u => u.id === material.unit_id);
+    if (ingredientBaseUnit && selectedUnit.category !== ingredientBaseUnit.category) {
+        showNotification(`La unidad "${selectedUnit.name}" no es compatible con la unidad base del ingrediente "${ingredientBaseUnit.name}" (categoría ${ingredientBaseUnit.category}).`, 'error');
         return;
     }
     
