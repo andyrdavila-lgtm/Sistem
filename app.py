@@ -6,6 +6,7 @@ import requests
 from zeep import Client as ZeepClient
 from zeep.transports import Transport
 from requests import Session
+from models import UnitOfMeasure
 from lxml import etree
 import xml.etree.ElementTree as ET
 from flask import make_response
@@ -16290,13 +16291,12 @@ def create_recipe():
             }), 400
 
         # --- Eliminar receta anterior si existe (reemplazo) ---
-        # Buscar receta existente para este producto (puede haber una sola por producto según lógica anterior)
         receta_existente = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
         if receta_existente:
             # Eliminar ingredientes asociados (cascade puede hacerlo automático si está configurado)
             RecipeIngredient.query.filter_by(recipe_id=receta_existente.id).delete()
             db.session.delete(receta_existente)
-            db.session.flush()  # para asegurar que se libere el ID
+            db.session.flush()
 
         # --- Crear nueva receta ---
         recipe_name = data.get('name', '').strip() or producto.name
@@ -16308,10 +16308,10 @@ def create_recipe():
             product_id=producto.id,
             client_id=client_id,
             created_by=current_user.id,
-            updated_at=datetime.utcnow()  # si el modelo tiene este campo
+            updated_at=datetime.utcnow()
         )
         db.session.add(nueva_receta)
-        db.session.flush()  # para obtener el ID antes de agregar ingredientes
+        db.session.flush()
 
         # --- Procesar ingredientes ---
         ingredientes_agregados = 0
@@ -16343,7 +16343,6 @@ def create_recipe():
 
             # Determinar unidad de medida
             unit_id = None
-            # Prioridad: si se envía unit_id, usarlo
             if 'unit_id' in ing_data and ing_data['unit_id']:
                 unit_id = ing_data['unit_id']
             else:
@@ -16372,6 +16371,21 @@ def create_recipe():
                 errores.append(f"Ingrediente {idx+1}: unidad de medida ID {unit_id} no válida")
                 continue
 
+            # --- VALIDACIÓN DE COMPATIBILIDAD DE CATEGORÍAS ---
+            # Obtener la unidad base del ingrediente (materia prima)
+            unidad_ingrediente = UnitOfMeasure.query.get(ingrediente.unit_id)
+            if not unidad_ingrediente:
+                errores.append(f"Ingrediente {idx+1}: el producto '{ingrediente.name}' no tiene unidad base definida")
+                continue
+
+            if unidad.category != unidad_ingrediente.category:
+                errores.append(
+                    f"Ingrediente {idx+1}: la unidad '{unidad.name}' (categoría {unidad.category}) "
+                    f"no es compatible con la unidad base del ingrediente '{unidad_ingrediente.name}' "
+                    f"(categoría {unidad_ingrediente.category}). Seleccione una unidad de la misma categoría."
+                )
+                continue
+
             # Crear detalle de ingrediente
             detalle = RecipeIngredient(
                 recipe_id=nueva_receta.id,
@@ -16395,7 +16409,6 @@ def create_recipe():
         # Confirmar transacción
         db.session.commit()
 
-        # Logging
         app.logger.info(f"Receta '{nueva_receta.name}' (ID: {nueva_receta.id}) creada para producto {producto.id} por usuario {current_user.id}")
 
         return jsonify({
@@ -16413,7 +16426,7 @@ def create_recipe():
         return jsonify({
             'success': False,
             'message': 'Error interno del servidor',
-            'error': str(e)  # En producción puedes omitir el detalle
+            'error': str(e)
         }), 500
         
 @app.route('/api/recipes/<int:product_id>', methods=['DELETE'])
