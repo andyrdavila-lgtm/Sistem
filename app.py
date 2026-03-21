@@ -1381,6 +1381,20 @@ def return_inventory_for_order(order_id):
     except Exception as e:
         db.session.rollback()
         raise e
+
+def convert_units(quantity, from_unit_id, to_unit_id):
+    """Convierte cantidad de from_unit a to_unit usando la tabla units_of_measure."""
+    from_unit = UnitOfMeasure.query.get(from_unit_id)
+    to_unit = UnitOfMeasure.query.get(to_unit_id)
+    if not from_unit or not to_unit:
+        raise ValueError("Unidad no encontrada")
+    if from_unit.category != to_unit.category:
+        raise ValueError("No se pueden convertir entre categorías diferentes")
+    # Convertir a unidad base
+    base_qty = quantity * from_unit.conversion_factor
+    # Convertir de base a unidad destino
+    return base_qty / to_unit.conversion_factor
+
 @app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
 def ensure_client_modules_table_postgres():
     """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
