@@ -279,6 +279,7 @@ class UnitOfMeasure(db.Model):
     category = db.Column(db.String(30), nullable=False)
     decimal_places = db.Column(db.Integer, default=2)
     is_active = db.Column(db.Boolean, default=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('clients.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
