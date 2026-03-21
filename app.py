@@ -1318,143 +1318,69 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # === FUNCIONES DE MANEJO DE INVENTARIO ===
 def deduct_inventory_for_order(order_id):
-    """Descontar inventario para una orden usando SQL directo."""
-    from sqlalchemy import text
+    """Descontar inventario para una orden usando conversión de unidades."""
+    order = Order.query.get(order_id)
+    if not order:
+        return
 
-    # Obtener los items de la orden
-    items_query = text("""
-        SELECT oi.product_id, oi.quantity, p.is_raw_material
-        FROM order_items oi
-        JOIN products p ON oi.product_id = p.id
-        WHERE oi.order_id = :order_id
-    """)
-    items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-
-    for item in items:
-        product_id, qty, is_raw_material = item
-
-        if is_raw_material:
-            # Producto simple: descontar stock directamente
-            product = db.session.get(Product, product_id)
-            if product:
-                previous_stock = product.stock or 0
-                product.stock = previous_stock - qty
-                # Registrar transacción
-                insert_history = text("""
-                    INSERT INTO inventory_history
-                    (product_id, movement_type, quantity, previous_quantity, new_quantity, reason, user_id, created_at)
-                    VALUES
-                    (:product_id, 'sale', :quantity, :previous, :new, :reason, :user_id, NOW())
-                """)
-                db.session.execute(insert_history, {
-                    'product_id': product_id,
-                    'quantity': -qty,
-                    'previous': previous_stock,
-                    'new': product.stock,
-                    'reason': f'Venta orden {order_id}',
-                    'user_id': current_user.id if current_user else None
-                })
+    for item in order.items:
+        product = item.product
+        if product.is_raw_material:
+            # Producto simple, descontar directamente
+            base_qty = item.quantity
+            product.stock -= base_qty
         else:
-            # Producto compuesto: buscar receta
-            recipe_query = text("""
-                SELECT r.id FROM recipes r
-                WHERE r.product_id = :product_id AND r.client_id = :client_id
-                LIMIT 1
-            """)
-            recipe = db.session.execute(recipe_query, {
-                'product_id': product_id,
-                'client_id': current_user.client_id if current_user else None
-            }).fetchone()
+            # Producto con receta
+            recipe = Recipe.query.filter_by(product_id=product.id).first()
             if not recipe:
-                # Si no tiene receta, no descontamos ingredientes (podrías optar por descontar el producto)
+                # Si no hay receta, saltar (o puedes registrar un error)
                 continue
-
-            # Obtener ingredientes de la receta
-            ingredients_query = text("""
-                SELECT ri.ingredient_id, ri.quantity, ri.unit_id
-                FROM recipe_ingredients ri
-                WHERE ri.recipe_id = :recipe_id
-            """)
-            ingredients = db.session.execute(ingredients_query, {'recipe_id': recipe[0]}).fetchall()
-
-            for ing in ingredients:
-                ing_id, ing_qty, ing_unit = ing
-                # Obtener unidad base del ingrediente
-                product_data = db.session.execute(
-                    text("SELECT unit_id, stock FROM products WHERE id = :id"),
-                    {'id': ing_id}
-                ).fetchone()
-                if not product_data:
-                    continue
-                product_unit_id, current_stock = product_data
-                # Obtener factores de conversión
-                from_factor = db.session.execute(
-                    text("SELECT conversion_factor FROM units_of_measure WHERE id = :id"),
-                    {'id': ing_unit}
-                ).scalar()
-                to_factor = db.session.execute(
-                    text("SELECT conversion_factor FROM units_of_measure WHERE id = :id"),
-                    {'id': product_unit_id}
-                ).scalar()
-                if from_factor is None or to_factor is None:
-                    continue
-                # Cantidad necesaria en la unidad del ingrediente base
-                needed_in_ing_base = ing_qty * qty * (from_factor / to_factor)
-                new_stock = current_stock - needed_in_ing_base
-                # Actualizar stock
-                db.session.execute(
-                    text("UPDATE products SET stock = :stock WHERE id = :id"),
-                    {'stock': new_stock, 'id': ing_id}
-                )
+            for ing in recipe.ingredients:
+                ingredient = ing.ingredient
+                needed = ing.quantity * item.quantity
+                # Convertir a la unidad base del ingrediente
+                base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                ingredient.stock -= base_needed
                 # Registrar transacción
-                insert_history = text("""
-                    INSERT INTO inventory_history
-                    (product_id, movement_type, quantity, previous_quantity, new_quantity, reason, user_id, created_at)
-                    VALUES
-                    (:product_id, 'sale', :quantity, :previous, :new, :reason, :user_id, NOW())
-                """)
-                db.session.execute(insert_history, {
-                    'product_id': ing_id,
-                    'quantity': -needed_in_ing_base,
-                    'previous': current_stock,
-                    'new': new_stock,
-                    'reason': f'Venta orden {order_id} (ingrediente)',
-                    'user_id': current_user.id if current_user else None
-                })
+                trans = InventoryTransaction(
+                    product_id=ingredient.id,
+                    transaction_type='sale',
+                    quantity=-base_needed,
+                    unit_id=ingredient.unit_id,
+                    quantity_original=needed,
+                    reference_id=order.id,
+                    reference_type='sale',
+                    notes=f'Venta orden {order.id}',
+                    created_by=order.created_by
+                )
+                db.session.add(trans)
                 
 def return_inventory_for_order(order_id):
     """Devolver productos al inventario (para cancelaciones)"""
     try:
-        from sqlalchemy import text
-        
-        # Obtener items de la orden
-        items_query = text("""
-            SELECT product_id, quantity 
-            FROM order_items 
-            WHERE order_id = :order_id
-        """)
-        
-        items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-        
-        for item in items:
-            # Devolver al inventario
-            update_inv_query = text("""
-                UPDATE products 
-                SET stock = stock + :quantity 
-                WHERE id = :product_id
-            """)
-            
-            db.session.execute(update_inv_query, {
-                'product_id': item.product_id,
-                'quantity': item.quantity
-            })
-        
-        return True
-        
+        order = Order.query.get(order_id)
+        if not order:
+            return
+
+        for item in order.items:
+            product = item.product
+            if product.is_raw_material:
+                # Producto simple, devolver directamente
+                product.stock += item.quantity
+            else:
+                # Producto con receta
+                recipe = Recipe.query.filter_by(product_id=product.id).first()
+                if not recipe:
+                    continue
+                for ing in recipe.ingredients:
+                    ingredient = ing.ingredient
+                    needed = ing.quantity * item.quantity
+                    base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                    ingredient.stock += base_needed
+                    # También puedes registrar una transacción de reversión
     except Exception as e:
         db.session.rollback()
         raise e
-
 @app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
 def ensure_client_modules_table_postgres():
     """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
