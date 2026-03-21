@@ -968,7 +968,7 @@ function renderProducts(categoryId = null) {
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
+                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.onerror=null; this.src='${getPlaceholderImage()}'">
                 <div class="product-badge ${getStockBadgeClass(product.stock)}">
                     ${getStockBadgeText(product.stock)}
                 </div>
@@ -2519,23 +2519,24 @@ function getTimeElapsed(date) {
     return `${Math.floor(diffHours / 24)} d`;
 }
 
-// Obtener imagen del producto
+// Obtener imagen del producto - VERSIÓN CORREGIDA
 function getProductImage(product) {
     if (product.image_url) return product.image_url;
     
     const categoryImages = {
-        'Hamburguesas': 'https://via.placeholder.com/200x120/FF6B6B/FFFFFF?text=Hamburguesa',
-        'Pizzas': 'https://via.placeholder.com/200x120/4ECDC4/FFFFFF?text=Pizza',
-        'Bebidas': 'https://via.placeholder.com/200x120/45B7D1/FFFFFF?text=Bebida',
-        'Postres': 'https://via.placeholder.com/200x120/96CEB4/FFFFFF?text=Postre'
+        'Hamburguesas': getPlaceholderImage(),
+        'Pizzas': getPlaceholderImage(),
+        'Bebidas': getPlaceholderImage(),
+        'Postres': getPlaceholderImage()
     };
     
     return categoryImages[product.category] || getPlaceholderImage();
 }
 
-// Obtener imagen placeholder
+// Obtener imagen placeholder - VERSIÓN CORREGIDA (sin via.placeholder.com)
 function getPlaceholderImage() {
-    return 'https://via.placeholder.com/200x120/CCCCCC/FFFFFF?text=Producto';
+    // Usar un servicio confiable (placehold.co) o imagen local
+    return 'https://placehold.co/200x120/CCCCCC/FFFFFF?text=Producto';
 }
 
 // Obtener clase del badge de stock
@@ -2593,7 +2594,7 @@ function renderFilteredProducts(products) {
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
+                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.onerror=null; this.src='${getPlaceholderImage()}'">
                 <div class="product-badge ${getStockBadgeClass(product.stock)}">
                     ${getStockBadgeText(product.stock)}
                 </div>
