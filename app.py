@@ -22495,7 +22495,7 @@ def get_all_products():
 @login_required
 def get_products_with_materials():
     try:
-        # ✅ CONSULTA SIN COMENTARIOS, CON LÓGICA DE CATEGORÍA
+        from sqlalchemy import text
         query = text("""
             SELECT 
                 id,
@@ -22506,6 +22506,7 @@ def get_products_with_materials():
                 stock,
                 category,
                 unit,
+                unit_id,           -- <-- AGREGAR
                 cost_price,
                 last_cost,
                 brand,
@@ -22530,7 +22531,6 @@ def get_products_with_materials():
         """)
         
         result = db.session.execute(query)
-        
         products_list = []
         for row in result:
             product = {
@@ -22542,6 +22542,7 @@ def get_products_with_materials():
                 'stock': row.stock,
                 'category': row.category,
                 'unit': row.unit,
+                'unit_id': row.unit_id,          # <-- AGREGAR
                 'cost_price': float(row.cost_price) if row.cost_price else 0,
                 'last_cost': float(row.last_cost) if row.last_cost else 0,
                 'brand': row.brand,
