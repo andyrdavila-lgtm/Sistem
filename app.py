@@ -26187,10 +26187,9 @@ def get_units():
         'id': u.id,
         'name': u.name,
         'symbol': u.symbol,
-        'category': u.category,
-        'decimal_places': u.decimal_places
+        'category': u.category
     } for u in units])
-
+    
 @app.route('/api/units/category/<category>', methods=['GET'])
 @login_required
 def get_units_by_category(category):
