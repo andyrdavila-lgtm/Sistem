@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CORREGIDA CON FILTRO DE UNIDADES
+// recetas_inventario.js - VERSIÓN FINAL CORREGIDA
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -105,23 +105,52 @@ async function loadUnits() {
         } else if (result.success && result.units) {
             units = result.units;
         } else {
-            console.warn('⚠️ No se pudieron cargar unidades, usando array por defecto');
-            units = [
-                { id: 1, name: 'kilogramo', symbol: 'kg', category: 'mass' },
-                { id: 2, name: 'gramo', symbol: 'g', category: 'mass' },
-                { id: 3, name: 'litro', symbol: 'l', category: 'volume' },
-                { id: 4, name: 'mililitro', symbol: 'ml', category: 'volume' },
-                { id: 5, name: 'unidad', symbol: 'ud', category: 'unit' },
-                { id: 6, name: 'docena', symbol: 'doc', category: 'unit' }
-            ];
+            console.warn('⚠️ Respuesta inesperada, usando array de unidades por defecto (completo)');
+            units = getDefaultUnits(); // Función que devuelve todas las unidades de tu base de datos
         }
         console.log(`✅ Unidades cargadas: ${units.length}`);
         return units;
     } catch (error) {
         console.error('❌ Error cargando unidades:', error);
-        units = [];
+        units = getDefaultUnits();
         return units;
     }
+}
+
+// Lista completa de unidades según tu base de datos (para fallback)
+function getDefaultUnits() {
+    return [
+        { id: 1, name: 'kilogramo', symbol: 'kg', category: 'mass' },
+        { id: 2, name: 'gramo', symbol: 'g', category: 'mass' },
+        { id: 3, name: 'libra', symbol: 'lb', category: 'mass' },
+        { id: 4, name: 'onza', symbol: 'oz', category: 'mass' },
+        { id: 5, name: 'litro', symbol: 'l', category: 'volume' },
+        { id: 6, name: 'mililitro', symbol: 'ml', category: 'volume' },
+        { id: 7, name: 'galón', symbol: 'gal', category: 'volume' },
+        { id: 8, name: 'unidad', symbol: 'ud', category: 'unit' },
+        { id: 9, name: 'docena', symbol: 'doc', category: 'unit' },
+        { id: 10, name: 'caja', symbol: 'caja', category: 'unit' },
+        { id: 68, name: 'miligramo', symbol: 'mg', category: 'mass' },
+        { id: 69, name: 'tonelada', symbol: 't', category: 'mass' },
+        { id: 72, name: 'quintal', symbol: 'qq', category: 'mass' },
+        { id: 73, name: 'arroba', symbol: '@', category: 'mass' },
+        { id: 76, name: 'centilitro', symbol: 'cl', category: 'volume' },
+        { id: 77, name: 'decilitro', symbol: 'dl', category: 'volume' },
+        { id: 79, name: 'cuarto', symbol: 'qt', category: 'volume' },
+        { id: 80, name: 'pinta', symbol: 'pt', category: 'volume' },
+        { id: 81, name: 'onza líquida', symbol: 'fl oz', category: 'volume' },
+        { id: 82, name: 'barril', symbol: 'bbl', category: 'volume' },
+        { id: 83, name: 'metro cúbico', symbol: 'm³', category: 'volume' },
+        { id: 96, name: 'media docena', symbol: '½ doc', category: 'unit' },
+        { id: 98, name: 'par', symbol: 'par', category: 'unit' },
+        { id: 99, name: 'metro', symbol: 'm', category: 'length' },
+        { id: 100, name: 'centímetro', symbol: 'cm', category: 'length' },
+        { id: 101, name: 'milímetro', symbol: 'mm', category: 'length' },
+        { id: 102, name: 'kilómetro', symbol: 'km', category: 'length' },
+        { id: 103, name: 'pulgada', symbol: 'in', category: 'length' },
+        { id: 104, name: 'pie', symbol: 'ft', category: 'length' },
+        { id: 105, name: 'yarda', symbol: 'yd', category: 'length' }
+    ];
 }
 
 async function initializeApp() {
@@ -248,7 +277,7 @@ async function loadProducts() {
                 showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador si cree que esto es un error.`, 'warning');
             }
             
-            // Clasificar materias primas usando el campo is_raw_material (si existe) o por categoría
+            // Clasificar materias primas
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material !== undefined) return p.is_raw_material === true;
                 const categoryName = (p.category || '').toLowerCase().trim();
@@ -413,6 +442,45 @@ function setupEventListeners() {
         }
     });
     
+    // --- FILTRO DE UNIDADES POR CATEGORÍA (configurado una sola vez) ---
+    const materialSelect = document.getElementById('ingredient-material');
+    const unitSelect = document.getElementById('ingredient-unit');
+    
+    if (materialSelect && unitSelect) {
+        materialSelect.addEventListener('change', function() {
+            const materialId = this.value;
+            if (!materialId) {
+                // Mostrar todas las unidades si no hay materia prima seleccionada
+                unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+                units.forEach(u => {
+                    const option = document.createElement('option');
+                    option.value = u.id;
+                    option.textContent = `${u.name} (${u.symbol})`;
+                    unitSelect.appendChild(option);
+                });
+                return;
+            }
+            const material = rawMaterials.find(m => m.id == materialId);
+            if (!material) {
+                unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+                return;
+            }
+            const baseUnit = units.find(u => u.id == material.unit_id);
+            if (!baseUnit) {
+                unitSelect.innerHTML = '<option value="">Unidad base no encontrada</option>';
+                return;
+            }
+            const compatibleUnits = units.filter(u => u.category === baseUnit.category);
+            unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+            compatibleUnits.forEach(u => {
+                const option = document.createElement('option');
+                option.value = u.id;
+                option.textContent = `${u.name} (${u.symbol})`;
+                unitSelect.appendChild(option);
+            });
+        });
+    }
+    
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeIngredientModal(); });
     document.addEventListener('click', function(e) { if (e.target === document.getElementById('ingredientModal')) closeIngredientModal(); });
     
@@ -483,38 +551,11 @@ function openIngredientModal() {
         // Asegurar que el select de unidades esté poblado
         populateUnitSelects();
         
-        // ✅ AGREGAR FILTRO DE UNIDADES POR CATEGORÍA
+        // Forzar que el select de unidades se filtre según la materia prima seleccionada actualmente
         const materialSelect = document.getElementById('ingredient-material');
-        const unitSelect = document.getElementById('ingredient-unit');
-        
-        // Remover event listener anterior para evitar duplicados
-        const newSelect = materialSelect.cloneNode(true);
-        materialSelect.parentNode.replaceChild(newSelect, materialSelect);
-        const newUnitSelect = unitSelect.cloneNode(true);
-        unitSelect.parentNode.replaceChild(newUnitSelect, unitSelect);
-        
-        const finalMaterialSelect = document.getElementById('ingredient-material');
-        const finalUnitSelect = document.getElementById('ingredient-unit');
-        
-        finalMaterialSelect.addEventListener('change', function() {
-            const materialId = this.value;
-            if (!materialId) {
-                finalUnitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
-                return;
-            }
-            const material = rawMaterials.find(m => m.id == materialId);
-            if (!material) return;
-            const baseUnit = units.find(u => u.id == material.unit_id);
-            if (!baseUnit) return;
-            const compatibleUnits = units.filter(u => u.category === baseUnit.category);
-            finalUnitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
-            compatibleUnits.forEach(u => {
-                const option = document.createElement('option');
-                option.value = u.id;
-                option.textContent = `${u.name} (${u.symbol})`;
-                finalUnitSelect.appendChild(option);
-            });
-        });
+        if (materialSelect) {
+            materialSelect.dispatchEvent(new Event('change'));
+        }
     }
 }
 
@@ -570,7 +611,7 @@ function addIngredient() {
         return;
     }
     
-    // ✅ VALIDAR COMPATIBILIDAD DE CATEGORÍA
+    // VALIDAR COMPATIBILIDAD DE CATEGORÍA
     const ingredientBaseUnit = units.find(u => u.id === material.unit_id);
     if (ingredientBaseUnit && selectedUnit.category !== ingredientBaseUnit.category) {
         showNotification(`La unidad "${selectedUnit.name}" (categoría ${selectedUnit.category}) no es compatible con la unidad base del ingrediente "${ingredientBaseUnit.name}" (categoría ${ingredientBaseUnit.category}). Seleccione una unidad de la misma categoría.`, 'error');
@@ -657,7 +698,7 @@ function editIngredient(index) {
     
     if (materialSelect && quantityInput && unitSelect) {
         materialSelect.value = ingredient.materialId;
-        // ✅ DISPARAR EVENTO CHANGE PARA FILTRAR UNIDADES
+        // Disparar evento change para actualizar las unidades disponibles según la materia prima
         materialSelect.dispatchEvent(new Event('change'));
         quantityInput.value = ingredient.quantity;
         unitSelect.value = ingredient.unit_id;
