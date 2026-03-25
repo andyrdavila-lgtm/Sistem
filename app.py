@@ -15851,7 +15851,7 @@ def get_recipes():
                     'quantity': quantity,
                     'unit': ingredient_unit,
                     'cost': cost,
-                    'note': ing.note or '',
+                    'notes': ing.notes or '',
                     'created_at': ing.created_at.isoformat() if ing.created_at else None
                 })
 
