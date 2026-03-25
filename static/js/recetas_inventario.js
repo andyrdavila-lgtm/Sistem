@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN FINAL CON FILTRO DE UNIDADES Y CORRECCIONES
+// recetas_inventario.js - VERSIÓN CORREGIDA CON FILTRO DE UNIDADES POR CATEGORÍA
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -109,9 +109,12 @@ async function loadUnits() {
             units = [
                 { id: 1, name: 'kilogramo', symbol: 'kg', category: 'mass' },
                 { id: 2, name: 'gramo', symbol: 'g', category: 'mass' },
-                { id: 3, name: 'litro', symbol: 'l', category: 'volume' },
-                { id: 4, name: 'mililitro', symbol: 'ml', category: 'volume' },
-                { id: 5, name: 'unidad', symbol: 'ud', category: 'unit' }
+                { id: 3, name: 'libra', symbol: 'lb', category: 'mass' },
+                { id: 4, name: 'onza', symbol: 'oz', category: 'mass' },
+                { id: 5, name: 'litro', symbol: 'l', category: 'volume' },
+                { id: 6, name: 'mililitro', symbol: 'ml', category: 'volume' },
+                { id: 7, name: 'galón', symbol: 'gal', category: 'volume' },
+                { id: 8, name: 'unidad', symbol: 'ud', category: 'unit' }
             ];
         }
         console.log(`✅ Unidades cargadas: ${units.length}`);
@@ -137,7 +140,7 @@ async function initializeApp() {
         await loadInventoryHistory();
         
         setupEventListeners();
-        populateUnitSelects();
+        populateUnitSelects(); // Llenar selects de unidad después de cargar
         updateStatistics();
         updateStockAlerts();
         
@@ -478,38 +481,58 @@ function openIngredientModal() {
     const modal = document.getElementById('ingredientModal');
     if (modal) {
         modal.style.display = 'flex';
-        document.getElementById('ingredient-material').focus();
-        // Asegurar que el select de unidades esté poblado
-        populateUnitSelects();
-        
-        // Configurar el evento change del select de materia prima para filtrar unidades
         const materialSelect = document.getElementById('ingredient-material');
         const unitSelect = document.getElementById('ingredient-unit');
         
-        // Eliminar evento anterior para evitar duplicados
-        materialSelect.removeEventListener('change', filterUnitsByMaterial);
-        materialSelect.addEventListener('change', filterUnitsByMaterial);
-        
-        // Función para filtrar unidades según la materia prima seleccionada
-        function filterUnitsByMaterial() {
-            const materialId = materialSelect.value;
-            if (!materialId) {
-                unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
-                return;
-            }
-            const material = rawMaterials.find(m => m.id == materialId);
-            if (!material) return;
-            const baseUnit = units.find(u => u.id == material.unit_id);
-            if (!baseUnit) return;
-            const compatibleUnits = units.filter(u => u.category === baseUnit.category);
+        // Limpiar y repoblar select de unidades (inicialmente todas)
+        if (unitSelect) {
+            const currentUnit = unitSelect.value;
             unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
-            compatibleUnits.forEach(u => {
+            units.forEach(u => {
                 const option = document.createElement('option');
                 option.value = u.id;
                 option.textContent = `${u.name} (${u.symbol})`;
                 unitSelect.appendChild(option);
             });
+            if (currentUnit && units.some(u => u.id == currentUnit)) {
+                unitSelect.value = currentUnit;
+            }
         }
+        
+        // Configurar evento change para filtrar unidades por categoría
+        if (materialSelect && !materialSelect._listenerAdded) {
+            materialSelect.addEventListener('change', function() {
+                const materialId = this.value;
+                const unitSelect = document.getElementById('ingredient-unit');
+                if (!unitSelect) return;
+                if (!materialId) {
+                    unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+                    units.forEach(u => {
+                        const option = document.createElement('option');
+                        option.value = u.id;
+                        option.textContent = `${u.name} (${u.symbol})`;
+                        unitSelect.appendChild(option);
+                    });
+                    return;
+                }
+                const material = rawMaterials.find(m => m.id == materialId);
+                if (!material) return;
+                const baseUnit = units.find(u => u.id == material.unit_id);
+                if (!baseUnit) return;
+                const compatibleUnits = units.filter(u => u.category === baseUnit.category);
+                unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+                compatibleUnits.forEach(u => {
+                    const option = document.createElement('option');
+                    option.value = u.id;
+                    option.textContent = `${u.name} (${u.symbol})`;
+                    unitSelect.appendChild(option);
+                });
+            });
+            materialSelect._listenerAdded = true;
+        }
+        
+        document.getElementById('ingredient-material').focus();
+        // Asegurar que el select de unidades esté poblado (ya lo hicimos)
     }
 }
 
@@ -533,7 +556,7 @@ function addIngredient() {
     
     const materialId = parseInt(materialSelect.value);
     const quantity = parseFloat(quantityInput.value);
-    const unitId = parseInt(unitSelect.value);
+    const unitId = unitSelect.value;
     
     if (!materialId || isNaN(materialId)) {
         showNotification('Por favor seleccione una materia prima', 'warning');
@@ -547,7 +570,7 @@ function addIngredient() {
         return;
     }
     
-    if (!unitId || isNaN(unitId)) {
+    if (!unitId) {
         showNotification('Por favor seleccione una unidad', 'warning');
         unitSelect.focus();
         return;
@@ -559,16 +582,16 @@ function addIngredient() {
         return;
     }
     
-    const selectedUnit = units.find(u => u.id === unitId);
+    const selectedUnit = units.find(u => u.id == unitId);
     if (!selectedUnit) {
         showNotification('Unidad no válida', 'error');
         return;
     }
     
-    // Validar compatibilidad de categoría
-    const materialBaseUnit = units.find(u => u.id === material.unit_id);
-    if (materialBaseUnit && selectedUnit.category !== materialBaseUnit.category) {
-        showNotification(`La unidad "${selectedUnit.name}" no es compatible con la unidad base del ingrediente "${materialBaseUnit.name}" (categoría ${materialBaseUnit.category}).`, 'error');
+    // Validación extra: la unidad seleccionada debe ser compatible con la unidad base del ingrediente
+    const ingredientBaseUnit = units.find(u => u.id === material.unit_id);
+    if (ingredientBaseUnit && selectedUnit.category !== ingredientBaseUnit.category) {
+        showNotification(`La unidad "${selectedUnit.name}" no es compatible con la unidad base del ingrediente "${ingredientBaseUnit.name}" (categoría ${ingredientBaseUnit.category}).`, 'error');
         return;
     }
     
@@ -580,7 +603,7 @@ function addIngredient() {
                 materialId: materialId,
                 name: material.name,
                 quantity: quantity,
-                unit_id: unitId,
+                unit_id: parseInt(unitId),
                 unit_symbol: selectedUnit.symbol
             };
         } else {
@@ -591,7 +614,7 @@ function addIngredient() {
             materialId: materialId,
             name: material.name,
             quantity: quantity,
-            unit_id: unitId,
+            unit_id: parseInt(unitId),
             unit_symbol: selectedUnit.symbol
         });
     }
@@ -652,10 +675,10 @@ function editIngredient(index) {
     
     if (materialSelect && quantityInput && unitSelect) {
         materialSelect.value = ingredient.materialId;
-        // Forzar el evento change para filtrar unidades según la categoría
+        // Disparar evento change para filtrar unidades
         materialSelect.dispatchEvent(new Event('change'));
         quantityInput.value = ingredient.quantity;
-        // Esperar un poco a que el select se llene con las unidades filtradas
+        // Esperar un momento para que el select de unidades se haya actualizado
         setTimeout(() => {
             unitSelect.value = ingredient.unit_id;
         }, 50);
@@ -692,7 +715,7 @@ async function saveRecipe(e) {
     const productId = parseInt(productSelect.value);
     const chef = chefInput ? chefInput.value.trim() : '';
     let prepTime = prepTimeInput ? parseInt(prepTimeInput.value) : 0;
-    if (isNaN(prepTime)) prepTime = 0;
+    if (isNaN(prepTime)) prepTime = 0; // Asegurar número
     
     if (!productId || isNaN(productId)) {
         showNotification('Por favor seleccione un producto', 'warning');
@@ -719,7 +742,7 @@ async function saveRecipe(e) {
             ingredients: currentRecipeIngredients.map(ing => ({
                 ingredient_id: ing.materialId,
                 quantity: ing.quantity,
-                unit_id: ing.unit_id
+                unit_id: ing.unit_id   // Enviar unit_id
             }))
         };
         
@@ -1253,6 +1276,7 @@ function updateRecipesTable() {
     }
     
     recipes.forEach(recipe => {
+        console.log('📋 Mostrando receta:', recipe);
         const row = document.createElement('tr');
         const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
         const ingredients = recipe.ingredients || [];
@@ -1281,15 +1305,15 @@ function updateRecipesTable() {
         }
         
         row.innerHTML = `
-             <td>${recipeName}</td>
-             <td><div class="ingredients-preview">${ingredientsText}</div></td>
-             <td>$${costPrice.toFixed(2)}</td>
-             <td>
+            <td>${recipeName}</td>
+            <td><div class="ingredients-preview">${ingredientsText}</div></td>
+            <td>$${costPrice.toFixed(2)}</td>
+            <td>
                 <div class="action-buttons">
                     <button class="action-btn primary" onclick="editRecipe(${recipe.id})" title="Editar receta"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})" title="Eliminar receta"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-             </td>
+            </td>
         `;
         tbody.appendChild(row);
     });
@@ -1307,13 +1331,13 @@ function updateInventoryTable() {
     
     if (rawMaterials.length === 0) {
         tbody.innerHTML = `
-             <tr>
+            <tr>
                 <td colspan="8" class="empty-table">
                     <i class="fas fa-boxes"></i>
                     <p>No hay materias primas en el inventario</p>
                     <small>Agrega materias primas usando el formulario</small>
-                 </td>
-             </tr>
+                </td>
+            </tr>
         `;
         return;
     }
@@ -1333,19 +1357,19 @@ function updateInventoryTable() {
         const unitSymbol = product.unit_symbol || (units.find(u => u.id == product.unit_id)?.symbol) || 'ud';
         
         row.innerHTML = `
-             <td>${productName}</td>
-             <td>${product.stock || 0}</td>
-             <td>${unitSymbol}</td>
-             <td>${product.category || ''}</td>
-             <td>${product.supplier || ''}</td>
-             <td>$${(product.price || 0).toFixed(2)}</td>
-             <td><span class="status-badge ${statusClass}">${statusText}</span></td>
-             <td>
+            <td>${productName}</td>
+            <td>${product.stock || 0}</td>
+            <td>${unitSymbol}</td>
+            <td>${product.category || ''}</td>
+            <td>${product.supplier || ''}</td>
+            <td>$${(product.price || 0).toFixed(2)}</td>
+            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+            <td>
                 <div class="action-buttons">
                     <button class="action-btn primary" onclick="editInventoryProduct(${product.id})" title="Editar producto"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteInventoryProduct(${product.id})" title="Eliminar producto"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-             </td>
+            </td>
         `;
         tbody.appendChild(row);
     });
@@ -1363,13 +1387,13 @@ function updateHistoryTable() {
     
     if (inventoryHistory.length === 0) {
         tbody.innerHTML = `
-             <tr>
+            <tr>
                 <td colspan="7" class="empty-table">
                     <i class="fas fa-history"></i>
                     <p>No hay historial de movimientos</p>
                     <small>Los movimientos aparecerán aquí cuando realices ajustes o ventas</small>
-                 </td>
-             </tr>
+                </td>
+            </tr>
         `;
         return;
     }
@@ -1405,13 +1429,13 @@ function updateHistoryTable() {
         const productName = movement.product_name || 'Producto';
         
         row.innerHTML = `
-             <td>${formattedDate}</td>
-             <td>${productName}</td>
-             <td class="${typeClass}"><i class="${typeIcon}"></i> ${typeText}</td>
-             <td>${movement.quantity > 0 ? '+' : ''}${movement.quantity}</td>
-             <td>${movement.previous_quantity}</td>
-             <td>${movement.new_quantity}</td>
-             <td>${movement.reason || 'N/A'}</td>
+            <td>${formattedDate}</td>
+            <td>${productName}</td>
+            <td class="${typeClass}"><i class="${typeIcon}"></i> ${typeText}</td>
+            <td>${movement.quantity > 0 ? '+' : ''}${movement.quantity}</td>
+            <td>${movement.previous_quantity}</td>
+            <td>${movement.new_quantity}</td>
+            <td>${movement.reason || 'N/A'}</td>
         `;
         tbody.appendChild(row);
     });
