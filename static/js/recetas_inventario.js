@@ -186,7 +186,7 @@ function showClientInfo() {
         pageTitle.textContent = `Recetas e Inventario - Cliente ${currentClientId}`;
     }
 }
-
+console.log('Ingredientes a enviar:', recipeData.ingredients);
 // =============================================
 // FUNCIONES API CALL
 // =============================================
