@@ -592,12 +592,19 @@ async function handleOrderSubmit(e) {
 
         // OBTENER EL USER_ID Y CLIENT_ID DEL USUARIO AUTENTICADO
         const userId = getAuthenticatedUserId();
-        const clientId = await getAuthenticatedClientId(); // Ahora es async
+        
+        // 🔧 FIX: Forzar una verificación real de la sesión con el servidor
+        const clientId = await getAuthenticatedClientId(true);
         
         console.log('👤 IDs obtenidos:', { userId, clientId });
         
         if (!userId) {
             showNotification('Error: No se pudo identificar al usuario. Vuelve a iniciar sesión.', 'error');
+            return;
+        }
+        
+        if (!clientId) {
+            showNotification('Error: Sesión expirada o no autenticada. Por favor, recarga la página.', 'error');
             return;
         }
 
@@ -759,29 +766,40 @@ async function getAuthenticatedClientId(forceRefresh = false) {
         console.log('📡 Llamando a API para obtener client_id actualizado...');
         try {
             const response = await fetch('/api/dashboard/current-user');
-            if (response.ok) {
-                const result = await response.json();
+            
+            // Si la respuesta no es JSON (ej. redirección a login), devolver null
+            const contentType = response.headers.get('content-type');
+            if (!contentType || !contentType.includes('application/json')) {
+                console.warn('⚠️ La respuesta no es JSON. Posible sesión expirada.');
+                return null;
+            }
+            
+            if (!response.ok) {
+                console.warn(`⚠️ Error en API: ${response.status}`);
+                return null;
+            }
+            
+            const result = await response.json();
+            
+            if (result.success && result.user && result.user.client_id) {
+                const clientId = parseInt(result.user.client_id);
+                console.log('✅ Client ID obtenido desde API:', clientId);
                 
-                if (result.success && result.user && result.user.client_id) {
-                    const clientId = parseInt(result.user.client_id);
-                    console.log('✅ Client ID obtenido desde API:', clientId);
-                    
-                    // Actualizar localStorage con los datos correctos
-                    const userDataToCache = {
-                        id: result.user.id,
-                        username: result.user.username,
-                        client_id: clientId,
-                        full_name: result.user.full_name,
-                        role: result.user.role,
-                        department: result.user.department,
-                        email: result.user.email
-                    };
-                    
-                    localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
-                    console.log('💾 Datos del usuario actualizados en localStorage');
-                    
-                    return clientId;
-                }
+                // Actualizar localStorage con los datos correctos
+                const userDataToCache = {
+                    id: result.user.id,
+                    username: result.user.username,
+                    client_id: clientId,
+                    full_name: result.user.full_name,
+                    role: result.user.role,
+                    department: result.user.department,
+                    email: result.user.email
+                };
+                
+                localStorage.setItem('currentUser', JSON.stringify(userDataToCache));
+                console.log('💾 Datos del usuario actualizados en localStorage');
+                
+                return clientId;
             }
         } catch (apiError) {
             console.error('❌ Error llamando a API:', apiError);
