@@ -1378,6 +1378,7 @@ def deduct_inventory_for_order(order_id):
                             text("UPDATE products SET stock = stock - :base_needed WHERE id = :product_id"),
                             {'base_needed': base_needed, 'product_id': ingredient.id}
                         )
+                        print(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
                         new_stock_verify = db.session.execute(
                             text("SELECT stock FROM products WHERE id = :product_id"),
                             {'product_id': ingredient.id}
