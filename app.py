@@ -1336,10 +1336,18 @@ def deduct_inventory_for_order(order_id):
                 # Producto simple, descontar directamente
                 base_qty = item.quantity
                 print(f"   ➖ Descontando {base_qty} de {product.name} (stock antes: {product.stock})")
-                product.stock -= base_qty
-                print(f"   ✅ Nuevo stock: {product.stock}")
+                # Actualización directa
+                db.session.execute(
+                    text("UPDATE products SET stock = stock - :base_qty WHERE id = :product_id"),
+                    {'base_qty': base_qty, 'product_id': product.id}
+                )
+                # Obtener nuevo stock para log (opcional, consulta posterior)
+                new_stock = db.session.execute(
+                    text("SELECT stock FROM products WHERE id = :product_id"),
+                    {'product_id': product.id}
+                ).scalar()
+                print(f"   ✅ Nuevo stock: {new_stock}")
             else:
-                # Producto con receta
                 recipe = Recipe.query.filter_by(product_id=product.id).first()
                 if not recipe:
                     print(f"⚠️ [INVENTORY] No se encontró receta para producto {product.id} ({product.name})")
@@ -1351,10 +1359,8 @@ def deduct_inventory_for_order(order_id):
                         print(f"⚠️ [INVENTORY] Ingrediente sin producto asociado (ID: {ing.ingredient_id})")
                         continue
                     needed = ing.quantity * item.quantity
-                    print(f"   🧾 Ingrediente: {ingredient.name}, necesita {needed} (receta) x {item.quantity} = {needed}")
-                    # Convertir a la unidad base del ingrediente
+                    print(f"   🧾 Ingrediente: {ingredient.name}, necesita {ing.quantity} (receta) x {item.quantity} = {needed}")
                     try:
-                        # Verificar que ambas unidades existan
                         from_unit = UnitOfMeasure.query.get(ing.unit_id)
                         to_unit = UnitOfMeasure.query.get(ingredient.unit_id)
                         if not from_unit or not to_unit:
@@ -1367,10 +1373,14 @@ def deduct_inventory_for_order(order_id):
                         print(f"   📐 Cantidad convertida a unidad base: {base_needed} {to_unit.symbol}")
 
                         previous_stock = ingredient.stock or 0
-                        ingredient.stock -= base_needed
-                        print(f"   ➖ Stock de {ingredient.name}: {previous_stock} -> {ingredient.stock} (restado {base_needed})")
+                        # Actualización directa del stock
+                        db.session.execute(
+                            text("UPDATE products SET stock = stock - :base_needed WHERE id = :product_id"),
+                            {'base_needed': base_needed, 'product_id': ingredient.id}
+                        )
+                        new_stock = previous_stock - base_needed
+                        print(f"   ➖ Stock de {ingredient.name}: {previous_stock} -> {new_stock} (restado {base_needed})")
 
-                        # Registrar transacción (opcional, pero útil)
                         trans = InventoryTransaction(
                             product_id=ingredient.id,
                             transaction_type='sale',
@@ -1386,7 +1396,6 @@ def deduct_inventory_for_order(order_id):
                     except Exception as e:
                         print(f"❌ Error en conversión para {ingredient.name}: {str(e)}")
                         continue
-        # Guardar todos los cambios
         db.session.commit()
         print(f"✅ [INVENTORY] Descuento completado para orden {order_id}")
     except Exception as e:
@@ -1394,7 +1403,7 @@ def deduct_inventory_for_order(order_id):
         print(f"❌ [INVENTORY] Error fatal en deduct_inventory_for_order: {str(e)}")
         import traceback
         traceback.print_exc()
-                
+        
 def return_inventory_for_order(order_id):
     """Devolver productos al inventario (para cancelaciones)"""
     try:
