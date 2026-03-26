@@ -1378,8 +1378,11 @@ def deduct_inventory_for_order(order_id):
                             text("UPDATE products SET stock = stock - :base_needed WHERE id = :product_id"),
                             {'base_needed': base_needed, 'product_id': ingredient.id}
                         )
-                        new_stock = previous_stock - base_needed
-                        print(f"   ➖ Stock de {ingredient.name}: {previous_stock} -> {new_stock} (restado {base_needed})")
+                        new_stock_verify = db.session.execute(
+                            text("SELECT stock FROM products WHERE id = :product_id"),
+                            {'product_id': ingredient.id}
+                        ).scalar()
+                        print(f"   ✅ Stock después de UPDATE (verificado): {new_stock_verify}")
 
                         trans = InventoryTransaction(
                             product_id=ingredient.id,
