@@ -931,15 +931,35 @@ async function simulateSale() {
         const stockIssues = [];
         
         for (const ingredient of recipe.ingredients) {
-            const rawMaterial = rawMaterials.find(rm => rm.id === ingredient.materialId);
+            // 🔥 CORRECCIÓN PRINCIPAL: usar ingredient.ingredient_id (o materialId para compatibilidad)
+            const rawMaterial = rawMaterials.find(rm => rm.id === (ingredient.ingredient_id || ingredient.materialId));
             if (!rawMaterial) {
                 stockIssues.push(`No se encuentra materia prima: ${ingredient.name}`);
                 continue;
             }
             
-            const requiredQuantity = ingredient.quantity * quantity;
+            let requiredQuantity = ingredient.quantity * quantity;
+            
+            // 🔄 CONVERSIÓN DE UNIDADES SI ES NECESARIO
+            // Suponemos que ingredient.unit_id es la unidad en la que está la cantidad de la receta,
+            // y rawMaterial.unit_id es la unidad en la que se almacena el stock.
+            // Si no coinciden, convertimos usando los factores de conversión.
+            if (ingredient.unit_id && rawMaterial.unit_id && ingredient.unit_id !== rawMaterial.unit_id) {
+                const fromUnit = units.find(u => u.id == ingredient.unit_id);
+                const toUnit = units.find(u => u.id == rawMaterial.unit_id);
+                if (fromUnit && toUnit && fromUnit.category === toUnit.category) {
+                    // Convertir a la unidad base primero
+                    const fromFactor = fromUnit.conversion_factor || 1;
+                    const toFactor = toUnit.conversion_factor || 1;
+                    requiredQuantity = (requiredQuantity * fromFactor) / toFactor;
+                    console.log(`🔄 Conversión de unidades: ${ingredient.quantity * quantity} ${fromUnit.symbol} → ${requiredQuantity} ${toUnit.symbol}`);
+                } else {
+                    console.warn(`⚠️ No se pudo convertir unidades para ${rawMaterial.name}. Asegúrate de que las unidades tengan factores de conversión.`);
+                }
+            }
+            
             if ((rawMaterial.stock || 0) < requiredQuantity) {
-                stockIssues.push(`Stock insuficiente: ${ingredient.name} (Requiere: ${requiredQuantity}, Stock: ${rawMaterial.stock})`);
+                stockIssues.push(`Stock insuficiente: ${rawMaterial.name} (Requiere: ${requiredQuantity.toFixed(2)} ${rawMaterial.unit_symbol || 'ud'}, Stock: ${rawMaterial.stock || 0})`);
             }
         }
         
@@ -951,8 +971,22 @@ async function simulateSale() {
         const discountDetails = [];
         
         for (const ingredient of recipe.ingredients) {
-            const rawMaterial = rawMaterials.find(rm => rm.id === ingredient.materialId);
-            const requiredQuantity = ingredient.quantity * quantity;
+            const rawMaterial = rawMaterials.find(rm => rm.id === (ingredient.ingredient_id || ingredient.materialId));
+            if (!rawMaterial) continue;
+            
+            let requiredQuantity = ingredient.quantity * quantity;
+            
+            // Convertir unidades si es necesario (mismo bloque que arriba)
+            if (ingredient.unit_id && rawMaterial.unit_id && ingredient.unit_id !== rawMaterial.unit_id) {
+                const fromUnit = units.find(u => u.id == ingredient.unit_id);
+                const toUnit = units.find(u => u.id == rawMaterial.unit_id);
+                if (fromUnit && toUnit && fromUnit.category === toUnit.category) {
+                    const fromFactor = fromUnit.conversion_factor || 1;
+                    const toFactor = toUnit.conversion_factor || 1;
+                    requiredQuantity = (requiredQuantity * fromFactor) / toFactor;
+                }
+            }
+            
             const previousStock = rawMaterial.stock || 0;
             rawMaterial.stock -= requiredQuantity;
             
@@ -971,10 +1005,10 @@ async function simulateSale() {
             discountDetails.push({
                 ingredient_name: rawMaterial.name,
                 discount_quantity: requiredQuantity,
-                unit: ingredient.unit_symbol || 'ud'
+                unit: rawMaterial.unit_symbol || (units.find(u => u.id == rawMaterial.unit_id)?.symbol) || 'ud'
             });
             
-            console.log(`📉 Descontado: ${rawMaterial.name} - ${requiredQuantity} ${ingredient.unit_symbol || 'ud'}`);
+            console.log(`📉 Descontado: ${rawMaterial.name} - ${requiredQuantity} ${rawMaterial.unit_symbol || 'ud'}`);
             
             try {
                 await apiCall(`/api/products/${rawMaterial.id}/stock`, {
@@ -996,7 +1030,7 @@ async function simulateSale() {
         
         let summary = `✅ Venta procesada:\nProducto: ${recipe.name || recipe.product_name}\nCantidad: ${quantity}\n\nDescuentos aplicados:\n`;
         discountDetails.forEach(item => {
-            summary += `• ${item.ingredient_name}: ${item.discount_quantity} ${item.unit}\n`;
+            summary += `• ${item.ingredient_name}: ${item.discount_quantity.toFixed(2)} ${item.unit}\n`;
         });
         showNotification(summary, 'success');
     } catch (error) {
