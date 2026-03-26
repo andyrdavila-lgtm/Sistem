@@ -26227,6 +26227,94 @@ def fix_recipes_table():
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@app.route('/api/products/<int:product_id>/stock', methods=['PUT'])
+@login_required
+def update_product_stock(product_id):
+    """
+    Actualiza el stock de un producto y registra el movimiento en el historial.
+    Espera JSON con:
+        - stock: nuevo stock (float)
+        - reason: motivo del cambio (string)
+        - client_id: (opcional, se toma del usuario autenticado)
+    """
+    try:
+        data = request.get_json()
+        if not data or 'stock' not in data:
+            return jsonify({'success': False, 'message': 'Se requiere el nuevo stock'}), 400
+
+        new_stock = float(data['stock'])
+        reason = data.get('reason', 'Ajuste manual')
+
+        client_id = current_user.client_id
+        if not client_id:
+            return jsonify({'success': False, 'message': 'Usuario sin cliente asociado'}), 400
+
+        # Obtener el producto actual (solo si pertenece al cliente)
+        from sqlalchemy import text
+        product = db.session.execute(
+            text("SELECT id, stock, name FROM products WHERE id = :id AND client_id = :client_id"),
+            {'id': product_id, 'client_id': client_id}
+        ).fetchone()
+
+        if not product:
+            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
+
+        previous_stock = product.stock if product.stock is not None else 0.0
+        quantity_change = new_stock - previous_stock
+
+        # Actualizar stock
+        update_query = text("""
+            UPDATE products 
+            SET stock = :stock, updated_at = NOW()
+            WHERE id = :id AND client_id = :client_id
+        """)
+        db.session.execute(update_query, {
+            'stock': new_stock,
+            'id': product_id,
+            'client_id': client_id
+        })
+
+        # Registrar en inventory_history (si la tabla existe)
+        try:
+            # Verificar si la tabla existe
+            inspector = inspect(db.engine)
+            if 'inventory_history' in inspector.get_table_names():
+                insert_history = text("""
+                    INSERT INTO inventory_history 
+                    (product_id, movement_type, quantity, previous_quantity, new_quantity, reason, user_id, created_at)
+                    VALUES 
+                    (:product_id, :movement_type, :quantity, :previous_quantity, :new_quantity, :reason, :user_id, NOW())
+                """)
+                db.session.execute(insert_history, {
+                    'product_id': product_id,
+                    'movement_type': 'adjustment',
+                    'quantity': quantity_change,
+                    'previous_quantity': previous_stock,
+                    'new_quantity': new_stock,
+                    'reason': reason,
+                    'user_id': current_user.id
+                })
+        except Exception as e:
+            # Si la tabla no existe, no detener la operación, solo loguear
+            print(f"⚠️ No se pudo registrar en inventory_history: {str(e)}")
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': 'Stock actualizado correctamente',
+            'previous_stock': previous_stock,
+            'new_stock': new_stock
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando stock: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
 def sincronizar_cuentas_por_pagar():
