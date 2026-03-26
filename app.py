@@ -1337,11 +1337,12 @@ def deduct_inventory_for_order(order_id):
                 base_qty = item.quantity
                 print(f"   ➖ Descontando {base_qty} de {product.name} (stock antes: {product.stock})")
                 # Actualización directa
-                db.session.execute(
+                result = db.session.execute(
                     text("UPDATE products SET stock = stock - :base_qty WHERE id = :product_id"),
                     {'base_qty': base_qty, 'product_id': product.id}
                 )
-                # Obtener nuevo stock para log (opcional, consulta posterior)
+                print(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
+                # Obtener nuevo stock para log
                 new_stock = db.session.execute(
                     text("SELECT stock FROM products WHERE id = :product_id"),
                     {'product_id': product.id}
@@ -1374,7 +1375,7 @@ def deduct_inventory_for_order(order_id):
 
                         previous_stock = ingredient.stock or 0
                         # Actualización directa del stock
-                        db.session.execute(
+                        result = db.session.execute(
                             text("UPDATE products SET stock = stock - :base_needed WHERE id = :product_id"),
                             {'base_needed': base_needed, 'product_id': ingredient.id}
                         )
@@ -1406,8 +1407,7 @@ def deduct_inventory_for_order(order_id):
         db.session.rollback()
         print(f"❌ [INVENTORY] Error fatal en deduct_inventory_for_order: {str(e)}")
         import traceback
-        traceback.print_exc()
-        
+        traceback.print_exc()        
 def return_inventory_for_order(order_id):
     """Devolver productos al inventario (para cancelaciones)"""
     try:
