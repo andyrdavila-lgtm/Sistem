@@ -1321,41 +1321,79 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # === FUNCIONES DE MANEJO DE INVENTARIO ===
 def deduct_inventory_for_order(order_id):
     """Descontar inventario para una orden usando conversión de unidades."""
-    order = Order.query.get(order_id)
-    if not order:
-        return
+    print(f"🔧 [INVENTORY] Iniciando descuento para orden {order_id}")
+    try:
+        order = Order.query.get(order_id)
+        if not order:
+            print(f"❌ [INVENTORY] Orden {order_id} no encontrada")
+            return
 
-    for item in order.items:
-        product = item.product
-        if product.is_raw_material:
-            # Producto simple, descontar directamente
-            base_qty = item.quantity
-            product.stock -= base_qty
-        else:
-            # Producto con receta
-            recipe = Recipe.query.filter_by(product_id=product.id).first()
-            if not recipe:
-                # Si no hay receta, saltar (o puedes registrar un error)
-                continue
-            for ing in recipe.ingredients:
-                ingredient = ing.ingredient
-                needed = ing.quantity * item.quantity
-                # Convertir a la unidad base del ingrediente
-                base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
-                ingredient.stock -= base_needed
-                # Registrar transacción
-                trans = InventoryTransaction(
-                    product_id=ingredient.id,
-                    transaction_type='sale',
-                    quantity=-base_needed,
-                    unit_id=ingredient.unit_id,
-                    quantity_original=needed,
-                    reference_id=order.id,
-                    reference_type='sale',
-                    notes=f'Venta orden {order.id}',
-                    created_by=order.created_by
-                )
-                db.session.add(trans)
+        for item in order.items:
+            product = item.product
+            print(f"📦 [INVENTORY] Procesando producto: {product.name} (ID: {product.id}), is_raw_material={product.is_raw_material}")
+
+            if product.is_raw_material:
+                # Producto simple, descontar directamente
+                base_qty = item.quantity
+                print(f"   ➖ Descontando {base_qty} de {product.name} (stock antes: {product.stock})")
+                product.stock -= base_qty
+                print(f"   ✅ Nuevo stock: {product.stock}")
+            else:
+                # Producto con receta
+                recipe = Recipe.query.filter_by(product_id=product.id).first()
+                if not recipe:
+                    print(f"⚠️ [INVENTORY] No se encontró receta para producto {product.id} ({product.name})")
+                    continue
+                print(f"📋 [INVENTORY] Receta encontrada para {product.name}, tiene {recipe.ingredients.count()} ingredientes")
+                for ing in recipe.ingredients:
+                    ingredient = ing.ingredient
+                    if not ingredient:
+                        print(f"⚠️ [INVENTORY] Ingrediente sin producto asociado (ID: {ing.ingredient_id})")
+                        continue
+                    needed = ing.quantity * item.quantity
+                    print(f"   🧾 Ingrediente: {ingredient.name}, necesita {needed} (receta) x {item.quantity} = {needed}")
+                    # Convertir a la unidad base del ingrediente
+                    try:
+                        # Verificar que ambas unidades existan
+                        from_unit = UnitOfMeasure.query.get(ing.unit_id)
+                        to_unit = UnitOfMeasure.query.get(ingredient.unit_id)
+                        if not from_unit or not to_unit:
+                            print(f"   ❌ Unidad no encontrada: from_unit_id={ing.unit_id}, to_unit_id={ingredient.unit_id}")
+                            continue
+                        print(f"   📏 Unidades: {from_unit.name} ({from_unit.symbol}) -> {to_unit.name} ({to_unit.symbol})")
+                        print(f"   🔄 Factor conversión from={from_unit.conversion_factor}, to={to_unit.conversion_factor}")
+
+                        base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
+                        print(f"   📐 Cantidad convertida a unidad base: {base_needed} {to_unit.symbol}")
+
+                        previous_stock = ingredient.stock or 0
+                        ingredient.stock -= base_needed
+                        print(f"   ➖ Stock de {ingredient.name}: {previous_stock} -> {ingredient.stock} (restado {base_needed})")
+
+                        # Registrar transacción (opcional, pero útil)
+                        trans = InventoryTransaction(
+                            product_id=ingredient.id,
+                            transaction_type='sale',
+                            quantity=-base_needed,
+                            unit_id=ingredient.unit_id,
+                            quantity_original=needed,
+                            reference_id=order.id,
+                            reference_type='sale',
+                            notes=f'Venta orden {order.id}',
+                            created_by=order.created_by
+                        )
+                        db.session.add(trans)
+                    except Exception as e:
+                        print(f"❌ Error en conversión para {ingredient.name}: {str(e)}")
+                        continue
+        # Guardar todos los cambios
+        db.session.commit()
+        print(f"✅ [INVENTORY] Descuento completado para orden {order_id}")
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ [INVENTORY] Error fatal en deduct_inventory_for_order: {str(e)}")
+        import traceback
+        traceback.print_exc()
                 
 def return_inventory_for_order(order_id):
     """Devolver productos al inventario (para cancelaciones)"""
@@ -1396,7 +1434,7 @@ def convert_units(quantity, from_unit_id, to_unit_id):
     base_qty = quantity * from_unit.conversion_factor
     # Convertir de base a unidad destino
     return base_qty / to_unit.conversion_factor
-
+    
 @app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
 def ensure_client_modules_table_postgres():
     """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
