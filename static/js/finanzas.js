@@ -1,5 +1,6 @@
-// ========== finanzas.js - VERSIÓN CORREGIDA CON MEJOR VISUALIZACIÓN DE PRÉSTAMOS ==========
+// ========== finanzas.js - VERSIÓN CORREGIDA CON BOTÓN PERDONAR INTERÉS ==========
 // CORRECCIÓN: Muestra todos los préstamos activos, respetando filtros pero con indicadores claros.
+// AGREGADO: Botón "Perdonar interés" en acciones de cada préstamo.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -57,7 +58,8 @@ const API_CONFIG = {
         crearCompromiso: '/api/campanias/compromisos/crear',
         marcarCompromisoPagado: '/api/campanias/compromisos/pagar',
         refinanciarPrestamo: '/api/finanzas/prestamos/refinanciar',
-        pagarIntereses: '/api/finanzas/prestamos/pagar-intereses'
+        pagarIntereses: '/api/finanzas/prestamos/pagar-intereses',
+        perdonarInteres: '/api/finanzas/prestamos/perdonar-interes'   // NUEVO ENDPOINT
     }
 };
 
@@ -967,6 +969,7 @@ function cargarTablaPrestamos() {
                 <div class="action-btn-group">
                     <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
                     <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
+                    <button class="action-btn warning" onclick="perdonarInteres(${prestamo.id})" title="Perdonar interés"><i class="fas fa-hand-holding-heart"></i></button>
                     <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
                 </div>
             </td>
@@ -1290,6 +1293,7 @@ function formatearTipoMovimiento(tipo) {
         'otros_ingresos': 'Otros Ingresos',
         'otros_egresos': 'Otros Egresos',
         'ajuste_contable': 'Ajuste Contable',
+        'perdon_interes': 'Condonación Interés',
         'otro': 'Otro'
     };
     return tipos[tipo] || tipo;
@@ -1773,6 +1777,117 @@ function cerrarRefinanciamiento() {
     refinanciamientoLoanId = null;
 }
 
+// ========== PERDONAR INTERESES ==========
+let perdonInteresLoanId = null;
+
+async function perdonarInteres(loanId) {
+    try {
+        const prestamo = appState.prestamos.find(p => p.id == loanId);
+        if (!prestamo) {
+            mostrarNotificacion('Préstamo no encontrado', 'error');
+            return;
+        }
+
+        const capital = prestamo.saldoPendiente;
+        const interesMora = calcularInteresMora(prestamo);
+        const totalActual = capital + interesMora;
+
+        // Crear modal dinámicamente
+        const modalHtml = `
+            <div id="perdonInteresModal" class="modal-overlay" style="display: flex;">
+                <div class="modal-content" style="max-width: 500px;">
+                    <div class="modal-header">
+                        <h3>Perdonar Intereses</h3>
+                        <button class="modal-close" onclick="cerrarPerdonInteres()">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
+                        <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
+                        <p><strong>Capital pendiente:</strong> ${formatearMoneda(capital)}</p>
+                        <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
+                        <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalActual)}</p>
+                        <hr>
+                        <div class="form-group">
+                            <label for="montoPerdonar">Monto a perdonar (interés)</label>
+                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" value="${interesMora.toFixed(2)}" min="0" max="${interesMora}">
+                            <small>Ingrese 0 para no perdonar, o un valor menor al interés.</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="nuevoTotalPagar">Nuevo total a pagar (capital + interés restante)</label>
+                            <input type="number" id="nuevoTotalPagar" class="form-control" step="0.01" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label for="montoCobrar">Monto a cobrar (opcional, si se va a registrar pago inmediato)</label>
+                            <input type="number" id="montoCobrar" class="form-control" step="0.01" placeholder="Dejar vacío si solo se condona">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" onclick="cerrarPerdonInteres()">Cancelar</button>
+                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})">Aplicar Condonación</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        if (document.getElementById('perdonInteresModal')) {
+            document.getElementById('perdonInteresModal').remove();
+        }
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        const montoPerdonarInput = document.getElementById('montoPerdonar');
+        const nuevoTotalInput = document.getElementById('nuevoTotalPagar');
+        const actualizarNuevoTotal = () => {
+            const perdon = parseFloat(montoPerdonarInput.value) || 0;
+            const nuevoTotal = capital + (interesMora - perdon);
+            nuevoTotalInput.value = nuevoTotal.toFixed(2);
+        };
+        montoPerdonarInput.addEventListener('input', actualizarNuevoTotal);
+        actualizarNuevoTotal();
+
+        perdonInteresLoanId = loanId;
+    } catch (error) {
+        console.error('Error en perdonarInteres:', error);
+        mostrarNotificacion('Error al preparar la condonación', 'error');
+    }
+}
+
+function cerrarPerdonInteres() {
+    const modal = document.getElementById('perdonInteresModal');
+    if (modal) modal.remove();
+    perdonInteresLoanId = null;
+}
+
+async function confirmarPerdonInteres(loanId) {
+    try {
+        const montoPerdonar = parseFloat(document.getElementById('montoPerdonar').value);
+        const montoCobrar = parseFloat(document.getElementById('montoCobrar').value) || null;
+
+        if (isNaN(montoPerdonar) || montoPerdonar < 0) {
+            mostrarNotificacion('Monto a perdonar inválido', 'warning');
+            return;
+        }
+
+        const response = await ApiService.post(API_CONFIG.endpoints.perdonarInteres, {
+            loan_id: loanId,
+            monto_perdonar: montoPerdonar,
+            monto_cobrar: montoCobrar
+        });
+
+        if (response.success) {
+            mostrarNotificacion(response.message, 'success');
+            cerrarPerdonInteres();
+            await cargarPrestamos();
+            await cargarMovimientos();
+            actualizarUI();
+        } else {
+            throw new Error(response.message || 'Error al perdonar interés');
+        }
+    } catch (error) {
+        console.error('Error en confirmarPerdonInteres:', error);
+        mostrarNotificacion(error.message, 'error');
+    }
+}
+
 // ========== NOTIFICACIONES ==========
 function mostrarNotificacion(mensaje, tipo = 'info') {
     const notification = document.createElement('div');
@@ -2136,7 +2251,7 @@ async function mostrarCompromisos(campaniaId) {
 
             if (tbody) {
                 if (compromisosActuales.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
+                    tbody.innerHTML = '<td><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
                 } else {
                     tbody.innerHTML = compromisosActuales.map(c => `
                         <tr>
@@ -2480,6 +2595,9 @@ window.abrirRefinanciamiento = abrirRefinanciamiento;
 window.pagarInteresesRefinanciamiento = pagarInteresesRefinanciamiento;
 window.confirmarRefinanciamiento = confirmarRefinanciamiento;
 window.cerrarRefinanciamiento = cerrarRefinanciamiento;
+window.perdonarInteres = perdonarInteres;
+window.cerrarPerdonInteres = cerrarPerdonInteres;
+window.confirmarPerdonInteres = confirmarPerdonInteres;
 window.actualizarUI = actualizarUI;
 
-logDebug('✅ finanzas.js cargado correctamente (versión mejorada)');
+logDebug('✅ finanzas.js cargado correctamente (versión mejorada con botón perdonar interés)');
