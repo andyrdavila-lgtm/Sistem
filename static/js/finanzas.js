@@ -1,5 +1,9 @@
-// ========== finanzas.js - VERSIÓN CORREGIDA CON BOTÓN PERDONAR INTERÉS ==========
-// CORRECCIONES: días de gracia = 0, mora diaria 4%/30, botón perdonar interés funcional.
+// ========== finanzas.js - VERSIÓN CORREGIDA (interés compuesto diario, sin días de gracia) ==========
+// CORRECCIONES: 
+// - Tasa diaria compuesta equivalente al 4% mensual
+// - Días de gracia = 0
+// - Próximo vencimiento calculado sumando meses exactos
+// - Modal perdonar interés con estilos sólidos
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -64,8 +68,7 @@ const API_CONFIG = {
 
 // ========== CONFIGURACIÓN FINANCIERA ==========
 const CONFIG_MORA = {
-    tasaMoraDiaria: (0.04 / 30),        // 0.13333% diario
-    diasGracia: 0,                       // Sin días de gracia
+    diasGracia: 0,                         // Sin días de gracia
     aplicarInteresCompuesto: true,
     calcularMoraAutomatica: true
 };
@@ -219,27 +222,11 @@ function transformarPrestamo(prestamo) {
         if (prestamo.last_payment_date) prestamo.last_payment_date = normalizarFecha(prestamo.last_payment_date);
         if (prestamo.fecha_ultimo_pago) prestamo.fecha_ultimo_pago = normalizarFecha(prestamo.fecha_ultimo_pago);
 
-        let tasaMoraDecimal = 0.04 / 30;
-        if (prestamo.tasa_mora !== undefined && prestamo.tasa_mora !== null) {
-            const tasaRaw = parseFloat(prestamo.tasa_mora);
-            if (tasaRaw > 0) {
-                if (tasaRaw >= 1) tasaMoraDecimal = (tasaRaw / 100) / 30;
-                else tasaMoraDecimal = tasaRaw;
-            }
-        } else if (prestamo.tasaMora !== undefined && prestamo.tasaMora !== null) {
-            tasaMoraDecimal = prestamo.tasaMora;
-        }
-
         const plazoTotal = prestamo.term_months || prestamo.plazoTotal || 1;
         let proximoVencimiento = prestamo.next_due_date || prestamo.proximoVencimiento;
         if (!proximoVencimiento && (prestamo.disbursement_date || prestamo.fechaDesembolso)) {
-            const fechaDes = new Date(prestamo.disbursement_date || prestamo.fechaDesembolso);
-            fechaDes.setDate(fechaDes.getDate() + 30);
-            proximoVencimiento = fechaDes.toISOString().split('T')[0];
+            proximoVencimiento = calcularProximaFecha(prestamo.disbursement_date || prestamo.fechaDesembolso, 'mensual', 1);
         }
-
-        let diasMora = prestamo.dias_mora || prestamo.diasMora;
-        if (!diasMora && proximoVencimiento) diasMora = calcularDiasMora(proximoVencimiento);
 
         let unidadTiempo = prestamo.unidad_tiempo || prestamo.payment_frequency || 'mensual';
         const mapUnidad = {
@@ -267,9 +254,16 @@ function transformarPrestamo(prestamo) {
         if (saldoPendiente > 0 && estado.toLowerCase() === 'pagado') {
             estado = 'Al día';
         }
-        if (tasaInteres == 0) {
-            tasaMoraDecimal = 0;
-        }
+
+        // Calcular días de mora y interés usando funciones corregidas
+        const diasMora = calcularDiasMora(proximoVencimiento);
+        const interesMora = calcularInteresMora({
+            saldoPendiente: saldoPendiente,
+            tasaInteres: tasaInteres,
+            proximoVencimiento: proximoVencimiento,
+            estado: estado,
+            interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado || prestamo.interesMoraAcumulado || 0)
+        });
 
         return {
             id: prestamo.id || 0,
@@ -284,12 +278,12 @@ function transformarPrestamo(prestamo) {
             monthlyPayment: monthlyPayment,
             plazoTotal: plazoTotal,
             cuotasPagadas: parseInt(prestamo.cuotas_pagadas || prestamo.cuotasPagadas || 0),
-            tasaMora: tasaMoraDecimal,
+            tasaMora: 0, // ya no se usa directamente
             frecuenciaMora: prestamo.late_fee_frequency || 'diario',
             cargosAdicionales: parseFloat(prestamo.additional_charges || prestamo.cargos_adicionales || 0),
             unidadTiempo: unidadTiempo,
-            diasMora: diasMora || 0,
-            interesMoraAcumulado: parseFloat(prestamo.interes_mora_acumulado || prestamo.interesMoraAcumulado || 0),
+            diasMora: diasMora,
+            interesMoraAcumulado: interesMora,
             estado: estado,
             garantia: prestamo.guarantee_type || prestamo.garantia || '',
             descripcion: prestamo.description || '',
@@ -308,8 +302,8 @@ function transformarPrestamo(prestamo) {
             saldoPendiente: 500,
             tasaInteres: 4,
             plazoTotal: 1,
-            tasaMora: 0.04 / 30,
             diasMora: 0,
+            interesMoraAcumulado: 0,
             estado: 'active',
             unidadTiempo: 'mensual'
         };
@@ -375,16 +369,24 @@ function transformarAhorro(ahorro) {
     }
 }
 
-// ========== CÁLCULOS FINANCIEROS ==========
+// ========== CÁLCULOS FINANCIEROS CORREGIDOS ==========
 function calcularProximaFecha(fechaBase, unidadTiempo, incremento = 1) {
     if (!fechaBase) return new Date().toISOString().split('T')[0];
     try {
-        const fecha = new Date(fechaBase);
+        let fecha = new Date(fechaBase);
         if (isNaN(fecha.getTime())) throw new Error('Fecha inválida');
-        const nuevaFecha = new Date(fecha);
-        const unidad = UNIDADES_TIEMPO[unidadTiempo] || UNIDADES_TIEMPO.mensual;
-        nuevaFecha.setDate(nuevaFecha.getDate() + (unidad.dias * incremento));
-        return nuevaFecha.toISOString().split('T')[0];
+        
+        if (unidadTiempo === 'mensual') {
+            fecha.setMonth(fecha.getMonth() + incremento);
+            // Si el día resultante es inválido (ej. 31 de febrero), ajustar al último día del mes
+            if (fecha.getDate() !== new Date(fechaBase).getDate()) {
+                fecha.setDate(0);
+            }
+        } else {
+            const unidad = UNIDADES_TIEMPO[unidadTiempo] || UNIDADES_TIEMPO.mensual;
+            fecha.setDate(fecha.getDate() + (unidad.dias * incremento));
+        }
+        return fecha.toISOString().split('T')[0];
     } catch (error) {
         logDebug('❌ Error calculando próxima fecha:', error);
         return new Date().toISOString().split('T')[0];
@@ -410,21 +412,16 @@ function calcularDiasMora(fechaVencimiento) {
 
 function calcularInteresMora(prestamo) {
     if (prestamo.tasaInteres == 0) return 0;
-    const tasaMoraDiaria = !isNaN(prestamo.tasaMora) && prestamo.tasaMora > 0
-        ? prestamo.tasaMora
-        : (0.04 / 30);
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     if (diasMora <= 0 || prestamo.estado === 'Pagado') return prestamo.interesMoraAcumulado || 0;
-    let saldo = parseFloat(prestamo.saldoPendiente) || 0;
-    let interesAcumulado = 0;
-    for (let dia = 1; dia <= diasMora; dia++) {
-        const interesDelDia = saldo * tasaMoraDiaria;
-        interesAcumulado += interesDelDia;
-        if (CONFIG_MORA.aplicarInteresCompuesto) {
-            saldo += interesDelDia;
-        }
-    }
-    return interesAcumulado;
+    
+    const capital = prestamo.saldoPendiente;
+    const tasaMensual = prestamo.tasaInteres / 100;  // 0.04 para 4%
+    // Tasa diaria compuesta equivalente: (1 + tasaMensual)^(1/30) - 1
+    const tasaDiaria = Math.pow(1 + tasaMensual, 1/30) - 1;
+    // Interés compuesto: capital * (1 + tasaDiaria)^diasMora - capital
+    const interes = capital * (Math.pow(1 + tasaDiaria, diasMora) - 1);
+    return interes;
 }
 
 function calcularMultaMora(prestamo) {
@@ -530,9 +527,7 @@ async function cargarPrestamos() {
         if (response.success) {
             appState.prestamos = (response.prestamos || []).map(transformarPrestamo);
             appState.prestamos.forEach(prestamo => {
-                if (!prestamo.tasaMora || isNaN(prestamo.tasaMora)) prestamo.tasaMora = 0.04 / 30;
                 if (!prestamo.diasMora || isNaN(prestamo.diasMora)) prestamo.diasMora = calcularDiasMora(prestamo.proximoVencimiento);
-                if (prestamo.plazoTotal === 12) prestamo.plazoTotal = prestamo.term_months || 1;
             });
             logDebug(`✅ Préstamos cargados: ${appState.prestamos.length}`);
             verificarPrestamosFaltantes();
@@ -1517,7 +1512,7 @@ function verDetallePrestamo(id) {
     const totalPagar = calcularTotalPagar(prestamo);
     const interesMora = calcularInteresMora(prestamo);
     const multa = calcularMultaMora(prestamo);
-    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}\n📝 Tasa Mora Diaria: ${((prestamo.tasaMora || 0) * 100).toFixed(4)}%\n📝 Tasa Mora Mensual: ${((prestamo.tasaMora || 0) * 30 * 100).toFixed(2)}%`;
+    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}`;
     alert(mensaje);
 }
 
@@ -1632,7 +1627,7 @@ function verHistorialAhorro(id) {
     if (!tbody) return;
 
     if (movimientosAhorro.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
+        tbody.innerHTML = '<td><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
     } else {
         tbody.innerHTML = movimientosAhorro.map(m => `
             <tr>
@@ -1776,7 +1771,7 @@ function cerrarRefinanciamiento() {
     refinanciamientoLoanId = null;
 }
 
-// ========== PERDONAR INTERESES (MEJORADO) ==========
+// ========== PERDONAR INTERESES (MEJORADO CON ESTILOS SÓLIDOS) ==========
 let perdonInteresLoanId = null;
 
 async function perdonarInteres(loanId) {
@@ -1791,15 +1786,14 @@ async function perdonarInteres(loanId) {
         const interesMora = calcularInteresMora(prestamo);
         const totalActual = capital + interesMora;
 
-        // Crear modal mejorado
         const modalHtml = `
-            <div id="perdonInteresModal" class="modal-overlay" style="display: flex;">
-                <div class="modal-content" style="max-width: 550px;">
-                    <div class="modal-header">
-                        <h3><i class="fas fa-hand-holding-heart"></i> Perdonar Intereses</h3>
-                        <button class="modal-close" onclick="cerrarPerdonInteres()">&times;</button>
+            <div id="perdonInteresModal" class="modal-overlay" style="display: flex; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.6); z-index: 10000; align-items: center; justify-content: center;">
+                <div class="modal-content" style="background: white; border-radius: 12px; max-width: 550px; width: 90%; box-shadow: 0 10px 25px rgba(0,0,0,0.2); animation: fadeIn 0.2s ease;">
+                    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #e0e0e0;">
+                        <h3 style="margin:0;"><i class="fas fa-hand-holding-heart"></i> Perdonar Intereses</h3>
+                        <button class="modal-close" onclick="cerrarPerdonInteres()" style="background: none; border: none; font-size: 24px; cursor: pointer;">&times;</button>
                     </div>
-                    <div class="modal-body">
+                    <div class="modal-body" style="padding: 20px;">
                         <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
                             <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
                             <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
@@ -1807,25 +1801,24 @@ async function perdonarInteres(loanId) {
                             <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
                             <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalActual)}</p>
                         </div>
-                        <div class="form-group">
-                            <label for="montoPerdonar">Monto a perdonar (interés)</label>
-                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" 
-                                   value="${interesMora.toFixed(2)}" min="0" max="${interesMora}">
+                        <div class="form-group" style="margin-bottom: 15px;">
+                            <label for="montoPerdonar" style="display: block; margin-bottom: 5px;">Monto a perdonar (interés)</label>
+                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" value="${interesMora.toFixed(2)}" min="0" max="${interesMora}" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
                             <small class="text-muted">Ingrese 0 para no perdonar, o un valor menor o igual al interés acumulado.</small>
                         </div>
-                        <div class="form-group">
-                            <label for="nuevoTotalPagar">Nuevo total a pagar (capital + interés restante)</label>
-                            <input type="text" id="nuevoTotalPagar" class="form-control" readonly style="background: #e9ecef;">
+                        <div class="form-group" style="margin-bottom: 15px;">
+                            <label for="nuevoTotalPagar" style="display: block; margin-bottom: 5px;">Nuevo total a pagar (capital + interés restante)</label>
+                            <input type="text" id="nuevoTotalPagar" class="form-control" readonly style="width: 100%; padding: 8px; background: #e9ecef; border: 1px solid #ccc; border-radius: 4px;">
                         </div>
-                        <div class="form-group">
-                            <label for="montoCobrar">Monto a cobrar (opcional)</label>
-                            <input type="number" id="montoCobrar" class="form-control" step="0.01" placeholder="Dejar vacío si solo se condona">
+                        <div class="form-group" style="margin-bottom: 15px;">
+                            <label for="montoCobrar" style="display: block; margin-bottom: 5px;">Monto a cobrar (opcional)</label>
+                            <input type="number" id="montoCobrar" class="form-control" step="0.01" placeholder="Dejar vacío si solo se condona" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
                             <small class="text-muted">Si se registra un cobro, se actualizará el saldo pendiente.</small>
                         </div>
                     </div>
-                    <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
-                        <button class="btn btn-secondary" onclick="cerrarPerdonInteres()">Cancelar</button>
-                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})">Aplicar Condonación</button>
+                    <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 15px 20px; border-top: 1px solid #e0e0e0;">
+                        <button class="btn btn-secondary" onclick="cerrarPerdonInteres()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Cancelar</button>
+                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})" style="background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Aplicar Condonación</button>
                     </div>
                 </div>
             </div>
@@ -1965,7 +1958,7 @@ async function cargarProximosVencimientos() {
 function debugPrestamos() {
     console.log("=== DEBUG PRÉSTAMOS ===");
     appState.prestamos.forEach((p, i) => {
-        console.log(`${i + 1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, Mora=${calcularInteresMora(p)}, Multa=${calcularMultaMora(p)}, DíasMora=${p.diasMora}, TasaMora=${(p.tasaMora * 100).toFixed(4)}%`);
+        console.log(`${i + 1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, Mora=${calcularInteresMora(p)}, Multa=${calcularMultaMora(p)}, DíasMora=${p.diasMora}`);
     });
     console.log("======================");
 }
@@ -1977,53 +1970,33 @@ function verificarCalculoP0014() {
         return;
     }
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
-    const tasaDiaria = 0.04 / 30;
-    let saldo = prestamo.saldoPendiente || 500;
-    let interesTotal = 0;
-    console.log("=== CÁLCULO CORRECTO 4% MENSUAL ===");
+    const tasaMensual = prestamo.tasaInteres / 100;
+    const tasaDiaria = Math.pow(1 + tasaMensual, 1/30) - 1;
+    let saldo = prestamo.saldoPendiente;
+    let interesTotal = saldo * (Math.pow(1 + tasaDiaria, diasMora) - 1);
+    console.log("=== CÁLCULO CORRECTO 4% MENSUAL (interés compuesto diario) ===");
     console.log(`Capital inicial: $${saldo}`);
     console.log(`Días mora: ${diasMora}`);
-    console.log(`Tasa diaria: ${(tasaDiaria * 100).toFixed(4)}%`);
-    for (let dia = 1; dia <= diasMora; dia++) {
-        const interesDelDia = saldo * tasaDiaria;
-        interesTotal += interesDelDia;
-        saldo += interesDelDia;
-        if (dia === 30 || dia === 60 || dia === 67) console.log(`Día ${dia}: Saldo = $${saldo.toFixed(2)}, Interés acumulado = $${interesTotal.toFixed(2)}`);
-    }
-    console.log(`Total después de ${diasMora} días: $${saldo.toFixed(2)}`);
+    console.log(`Tasa diaria compuesta: ${(tasaDiaria * 100).toFixed(4)}%`);
     console.log(`Interés total: $${interesTotal.toFixed(2)}`);
-    console.log(`El interés correcto debería ser: $${(saldo - 500).toFixed(2)}`);
+    console.log(`Total a pagar: $${(saldo + interesTotal).toFixed(2)}`);
 }
 
 function calcularMoraForzada() {
-    console.log("=== CÁLCULO DE MORA FORZADA (4% mensual) ===");
-    const TASA_DIARIA = 0.04 / 30;
+    console.log("=== RECALCULANDO MORA MANUALMENTE ===");
     let totalMora = 0;
     let actualizados = 0;
     appState.prestamos.forEach(prestamo => {
         if (prestamo.saldoPendiente > 0 && prestamo.proximoVencimiento) {
-            const vencimiento = new Date(prestamo.proximoVencimiento);
-            const hoy = new Date();
-            const diferenciaMs = hoy - vencimiento;
-            const diasDiferencia = Math.floor(diferenciaMs / (1000 * 60 * 60 * 24));
-            const diasMora = Math.max(0, diasDiferencia - CONFIG_MORA.diasGracia);
-            if (diasMora > 0) {
-                let saldo = prestamo.saldoPendiente;
-                let interesAcumulado = 0;
-                console.log(`\n${prestamo.prestamo}: ${diasMora} días de mora`);
-                for (let i = 0; i < diasMora; i++) {
-                    const interesDelDia = saldo * TASA_DIARIA;
-                    interesAcumulado += interesDelDia;
-                    saldo += interesDelDia;
-                }
+            const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+            if (diasMora > 0 && prestamo.estado !== 'Pagado') {
+                const interesMora = calcularInteresMora(prestamo);
                 prestamo.diasMora = diasMora;
-                prestamo.interesMoraAcumulado = interesAcumulado;
+                prestamo.interesMoraAcumulado = interesMora;
                 prestamo.estado = 'En mora';
-                prestamo.tasaMora = TASA_DIARIA;
-                totalMora += interesAcumulado;
+                totalMora += interesMora;
                 actualizados++;
-                console.log(`  Interés: $${interesAcumulado.toFixed(2)}`);
-                console.log(`  Total con mora: $${(prestamo.saldoPendiente + interesAcumulado).toFixed(2)}`);
+                console.log(`${prestamo.prestamo}: ${diasMora} días, Mora: $${interesMora.toFixed(2)}`);
             }
         }
     });
@@ -2048,7 +2021,6 @@ function verDatosReales() {
         console.log(`   Estado: ${p.estado}`);
         console.log(`   Plazo: ${p.plazoTotal} ${p.unidadTiempo}`);
         console.log(`   Cuotas Pagadas: ${p.cuotasPagadas}`);
-        console.log(`   Tasa Mora: ${(p.tasaMora * 100).toFixed(4)}%`);
         console.log(`   Días Mora: ${p.diasMora}`);
     });
     console.log("--- AHORROS ---");
@@ -2610,4 +2582,4 @@ window.cerrarPerdonInteres = cerrarPerdonInteres;
 window.confirmarPerdonInteres = confirmarPerdonInteres;
 window.actualizarUI = actualizarUI;
 
-logDebug('✅ finanzas.js cargado correctamente (versión mejorada con perdonar interés y mora sin gracia)');
+logDebug('✅ finanzas.js cargado correctamente (versión corregida con interés compuesto diario y modal sólido)');
