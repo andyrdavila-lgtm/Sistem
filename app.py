@@ -21723,7 +21723,6 @@ def finanzas_depositar_ahorro():
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
-    """Registrar pago de préstamo (versión corregida con manejo de interés 0%)"""
     try:
         data = request.get_json()
         print("📤 Datos recibidos para pago:", data)
@@ -21731,49 +21730,37 @@ def finanzas_registrar_pago():
         client_id = current_user.client_id
         user_id = current_user.id
 
-        # Validar campos requeridos
         required_fields = ['loan_id', 'amount']
         for field in required_fields:
             if field not in data or not data[field]:
                 return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
 
-        # Buscar el préstamo
         loan = Loan.query.filter_by(id=data['loan_id'], client_id=client_id).first()
         if not loan:
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
-        # Corregir estado inconsistente
         if loan.status == 'Pagado' and loan.outstanding_balance > 0:
             loan.status = 'Al día'
 
-        # Convertir monto a Decimal
         amount = Decimal(str(data['amount']))
-
-        # --- Calcular intereses de mora (solo si la tasa de interés es > 0) ---
         today = datetime.utcnow().date()
+
+        # --- CÁLCULO DE INTERÉS DE MORA (COMPUESTO DIARIO, SIN DÍAS DE GRACIA) ---
         days_late = 0
         late_interest = Decimal('0')
 
-        # Solo si el préstamo genera intereses (tasa > 0)
-        if loan.interest_rate > 0:
-            if loan.next_due_date and loan.next_due_date < today:
-                days_late = (today - loan.next_due_date).days
-                days_late = max(0, days_late - 5)  # días de gracia
-
-            # Tasa de mora diaria (si no está definida, usar 0)
+        if loan.interest_rate > 0 and loan.next_due_date and loan.next_due_date < today:
+            days_late = (today - loan.next_due_date).days   # SIN días de gracia
             if loan.tasa_mora and loan.tasa_mora > 0:
                 late_fee_rate = Decimal(str(loan.tasa_mora))
-            else:
-                late_fee_rate = Decimal('0')  # No cobrar mora si no hay tasa
+                # Interés compuesto diario (igual que frontend)
+                saldo = loan.outstanding_balance
+                for _ in range(days_late):
+                    interes_dia = saldo * late_fee_rate
+                    late_interest += interes_dia
+                    saldo += interes_dia   # capitalización diaria
 
-            if days_late > 0 and late_fee_rate > 0:
-                late_interest = loan.outstanding_balance * late_fee_rate * days_late
-        else:
-            # Si la tasa de interés es 0, no hay intereses de mora
-            late_interest = Decimal('0')
-            days_late = 0  # opcional, para no marcarlo como mora
-
-        # --- Registrar intereses de mora como transacción separada ---
+        # --- Registrar intereses de mora pagados ---
         interest_paid = min(amount, late_interest)
         remaining = amount - interest_paid
 
@@ -21784,7 +21771,7 @@ def finanzas_registrar_pago():
                 transaction_type='interes',
                 concept=f"Interés de mora - Préstamo {loan.loan_number}",
                 amount=interest_paid,
-                balance_after=loan.outstanding_balance,  # No afecta capital
+                balance_after=loan.outstanding_balance,
                 transaction_date=data.get('fecha', today),
                 status='completed',
                 related_entity_id=loan.id,
@@ -21797,7 +21784,7 @@ def finanzas_registrar_pago():
         principal_payment = min(remaining, loan.outstanding_balance)
         loan.outstanding_balance -= principal_payment
 
-        # --- Actualizar intereses acumulados (si se lleva campo) ---
+        # --- Actualizar intereses acumulados (si existe el campo) ---
         if hasattr(loan, 'interes_mora_acumulado') and loan.interes_mora_acumulado:
             loan.interes_mora_acumulado = max(Decimal('0'), loan.interes_mora_acumulado - interest_paid)
 
@@ -21806,10 +21793,9 @@ def finanzas_registrar_pago():
             cuotas_completas = int(principal_payment // loan.monthly_payment)
             loan.cuotas_pagadas = (loan.cuotas_pagadas or 0) + cuotas_completas
 
-        # --- Actualizar fecha de último pago ---
         loan.fecha_ultimo_pago = datetime.utcnow()
 
-        # --- Calcular nueva fecha de vencimiento (solo si hay saldo) ---
+        # --- Calcular nueva fecha de vencimiento ---
         if loan.outstanding_balance > 0:
             frequency = loan.unidad_tiempo if hasattr(loan, 'unidad_tiempo') and loan.unidad_tiempo else 'mensual'
             delta_map = {
@@ -21826,7 +21812,7 @@ def finanzas_registrar_pago():
         else:
             loan.next_due_date = None
 
-        # --- Actualizar estado ---
+        # --- Actualizar estado del préstamo ---
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.dias_mora = 0
@@ -21838,7 +21824,6 @@ def finanzas_registrar_pago():
             loan.status = 'Al día'
             loan.dias_mora = 0
 
-        # Guardar cambios del préstamo
         db.session.add(loan)
 
         # --- Transacción principal de pago (capital) ---
@@ -21883,7 +21868,6 @@ import random, time
 def finanzas_registrar_prestamo():
     try:
         data = request.get_json()
-        # Ignorar cualquier loan_number que venga del frontend (para evitar duplicados)
         data.pop('loan_number', None)
         
         print("📤 Datos recibidos para préstamo:", data)
@@ -21891,13 +21875,11 @@ def finanzas_registrar_prestamo():
         client_id = current_user.client_id
         user_id = current_user.id
 
-        # Validación básica de campos requeridos
         required_fields = ['customer_id', 'original_amount', 'interest_rate', 'term_months']
         for field in required_fields:
             if field not in data:
                 return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
 
-        # Verificar que el cliente existe
         customer = FinanceCustomer.query.filter_by(
             id=data['customer_id'],
             client_id=client_id
@@ -21905,55 +21887,42 @@ def finanzas_registrar_prestamo():
         if not customer:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
 
-        # Generar número de préstamo único (formato: P-<client_id>-<secuencia>)
+        # Generar número de préstamo único
         loan_count = Loan.query.filter_by(client_id=client_id).count()
         loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
 
-        # Procesar fecha de desembolso
         try:
             disbursement_date = datetime.strptime(data['disbursement_date'], '%Y-%m-%d').date()
         except (KeyError, ValueError):
             disbursement_date = datetime.utcnow().date()
 
-        # Frecuencia de pago
         payment_frequency = data.get('payment_frequency', 'mensual')
         frequency_map = {
-            'diario': 1,
-            'semanal': 7,
-            'mensual': 30,
-            'bimestral': 60,
-            'trimestral': 90,
-            'semestral': 180,
-            'anual': 365
+            'diario': 1, 'semanal': 7, 'mensual': 30,
+            'bimestral': 60, 'trimestral': 90,
+            'semestral': 180, 'anual': 365
         }
         days_to_add = frequency_map.get(payment_frequency, 30)
         next_due_date = disbursement_date + timedelta(days=days_to_add)
 
-        # Montos y tasas
         original_amount = float(data['original_amount'])
-        interest_rate = float(data['interest_rate'])  # en porcentaje mensual
+        interest_rate = float(data['interest_rate'])   # porcentaje mensual
         term_months = int(data['term_months'])
 
-        # Calcular cuota mensual (interés compuesto)
         if interest_rate > 0:
-            monthly_rate = interest_rate / 100  # tasa mensual en decimal
-            # Fórmula de cuota fija (sistema francés)
+            monthly_rate = interest_rate / 100
             monthly_payment = original_amount * (monthly_rate * (1 + monthly_rate) ** term_months) / ((1 + monthly_rate) ** term_months - 1)
         else:
             monthly_payment = original_amount / term_months
 
-        # Calcular total de intereses y monto total
         total_amount = monthly_payment * term_months
         total_interest = total_amount - original_amount
 
-        # Tasa de mora (se espera en formato decimal diario, por ejemplo 0.001333 para 4% mensual)
+        # Tasa de mora diaria: 0.04/30 = 0.001333...
         tasa_mora = float(data.get('late_fee_rate', 0.04/30))
         frecuencia_mora = data.get('late_fee_frequency', 'diario')
-
-        # Cargos adicionales
         cargos_adicionales = float(data.get('additional_charges', 0))
 
-        # Crear el préstamo
         nuevo_prestamo = Loan(
             client_id=client_id,
             customer_id=data['customer_id'],
@@ -21978,9 +21947,8 @@ def finanzas_registrar_prestamo():
         )
 
         db.session.add(nuevo_prestamo)
-        db.session.flush()  # Para obtener el ID sin commit
+        db.session.flush()
 
-        # Registrar la transacción de desembolso
         movimiento = Transaction(
             client_id=client_id,
             customer_id=nuevo_prestamo.customer_id,
@@ -22010,7 +21978,7 @@ def finanzas_registrar_prestamo():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno del servidor: {str(e)}'}), 500
-
+        
 @app.route('/health', methods=['GET'])
 def health_status():
     """Endpoint básico de salud"""
@@ -26392,7 +26360,7 @@ def perdonar_interes():
         days_late = 0
         if loan.next_due_date and loan.next_due_date < today and loan.interest_rate > 0:
             days_late = (today - loan.next_due_date).days
-            days_late = max(0, days_late - 5)  # días de gracia
+            days_late = max(0, days_late - 0)  # días de gracia
         late_interest = Decimal('0')
         if days_late > 0 and loan.tasa_mora and loan.tasa_mora > 0:
             late_interest = loan.outstanding_balance * loan.tasa_mora * days_late
