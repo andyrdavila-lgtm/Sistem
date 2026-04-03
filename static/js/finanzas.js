@@ -1,6 +1,5 @@
 // ========== finanzas.js - VERSIÓN CORREGIDA CON BOTÓN PERDONAR INTERÉS ==========
-// CORRECCIÓN: Muestra todos los préstamos activos, respetando filtros pero con indicadores claros.
-// AGREGADO: Botón "Perdonar interés" en acciones de cada préstamo.
+// CORRECCIONES: días de gracia = 0, mora diaria 4%/30, botón perdonar interés funcional.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -59,14 +58,14 @@ const API_CONFIG = {
         marcarCompromisoPagado: '/api/campanias/compromisos/pagar',
         refinanciarPrestamo: '/api/finanzas/prestamos/refinanciar',
         pagarIntereses: '/api/finanzas/prestamos/pagar-intereses',
-        perdonarInteres: '/api/finanzas/prestamos/perdonar-interes'   // NUEVO ENDPOINT
+        perdonarInteres: '/api/finanzas/prestamos/perdonar-interes'
     }
 };
 
 // ========== CONFIGURACIÓN FINANCIERA ==========
 const CONFIG_MORA = {
-    tasaMoraDiaria: (0.04 / 30),
-    diasGracia: 5,
+    tasaMoraDiaria: (0.04 / 30),        // 0.13333% diario
+    diasGracia: 0,                       // Sin días de gracia
     aplicarInteresCompuesto: true,
     calcularMoraAutomatica: true
 };
@@ -809,20 +808,20 @@ function cargarTablaMovimientos() {
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
     if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
     if (movimientos.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos<\/td><\/tr>';
         return;
     }
     tbody.innerHTML = movimientos.map(mov => `
         <tr>
-            <td>${formatearFecha(mov.fecha)}</td>
-            <td>${mov.cliente || 'N/A'}</td>
-            <td><span class="badge badge-${getBadgeType(mov.tipo)}">${formatearTipoMovimiento(mov.tipo)}</span></td>
-            <td>${mov.concepto || 'Sin descripción'}</td>
-            <td class="${mov.monto >= 0 ? 'positive' : 'negative'}">${mov.monto >= 0 ? '+' : ''}${formatearMoneda(mov.monto)}</td>
-            <td>${formatearMoneda(Math.abs(mov.saldo || 0))}</td>
-            <td><span class="badge badge-${getBadgeType(mov.estado)}">${mov.estado}</span></td>
-            <td><button class="action-btn" onclick="verDetalleMovimiento(${mov.id})" title="Ver detalle"><i class="fas fa-eye"></i></button></td>
-        </tr>
+            <td>${formatearFecha(mov.fecha)}<\/td>
+            <td>${mov.cliente || 'N/A'}<\/td>
+            <td><span class="badge badge-${getBadgeType(mov.tipo)}">${formatearTipoMovimiento(mov.tipo)}<\/span><\/td>
+            <td>${mov.concepto || 'Sin descripción'}<\/td>
+            <td class="${mov.monto >= 0 ? 'positive' : 'negative'}">${mov.monto >= 0 ? '+' : ''}${formatearMoneda(mov.monto)}<\/td>
+            <td>${formatearMoneda(Math.abs(mov.saldo || 0))}<\/td>
+            <td><span class="badge badge-${getBadgeType(mov.estado)}">${mov.estado}<\/span><\/td>
+            <td><button class="action-btn" onclick="verDetalleMovimiento(${mov.id})" title="Ver detalle"><i class="fas fa-eye"><\/i><\/button><\/td>
+        <\/tr>
     `).join('');
 }
 
@@ -838,7 +837,7 @@ function cargarTablaAhorros() {
     const objetivoEl = document.getElementById('ahorros-objetivo');
     if (objetivoEl) objetivoEl.textContent = calcularObjetivoCuentasAhorro();
     if (ahorrosFiltrados.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center">No hay cuentas de ahorro</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center">No hay cuentas de ahorro<\/td><\/tr>';
         return;
     }
     tbody.innerHTML = ahorrosFiltrados.map(ahorro => {
@@ -847,22 +846,22 @@ function cargarTablaAhorros() {
         const estadoClass = estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo' ? 'success' : 'secondary';
         return `
         <tr>
-            <td>${ahorro.cuenta || 'N/A'}</td>
-            <td>${ahorro.cliente || 'N/A'}</td>
-            <td>${formatearFecha(ahorro.fechaApertura)}</td>
-            <td>${formatearMoneda(saldo)}</td>
-            <td>${formatearMoneda(ahorro.interesAcumulado || 0)}</td>
-            <td><span class="badge badge-${estadoClass}">${estado}</span></td>
+            <td>${ahorro.cuenta || 'N/A'}<\/td>
+            <td>${ahorro.cliente || 'N/A'}<\/td>
+            <td>${formatearFecha(ahorro.fechaApertura)}<\/td>
+            <td>${formatearMoneda(saldo)}<\/td>
+            <td>${formatearMoneda(ahorro.interesAcumulado || 0)}<\/td>
+            <td><span class="badge badge-${estadoClass}">${estado}<\/span><\/td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verHistorialAhorro(${ahorro.id})" title="Ver historial"><i class="fas fa-history"></i></button>
+                    <button class="action-btn" onclick="verHistorialAhorro(${ahorro.id})" title="Ver historial"><i class="fas fa-history"><\/i><\/button>
                     ${(estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo') && saldo > 0 ? `
-                    <button class="action-btn success" onclick="abrirDepositoAhorro(${ahorro.id})" title="Depositar"><i class="fas fa-plus-circle"></i></button>
-                    <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar"><i class="fas fa-money-bill-wave"></i></button>
+                    <button class="action-btn success" onclick="abrirDepositoAhorro(${ahorro.id})" title="Depositar"><i class="fas fa-plus-circle"><\/i><\/button>
+                    <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar"><i class="fas fa-money-bill-wave"><\/i><\/button>
                     ` : ''}
                 </div>
-            </td>
-        </tr>
+            <\/td>
+        <\/tr>
         `;
     }).join('');
 }
@@ -912,7 +911,7 @@ function cargarTablaPrestamos() {
     }
 
     if (prestamosFiltrados.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" class="text-center">No hay préstamos que coincidan con los filtros</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center">No hay préstamos que coincidan con los filtros<\/td><\/tr>';
         return;
     }
 
@@ -939,12 +938,12 @@ function cargarTablaPrestamos() {
 
         return `
         <tr>
-            <td>${prestamo.prestamo || 'N/A'}</td>
-            <td>${prestamo.cliente || 'N/A'}</td>
-            <td>${formatearFecha(prestamo.fechaDesembolso)}</td>
-            <td>${formatearMoneda(prestamo.montoOriginal)}</td>
+            <td>${prestamo.prestamo || 'N/A'}<\/td>
+            <td>${prestamo.cliente || 'N/A'}<\/td>
+            <td>${formatearFecha(prestamo.fechaDesembolso)}<\/td>
+            <td>${formatearMoneda(prestamo.montoOriginal)}<\/td>
             <td>
-                <strong>${formatearMoneda(totalPagar)}</strong>
+                <strong>${formatearMoneda(totalPagar)}<\/strong>
                 ${tieneMora ? `
                 <div class="mora-detalle">
                     <small class="text-danger">
@@ -954,26 +953,26 @@ function cargarTablaPrestamos() {
                     </small>
                 </div>
                 ` : ''}
-            </td>
-            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}</td>
+            <\/td>
+            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}<\/td>
             <td>
                 <div class="cuotas-progress">
                     <span class="cuotas-text">${cuotasPagadas} de ${plazoTotal} ${etiquetaPlazo}</span>
                     <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${porcentaje}%"></div></div>
                     <div class="cuotas-porcentaje">${porcentaje}%</div>
                 </div>
-            </td>
-            <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}</td>
-            <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
+            <\/td>
+            <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}<\/td>
+            <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}<\/span><\/td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
-                    <button class="action-btn warning" onclick="perdonarInteres(${prestamo.id})" title="Perdonar interés"><i class="fas fa-hand-holding-heart"></i></button>
-                    <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
+                    <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"><\/i><\/button>
+                    <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"><\/i><\/button>
+                    <button class="action-btn warning" onclick="perdonarInteres(${prestamo.id})" title="Perdonar interés"><i class="fas fa-hand-holding-heart"><\/i><\/button>
+                    <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"><\/i><\/button>
                 </div>
-            </td>
-        </tr>
+            <\/td>
+        <\/tr>
         `;
     }).join('');
 }
@@ -988,26 +987,26 @@ function cargarTablaClientes() {
     if (estado) clientesFiltrados = clientesFiltrados.filter(c => c.estado && c.estado.toLowerCase().includes(estado.toLowerCase()));
     if (counter) counter.textContent = clientesFiltrados.length === 0 ? 'No se pudieron cargar los clientes' : `${clientesFiltrados.length} cliente${clientesFiltrados.length !== 1 ? 's' : ''}`;
     if (clientesFiltrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center"><div style="color: #dc3545; padding: 20px;"><i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 10px;"></i><p>Error al cargar clientes desde el servidor</p><small>Por favor, contacta al administrador del sistema.</small></div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center"><div style="color: #dc3545; padding: 20px;"><i class="fas fa-exclamation-triangle fa-2x" style="margin-bottom: 10px;"></i><p>Error al cargar clientes desde el servidor</p><small>Por favor, contacta al administrador del sistema.</small></div><\/td><\/tr>`;
         return;
     }
     tbody.innerHTML = clientesFiltrados.map(cliente => `
         <tr>
-            <td>${cliente.id}</td>
-            <td>${cliente.nombre}</td>
-            <td>${cliente.identificacion}</td>
-            <td>${cliente.telefono || ''}</td>
-            <td>${cliente.email || ''}</td>
-            <td>${formatearMoneda(cliente.ahorroTotal)}</td>
-            <td>${cliente.prestamosActivos || 0}</td>
-            <td><span class="badge badge-success">${cliente.estado}</span></td>
+            <td>${cliente.id}<\/td>
+            <td>${cliente.nombre}<\/td>
+            <td>${cliente.identificacion}<\/td>
+            <td>${cliente.telefono || ''}<\/td>
+            <td>${cliente.email || ''}<\/td>
+            <td>${formatearMoneda(cliente.ahorroTotal)}<\/td>
+            <td>${cliente.prestamosActivos || 0}<\/td>
+            <td><span class="badge badge-success">${cliente.estado}<\/span><\/td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetalleCliente(${cliente.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn" onclick="editarCliente(${cliente.id})" title="Editar"><i class="fas fa-edit"></i></button>
+                    <button class="action-btn" onclick="verDetalleCliente(${cliente.id})" title="Ver detalle"><i class="fas fa-eye"><\/i><\/button>
+                    <button class="action-btn" onclick="editarCliente(${cliente.id})" title="Editar"><i class="fas fa-edit"><\/i><\/button>
                 </div>
-            </td>
-        </tr>
+            <\/td>
+        <\/tr>
     `).join('');
 }
 
@@ -1633,16 +1632,16 @@ function verHistorialAhorro(id) {
     if (!tbody) return;
 
     if (movimientosAhorro.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
     } else {
         tbody.innerHTML = movimientosAhorro.map(m => `
             <tr>
-                <td>${formatearFecha(m.fecha)}</td>
-                <td>${formatearTipoMovimiento(m.tipo)}</td>
-                <td>${m.concepto || '-'}</td>
-                <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${formatearMoneda(m.monto)}</td>
-                <td>${formatearMoneda(m.saldo || 0)}</td>
-            </tr>
+                <td>${formatearFecha(m.fecha)}<\/td>
+                <td>${formatearTipoMovimiento(m.tipo)}<\/td>
+                <td>${m.concepto || '-'}<\/td>
+                <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${formatearMoneda(m.monto)}<\/td>
+                <td>${formatearMoneda(m.saldo || 0)}<\/td>
+            <\/tr>
         `).join('');
     }
 
@@ -1777,7 +1776,7 @@ function cerrarRefinanciamiento() {
     refinanciamientoLoanId = null;
 }
 
-// ========== PERDONAR INTERESES ==========
+// ========== PERDONAR INTERESES (MEJORADO) ==========
 let perdonInteresLoanId = null;
 
 async function perdonarInteres(loanId) {
@@ -1792,36 +1791,39 @@ async function perdonarInteres(loanId) {
         const interesMora = calcularInteresMora(prestamo);
         const totalActual = capital + interesMora;
 
-        // Crear modal dinámicamente
+        // Crear modal mejorado
         const modalHtml = `
             <div id="perdonInteresModal" class="modal-overlay" style="display: flex;">
-                <div class="modal-content" style="max-width: 500px;">
+                <div class="modal-content" style="max-width: 550px;">
                     <div class="modal-header">
-                        <h3>Perdonar Intereses</h3>
+                        <h3><i class="fas fa-hand-holding-heart"></i> Perdonar Intereses</h3>
                         <button class="modal-close" onclick="cerrarPerdonInteres()">&times;</button>
                     </div>
                     <div class="modal-body">
-                        <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
-                        <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
-                        <p><strong>Capital pendiente:</strong> ${formatearMoneda(capital)}</p>
-                        <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
-                        <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalActual)}</p>
-                        <hr>
+                        <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                            <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
+                            <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
+                            <p><strong>Capital pendiente:</strong> ${formatearMoneda(capital)}</p>
+                            <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
+                            <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalActual)}</p>
+                        </div>
                         <div class="form-group">
                             <label for="montoPerdonar">Monto a perdonar (interés)</label>
-                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" value="${interesMora.toFixed(2)}" min="0" max="${interesMora}">
-                            <small>Ingrese 0 para no perdonar, o un valor menor al interés.</small>
+                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" 
+                                   value="${interesMora.toFixed(2)}" min="0" max="${interesMora}">
+                            <small class="text-muted">Ingrese 0 para no perdonar, o un valor menor o igual al interés acumulado.</small>
                         </div>
                         <div class="form-group">
                             <label for="nuevoTotalPagar">Nuevo total a pagar (capital + interés restante)</label>
-                            <input type="number" id="nuevoTotalPagar" class="form-control" step="0.01" readonly>
+                            <input type="text" id="nuevoTotalPagar" class="form-control" readonly style="background: #e9ecef;">
                         </div>
                         <div class="form-group">
-                            <label for="montoCobrar">Monto a cobrar (opcional, si se va a registrar pago inmediato)</label>
+                            <label for="montoCobrar">Monto a cobrar (opcional)</label>
                             <input type="number" id="montoCobrar" class="form-control" step="0.01" placeholder="Dejar vacío si solo se condona">
+                            <small class="text-muted">Si se registra un cobro, se actualizará el saldo pendiente.</small>
                         </div>
                     </div>
-                    <div class="modal-footer">
+                    <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
                         <button class="btn btn-secondary" onclick="cerrarPerdonInteres()">Cancelar</button>
                         <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})">Aplicar Condonación</button>
                     </div>
@@ -1829,9 +1831,8 @@ async function perdonarInteres(loanId) {
             </div>
         `;
 
-        if (document.getElementById('perdonInteresModal')) {
-            document.getElementById('perdonInteresModal').remove();
-        }
+        const existingModal = document.getElementById('perdonInteresModal');
+        if (existingModal) existingModal.remove();
         document.body.insertAdjacentHTML('beforeend', modalHtml);
 
         const montoPerdonarInput = document.getElementById('montoPerdonar');
@@ -1839,7 +1840,7 @@ async function perdonarInteres(loanId) {
         const actualizarNuevoTotal = () => {
             const perdon = parseFloat(montoPerdonarInput.value) || 0;
             const nuevoTotal = capital + (interesMora - perdon);
-            nuevoTotalInput.value = nuevoTotal.toFixed(2);
+            nuevoTotalInput.value = formatearMoneda(nuevoTotal);
         };
         montoPerdonarInput.addEventListener('input', actualizarNuevoTotal);
         actualizarNuevoTotal();
@@ -1864,6 +1865,15 @@ async function confirmarPerdonInteres(loanId) {
 
         if (isNaN(montoPerdonar) || montoPerdonar < 0) {
             mostrarNotificacion('Monto a perdonar inválido', 'warning');
+            return;
+        }
+
+        const prestamo = appState.prestamos.find(p => p.id == loanId);
+        if (!prestamo) throw new Error('Préstamo no encontrado');
+
+        const interesMora = calcularInteresMora(prestamo);
+        if (montoPerdonar > interesMora) {
+            mostrarNotificacion(`El monto a perdonar no puede superar el interés acumulado (${formatearMoneda(interesMora)})`, 'warning');
             return;
         }
 
@@ -1996,7 +2006,7 @@ function calcularMoraForzada() {
             const hoy = new Date();
             const diferenciaMs = hoy - vencimiento;
             const diasDiferencia = Math.floor(diferenciaMs / (1000 * 60 * 60 * 24));
-            const diasMora = Math.max(0, diasDiferencia - 5);
+            const diasMora = Math.max(0, diasDiferencia - CONFIG_MORA.diasGracia);
             if (diasMora > 0) {
                 let saldo = prestamo.saldoPendiente;
                 let interesAcumulado = 0;
@@ -2198,7 +2208,7 @@ function cargarTablaCampanias() {
     if (counter) counter.textContent = `${campaniasFiltradas.length} campaña${campaniasFiltradas.length !== 1 ? 's' : ''}`;
 
     if (campaniasFiltradas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas</td></tr>';
+        tbody.innerHTML = '<td><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
         return;
     }
 
@@ -2207,30 +2217,30 @@ function cargarTablaCampanias() {
         const claseProgreso = progreso < 30 ? 'bajo' : progreso < 70 ? 'medio' : 'alto';
         return `
         <tr>
-            <td>${c.nombre}</td>
-            <td>${c.descripcion || ''}</td>
-            <td>${formatearMoneda(c.meta_monto)}</td>
-            <td>${formatearMoneda(c.total_aportes)}</td>
+            <td>${c.nombre}<\/td>
+            <td>${c.descripcion || ''}<\/td>
+            <td>${formatearMoneda(c.meta_monto)}<\/td>
+            <td>${formatearMoneda(c.total_aportes)}<\/td>
             <td>
                 <div class="cuotas-progress">
                     <span class="cuotas-text">${progreso}%</span>
                     <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${progreso}%"></div></div>
                 </div>
-            </td>
-            <td>${formatearFecha(c.fecha_inicio)}</td>
-            <td>${c.fecha_fin ? formatearFecha(c.fecha_fin) : 'N/A'}</td>
-            <td><span class="badge badge-${getBadgeType(c.estado)}">${c.estado}</span></td>
+            <\/td>
+            <td>${formatearFecha(c.fecha_inicio)}<\/td>
+            <td>${c.fecha_fin ? formatearFecha(c.fecha_fin) : 'N/A'}<\/td>
+            <td><span class="badge badge-${getBadgeType(c.estado)}">${c.estado}<\/span><\/td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetalleCampania(${c.id})" title="Ver detalles"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn success" onclick="abrirModalAporte(${c.id}, '${c.nombre}')" title="Registrar aporte"><i class="fas fa-donate"></i></button>
-                    <button class="action-btn info" onclick="mostrarCompromisos(${c.id})" title="Gestionar compromisos"><i class="fas fa-tasks"></i></button>
+                    <button class="action-btn" onclick="verDetalleCampania(${c.id})" title="Ver detalles"><i class="fas fa-eye"><\/i><\/button>
+                    <button class="action-btn success" onclick="abrirModalAporte(${c.id}, '${c.nombre}')" title="Registrar aporte"><i class="fas fa-donate"><\/i><\/button>
+                    <button class="action-btn info" onclick="mostrarCompromisos(${c.id})" title="Gestionar compromisos"><i class="fas fa-tasks"><\/i><\/button>
                     ${c.estado === 'activa' ? `
-                    <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
+                    <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"><\/i><\/button>
                     ` : ''}
                 </div>
-            </td>
-        </tr>
+            <\/td>
+        <\/tr>
         `;
     }).join('');
 }
@@ -2251,20 +2261,20 @@ async function mostrarCompromisos(campaniaId) {
 
             if (tbody) {
                 if (compromisosActuales.length === 0) {
-                    tbody.innerHTML = '<td><td colspan="5" class="text-center">No hay compromisos registrados</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay compromisos registrados<\/td><\/tr>';
                 } else {
                     tbody.innerHTML = compromisosActuales.map(c => `
                         <tr>
-                            <td>${c.cliente}</td>
-                            <td>${formatearMoneda(c.monto)}</td>
-                            <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}</span></td>
-                            <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}</td>
+                            <td>${c.cliente}<\/td>
+                            <td>${formatearMoneda(c.monto)}<\/td>
+                            <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}<\/span><\/td>
+                            <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}<\/td>
                             <td>
                                 ${!c.pagado ? `
-                                    <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
+                                    <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"><\/i><\/button>
                                 ` : ''}
-                            </td>
-                        </tr>
+                            <\/td>
+                        <\/tr>
                     `).join('');
                 }
             }
@@ -2419,16 +2429,16 @@ async function verDetalleCampania(id) {
         document.getElementById('detalle-campania-nombre').textContent = campania.nombre;
         const tbody = document.getElementById('aportes-body');
         if (campania.aportes.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay aportes registrados</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay aportes registrados<\/td><\/tr>';
         } else {
             tbody.innerHTML = campania.aportes.map(a => `
                 <tr>
-                    <td>${a.cliente}</td>
-                    <td>${formatearMoneda(a.monto)}</td>
-                    <td>${formatearFecha(a.fecha)}</td>
-                    <td>${a.metodo || '-'}</td>
-                    <td>${a.descripcion || '-'}</td>
-                </tr>
+                    <td>${a.cliente}<\/td>
+                    <td>${formatearMoneda(a.monto)}<\/td>
+                    <td>${formatearFecha(a.fecha)}<\/td>
+                    <td>${a.metodo || '-'}<\/td>
+                    <td>${a.descripcion || '-'}<\/td>
+                <\/tr>
             `).join('');
         }
         document.getElementById('detalle-campania').style.display = 'block';
@@ -2600,4 +2610,4 @@ window.cerrarPerdonInteres = cerrarPerdonInteres;
 window.confirmarPerdonInteres = confirmarPerdonInteres;
 window.actualizarUI = actualizarUI;
 
-logDebug('✅ finanzas.js cargado correctamente (versión mejorada con botón perdonar interés)');
+logDebug('✅ finanzas.js cargado correctamente (versión mejorada con perdonar interés y mora sin gracia)');
