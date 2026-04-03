@@ -1,5 +1,5 @@
 // ========== finanzas.js - VERSIÓN CORREGIDA ==========
-// CORRECCIÓN: Flujo Neto ahora es TOTAL HISTÓRICO (no depende de filtros de fecha)
+// CORRECCIÓN: Flujo Neto calculado desde 1-feb-2026 hasta hoy (fijo)
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -626,9 +626,7 @@ async function actualizarDashboard() {
 }
 
 // ========== FUNCIÓN calcularKPILocales CORREGIDA ==========
-// CORRECCIÓN: El Flujo Neto ahora se calcula sobre TODOS los movimientos históricos (sin filtros de fecha)
-// para que sea un indicador estable. Los demás KPIs (ingresos_mes, ingresos_intereses, etc.) 
-// siguen respetando los filtros de fecha (o el mes actual por defecto).
+// CORRECCIÓN: El Flujo Neto se calcula desde el 1 de febrero de 2026 hasta hoy (fijo)
 function calcularKPILocales(filtros = null) {
     // Valores actuales (sin filtrar)
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
@@ -677,14 +675,12 @@ function calcularKPILocales(filtros = null) {
         const monto = Math.abs(parseFloat(m.monto) || 0);
         const tipo = m.tipo;
 
-        // Acumular por tipo específico para desglose
         if (tipo === 'deposito_ahorro') {
             ingresosAhorros += monto;
         } else if (tipo === 'pago_prestamo') {
             ingresosPrestamos += monto;
         }
 
-        // Clasificación general
         if (tiposIngreso.includes(tipo)) {
             ingresosPeriodo += monto;
             if (tipo === 'interes') {
@@ -693,43 +689,47 @@ function calcularKPILocales(filtros = null) {
         } else if (tiposEgreso.includes(tipo)) {
             egresosPeriodo += monto;
         } else {
-            // Fallback: usar signo del monto original
             const montoOriginal = parseFloat(m.monto) || 0;
             if (montoOriginal > 0) ingresosPeriodo += montoOriginal;
             else egresosPeriodo += Math.abs(montoOriginal);
         }
     });
 
-    // ========== NUEVO CÁLCULO PARA FLUJO NETO TOTAL HISTÓRICO ==========
-    // Se calcula sobre TODOS los movimientos, sin importar los filtros de fecha.
-    let ingresosTotal = 0;
-    let egresosTotal = 0;
+    // ========== CÁLCULO DE FLUJO NETO DESDE 1-FEB-2026 HASTA HOY ==========
+    const fechaInicioFija = '2026-02-01';
+    const hoy = new Date();
+    const fechaFinFija = hoy.toISOString().split('T')[0];
+    
+    let ingresosDesdeFebrero = 0;
+    let egresosDesdeFebrero = 0;
+    
     appState.movimientos.forEach(m => {
+        if (m.fecha < fechaInicioFija) return;
+        if (m.fecha > fechaFinFija) return;
+        
         const monto = Math.abs(parseFloat(m.monto) || 0);
         const tipo = m.tipo;
+        
         if (tiposIngreso.includes(tipo)) {
-            ingresosTotal += monto;
+            ingresosDesdeFebrero += monto;
         } else if (tiposEgreso.includes(tipo)) {
-            egresosTotal += monto;
+            egresosDesdeFebrero += monto;
         } else {
             const montoOriginal = parseFloat(m.monto) || 0;
-            if (montoOriginal > 0) ingresosTotal += montoOriginal;
-            else egresosTotal += Math.abs(montoOriginal);
+            if (montoOriginal > 0) ingresosDesdeFebrero += montoOriginal;
+            else egresosDesdeFebrero += Math.abs(montoOriginal);
         }
     });
-    const flujoNetoTotal = ingresosTotal - egresosTotal;
-    // ================================================================
+    
+    const flujoNetoDesdeFebrero = ingresosDesdeFebrero - egresosDesdeFebrero;
+    // =========================================================================
 
     logDebug('📊 Cálculo KPI:', {
-        fechaInicio,
-        fechaFin,
-        movimientosFiltrados: movimientosFiltrados.length,
+        fechaInicioPeriodo: fechaInicio,
+        fechaFinPeriodo: fechaFin,
+        flujoNetoDesdeFebrero,
         ingresosPeriodo,
-        egresosPeriodo,
-        flujoNetoTotal,  // Ahora es el total histórico
-        ingresosInteresesPeriodo,
-        ingresosAhorros,
-        ingresosPrestamos
+        egresosPeriodo
     });
 
     return {
@@ -738,7 +738,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoTotal,   // <-- FLUJO NETO TOTAL HISTÓRICO (estable)
+        flujo_neto: flujoNetoDesdeFebrero,   // <-- Flujo neto desde 1-feb-2026 hasta hoy
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
