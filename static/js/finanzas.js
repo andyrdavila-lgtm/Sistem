@@ -1,4 +1,5 @@
 // ========== finanzas.js - VERSIÓN CORREGIDA ==========
+// CORRECCIÓN: Flujo Neto ahora es TOTAL HISTÓRICO (no depende de filtros de fecha)
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -624,7 +625,10 @@ async function actualizarDashboard() {
     }
 }
 
-// ========== FUNCIÓN calcularKPILocales con filtros (CORREGIDA) ==========
+// ========== FUNCIÓN calcularKPILocales CORREGIDA ==========
+// CORRECCIÓN: El Flujo Neto ahora se calcula sobre TODOS los movimientos históricos (sin filtros de fecha)
+// para que sea un indicador estable. Los demás KPIs (ingresos_mes, ingresos_intereses, etc.) 
+// siguen respetando los filtros de fecha (o el mes actual por defecto).
 function calcularKPILocales(filtros = null) {
     // Valores actuales (sin filtrar)
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
@@ -639,7 +643,7 @@ function calcularKPILocales(filtros = null) {
     const tiposIngreso = ['pago_prestamo'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
 
-    // Determinar fechas a usar: si no hay filtros de fecha, usar el mes actual
+    // Determinar fechas a usar para los indicadores PERIÓDICOS (ingresos_mes, etc.)
     let fechaInicio = filtros?.fechaInicio;
     let fechaFin = filtros?.fechaFin;
 
@@ -660,7 +664,7 @@ function calcularKPILocales(filtros = null) {
     let ingresosAhorros = 0;
     let ingresosPrestamos = 0;
 
-    // Filtrar movimientos por fechas y otros filtros
+    // Filtrar movimientos por fechas y otros filtros para los indicadores PERIÓDICOS
     const movimientosFiltrados = appState.movimientos.filter(m => {
         if (m.fecha < fechaInicio) return false;
         if (m.fecha > fechaFin) return false;
@@ -696,15 +700,33 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    const flujoNetoPeriodo = ingresosPeriodo - egresosPeriodo;
+    // ========== NUEVO CÁLCULO PARA FLUJO NETO TOTAL HISTÓRICO ==========
+    // Se calcula sobre TODOS los movimientos, sin importar los filtros de fecha.
+    let ingresosTotal = 0;
+    let egresosTotal = 0;
+    appState.movimientos.forEach(m => {
+        const monto = Math.abs(parseFloat(m.monto) || 0);
+        const tipo = m.tipo;
+        if (tiposIngreso.includes(tipo)) {
+            ingresosTotal += monto;
+        } else if (tiposEgreso.includes(tipo)) {
+            egresosTotal += monto;
+        } else {
+            const montoOriginal = parseFloat(m.monto) || 0;
+            if (montoOriginal > 0) ingresosTotal += montoOriginal;
+            else egresosTotal += Math.abs(montoOriginal);
+        }
+    });
+    const flujoNetoTotal = ingresosTotal - egresosTotal;
+    // ================================================================
 
-    logDebug('📊 Cálculo KPI con mes actual:', {
+    logDebug('📊 Cálculo KPI:', {
         fechaInicio,
         fechaFin,
         movimientosFiltrados: movimientosFiltrados.length,
         ingresosPeriodo,
         egresosPeriodo,
-        flujoNetoPeriodo,
+        flujoNetoTotal,  // Ahora es el total histórico
         ingresosInteresesPeriodo,
         ingresosAhorros,
         ingresosPrestamos
@@ -716,7 +738,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoPeriodo,
+        flujo_neto: flujoNetoTotal,   // <-- FLUJO NETO TOTAL HISTÓRICO (estable)
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
