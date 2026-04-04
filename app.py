@@ -9,7 +9,7 @@ from requests import Session
 from lxml import etree
 import xml.etree.ElementTree as ET
 from flask import make_response
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from models.base import validate_and_repair_database
 from datetime import datetime
 from decimal import Decimal
@@ -19,6 +19,7 @@ import uuid
 import datetime
 import requests
 import xml.etree.ElementTree as ET
+from dateutil.relativedelta import relativedelta
 from lxml import etree
 from flask import Flask, render_template, session, g, redirect, url_for, request, jsonify, make_response
 from flask_migrate import Migrate
@@ -913,6 +914,26 @@ class FirmaXadesSRI:
 # =============================================================================
 # CREAR TABLAS DE COMPRAS SI NO EXISTEN - EJECUTAR AL INICIAR LA APLICACIÓN
 # =============================================================================
+
+def sumar_meses_exactos(fecha, meses):
+    """Suma meses exactos a una fecha (respeta fin de mes)"""
+    return fecha + relativedelta(months=meses)
+
+def calcular_interes_ordinario_vencido(capital, tasa_mensual, meses_vencidos):
+    """Interés ordinario de las cuotas vencidas (sin capitalizar)"""
+    return capital * tasa_mensual * meses_vencidos
+
+def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
+    """
+    Interés de mora compuesto diario sobre el capital.
+    tasa_mensual ej: 0.04 (4%)
+    """
+    if dias_mora <= 0 or tasa_mensual == 0:
+        return 0.0
+    # tasa diaria compuesta = (1 + tasa_mensual)^(1/30) - 1
+    tasa_diaria = (1 + tasa_mensual) ** (1/30) - 1
+    return capital * ((1 + tasa_diaria) ** dias_mora - 1)
+
 
 def crear_tablas_compras_automatico():
     """Crear tablas de compras automáticamente al iniciar la aplicación"""
@@ -21744,32 +21765,58 @@ def finanzas_registrar_pago():
 
         amount = Decimal(str(data['amount']))
         today = datetime.utcnow().date()
+        capital = loan.outstanding_balance
+        tasa_mensual = loan.interest_rate / 100.0   # ej: 0.04
 
-        # --- CÁLCULO DE INTERÉS DE MORA (COMPUESTO DIARIO, SIN DÍAS DE GRACIA) ---
-        days_late = 0
-        late_interest = Decimal('0')
+        # --- Calcular días de mora y meses vencidos ---
+        if loan.next_due_date and loan.next_due_date < today:
+            dias_total = (today - loan.next_due_date).days
+            meses_vencidos = dias_total // 30
+            dias_restantes = dias_total % 30
+        else:
+            dias_total = 0
+            meses_vencidos = 0
+            dias_restantes = 0
 
-        if loan.interest_rate > 0 and loan.next_due_date and loan.next_due_date < today:
-            days_late = (today - loan.next_due_date).days   # Sin días de gracia
-            # Tasa mensual (ej. 4% → 0.04)
-            tasa_mensual = Decimal(str(loan.interest_rate)) / 100
-            # Tasa diaria compuesta: (1 + tasa_mensual)^(1/30) - 1
-            tasa_diaria = (1 + tasa_mensual) ** (Decimal('1') / 30) - 1
-            capital = loan.outstanding_balance
-            # Interés compuesto: capital * (1 + tasa_diaria)^dias - capital
-            late_interest = capital * ((1 + tasa_diaria) ** days_late - 1)
+        # --- Interés ordinario vencido (solo meses completos) ---
+        interes_ordinario = Decimal('0')
+        if meses_vencidos > 0 and tasa_mensual > 0:
+            interes_ordinario = Decimal(str(calcular_interes_ordinario_vencido(capital, tasa_mensual, meses_vencidos)))
 
-        # --- Registrar intereses de mora pagados ---
-        interest_paid = min(amount, late_interest)
-        remaining = amount - interest_paid
+        # --- Interés de mora compuesto sobre el capital por los días restantes ---
+        mora = Decimal('0')
+        if dias_restantes > 0 and tasa_mensual > 0:
+            mora = Decimal(str(calcular_mora_compuesta(capital, tasa_mensual, dias_restantes)))
 
-        if interest_paid > 0:
-            transaccion_interes = Transaction(
+        # --- Total adeudado hasta hoy ---
+        total_adeudado = capital + interes_ordinario + mora
+
+        # --- Aplicar el pago recibido ---
+        restante = amount
+
+        # 1. Pagar interés ordinario
+        interes_ordinario_pagado = min(restante, interes_ordinario)
+        restante -= interes_ordinario_pagado
+
+        # 2. Pagar mora
+        mora_pagada = min(restante, mora)
+        restante -= mora_pagada
+
+        # 3. Pagar capital
+        capital_pagado = min(restante, capital)
+        restante -= capital_pagado
+
+        # Actualizar saldo pendiente
+        loan.outstanding_balance -= capital_pagado
+
+        # --- Registrar transacciones ---
+        if interes_ordinario_pagado > 0:
+            trans_interes_ord = Transaction(
                 client_id=client_id,
                 customer_id=loan.customer_id,
                 transaction_type='interes',
-                concept=f"Interés de mora - Préstamo {loan.loan_number}",
-                amount=interest_paid,
+                concept=f"Interés ordinario - Préstamo {loan.loan_number}",
+                amount=interes_ordinario_pagado,
                 balance_after=loan.outstanding_balance,
                 transaction_date=data.get('fecha', today),
                 status='completed',
@@ -21777,28 +21824,55 @@ def finanzas_registrar_pago():
                 related_entity_type='loan',
                 created_by=user_id
             )
-            db.session.add(transaccion_interes)
+            db.session.add(trans_interes_ord)
 
-        # --- Aplicar pago a capital ---
-        principal_payment = min(remaining, loan.outstanding_balance)
-        loan.outstanding_balance -= principal_payment
+        if mora_pagada > 0:
+            trans_mora = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='interes',
+                concept=f"Interés de mora - Préstamo {loan.loan_number}",
+                amount=mora_pagada,
+                balance_after=loan.outstanding_balance,
+                transaction_date=data.get('fecha', today),
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=user_id
+            )
+            db.session.add(trans_mora)
 
-        # --- Actualizar intereses acumulados (si existe el campo) ---
-        if hasattr(loan, 'interes_mora_acumulado') and loan.interes_mora_acumulado:
-            loan.interes_mora_acumulado = max(Decimal('0'), loan.interes_mora_acumulado - interest_paid)
+        if capital_pagado > 0:
+            trans_capital = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='pago_prestamo',
+                concept=f"Pago de capital - Préstamo {loan.loan_number}",
+                amount=capital_pagado,
+                balance_after=loan.outstanding_balance,
+                transaction_date=data.get('fecha', today),
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=user_id
+            )
+            db.session.add(trans_capital)
 
-        # --- Actualizar cuotas pagadas ---
+        # --- Actualizar cuotas pagadas (si corresponde) ---
         if loan.monthly_payment and loan.monthly_payment > 0:
-            cuotas_completas = int(principal_payment // loan.monthly_payment)
+            total_pagado_hoy = float(capital_pagado + interes_ordinario_pagado)
+            cuotas_completas = int(total_pagado_hoy // loan.monthly_payment)
             loan.cuotas_pagadas = (loan.cuotas_pagadas or 0) + cuotas_completas
 
         loan.fecha_ultimo_pago = datetime.utcnow()
 
-        # --- Calcular nueva fecha de vencimiento (sumando un mes exacto) ---
+        # --- Calcular nueva fecha de vencimiento ---
         if loan.outstanding_balance > 0:
-            # Sumar un mes exacto a la fecha actual (fecha_ultimo_pago)
-            new_date = add_month(loan.fecha_ultimo_pago.date())
-            loan.next_due_date = new_date
+            # Avanzar la fecha de vencimiento según las cuotas pagadas (meses exactos)
+            if loan.monthly_payment and capital_pagado >= loan.monthly_payment:
+                cuotas_avanzar = int(capital_pagado // loan.monthly_payment)
+                loan.next_due_date = sumar_meses_exactos(loan.next_due_date, cuotas_avanzar)
+            # Si no se pagó una cuota completa, mantener la misma fecha de vencimiento
         else:
             loan.next_due_date = None
 
@@ -21806,39 +21880,22 @@ def finanzas_registrar_pago():
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.dias_mora = 0
-            loan.interes_mora_acumulado = 0
-        elif days_late > 0 and loan.interest_rate > 0:
+        elif dias_total > 0 and tasa_mensual > 0:
             loan.status = 'En mora'
-            loan.dias_mora = days_late
+            loan.dias_mora = dias_total
         else:
             loan.status = 'Al día'
             loan.dias_mora = 0
 
-        db.session.add(loan)
-
-        # --- Transacción principal de pago (capital) ---
-        movimiento = Transaction(
-            client_id=client_id,
-            customer_id=loan.customer_id,
-            transaction_type='pago_prestamo',
-            concept=f"Pago de préstamo {loan.loan_number} - {data.get('descripcion', '')}",
-            amount=principal_payment,
-            balance_after=loan.outstanding_balance,
-            transaction_date=data.get('fecha', today),
-            status='completed',
-            related_entity_id=loan.id,
-            related_entity_type='loan',
-            created_by=user_id
-        )
-        db.session.add(movimiento)
         db.session.commit()
 
         return jsonify({
             'success': True,
             'message': 'Pago registrado correctamente',
             'new_balance': float(loan.outstanding_balance),
-            'payment_id': movimiento.id,
-            'interest_paid': float(interest_paid)
+            'capital_pagado': float(capital_pagado),
+            'interes_ordinario_pagado': float(interes_ordinario_pagado),
+            'mora_pagada': float(mora_pagada)
         })
 
     except Exception as e:
@@ -21847,6 +21904,7 @@ def finanzas_registrar_pago():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error al registrar pago: {str(e)}'}), 500
+
         
 from flask import request, jsonify
 from flask_login import login_required, current_user
@@ -21887,7 +21945,7 @@ def finanzas_registrar_prestamo():
         payment_frequency = data.get('payment_frequency', 'mensual')
         # Para frecuencia mensual, usamos suma de mes exacto
         if payment_frequency == 'mensual':
-            next_due_date = add_month(disbursement_date)
+            next_due_date = sumar_meses_exactos(disbursement_date, 1)
         else:
             frequency_map = {
                 'diario': 1, 'semanal': 7, 'mensual': 30,
