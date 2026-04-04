@@ -1,9 +1,7 @@
-// ========== finanzas.js - VERSIÓN CORREGIDA (interés compuesto diario, sin días de gracia) ==========
-// CORRECCIONES: 
-// - Tasa diaria compuesta equivalente al 4% mensual
-// - Días de gracia = 0
-// - Próximo vencimiento calculado sumando meses exactos
-// - Modal perdonar interés con estilos sólidos
+// ========== finanzas.js - VERSIÓN CORREGIDA COMPLETA ==========
+// CORRECCIONES: interés de mora compuesto diario, sin días de gracia,
+// próxima fecha de vencimiento con suma de meses exacta,
+// modal perdonar interés con estilos CSS nativos.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -68,7 +66,7 @@ const API_CONFIG = {
 
 // ========== CONFIGURACIÓN FINANCIERA ==========
 const CONFIG_MORA = {
-    diasGracia: 0,                         // Sin días de gracia
+    diasGracia: 0,
     aplicarInteresCompuesto: true,
     calcularMoraAutomatica: true
 };
@@ -255,7 +253,6 @@ function transformarPrestamo(prestamo) {
             estado = 'Al día';
         }
 
-        // Calcular días de mora y interés usando funciones corregidas
         const diasMora = calcularDiasMora(proximoVencimiento);
         const interesMora = calcularInteresMora({
             saldoPendiente: saldoPendiente,
@@ -278,7 +275,7 @@ function transformarPrestamo(prestamo) {
             monthlyPayment: monthlyPayment,
             plazoTotal: plazoTotal,
             cuotasPagadas: parseInt(prestamo.cuotas_pagadas || prestamo.cuotasPagadas || 0),
-            tasaMora: 0, // ya no se usa directamente
+            tasaMora: 0, // ya no se usa directamente, se calcula compuesto
             frecuenciaMora: prestamo.late_fee_frequency || 'diario',
             cargosAdicionales: parseFloat(prestamo.additional_charges || prestamo.cargos_adicionales || 0),
             unidadTiempo: unidadTiempo,
@@ -378,7 +375,7 @@ function calcularProximaFecha(fechaBase, unidadTiempo, incremento = 1) {
         
         if (unidadTiempo === 'mensual') {
             fecha.setMonth(fecha.getMonth() + incremento);
-            // Si el día resultante es inválido (ej. 31 de febrero), ajustar al último día del mes
+            // Ajustar día si es inválido (ej. 31 de febrero -> último día del mes)
             if (fecha.getDate() !== new Date(fechaBase).getDate()) {
                 fecha.setDate(0);
             }
@@ -416,7 +413,7 @@ function calcularInteresMora(prestamo) {
     if (diasMora <= 0 || prestamo.estado === 'Pagado') return prestamo.interesMoraAcumulado || 0;
     
     const capital = prestamo.saldoPendiente;
-    const tasaMensual = prestamo.tasaInteres / 100;  // 0.04 para 4%
+    const tasaMensual = prestamo.tasaInteres / 100;  // ej. 0.04 para 4%
     // Tasa diaria compuesta equivalente: (1 + tasaMensual)^(1/30) - 1
     const tasaDiaria = Math.pow(1 + tasaMensual, 1/30) - 1;
     // Interés compuesto: capital * (1 + tasaDiaria)^diasMora - capital
@@ -1627,7 +1624,7 @@ function verHistorialAhorro(id) {
     if (!tbody) return;
 
     if (movimientosAhorro.length === 0) {
-        tbody.innerHTML = '<td><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
     } else {
         tbody.innerHTML = movimientosAhorro.map(m => `
             <tr>
@@ -1771,7 +1768,7 @@ function cerrarRefinanciamiento() {
     refinanciamientoLoanId = null;
 }
 
-// ========== PERDONAR INTERESES (MEJORADO CON ESTILOS SÓLIDOS) ==========
+// ========== PERDONAR INTERESES (VERSIÓN CON CLASES CSS) ==========
 let perdonInteresLoanId = null;
 
 async function perdonarInteres(loanId) {
@@ -1787,13 +1784,13 @@ async function perdonarInteres(loanId) {
         const totalActual = capital + interesMora;
 
         const modalHtml = `
-            <div id="perdonInteresModal" class="modal-overlay" style="display: flex; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.6); z-index: 10000; align-items: center; justify-content: center;">
-                <div class="modal-content" style="background: white; border-radius: 12px; max-width: 550px; width: 90%; box-shadow: 0 10px 25px rgba(0,0,0,0.2); animation: fadeIn 0.2s ease;">
-                    <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #e0e0e0;">
-                        <h3 style="margin:0;"><i class="fas fa-hand-holding-heart"></i> Perdonar Intereses</h3>
-                        <button class="modal-close" onclick="cerrarPerdonInteres()" style="background: none; border: none; font-size: 24px; cursor: pointer;">&times;</button>
+            <div id="perdonInteresModal" class="modal-overlay active">
+                <div class="modal">
+                    <div class="modal-header">
+                        <h3><i class="fas fa-hand-holding-heart"></i> Perdonar Intereses</h3>
+                        <button class="modal-close" onclick="cerrarPerdonInteres()">&times;</button>
                     </div>
-                    <div class="modal-body" style="padding: 20px;">
+                    <div class="modal-body">
                         <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
                             <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
                             <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
@@ -1801,24 +1798,24 @@ async function perdonarInteres(loanId) {
                             <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
                             <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalActual)}</p>
                         </div>
-                        <div class="form-group" style="margin-bottom: 15px;">
-                            <label for="montoPerdonar" style="display: block; margin-bottom: 5px;">Monto a perdonar (interés)</label>
-                            <input type="number" id="montoPerdonar" class="form-control" step="0.01" value="${interesMora.toFixed(2)}" min="0" max="${interesMora}" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                        <div class="form-group">
+                            <label for="montoPerdonar" class="form-label">Monto a perdonar (interés)</label>
+                            <input type="number" id="montoPerdonar" class="form-input" step="0.01" value="${interesMora.toFixed(2)}" min="0" max="${interesMora}">
                             <small class="text-muted">Ingrese 0 para no perdonar, o un valor menor o igual al interés acumulado.</small>
                         </div>
-                        <div class="form-group" style="margin-bottom: 15px;">
-                            <label for="nuevoTotalPagar" style="display: block; margin-bottom: 5px;">Nuevo total a pagar (capital + interés restante)</label>
-                            <input type="text" id="nuevoTotalPagar" class="form-control" readonly style="width: 100%; padding: 8px; background: #e9ecef; border: 1px solid #ccc; border-radius: 4px;">
+                        <div class="form-group">
+                            <label for="nuevoTotalPagar" class="form-label">Nuevo total a pagar (capital + interés restante)</label>
+                            <input type="text" id="nuevoTotalPagar" class="form-input" readonly style="background: #e9ecef;">
                         </div>
-                        <div class="form-group" style="margin-bottom: 15px;">
-                            <label for="montoCobrar" style="display: block; margin-bottom: 5px;">Monto a cobrar (opcional)</label>
-                            <input type="number" id="montoCobrar" class="form-control" step="0.01" placeholder="Dejar vacío si solo se condona" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;">
+                        <div class="form-group">
+                            <label for="montoCobrar" class="form-label">Monto a cobrar (opcional)</label>
+                            <input type="number" id="montoCobrar" class="form-input" step="0.01" placeholder="Dejar vacío si solo se condona">
                             <small class="text-muted">Si se registra un cobro, se actualizará el saldo pendiente.</small>
                         </div>
                     </div>
-                    <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 15px 20px; border-top: 1px solid #e0e0e0;">
-                        <button class="btn btn-secondary" onclick="cerrarPerdonInteres()" style="background: #6c757d; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Cancelar</button>
-                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})" style="background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">Aplicar Condonación</button>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" onclick="cerrarPerdonInteres()">Cancelar</button>
+                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})">Aplicar Condonación</button>
                     </div>
                 </div>
             </div>
@@ -2180,7 +2177,7 @@ function cargarTablaCampanias() {
     if (counter) counter.textContent = `${campaniasFiltradas.length} campaña${campaniasFiltradas.length !== 1 ? 's' : ''}`;
 
     if (campaniasFiltradas.length === 0) {
-        tbody.innerHTML = '<td><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
         return;
     }
 
