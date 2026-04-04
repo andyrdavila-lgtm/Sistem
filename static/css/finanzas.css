@@ -16,6 +16,7 @@
     --color-warning: #ffc107;
     --color-danger: #dc3545;
     --color-info: #17a2b8;
+    --transition: all 0.3s ease;
 }
 
 /* Reset y estilos base - CORREGIDOS PARA SCROLL */
@@ -52,8 +53,8 @@ body {
     padding: 20px 0;
     position: fixed;
     height: 100vh;
-    overflow-y: auto; /* Solo scroll vertical cuando sea necesario */
-    overflow-x: hidden; /* No scroll horizontal */
+    overflow-y: auto;
+    overflow-x: hidden;
     z-index: 1000;
     display: flex;
     flex-direction: column;
@@ -63,7 +64,7 @@ body {
     padding: 0 20px 20px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     margin-bottom: 20px;
-    flex-shrink: 0; /* No se encoje */
+    flex-shrink: 0;
 }
 
 .sidebar-header h2 {
@@ -74,7 +75,7 @@ body {
 .sidebar-section {
     margin-bottom: 30px;
     padding: 0 20px;
-    flex-shrink: 0; /* No se encoje */
+    flex-shrink: 0;
 }
 
 .sidebar-section h3 {
@@ -107,7 +108,8 @@ body {
     font-size: 0.9rem;
     color: var(--color-primary-light);
 }
-/* AGREGAR en CSS */
+
+/* Badges */
 .badge-danger {
     background-color: #dc3545;
     color: white;
@@ -117,82 +119,8 @@ body {
     background-color: #ffc107;
     color: #212529;
 }
-/* Modal para perdonar interés */
-.modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.6);
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
 
-.modal-content {
-    background: #ffffff;
-    border-radius: 12px;
-    max-width: 550px;
-    width: 90%;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-    animation: fadeIn 0.2s ease;
-}
-
-.modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 15px 20px;
-    border-bottom: 1px solid #e0e0e0;
-}
-
-.modal-header h3 {
-    margin: 0;
-}
-
-.modal-close {
-    background: none;
-    border: none;
-    font-size: 24px;
-    cursor: pointer;
-}
-
-.modal-body {
-    padding: 20px;
-}
-
-.modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 15px 20px;
-    border-top: 1px solid #e0e0e0;
-}
-
-.btn {
-    padding: 8px 16px;
-    border-radius: 4px;
-    border: none;
-    cursor: pointer;
-    font-weight: 500;
-}
-
-.btn-secondary {
-    background-color: #6c757d;
-    color: white;
-}
-
-.btn-success {
-    background-color: #28a745;
-    color: white;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: scale(0.95); }
-    to { opacity: 1; transform: scale(1); }
-}
+/* Detalle de mora */
 .mora-detalle {
     background-color: #fff3cd;
     border: 1px solid #ffc107;
@@ -236,9 +164,9 @@ body {
     margin-left: 300px;
     display: flex;
     flex-direction: column;
-    height: 100vh; /* Altura completa */
-    min-width: 0; /* Permitir que se encoja */
-    overflow: hidden; /* Contener el scroll interno */
+    height: 100vh;
+    min-width: 0;
+    overflow: hidden;
 }
 
 /* Top bar - FIJA EN LA PARTE SUPERIOR */
@@ -249,7 +177,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-shrink: 0; /* No se encoje */
+    flex-shrink: 0;
     z-index: 100;
     position: relative;
 }
@@ -274,26 +202,9 @@ body {
     flex: 1;
     max-width: 400px;
     margin: 0 30px;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
-/* AGREGAR en CSS */
-.table td.text-danger {
-    font-weight: 600;
-    color: #dc3545 !important;
-}
-
-.mora-detalle {
-    background-color: rgba(220, 53, 69, 0.1);
-    border-radius: 3px;
-    padding: 3px 6px;
-    margin-top: 4px;
-    border-left: 3px solid #dc3545;
-}
-
-.mora-detalle small {
-    font-size: 0.75em;
-}
 .search-bar input {
     width: 100%;
     padding: 10px 15px;
@@ -305,21 +216,7 @@ body {
 .dashboard-tabs {
     display: flex;
     gap: 20px;
-    flex-shrink: 0; /* No se encoje */
-}
-/* AGREGAR en el CSS */
-.mora-detalle {
-    font-size: 0.85em;
-    margin-top: 3px;
-}
-
-.mora-detalle .text-danger {
-    color: #dc3545 !important;
-    font-weight: 500;
-}
-
-.mora-detalle i {
-    margin-right: 5px;
+    flex-shrink: 0;
 }
 
 .tab {
@@ -347,7 +244,7 @@ body {
     display: flex;
     align-items: center;
     gap: 15px;
-    flex-shrink: 0; /* No se encoje */
+    flex-shrink: 0;
 }
 
 .notification-bell {
@@ -395,9 +292,9 @@ body {
 /* Contenido del módulo financiero - SCROLL PRINCIPAL */
 .dashboard-content {
     padding: 30px;
-    flex: 1; /* Ocupa todo el espacio disponible */
-    overflow: auto; /* Scroll vertical y horizontal cuando sea necesario */
-    min-height: 0; /* Permitir que se encoja */
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
     position: relative;
 }
 
@@ -425,7 +322,7 @@ body {
     text-align: center;
     border-top: 4px solid var(--color-primary-medium);
     position: relative;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .finance-stat-icon {
@@ -472,7 +369,7 @@ body {
     padding: 20px;
     margin-bottom: 20px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .filters-row {
@@ -485,7 +382,7 @@ body {
 .filter-group {
     display: flex;
     flex-direction: column;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .filter-label {
@@ -502,7 +399,7 @@ body {
     border-radius: 4px;
     font-size: 0.9rem;
     transition: border-color 0.3s;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .filter-input:focus {
@@ -582,7 +479,7 @@ body {
     padding: 12px 15px;
     margin-bottom: 20px;
     display: none;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .filter-indicator.active {
@@ -609,7 +506,7 @@ body {
     border-radius: 8px 8px 0 0;
     overflow: hidden;
     margin-bottom: 0;
-    flex-wrap: wrap; /* Permitir wrap en pantallas pequeñas */
+    flex-wrap: wrap;
 }
 
 .content-tab {
@@ -643,7 +540,7 @@ body {
     border-radius: 0 0 8px 8px;
     padding: 0;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .tab-content.active {
@@ -666,7 +563,7 @@ body {
 /* Forzar el ancho mínimo de las tablas para activar el scroll */
 .table {
     width: 100%;
-    min-width: 1000px; /* Ajusta según el número de columnas */
+    min-width: 1000px;
     border-collapse: collapse;
     table-layout: auto;
 }
@@ -745,7 +642,7 @@ body {
 
 .table-container {
     padding: 20px;
-    min-width: 0; /* Permitir que se encoja */
+    min-width: 0;
 }
 
 .table-header {
@@ -864,378 +761,178 @@ body {
     background-color: #138496;
 }
 
-/* Modal */
+/* ============================== */
+/* MODALES GENERALES Y PERDONAR INTERÉS - CORREGIDO */
+/* ============================== */
+
+/* Overlay del modal */
 .modal-overlay {
     position: fixed;
     top: 0;
     left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 10000;
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
-    display: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: visibility 0.2s, opacity 0.2s;
 }
 
 .modal-overlay.active {
-    display: flex;
+    visibility: visible;
+    opacity: 1;
 }
 
+/* Contenedor del modal */
 .modal {
-    background-color: white;
-    border-radius: 8px;
+    background: #ffffff;
+    border-radius: 12px;
     width: 90%;
-    max-width: 600px;
+    max-width: 550px;
     max-height: 90vh;
-    overflow-y: auto;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    animation: fadeInScale 0.2s ease-out;
 }
 
+@keyframes fadeInScale {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Cabecera del modal */
 .modal-header {
     background-color: var(--color-primary-dark);
     color: white;
-    padding: 20px;
-    border-radius: 8px 8px 0 0;
+    padding: 15px 20px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-shrink: 0;
+    border-bottom: none;
 }
 
 .modal-header h3 {
     margin: 0;
     font-size: 1.3rem;
-    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .modal-close {
     background: none;
     border: none;
     color: white;
-    font-size: 1.5rem;
+    font-size: 1.8rem;
+    line-height: 1;
     cursor: pointer;
-    flex-shrink: 0;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: background 0.2s;
 }
 
+.modal-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Cuerpo del modal - scroll interno */
 .modal-body {
     padding: 20px;
     overflow-y: auto;
-    min-height: 0;
+    flex: 1;
 }
 
-.modal-section {
+/* Grupo de formulario dentro del modal */
+.modal-body .form-group {
     margin-bottom: 20px;
 }
 
-.modal-section h4 {
-    margin-bottom: 15px;
-    color: var(--color-secondary-dark);
-    font-size: 1.1rem;
-}
-
-.modal-card {
-    background-color: var(--color-gray-light);
-    border-radius: 6px;
-    padding: 15px;
-    margin-bottom: 15px;
-}
-
-/* Formularios */
-.form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-    margin-bottom: 15px;
-}
-
-.form-group {
-    margin-bottom: 15px;
-    min-width: 0;
-}
-
-.form-label {
+.modal-body .form-label {
     display: block;
-    margin-bottom: 5px;
-    font-weight: 500;
-    color: var(--color-gray-dark);
-    white-space: nowrap;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: var(--color-secondary-dark);
 }
 
-.form-input, .form-select {
+.modal-body .form-input {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid var(--color-gray-medium);
-    border-radius: 4px;
-    font-size: 0.9rem;
-    transition: border-color 0.3s;
-    min-width: 0;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 1rem;
+    transition: border-color 0.2s;
 }
 
-.form-input:focus, .form-select:focus {
+.modal-body .form-input:focus {
     outline: none;
     border-color: var(--color-primary-medium);
-    box-shadow: 0 0 0 3px rgba(84, 172, 191, 0.1);
+    box-shadow: 0 0 0 2px rgba(84, 172, 191, 0.2);
 }
 
-/* Calculadora y información */
-.calculator-result, .prestamo-info {
-    background-color: var(--color-gray-light);
-    border-radius: 6px;
-    padding: 15px;
-    margin-top: 10px;
+.modal-body .text-muted {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.8rem;
+    color: #6c757d;
 }
 
-.calculator-result div, .prestamo-info div {
-    margin-bottom: 8px;
-}
-
-.calculator-result div:last-child, .prestamo-info div:last-child {
-    margin-bottom: 0;
-}
-
+/* Pie del modal */
 .modal-footer {
-    padding: 20px;
-    border-top: 1px solid var(--color-gray-medium);
+    padding: 15px 20px;
+    border-top: 1px solid #eee;
     display: flex;
     justify-content: flex-end;
     gap: 10px;
-    flex-shrink: 0;
+    background: #fafafa;
 }
 
-.btn {
-    padding: 10px 15px;
-    border: none;
-    border-radius: 4px;
+/* Botones dentro del modal */
+.modal-footer .btn {
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    border-radius: 6px;
+    transition: all 0.2s;
     cursor: pointer;
+    border: none;
     font-weight: 500;
-    transition: background-color 0.3s;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-    flex-shrink: 0;
 }
 
-.btn-primary {
-    background-color: var(--color-primary-medium);
+.modal-footer .btn-secondary {
+    background-color: #6c757d;
     color: white;
 }
 
-.btn-primary:hover {
-    background-color: var(--color-primary-dark);
+.modal-footer .btn-secondary:hover {
+    background-color: #5a6268;
 }
 
-.btn-secondary {
-    background-color: var(--color-gray-dark);
+.modal-footer .btn-success {
+    background-color: #28a745;
     color: white;
 }
 
-.btn-secondary:hover {
-    background-color: var(--color-secondary-dark);
-}
-
-.btn-success {
-    background-color: var(--color-success);
-    color: white;
-}
-
-.btn-success:hover {
+.modal-footer .btn-success:hover {
     background-color: #218838;
 }
 
-/* Scrollbar personalizado para el contenido principal */
-.dashboard-content::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-
-.dashboard-content::-webkit-scrollbar-thumb {
-    background-color: var(--color-primary-medium);
-    border-radius: 4px;
-}
-
-.dashboard-content::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-primary-dark);
-}
-
-.dashboard-content::-webkit-scrollbar-track {
-    background-color: rgba(1, 28, 64, 0.05);
-    border-radius: 4px;
-}
-
-.dashboard-content::-webkit-scrollbar-corner {
-    background: transparent;
-}
-
-/* Scrollbar para Firefox */
-.dashboard-content {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-primary-medium) rgba(1, 28, 64, 0.05);
-}
-
-/* Responsive */
-@media (max-width: 1200px) {
-    .filters-row {
-        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    }
-    
-    .form-row {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 768px) {
-    .dashboard-sidebar {
-        width: 100%;
-        position: relative;
-        height: auto;
-        max-height: 50vh;
-    }
-    
-    .dashboard-main {
-        margin-left: 0;
-        height: auto;
-        min-height: 50vh;
-    }
-    
-    .dashboard-topbar {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 15px;
-        padding: 15px;
-    }
-    
-    .search-bar {
-        max-width: 100%;
-        margin: 0;
-        order: 3;
-        width: 100%;
-    }
-    
-    .dashboard-tabs {
-        width: 100%;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        order: 2;
-    }
-    
-    .finance-stats {
-        grid-template-columns: 1fr;
-    }
-    
-    .filters-row {
-        grid-template-columns: 1fr;
-    }
-    
-    .action-buttons {
-        flex-direction: column;
-    }
-    
-    .content-tabs {
-        flex-wrap: wrap;
-    }
-    
-    .content-tab {
-        flex: 1;
-        min-width: 120px;
-        text-align: center;
-        padding: 12px 15px;
-    }
-    
-    .table-responsive {
-        border-radius: 6px;
-        -webkit-overflow-scrolling: touch;
-    }
-    
-    .table {
-        min-width: 800px; /* Reducido para móviles */
-    }
-    
-    .table-header {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 15px;
-    }
-    
-    .modal {
-        width: 95%;
-        margin: 20px;
-    }
-    
-    .dashboard-content {
-        padding: 15px;
-        overflow: auto;
-    }
-    
-    .topbar-actions {
-        order: 1;
-        width: 100%;
-        justify-content: space-between;
-    }
-}
-
-@media (max-width: 576px) {
-    .dashboard-content {
-        padding: 10px;
-    }
-    
-    .finance-stat-card {
-        padding: 20px;
-    }
-    
-    .filters-container {
-        padding: 15px;
-    }
-    
-    .table-container {
-        padding: 15px;
-    }
-    
-    .modal-body {
-        padding: 15px;
-    }
-    
-    .form-row {
-        gap: 10px;
-    }
-}
-
-/* Utilidades para scroll */
-.scrollable-x {
-    overflow-x: auto;
-    overflow-y: hidden;
-}
-
-.scrollable-y {
-    overflow-x: hidden;
-    overflow-y: auto;
-}
-
-.scrollable-both {
-    overflow: auto;
-}
-
-.no-scroll {
-    overflow: hidden;
-}
-
-/* Mejoras de rendimiento para scroll */
-.dashboard-sidebar,
-.dashboard-content,
-.table-responsive {
-    -webkit-overflow-scrolling: touch;
-    will-change: transform;
-}
-
-/* Prevenir zoom en inputs en iOS */
-@media (max-width: 768px) {
-    input, select, textarea {
-        font-size: 16px;
-    }
-}
-/* Estilos para el modal de cliente */
+/* Modal grande (para cliente) */
 .modal-large {
     max-width: 800px;
 }
@@ -1355,47 +1052,7 @@ body {
     transform: translate(-50%, -50%);
 }
 
-/* Responsive para detalle de cliente */
-@media (max-width: 768px) {
-    .detalle-grid {
-        grid-template-columns: 1fr;
-    }
-    
-    .info-row {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-    
-    .info-row label {
-        min-width: auto;
-        margin-bottom: 5px;
-    }
-    
-    .info-row span {
-        text-align: left;
-    }
-    
-    .modal-large {
-        width: 95%;
-        margin: 10px;
-    }
-}
-
-/* Botones de acción adicionales en tabla de clientes */
-.action-btn-group {
-    display: flex;
-    gap: 5px;
-}
-
-.action-btn.delete {
-    background: #e74c3c;
-    color: white;
-}
-
-.action-btn.delete:hover {
-    background: #c0392b;
-}
-/* Estilos para el progreso de cuotas */
+/* Progreso de cuotas */
 .cuotas-progress {
     display: flex;
     flex-direction: column;
@@ -1430,7 +1087,6 @@ body {
     transition: width 0.3s ease;
 }
 
-/* Colores diferentes según el progreso */
 .progress-fill.bajo {
     background: linear-gradient(90deg, #dc3545, #fd7e14);
 }
@@ -1476,7 +1132,6 @@ body {
     padding: 20px;
 }
 
-/* Sidebar móvil abierto */
 #mobileSidebar.mobile-open {
     left: 0;
 }
@@ -1484,7 +1139,7 @@ body {
 /* Contenido principal con margen para sidebar */
 .dashboard-main {
     flex: 1;
-    margin-left: 300px; /* Espacio para sidebar de escritorio */
+    margin-left: 300px;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
@@ -1629,14 +1284,13 @@ body {
     justify-content: center;
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
     transition: transform 0.2s ease;
-    display: none; /* Oculto por defecto */
+    display: none;
 }
 
 #sidebarToggle:hover {
     transform: scale(1.1);
 }
 
-/* Botón de cierre del sidebar móvil */
 .close-sidebar {
     background: none;
     border: none;
@@ -1649,7 +1303,6 @@ body {
     justify-content: center;
 }
 
-/* Overlay para móviles */
 .sidebar-overlay {
     position: fixed;
     top: 0;
@@ -1661,7 +1314,7 @@ body {
     visibility: hidden;
     transition: opacity 0.3s ease;
     z-index: 999;
-    display: none; /* Oculto por defecto */
+    display: none;
 }
 
 .sidebar-overlay.active {
@@ -1673,57 +1326,204 @@ body {
 /* RESPONSIVE - CORREGIDO */
 /* ============================== */
 
-/* Móviles y tablets */
 @media (max-width: 1024px) {
-    /* Ocultar sidebar de escritorio en móviles */
     .dashboard-sidebar:not(#mobileSidebar) {
         display: none;
     }
-    
-    /* Mostrar botón toggle en móviles */
     #sidebarToggle {
         display: flex;
     }
-    
-    /* Mostrar overlay en móviles */
     .sidebar-overlay {
         display: block;
     }
-    
-    /* Quitar margen del contenido principal en móviles */
     .dashboard-main {
         margin-left: 0;
         width: 100%;
     }
-    
-    /* Ajustar topbar para móviles */
     .dashboard-topbar {
         padding: 15px 20px;
     }
 }
 
-/* Escritorio */
 @media (min-width: 1025px) {
-    /* Ocultar sidebar móvil en escritorio */
     #mobileSidebar {
         display: none;
     }
-    
-    /* Ocultar botón toggle en escritorio */
     #sidebarToggle {
         display: none;
     }
-    
-    /* Ocultar overlay en escritorio */
     .sidebar-overlay {
         display: none;
     }
-    
-    /* Asegurar que el sidebar de escritorio sea visible */
     .dashboard-sidebar:not(#mobileSidebar) {
         display: block;
     }
-
 }
 
+@media (max-width: 1200px) {
+    .filters-row {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    }
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+}
 
+@media (max-width: 768px) {
+    .dashboard-sidebar {
+        width: 100%;
+        position: relative;
+        height: auto;
+        max-height: 50vh;
+    }
+    .dashboard-main {
+        margin-left: 0;
+        height: auto;
+        min-height: 50vh;
+    }
+    .dashboard-topbar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+        padding: 15px;
+    }
+    .search-bar {
+        max-width: 100%;
+        margin: 0;
+        order: 3;
+        width: 100%;
+    }
+    .dashboard-tabs {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        order: 2;
+    }
+    .finance-stats {
+        grid-template-columns: 1fr;
+    }
+    .filters-row {
+        grid-template-columns: 1fr;
+    }
+    .action-buttons {
+        flex-direction: column;
+    }
+    .content-tabs {
+        flex-wrap: wrap;
+    }
+    .content-tab {
+        flex: 1;
+        min-width: 120px;
+        text-align: center;
+        padding: 12px 15px;
+    }
+    .table-responsive {
+        border-radius: 6px;
+        -webkit-overflow-scrolling: touch;
+    }
+    .table {
+        min-width: 800px;
+    }
+    .table-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+    .modal {
+        width: 95%;
+        max-height: 85vh;
+    }
+    .modal-header h3 {
+        font-size: 1.1rem;
+    }
+    .modal-body {
+        padding: 15px;
+    }
+    .modal-footer {
+        padding: 12px 15px;
+        flex-wrap: wrap;
+    }
+    .modal-footer .btn {
+        flex: 1;
+        text-align: center;
+        justify-content: center;
+    }
+    .dashboard-content {
+        padding: 15px;
+        overflow: auto;
+    }
+    .topbar-actions {
+        order: 1;
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 576px) {
+    .dashboard-content {
+        padding: 10px;
+    }
+    .finance-stat-card {
+        padding: 20px;
+    }
+    .filters-container {
+        padding: 15px;
+    }
+    .table-container {
+        padding: 15px;
+    }
+    .modal-body {
+        padding: 15px;
+    }
+    .form-row {
+        gap: 10px;
+    }
+    .detalle-grid {
+        grid-template-columns: 1fr;
+    }
+    .info-row {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .info-row label {
+        min-width: auto;
+        margin-bottom: 5px;
+    }
+    .info-row span {
+        text-align: left;
+    }
+}
+
+/* Utilidades para scroll */
+.scrollable-x {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.scrollable-y {
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.scrollable-both {
+    overflow: auto;
+}
+
+.no-scroll {
+    overflow: hidden;
+}
+
+/* Mejoras de rendimiento para scroll */
+.dashboard-sidebar,
+.dashboard-content,
+.table-responsive {
+    -webkit-overflow-scrolling: touch;
+    will-change: transform;
+}
+
+/* Prevenir zoom en inputs en iOS */
+@media (max-width: 768px) {
+    input, select, textarea {
+        font-size: 16px;
+    }
+}
