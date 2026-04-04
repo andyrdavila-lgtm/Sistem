@@ -21750,15 +21750,14 @@ def finanzas_registrar_pago():
         late_interest = Decimal('0')
 
         if loan.interest_rate > 0 and loan.next_due_date and loan.next_due_date < today:
-            days_late = (today - loan.next_due_date).days   # SIN días de gracia
-            if loan.tasa_mora and loan.tasa_mora > 0:
-                late_fee_rate = Decimal(str(loan.tasa_mora))
-                # Interés compuesto diario (igual que frontend)
-                saldo = loan.outstanding_balance
-                for _ in range(days_late):
-                    interes_dia = saldo * late_fee_rate
-                    late_interest += interes_dia
-                    saldo += interes_dia   # capitalización diaria
+            days_late = (today - loan.next_due_date).days   # Sin días de gracia
+            # Tasa mensual (ej. 4% → 0.04)
+            tasa_mensual = Decimal(str(loan.interest_rate)) / 100
+            # Tasa diaria compuesta: (1 + tasa_mensual)^(1/30) - 1
+            tasa_diaria = (1 + tasa_mensual) ** (Decimal('1') / 30) - 1
+            capital = loan.outstanding_balance
+            # Interés compuesto: capital * (1 + tasa_diaria)^dias - capital
+            late_interest = capital * ((1 + tasa_diaria) ** days_late - 1)
 
         # --- Registrar intereses de mora pagados ---
         interest_paid = min(amount, late_interest)
@@ -21795,20 +21794,11 @@ def finanzas_registrar_pago():
 
         loan.fecha_ultimo_pago = datetime.utcnow()
 
-        # --- Calcular nueva fecha de vencimiento ---
+        # --- Calcular nueva fecha de vencimiento (sumando un mes exacto) ---
         if loan.outstanding_balance > 0:
-            frequency = loan.unidad_tiempo if hasattr(loan, 'unidad_tiempo') and loan.unidad_tiempo else 'mensual'
-            delta_map = {
-                'diario': timedelta(days=1),
-                'semanal': timedelta(weeks=1),
-                'mensual': timedelta(days=30),
-                'bimestral': timedelta(days=60),
-                'trimestral': timedelta(days=90),
-                'semestral': timedelta(days=180),
-                'anual': timedelta(days=365)
-            }
-            delta = delta_map.get(frequency, timedelta(days=30))
-            loan.next_due_date = loan.fecha_ultimo_pago.date() + delta
+            # Sumar un mes exacto a la fecha actual (fecha_ultimo_pago)
+            new_date = add_month(loan.fecha_ultimo_pago.date())
+            loan.next_due_date = new_date
         else:
             loan.next_due_date = None
 
@@ -21857,7 +21847,7 @@ def finanzas_registrar_pago():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error al registrar pago: {str(e)}'}), 500
-
+        
 from flask import request, jsonify
 from flask_login import login_required, current_user
 from datetime import datetime, timedelta
@@ -21869,7 +21859,7 @@ def finanzas_registrar_prestamo():
     try:
         data = request.get_json()
         data.pop('loan_number', None)
-        
+
         print("📤 Datos recibidos para préstamo:", data)
 
         client_id = current_user.client_id
@@ -21881,13 +21871,11 @@ def finanzas_registrar_prestamo():
                 return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
 
         customer = FinanceCustomer.query.filter_by(
-            id=data['customer_id'],
-            client_id=client_id
+            id=data['customer_id'], client_id=client_id
         ).first()
         if not customer:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
 
-        # Generar número de préstamo único
         loan_count = Loan.query.filter_by(client_id=client_id).count()
         loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
 
@@ -21897,16 +21885,20 @@ def finanzas_registrar_prestamo():
             disbursement_date = datetime.utcnow().date()
 
         payment_frequency = data.get('payment_frequency', 'mensual')
-        frequency_map = {
-            'diario': 1, 'semanal': 7, 'mensual': 30,
-            'bimestral': 60, 'trimestral': 90,
-            'semestral': 180, 'anual': 365
-        }
-        days_to_add = frequency_map.get(payment_frequency, 30)
-        next_due_date = disbursement_date + timedelta(days=days_to_add)
+        # Para frecuencia mensual, usamos suma de mes exacto
+        if payment_frequency == 'mensual':
+            next_due_date = add_month(disbursement_date)
+        else:
+            frequency_map = {
+                'diario': 1, 'semanal': 7, 'mensual': 30,
+                'bimestral': 60, 'trimestral': 90,
+                'semestral': 180, 'anual': 365
+            }
+            days_to_add = frequency_map.get(payment_frequency, 30)
+            next_due_date = disbursement_date + timedelta(days=days_to_add)
 
         original_amount = float(data['original_amount'])
-        interest_rate = float(data['interest_rate'])   # porcentaje mensual
+        interest_rate = float(data['interest_rate'])
         term_months = int(data['term_months'])
 
         if interest_rate > 0:
@@ -21918,7 +21910,7 @@ def finanzas_registrar_prestamo():
         total_amount = monthly_payment * term_months
         total_interest = total_amount - original_amount
 
-        # Tasa de mora diaria: 0.04/30 = 0.001333...
+        # Tasa de mora (se guarda pero no se usará para cálculo, se usará la tasa derivada del interés)
         tasa_mora = float(data.get('late_fee_rate', 0.04/30))
         frecuencia_mora = data.get('late_fee_frequency', 'diario')
         cargos_adicionales = float(data.get('additional_charges', 0))
