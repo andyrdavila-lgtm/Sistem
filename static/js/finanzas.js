@@ -5,6 +5,7 @@
 // - Próximo vencimiento sumando meses exactos
 // - Días de gracia = 0
 // - Modal perdonar interés con clases CSS
+// - CORRECCIÓN MODALES: openModal y closeModal ahora usan clase .active
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -283,7 +284,7 @@ function transformarPrestamo(prestamo) {
             monthlyPayment: monthlyPayment,
             plazoTotal: plazoTotal,
             cuotasPagadas: parseInt(prestamo.cuotas_pagadas || prestamo.cuotasPagadas || 0),
-            tasaMora: 0, // ya no se usa directamente
+            tasaMora: 0,
             frecuenciaMora: prestamo.late_fee_frequency || 'diario',
             cargosAdicionales: parseFloat(prestamo.additional_charges || prestamo.cargos_adicionales || 0),
             unidadTiempo: unidadTiempo,
@@ -385,7 +386,6 @@ function calcularProximaFecha(fechaBase, unidadTiempo, incremento = 1) {
         
         if (unidadTiempo === 'mensual') {
             fecha.setMonth(fecha.getMonth() + incremento);
-            // Ajustar día si es inválido (ej. 31 de febrero -> último día del mes)
             if (fecha.getDate() !== new Date(fechaBase).getDate()) {
                 fecha.setDate(0);
             }
@@ -424,7 +424,6 @@ function calcularInteresOrdinarioVencido(prestamo) {
     
     const capital = prestamo.saldoPendiente;
     const tasaMensual = prestamo.tasaInteres / 100;
-    // Interés ordinario por cada mes completo vencido
     const mesesVencidos = Math.floor(diasMora / 30);
     if (mesesVencidos === 0) return 0;
     return capital * tasaMensual * mesesVencidos;
@@ -437,9 +436,7 @@ function calcularInteresMora(prestamo) {
     
     const capital = prestamo.saldoPendiente;
     const tasaMensual = prestamo.tasaInteres / 100;
-    // Tasa diaria compuesta equivalente
     const tasaDiaria = Math.pow(1 + tasaMensual, 1/30) - 1;
-    // Interés de mora solo sobre los días que exceden los meses completos (si los hay)
     const diasRestantes = diasMora % 30;
     if (diasRestantes === 0) return 0;
     const interes = capital * (Math.pow(1 + tasaDiaria, diasRestantes) - 1);
@@ -1318,16 +1315,23 @@ function formatearTipoMovimiento(tipo) {
     return tipos[tipo] || tipo;
 }
 
-// ========== MODALES ==========
+// ========== MODALES CORREGIDOS ==========
 async function openModal(tipo) {
     try {
         const modal = document.getElementById(`${tipo}Modal`);
         if (modal) {
-            modal.style.display = 'flex';
+            // Activar modal mediante clase CSS
+            modal.classList.add('active');
+            // Bloquear scroll del body mientras el modal está abierto
+            document.body.style.overflow = 'hidden';
+
+            // Cargar datos específicos según el tipo de modal
             switch (tipo) {
                 case 'prestamo':
                     const tasaMoraInput = document.getElementById('prestamo-tasa-mora');
-                    if (tasaMoraInput && (!tasaMoraInput.value || tasaMoraInput.value === '0.1')) tasaMoraInput.value = '0.1333';
+                    if (tasaMoraInput && (!tasaMoraInput.value || tasaMoraInput.value === '0.1')) {
+                        tasaMoraInput.value = '0.1333';
+                    }
                     calcularCuota();
                     await cargarSelectCliente('prestamo-cliente');
                     break;
@@ -1351,8 +1355,14 @@ async function openModal(tipo) {
                 case 'historialAhorro':
                     break;
             }
+
+            // Si existe un campo fecha dentro del modal y está vacío, asignar hoy
             const fechaInput = modal.querySelector('input[type="date"]');
-            if (fechaInput && !fechaInput.value) fechaInput.value = new Date().toISOString().split('T')[0];
+            if (fechaInput && !fechaInput.value) {
+                fechaInput.value = new Date().toISOString().split('T')[0];
+            }
+        } else {
+            console.error(`Modal con id "${tipo}Modal" no encontrado`);
         }
     } catch (error) {
         logDebug(`❌ Error abriendo modal ${tipo}:`, error);
@@ -1363,7 +1373,11 @@ async function openModal(tipo) {
 function closeModal(tipo) {
     const modal = document.getElementById(`${tipo}Modal`);
     if (modal) {
-        modal.style.display = 'none';
+        // Desactivar modal
+        modal.classList.remove('active');
+        // Restaurar scroll del body
+        document.body.style.overflow = '';
+        // Resetear el formulario si existe
         const form = document.getElementById(`${tipo}Form`);
         if (form) form.reset();
     }
@@ -1654,7 +1668,7 @@ function verHistorialAhorro(id) {
     if (!tbody) return;
 
     if (movimientosAhorro.length === 0) {
-        tbody.innerHTML = '<td><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No hay movimientos para esta cuenta<\/td><\/tr>';
     } else {
         tbody.innerHTML = movimientosAhorro.map(m => `
             <tr>
@@ -2557,10 +2571,11 @@ function configurarEventListeners() {
 
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
-            const modalesAbiertos = document.querySelectorAll('.modal-overlay[style*="display: flex"]');
+            const modalesAbiertos = document.querySelectorAll('.modal-overlay.active');
             if (modalesAbiertos.length > 0) {
                 const modal = modalesAbiertos[0];
-                const tipo = modal.id.replace('Modal', '');
+                const id = modal.id;
+                const tipo = id.replace('Modal', '');
                 closeModal(tipo);
             }
         }
