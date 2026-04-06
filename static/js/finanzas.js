@@ -8,6 +8,7 @@
 // - CORRECCIÓN MODALES: openModal y closeModal ahora usan clase .active
 // - CORRECCIÓN SIGNOS: Desembolsos y retiros se muestran con signo negativo en movimientos
 // - CORRECCIÓN FECHAS: formateo directo de YYYY-MM-DD a DD/MM/YYYY sin zona horaria
+// - CORRECCIÓN TABLA PRÉSTAMOS: se usa explícitamente disbursement_date para la columna Fecha Desembolso
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -233,6 +234,7 @@ const ApiService = {
 // ========== TRANSFORMACIÓN DE DATOS ==========
 function transformarPrestamo(prestamo) {
     try {
+        // Normalizar fechas
         if (prestamo.disbursement_date) prestamo.disbursement_date = normalizarFecha(prestamo.disbursement_date);
         if (prestamo.fechaDesembolso) prestamo.fechaDesembolso = normalizarFecha(prestamo.fechaDesembolso);
         if (prestamo.next_due_date) prestamo.next_due_date = normalizarFecha(prestamo.next_due_date);
@@ -291,6 +293,7 @@ function transformarPrestamo(prestamo) {
             id: prestamo.id || 0,
             prestamo: prestamo.loan_number || prestamo.prestamo || `P-${prestamo.id}`,
             cliente: prestamo.cliente || prestamo.customer_name || 'Cliente no especificado',
+            disbursement_date: prestamo.disbursement_date, // campo original
             fechaDesembolso: prestamo.disbursement_date || prestamo.fechaDesembolso,
             proximoVencimiento: proximoVencimiento,
             fechaUltimoPago: prestamo.last_payment_date || prestamo.fecha_ultimo_pago,
@@ -319,6 +322,7 @@ function transformarPrestamo(prestamo) {
             id: prestamo.id || 0,
             prestamo: prestamo.loan_number || `P-${prestamo.id}`,
             cliente: 'Error al cargar',
+            disbursement_date: prestamo.disbursement_date || '2025-01-01',
             fechaDesembolso: prestamo.disbursement_date || '2025-01-01',
             proximoVencimiento: prestamo.next_due_date || '2025-02-01',
             montoOriginal: 500,
@@ -839,7 +843,7 @@ function cargarTablaMovimientos() {
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
     if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
     if (movimientos.length === 0) {
-        tbody.innerHTML = '<td><td colspan="8" class="text-center">No hay movimientos<\/td><\/tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos<\/td><\/tr>';
         return;
     }
     // Tipos que deben mostrarse como egreso (negativo)
@@ -987,7 +991,7 @@ function cargarTablaPrestamos() {
         <tr>
             <td>${prestamo.prestamo || 'N/A'}<\/td>
             <td>${prestamo.cliente || 'N/A'}<\/td>
-            <td>${formatearFecha(prestamo.fechaDesembolso)}<\/td>
+            <td>${formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso)}<\/td>
             <td>${formatearMoneda(prestamo.montoOriginal)}<\/td>
             <td>
                 <strong>${formatearMoneda(totalPagar)}<\/strong>
@@ -1583,7 +1587,7 @@ function verDetallePrestamo(id) {
     const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
     const interesMora = calcularInteresMora(prestamo);
     const multa = calcularMultaMora(prestamo);
-    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n📈 Interés Ordinario Vencido: ${formatearMoneda(interesOrdinario)}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}`;
+    const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n📈 Interés Ordinario Vencido: ${formatearMoneda(interesOrdinario)}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}`;
     alert(mensaje);
 }
 
@@ -2090,7 +2094,7 @@ function verDatosReales() {
         console.log(`${i + 1}. ${p.prestamo}:`);
         console.log(`   Cliente: ${p.cliente}`);
         console.log(`   Saldo: ${p.saldoPendiente}`);
-        console.log(`   Fecha Desembolso: ${p.fechaDesembolso}`);
+        console.log(`   Fecha Desembolso: ${p.disbursement_date || p.fechaDesembolso}`);
         console.log(`   Próximo Vencimiento: ${p.proximoVencimiento}`);
         console.log(`   Estado: ${p.estado}`);
         console.log(`   Plazo: ${p.plazoTotal} ${p.unidadTiempo}`);
@@ -2258,7 +2262,7 @@ function cargarTablaCampanias() {
     if (counter) counter.textContent = `${campaniasFiltradas.length} campaña${campaniasFiltradas.length !== 1 ? 's' : ''}`;
 
     if (campaniasFiltradas.length === 0) {
-        tbody.innerHTML = '<td><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
         return;
     }
 
