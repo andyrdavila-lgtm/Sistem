@@ -6,6 +6,8 @@
 // - Días de gracia = 0
 // - Modal perdonar interés con clases CSS
 // - CORRECCIÓN MODALES: openModal y closeModal ahora usan clase .active
+// - CORRECCIÓN SIGNOS: Desembolsos y retiros se muestran con signo negativo en movimientos
+// - CORRECCIÓN FECHAS: formateo directo de YYYY-MM-DD a DD/MM/YYYY sin zona horaria
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -106,10 +108,18 @@ function parseNumber(valor) {
     return parseFloat(valor);
 }
 
+// Función CORREGIDA: maneja fechas YYYY-MM-DD sin conversión de zona horaria
 function formatearFecha(fechaString) {
     if (!fechaString) return 'N/A';
     try {
+        // Si viene en formato YYYY-MM-DD, convertir directamente a DD/MM/YYYY
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaString)) {
+            const [year, month, day] = fechaString.split('-');
+            return `${day}/${month}/${year}`;
+        }
+        // Para otros formatos (ej. ISO con hora), usar Date
         const fecha = new Date(fechaString);
+        if (isNaN(fecha.getTime())) return fechaString;
         return fecha.toLocaleDateString('es-ES', {
             day: '2-digit',
             month: '2-digit',
@@ -132,7 +142,13 @@ function formatearMoneda(monto) {
 function formatearFechaCorta(fechaString) {
     if (!fechaString) return 'N/A';
     try {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaString)) {
+            const [year, month, day] = fechaString.split('-');
+            const fecha = new Date(year, month-1, day);
+            return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+        }
         const fecha = new Date(fechaString);
+        if (isNaN(fecha.getTime())) return fechaString;
         return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
     } catch {
         return fechaString;
@@ -823,21 +839,36 @@ function cargarTablaMovimientos() {
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
     if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
     if (movimientos.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos<\/td><\/tr>';
+        tbody.innerHTML = '<td><td colspan="8" class="text-center">No hay movimientos<\/td><\/tr>';
         return;
     }
-    tbody.innerHTML = movimientos.map(mov => `
+    // Tipos que deben mostrarse como egreso (negativo)
+    const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
+    tbody.innerHTML = movimientos.map(mov => {
+        const esEgreso = tiposEgreso.includes(mov.tipo);
+        let montoMostrar = Math.abs(parseFloat(mov.monto) || 0);
+        let signo = '+';
+        if (esEgreso) {
+            signo = '-';
+        } else {
+            // Si el monto original es negativo (por ejemplo ajustes), mantener el signo
+            const montoOriginal = parseFloat(mov.monto) || 0;
+            if (montoOriginal < 0) signo = '-';
+        }
+        const montoFormateado = formatearMoneda(montoMostrar);
+        return `
         <tr>
             <td>${formatearFecha(mov.fecha)}<\/td>
             <td>${mov.cliente || 'N/A'}<\/td>
             <td><span class="badge badge-${getBadgeType(mov.tipo)}">${formatearTipoMovimiento(mov.tipo)}<\/span><\/td>
             <td>${mov.concepto || 'Sin descripción'}<\/td>
-            <td class="${mov.monto >= 0 ? 'positive' : 'negative'}">${mov.monto >= 0 ? '+' : ''}${formatearMoneda(mov.monto)}<\/td>
+            <td class="${signo === '-' ? 'negative' : 'positive'}">${signo}${montoFormateado}<\/td>
             <td>${formatearMoneda(Math.abs(mov.saldo || 0))}<\/td>
             <td><span class="badge badge-${getBadgeType(mov.estado)}">${mov.estado}<\/span><\/td>
             <td><button class="action-btn" onclick="verDetalleMovimiento(${mov.id})" title="Ver detalle"><i class="fas fa-eye"><\/i><\/button><\/td>
         <\/tr>
-    `).join('');
+        `;
+    }).join('');
 }
 
 function cargarTablaAhorros() {
@@ -2227,7 +2258,7 @@ function cargarTablaCampanias() {
     if (counter) counter.textContent = `${campaniasFiltradas.length} campaña${campaniasFiltradas.length !== 1 ? 's' : ''}`;
 
     if (campaniasFiltradas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
+        tbody.innerHTML = '<td><td colspan="9" class="text-center">No hay campañas<\/td><\/tr>';
         return;
     }
 
@@ -2630,4 +2661,4 @@ window.cerrarPerdonInteres = cerrarPerdonInteres;
 window.confirmarPerdonInteres = confirmarPerdonInteres;
 window.actualizarUI = actualizarUI;
 
-logDebug('✅ finanzas.js cargado correctamente (versión final con interés compuesto y modal mejorado)');
+logDebug('✅ finanzas.js cargado correctamente (versión final con interés compuesto, modal mejorado, signos corregidos y fechas sin zona horaria)');
