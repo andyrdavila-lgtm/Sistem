@@ -21860,7 +21860,8 @@ def finanzas_registrar_pago():
 
         # --- Actualizar cuotas pagadas (si corresponde) ---
         if loan.monthly_payment and loan.monthly_payment > 0:
-            total_pagado_hoy = float(capital_pagado + interes_ordinario_pagado)
+            # Convertir ambos a Decimal para la división
+            total_pagado_hoy = Decimal(str(float(capital_pagado + interes_ordinario_pagado)))
             cuotas_completas = int(total_pagado_hoy // loan.monthly_payment)
             loan.cuotas_pagadas = (loan.cuotas_pagadas or 0) + cuotas_completas
 
@@ -21904,7 +21905,6 @@ def finanzas_registrar_pago():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error al registrar pago: {str(e)}'}), 500
-
         
 from flask import request, jsonify
 from flask_login import login_required, current_user
