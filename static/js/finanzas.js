@@ -7,7 +7,7 @@
 // - Modal perdonar interés con clases CSS
 // - CORRECCIÓN MODALES: openModal y closeModal ahora usan clase .active
 // - CORRECCIÓN SIGNOS: Desembolsos y retiros se muestran con signo negativo en movimientos
-// - CORRECCIÓN FECHAS: formateo directo de YYYY-MM-DD a DD/MM/YYYY sin zona horaria
+// - CORRECCIÓN FECHAS: formateo directo de YYYY-MM-DD a DD/MM/YYYY sin zona horaria (incluso si viene con hora)
 // - CORRECCIÓN TABLA PRÉSTAMOS: se usa explícitamente disbursement_date para la columna Fecha Desembolso
 
 // ========== CONFIGURACIÓN GLOBAL ==========
@@ -109,16 +109,25 @@ function parseNumber(valor) {
     return parseFloat(valor);
 }
 
-// Función CORREGIDA: maneja fechas YYYY-MM-DD sin conversión de zona horaria
+// Función CORREGIDA: extrae la parte YYYY-MM-DD y la formatea sin conversión de zona horaria
 function formatearFecha(fechaString) {
     if (!fechaString) return 'N/A';
     try {
-        // Si viene en formato YYYY-MM-DD, convertir directamente a DD/MM/YYYY
-        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaString)) {
-            const [year, month, day] = fechaString.split('-');
+        // Si la cadena contiene 'T', extraer solo la parte YYYY-MM-DD
+        let fechaStr = fechaString;
+        if (fechaString.includes('T')) {
+            fechaStr = fechaString.split('T')[0];
+        }
+        // Si ya está en formato YYYY-MM-DD, convertir a DD/MM/YYYY directamente
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) {
+            const [year, month, day] = fechaStr.split('-');
             return `${day}/${month}/${year}`;
         }
-        // Para otros formatos (ej. ISO con hora), usar Date
+        // Para otros formatos (ej. DD/MM/YYYY), devolver tal cual
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(fechaStr)) {
+            return fechaStr;
+        }
+        // Fallback: intentar con Date (solo por si acaso)
         const fecha = new Date(fechaString);
         if (isNaN(fecha.getTime())) return fechaString;
         return fecha.toLocaleDateString('es-ES', {
@@ -143,8 +152,10 @@ function formatearMoneda(monto) {
 function formatearFechaCorta(fechaString) {
     if (!fechaString) return 'N/A';
     try {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaString)) {
-            const [year, month, day] = fechaString.split('-');
+        let fechaStr = fechaString;
+        if (fechaString.includes('T')) fechaStr = fechaString.split('T')[0];
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) {
+            const [year, month, day] = fechaStr.split('-');
             const fecha = new Date(year, month-1, day);
             return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
         }
