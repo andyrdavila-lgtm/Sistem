@@ -1856,7 +1856,7 @@ async function perdonarInteres(loanId) {
             <div id="perdonInteresModal" class="modal-overlay active">
                 <div class="modal">
                     <div class="modal-header">
-                        <h3><i class="fas fa-hand-holding-heart"></i> Condonar deuda (capital + intereses)</h3>
+                        <h3><i class="fas fa-hand-holding-heart"></i> Perdonar deuda (interés y/o capital)</h3>
                         <button class="modal-close" onclick="cerrarPerdonInteres()">&times;</button>
                     </div>
                     <div class="modal-body">
@@ -1865,27 +1865,24 @@ async function perdonarInteres(loanId) {
                             <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
                             <p><strong>Capital pendiente:</strong> ${formatearMoneda(capital)}</p>
                             <p><strong>Interés ordinario vencido:</strong> ${formatearMoneda(interesOrdinario)}</p>
-                            <p><strong>Interés de mora:</strong> ${formatearMoneda(interesMora)}</p>
-                            <p><strong>Total intereses:</strong> ${formatearMoneda(totalIntereses)}</p>
-                            <p><strong>Total adeudado (capital + intereses):</strong> ${formatearMoneda(totalDeuda)}</p>
+                            <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
+                            <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalDeuda)}</p>
                         </div>
                         <div class="form-group">
-                            <label for="montoPerdonar" class="form-label">Monto a condonar</label>
-                            <input type="number" id="montoPerdonar" class="form-input" step="0.01" value="0" min="0" max="${totalDeuda.toFixed(2)}">
-                            <small class="text-muted">Puede condonar cualquier monto hasta el total adeudado (capital + intereses).</small>
+                            <label for="montoPerdonar" class="form-label">Monto a perdonar (puede incluir capital)</label>
+                            <input type="number" id="montoPerdonar" class="form-input" step="0.01" 
+                                   value="${totalDeuda.toFixed(2)}" 
+                                   min="0" max="${totalDeuda.toFixed(2)}">
+                            <small class="text-muted">Ingrese cualquier valor hasta ${formatearMoneda(totalDeuda)}. Se aplicará primero a intereses, luego a capital.</small>
                         </div>
                         <div class="form-group">
-                            <label for="nuevoTotalPagar" class="form-label">Nuevo total a pagar después de condonación</label>
+                            <label for="nuevoTotalPagar" class="form-label">Nuevo total a pagar después de la condonación</label>
                             <input type="text" id="nuevoTotalPagar" class="form-input" readonly style="background: #e9ecef;">
                         </div>
                         <div class="form-group">
                             <label for="montoCobrar" class="form-label">Monto a cobrar (opcional)</label>
                             <input type="number" id="montoCobrar" class="form-input" step="0.01" placeholder="Dejar vacío si solo se condona">
-                            <small class="text-muted">Si se registra un cobro, se reducirá adicionalmente el saldo.</small>
-                        </div>
-                        <div class="button-group" style="display: flex; gap: 10px; margin-top: 15px;">
-                            <button type="button" class="btn btn-secondary" onclick="document.getElementById('montoPerdonar').value = '${totalIntereses.toFixed(2)}'; actualizarNuevoTotalPerdon();">Perdonar solo intereses</button>
-                            <button type="button" class="btn btn-warning" onclick="document.getElementById('montoPerdonar').value = '${totalDeuda.toFixed(2)}'; actualizarNuevoTotalPerdon();">Perdonar todo (capital + intereses)</button>
+                            <small class="text-muted">Si se registra un cobro, se actualizará el saldo pendiente.</small>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -1909,9 +1906,6 @@ async function perdonarInteres(loanId) {
         };
         montoPerdonarInput.addEventListener('input', actualizarNuevoTotal);
         actualizarNuevoTotal();
-
-        // Exponer la función auxiliar para los botones rápidos
-        window.actualizarNuevoTotalPerdon = actualizarNuevoTotal;
 
         perdonInteresLoanId = loanId;
     } catch (error) {
