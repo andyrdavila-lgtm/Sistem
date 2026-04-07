@@ -26330,14 +26330,9 @@ def update_product_stock(product_id):
 @app.route('/api/finanzas/prestamos/perdonar-interes', methods=['POST'])
 @login_required
 def perdonar_interes():
-    """Perdonar total o parcialmente los intereses de mora (y ordinarios) de un préstamo"""
+    """Perdonar cualquier monto (capital y/o intereses) de un préstamo"""
     from decimal import Decimal, ROUND_HALF_UP
     from datetime import date
-
-    def formatear_moneda(valor):
-        if isinstance(valor, Decimal):
-            valor = float(valor)
-        return f"${valor:,.2f}"
 
     try:
         data = request.get_json()
@@ -26355,7 +26350,8 @@ def perdonar_interes():
         if not loan:
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
-        # --- Calcular el interés total adeudado hasta hoy (ordinario + mora) ---
+        # Calcular el total adeudado actual (capital + intereses hasta hoy)
+        # Reutilizamos la misma lógica que en pagos para obtener el total exacto
         today = date.today()
         days_late = 0
         interes_ordinario = Decimal('0')
@@ -26363,40 +26359,38 @@ def perdonar_interes():
 
         if loan.next_due_date and loan.next_due_date < today and loan.interest_rate > 0:
             days_late = (today - loan.next_due_date).days
-            tasa_mensual = loan.interest_rate / Decimal('100')  # ej: 0.04
-
-            # Interés ordinario por meses completos vencidos
+            tasa_mensual = loan.interest_rate / Decimal('100')
             meses_vencidos = days_late // 30
+            dias_restantes = days_late % 30
+
             if meses_vencidos > 0:
                 interes_ordinario = loan.outstanding_balance * tasa_mensual * Decimal(meses_vencidos)
                 interes_ordinario = interes_ordinario.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-            # Interés de mora compuesto por los días restantes (<30)
-            dias_restantes = days_late % 30
-            if dias_restantes > 0:
-                tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
-                factor = Decimal(str((1 + float(tasa_diaria)) ** dias_restantes))
-                interes_mora = loan.outstanding_balance * (factor - Decimal('1'))
+            if dias_restantes > 0 and tasa_mensual > 0:
+                tasa_mensual_float = float(tasa_mensual)
+                tasa_diaria_float = (1 + tasa_mensual_float) ** (1/30) - 1
+                factor_float = (1 + tasa_diaria_float) ** dias_restantes
+                interes_mora = loan.outstanding_balance * (Decimal(str(factor_float)) - Decimal('1'))
                 interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-        total_intereses = interes_ordinario + interes_mora
+        total_adeudado = loan.outstanding_balance + interes_ordinario + interes_mora
 
-        # No se puede perdonar más de lo que se debe
-        if monto_perdonar > total_intereses:
-            monto_perdonar = total_intereses
+        # Limitar el monto a perdonar al total adeudado
+        if monto_perdonar > total_adeudado:
+            monto_perdonar = total_adeudado
 
-        # --- Aplicar la condonación: se reduce el saldo pendiente ---
-        # (porque los intereses forman parte de la deuda total)
+        # Reducir el saldo pendiente (esto reduce tanto capital como intereses pendientes)
         loan.outstanding_balance -= monto_perdonar
         if loan.outstanding_balance < 0:
             loan.outstanding_balance = Decimal('0')
 
-        # Registrar transacción de condonación (monto negativo)
+        # Registrar transacción de condonación
         transaccion = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
             transaction_type='perdon_interes',
-            concept=f'Condonación de intereses - Préstamo {loan.loan_number}',
+            concept=f'Condonación de {formatear_moneda(monto_perdonar)} - Préstamo {loan.loan_number}',
             amount=-monto_perdonar,
             balance_after=loan.outstanding_balance,
             transaction_date=today,
@@ -26407,16 +26401,15 @@ def perdonar_interes():
         )
         db.session.add(transaccion)
 
-        # --- Si además se cobra un monto (pago voluntario) ---
+        # Si además se cobra un monto, registrar el pago
         if monto_cobrar and monto_cobrar > 0:
             if monto_cobrar > loan.outstanding_balance:
                 monto_cobrar = loan.outstanding_balance
-
             pago = Transaction(
                 client_id=client_id,
                 customer_id=loan.customer_id,
                 transaction_type='pago_prestamo',
-                concept=f'Pago con condonación - {loan.loan_number}',
+                concept=f'Pago asociado a condonación - {loan.loan_number}',
                 amount=monto_cobrar,
                 balance_after=loan.outstanding_balance - monto_cobrar,
                 transaction_date=today,
@@ -26430,12 +26423,7 @@ def perdonar_interes():
             if loan.outstanding_balance < 0:
                 loan.outstanding_balance = Decimal('0')
 
-            # Actualizar cuotas pagadas si existe cuota fija
-            if loan.monthly_payment and loan.monthly_payment > 0:
-                total_pagado_capital = loan.original_amount - loan.outstanding_balance
-                loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
-
-        # --- Actualizar estado del préstamo ---
+        # Actualizar estado del préstamo
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.dias_mora = 0
@@ -26447,15 +26435,11 @@ def perdonar_interes():
             loan.status = 'Al día'
             loan.dias_mora = 0
 
-        # Si existe un campo de intereses acumulados, ponerlo a cero (ya se perdonaron)
-        if hasattr(loan, 'interes_mora_acumulado'):
-            loan.interes_mora_acumulado = Decimal('0')
-
         db.session.commit()
 
         return jsonify({
             'success': True,
-            'message': f'Se condonó {formatear_moneda(monto_perdonar)} de intereses. Nuevo saldo: {formatear_moneda(loan.outstanding_balance)}',
+            'message': f'Se condonó {formatear_moneda(monto_perdonar)}. Nuevo saldo: {formatear_moneda(loan.outstanding_balance)}',
             'nuevo_saldo': float(loan.outstanding_balance)
         })
 
@@ -26465,7 +26449,7 @@ def perdonar_interes():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 500
-
+        
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
 def sincronizar_cuentas_por_pagar():
