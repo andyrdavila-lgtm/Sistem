@@ -915,10 +915,6 @@ class FirmaXadesSRI:
 # CREAR TABLAS DE COMPRAS SI NO EXISTEN - EJECUTAR AL INICIAR LA APLICACIÓN
 # =============================================================================
 
-def sumar_meses_exactos(fecha, meses):
-    """Suma meses exactos a una fecha (respeta fin de mes)"""
-    return fecha + relativedelta(months=meses)
-
 def calcular_interes_ordinario_vencido(capital, tasa_mensual, meses_vencidos):
     """Interés ordinario de las cuotas vencidas (sin capitalizar)"""
     return capital * tasa_mensual * meses_vencidos
@@ -933,6 +929,41 @@ def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
     # tasa diaria compuesta = (1 + tasa_mensual)^(1/30) - 1
     tasa_diaria = (1 + tasa_mensual) ** (1/30) - 1
     return capital * ((1 + tasa_diaria) ** dias_mora - 1)
+
+def calcular_total_adeudado(loan, fecha_referencia=None):
+    """
+    Calcula el total a pagar para un préstamo en una fecha dada.
+    Lógica:
+    - Al vencimiento: capital + interés ordinario del período completo (desde desembolso hasta vencimiento)
+    - Si hay mora: se suma interés de mora sobre el monto al vencimiento.
+    """
+    if fecha_referencia is None:
+        fecha_referencia = date.today()
+
+    capital = loan.outstanding_balance
+    if capital <= 0:
+        return Decimal('0')
+
+    # Si no hay fecha de vencimiento o ya está pagado, solo el capital
+    if not loan.next_due_date or loan.status == 'Pagado':
+        return capital
+
+    tasa_mensual = loan.interest_rate / Decimal('100')  # ej. 0.04
+    # Interés ordinario del período (asumimos período de 30 días para préstamos mensuales)
+    interes_ordinario_periodo = capital * tasa_mensual
+    monto_vencimiento = capital + interes_ordinario_periodo
+
+    # Calcular días de mora
+    if fecha_referencia <= loan.next_due_date:
+        return monto_vencimiento
+
+    dias_mora = (fecha_referencia - loan.next_due_date).days
+    # Tasa diaria efectiva a partir de la tasa mensual
+    tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
+    interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
+    interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    return monto_vencimiento + interes_mora
     
 def calcular_mora_compuesta_decimal(capital, tasa_mensual, dias_mora):
     from decimal import Decimal, ROUND_HALF_UP
@@ -21753,93 +21784,152 @@ def finanzas_depositar_ahorro():
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
 @login_required
 def finanzas_registrar_pago():
-    from decimal import Decimal, ROUND_HALF_UP
-    from datetime import datetime, date
-
+    """
+    Registra un pago de préstamo aplicando la lógica correcta:
+    - Primero se cubren intereses ordinarios, mora y multas (si existen)
+    - Luego se reduce el capital pendiente
+    - Se actualizan cuotas pagadas y fecha de próximo vencimiento
+    """
     try:
         data = request.get_json()
-        print("📤 Datos recibidos para pago:", data)
+        if not data:
+            return jsonify({'success': False, 'message': 'Datos no proporcionados'}), 400
 
+        loan_id = data.get('loan_id')
+        monto_pagado = Decimal(str(data.get('amount', 0)))
+        fecha_pago_str = data.get('fecha')
+        metodo = data.get('metodo', 'efectivo')
+        descripcion = data.get('descripcion', '')
+
+        # Validaciones básicas
+        if not loan_id:
+            return jsonify({'success': False, 'message': 'ID de préstamo requerido'}), 400
+        if monto_pagado <= 0:
+            return jsonify({'success': False, 'message': 'El monto debe ser mayor a cero'}), 400
+
+        # Obtener el préstamo
         client_id = current_user.client_id
-        user_id = current_user.id
-
-        required_fields = ['loan_id', 'amount']
-        for field in required_fields:
-            if field not in data or not data[field]:
-                return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
-
-        loan = Loan.query.filter_by(id=data['loan_id'], client_id=client_id).first()
+        loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
         if not loan:
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
-        if loan.status == 'Pagado' and loan.outstanding_balance > 0:
+        # Convertir fecha de pago
+        try:
+            fecha_pago = datetime.strptime(fecha_pago_str, '%Y-%m-%d').date() if fecha_pago_str else date.today()
+        except:
+            fecha_pago = date.today()
+
+        # Calcular total adeudado hasta la fecha del pago
+        total_adeudado = calcular_total_adeudado(loan, fecha_pago)
+        if monto_pagado > total_adeudado:
+            return jsonify({
+                'success': False,
+                'message': f'El monto pagado ({monto_pagado:,.2f}) excede el total adeudado ({total_adeudado:,.2f})'
+            }), 400
+
+        # Obtener el cliente relacionado
+        customer = FinanceCustomer.query.get(loan.customer_id)
+        if not customer:
+            return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
+
+        # --- Lógica de aplicación del pago ---
+        # 1. Calcular componentes de la deuda al momento del pago
+        capital_actual = Decimal(str(loan.outstanding_balance))
+        tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
+        interes_ordinario_periodo = capital_actual * tasa_mensual
+        monto_vencimiento = capital_actual + interes_ordinario_periodo
+
+        # Determinar intereses y mora según fecha
+        if fecha_pago <= loan.next_due_date:
+            # Pago puntual o anticipado: solo se debe el monto al vencimiento
+            intereses_cobrados = interes_ordinario_periodo
+            mora_cobrada = Decimal('0')
+            multa_cobrada = Decimal('0')
+            monto_a_capital = monto_pagado - intereses_cobrados
+            if monto_a_capital < 0:
+                monto_a_capital = Decimal('0')
+        else:
+            # Pago con mora: calcular intereses de mora sobre monto_vencimiento
+            dias_mora = (fecha_pago - loan.next_due_date).days
+            tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
+            interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
+            interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+            # Aquí podrías sumar multa por mora prolongada si aplica
+            multa = Decimal('0')
+            # if dias_mora >= 60 and loan.disbursement_date >= date(2026,1,1):
+            #     multa = Decimal('10.00')
+
+            intereses_cobrados = interes_ordinario_periodo + interes_mora
+            mora_cobrada = interes_mora
+            multa_cobrada = multa
+
+            monto_a_capital = monto_pagado - intereses_cobrados - multa_cobrada
+            if monto_a_capital < 0:
+                monto_a_capital = Decimal('0')
+
+        # Actualizar saldo pendiente (solo capital)
+        nuevo_saldo = capital_actual - monto_a_capital
+        if nuevo_saldo < 0:
+            nuevo_saldo = Decimal('0')
+        loan.outstanding_balance = nuevo_saldo
+
+        # Actualizar cuotas pagadas si se usa cuota fija
+        if loan.monthly_payment and loan.monthly_payment > 0:
+            total_pagado_capital = loan.original_amount - nuevo_saldo
+            loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
+
+        # Actualizar estado y próxima fecha de vencimiento
+        if nuevo_saldo <= 0:
+            loan.status = 'Pagado'
+            loan.next_due_date = None
+            loan.dias_mora = 0
+        else:
+            # Si aún debe, recalcular próxima fecha de vencimiento (siguiente cuota)
+            frecuencia = loan.unidad_tiempo or 'mensual'
+            if frecuencia == 'mensual':
+                loan.next_due_date = sumar_meses_exactos(fecha_pago, 1)
+            else:
+                # Para otras frecuencias, suma días equivalentes
+                freq_map = {'diario': 1, 'semanal': 7, 'mensual': 30,
+                            'bimestral': 60, 'trimestral': 90,
+                            'semestral': 180, 'anual': 365}
+                dias = freq_map.get(frecuencia, 30)
+                loan.next_due_date = fecha_pago + timedelta(days=dias)
+
+            # Actualizar días de mora (0 porque se acaba de pagar)
+            loan.dias_mora = 0
             loan.status = 'Al día'
 
-        amount = Decimal(str(data['amount']))
-        today = datetime.utcnow().date()
-        capital = loan.outstanding_balance
-        # CORRECCIÓN: dividir usando Decimal('100')
-        tasa_mensual = loan.interest_rate / Decimal('100')
+        # Registrar transacción de pago
+        transaction = Transaction(
+            client_id=client_id,
+            customer_id=loan.customer_id,
+            transaction_type='pago_prestamo',
+            concept=f'Pago de préstamo {loan.loan_number} - {descripcion}' if descripcion else f'Pago de préstamo {loan.loan_number}',
+            amount=monto_pagado,
+            balance_after=loan.outstanding_balance,
+            transaction_date=fecha_pago,
+            status='completed',
+            related_entity_id=loan.id,
+            related_entity_type='loan',
+            created_by=current_user.id
+        )
+        db.session.add(transaction)
 
-        # --- Calcular días de mora y meses vencidos ---
-        if loan.next_due_date and loan.next_due_date < today:
-            dias_total = (today - loan.next_due_date).days
-            meses_vencidos = dias_total // 30
-            dias_restantes = dias_total % 30
-        else:
-            dias_total = 0
-            meses_vencidos = 0
-            dias_restantes = 0
-
-        # --- Interés ordinario vencido (solo meses completos) ---
-        interes_ordinario = Decimal('0')
-        if meses_vencidos > 0 and tasa_mensual > 0:
-            interes_ordinario = capital * tasa_mensual * Decimal(meses_vencidos)
-            interes_ordinario = interes_ordinario.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-        # --- Interés de mora compuesto sobre el capital por los días restantes ---
-        mora = Decimal('0')
-        if dias_restantes > 0 and tasa_mensual > 0:
-            # Convertir a float para la potencia, luego volver a Decimal
-            tasa_mensual_float = float(tasa_mensual)
-            tasa_diaria_float = (1 + tasa_mensual_float) ** (1/30) - 1
-            factor_float = (1 + tasa_diaria_float) ** dias_restantes
-            mora = capital * (Decimal(str(factor_float)) - Decimal('1'))
-            mora = mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-        # --- Total adeudado hasta hoy ---
-        total_adeudado = capital + interes_ordinario + mora
-
-        # --- Aplicar el pago recibido ---
-        restante = amount
-
-        # 1. Pagar interés ordinario
-        interes_ordinario_pagado = min(restante, interes_ordinario)
-        restante -= interes_ordinario_pagado
-
-        # 2. Pagar mora
-        mora_pagada = min(restante, mora)
-        restante -= mora_pagada
-
-        # 3. Pagar capital
-        capital_pagado = min(restante, capital)
-        restante -= capital_pagado
-
-        # Actualizar saldo pendiente
-        loan.outstanding_balance -= capital_pagado
-
-        # --- Registrar transacciones (igual que antes) ---
-        # ... (código de transacciones sin cambios) ...
+        # (Opcional) Registrar también una transacción de "pago de intereses" si quieres desglosar
+        # Pero no es necesario para el correcto funcionamiento
 
         db.session.commit()
 
+        # Respuesta exitosa
         return jsonify({
             'success': True,
-            'message': 'Pago registrado correctamente',
-            'new_balance': float(loan.outstanding_balance),
-            'capital_pagado': float(capital_pagado),
-            'interes_ordinario_pagado': float(interes_ordinario_pagado),
-            'mora_pagada': float(mora_pagada)
+            'message': f'Pago registrado correctamente. Nuevo saldo: ${loan.outstanding_balance:,.2f}',
+            'nuevo_saldo': float(loan.outstanding_balance),
+            'intereses_cobrados': float(intereses_cobrados),
+            'mora_cobrada': float(mora_cobrada),
+            'multa_cobrada': float(multa_cobrada)
         })
 
     except Exception as e:
@@ -21847,7 +21937,21 @@ def finanzas_registrar_pago():
         print(f"❌ Error registrando pago: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'success': False, 'message': f'Error al registrar pago: {str(e)}'}), 500
+        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
+
+# ========== FUNCIÓN AUXILIAR PARA SUMAR MESES EXACTOS ==========
+def sumar_meses_exactos(fecha, meses):
+    """Suma meses a una fecha manejando correctamente fin de mes."""
+    from datetime import timedelta
+    dia = fecha.day
+    mes = fecha.month + meses
+    año = fecha.year + (mes - 1) // 12
+    mes = (mes - 1) % 12 + 1
+    # Ajustar día si excede los días del mes destino
+    ultimo_dia = (date(año, mes + 1, 1) - timedelta(days=1)).day if mes < 12 else 31
+    nuevo_dia = min(dia, ultimo_dia)
+    return date(año, mes, nuevo_dia)
         
 from flask import request, jsonify
 from flask_login import login_required, current_user
@@ -26330,15 +26434,14 @@ def update_product_stock(product_id):
 @app.route('/api/finanzas/prestamos/perdonar-interes', methods=['POST'])
 @login_required
 def perdonar_interes():
-    """Perdonar total o parcialmente la deuda (intereses y/o capital) de un préstamo"""
+    """
+    Perdona total o parcialmente la deuda (intereses y/o capital) de un préstamo.
+    Sigue la lógica:
+      - Primero se calcula el total adeudado con la nueva fórmula.
+      - El monto perdonar se aplica primero a intereses (ordinario + mora), luego a capital.
+      - Opcionalmente se puede cobrar un monto adicional.
+    """
     from decimal import Decimal, ROUND_HALF_UP
-    from datetime import date
-
-    # Función auxiliar para formatear moneda (definida ANTES de usarla)
-    def fmt(valor):
-        if isinstance(valor, Decimal):
-            valor = float(valor)
-        return f"${valor:,.2f}"
 
     try:
         data = request.get_json()
@@ -26357,58 +26460,55 @@ def perdonar_interes():
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
         today = date.today()
-        capital = loan.outstanding_balance
 
-        # --- Calcular intereses adeudados hasta hoy (ordinario + mora) ---
-        interes_ordinario = Decimal('0')
-        interes_mora = Decimal('0')
-        days_late = 0
+        # 1. Calcular el total adeudado según la nueva lógica
+        total_deuda = calcular_total_adeudado(loan, today)
 
-        if loan.next_due_date and loan.next_due_date < today and loan.interest_rate > 0:
-            days_late = (today - loan.next_due_date).days
-            tasa_mensual = loan.interest_rate / Decimal('100')  # ej: 0.04
-
-            meses_vencidos = days_late // 30
-            if meses_vencidos > 0:
-                interes_ordinario = capital * tasa_mensual * Decimal(meses_vencidos)
-                interes_ordinario = interes_ordinario.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-            dias_restantes = days_late % 30
-            if dias_restantes > 0:
-                tasa_mensual_float = float(tasa_mensual)
-                tasa_diaria_float = (1 + tasa_mensual_float) ** (1/30) - 1
-                factor_float = (1 + tasa_diaria_float) ** dias_restantes
-                interes_mora = capital * (Decimal(str(factor_float)) - Decimal('1'))
-                interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-        total_intereses = interes_ordinario + interes_mora
-        total_deuda = capital + total_intereses
-
-        # No se puede perdonar más de lo que se debe
+        # 2. Validar monto a perdonar
         if monto_perdonar > total_deuda:
             monto_perdonar = total_deuda
+        if monto_perdonar < 0:
+            return jsonify({'success': False, 'message': 'Monto a perdonar inválido'}), 400
 
-        # --- Aplicar la condonación: primero a intereses, luego a capital ---
+        # 3. Desglosar los componentes de la deuda para aplicar correctamente la condonación
+        # Necesitamos saber cuánto es capital y cuánto son intereses (ordinario + mora) en el total_deuda.
+        # Para ello, calculamos el capital actual y el monto al vencimiento (sin mora)
+        capital = Decimal(str(loan.outstanding_balance))
+        tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
+        interes_ordinario_periodo = capital * tasa_mensual
+        monto_vencimiento = capital + interes_ordinario_periodo
+
+        # Si la fecha actual es posterior al vencimiento, calcular intereses de mora
+        if loan.next_due_date and today > loan.next_due_date:
+            dias_mora = (today - loan.next_due_date).days
+            tasa_mensual_float = float(tasa_mensual)
+            tasa_diaria = Decimal(str((1 + tasa_mensual_float) ** (1/30) - 1))
+            interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
+            interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        else:
+            interes_mora = Decimal('0')
+
+        total_intereses = interes_ordinario_periodo + interes_mora
+
+        # 4. Aplicar condonación: primero a intereses, luego a capital
         monto_restante = monto_perdonar
         intereses_perdonados = Decimal('0')
         capital_perdonado = Decimal('0')
 
-        # 1. Perdonar intereses
         if monto_restante > 0 and total_intereses > 0:
             intereses_perdonados = min(monto_restante, total_intereses)
             monto_restante -= intereses_perdonados
 
-        # 2. Perdonar capital (si sobra)
         if monto_restante > 0 and capital > 0:
             capital_perdonado = min(monto_restante, capital)
             monto_restante -= capital_perdonado
 
-        # Actualizar saldo pendiente (se reduce el capital perdonado)
+        # Actualizar el saldo pendiente (solo capital)
         loan.outstanding_balance -= capital_perdonado
         if loan.outstanding_balance < 0:
             loan.outstanding_balance = Decimal('0')
 
-        # --- Registrar transacción de condonación (monto negativo total) ---
+        # Registrar la transacción de condonación (monto negativo)
         transaccion = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
@@ -26424,7 +26524,7 @@ def perdonar_interes():
         )
         db.session.add(transaccion)
 
-        # --- Si además se cobra un monto (pago voluntario) ---
+        # 5. Si además se cobra un monto (pago voluntario)
         if monto_cobrar and monto_cobrar > 0:
             if monto_cobrar > loan.outstanding_balance:
                 monto_cobrar = loan.outstanding_balance
@@ -26447,36 +26547,39 @@ def perdonar_interes():
             if loan.outstanding_balance < 0:
                 loan.outstanding_balance = Decimal('0')
 
-            # Actualizar cuotas pagadas si existe cuota fija
+            # Actualizar cuotas pagadas (si aplica cuota fija)
             if loan.monthly_payment and loan.monthly_payment > 0:
                 total_pagado_capital = loan.original_amount - loan.outstanding_balance
                 loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
 
-        # --- Actualizar estado del préstamo ---
+        # 6. Actualizar estado del préstamo
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.dias_mora = 0
             loan.next_due_date = None
-        elif days_late > 0:
-            loan.status = 'En mora'
-            loan.dias_mora = days_late
         else:
-            loan.status = 'Al día'
-            loan.dias_mora = 0
+            # Recalcular días de mora según la nueva fecha de vencimiento (siguiente cuota)
+            if loan.next_due_date and today > loan.next_due_date:
+                dias_mora = (today - loan.next_due_date).days
+                loan.status = 'En mora'
+                loan.dias_mora = dias_mora
+            else:
+                loan.status = 'Al día'
+                loan.dias_mora = 0
 
-        # Limpiar acumuladores de intereses si existen
+        # Limpiar campos de mora acumulada si existen
         if hasattr(loan, 'interes_mora_acumulado'):
             loan.interes_mora_acumulado = Decimal('0')
 
         db.session.commit()
 
-        # Construir mensaje descriptivo
+        # 7. Mensaje de respuesta
         partes = []
         if intereses_perdonados > 0:
-            partes.append(f"{fmt(intereses_perdonados)} de intereses")
+            partes.append(f"${intereses_perdonados:,.2f} de intereses")
         if capital_perdonado > 0:
-            partes.append(f"{fmt(capital_perdonado)} de capital")
-        mensaje = f"Se condonaron {' y '.join(partes)}. Nuevo saldo: {fmt(loan.outstanding_balance)}"
+            partes.append(f"${capital_perdonado:,.2f} de capital")
+        mensaje = f"Se condonaron {' y '.join(partes)}. Nuevo saldo: ${loan.outstanding_balance:,.2f}"
 
         return jsonify({
             'success': True,
