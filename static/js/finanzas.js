@@ -1,6 +1,6 @@
-// ========== finanzas.js - VERSIÓN FINAL CON PERDÓN TOTAL (capital + intereses) ==========
-// Permite perdonar cualquier monto hasta el total adeudado.
-// Requiere backend que reste el monto_perdonar del outstanding_balance.
+// ========== finanzas.js - VERSIÓN CORREGIDA (LÓGICA DE INTERESES Y MORA REAL) ==========
+// Al vencimiento: se debe capital + interés ordinario completo del período.
+// Mora: se calcula sobre ese total, con capitalización diaria, por los días excedidos.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -273,13 +273,14 @@ function transformarPrestamo(prestamo) {
         }
 
         const diasMora = calcularDiasMora(proximoVencimiento);
-        const interesOrdinarioVencido = calcularInteresOrdinarioVencido({
+        // Estos campos se mantienen solo para información visual (no afectan el total)
+        const interesOrdinarioVencido = calcularInteresOrdinarioVencidoLegacy({
             saldoPendiente: saldoPendiente,
             tasaInteres: tasaInteres,
             proximoVencimiento: proximoVencimiento,
             estado: estado
         });
-        const interesMora = calcularInteresMora({
+        const interesMora = calcularInteresMoraLegacy({
             saldoPendiente: saldoPendiente,
             tasaInteres: tasaInteres,
             proximoVencimiento: proximoVencimiento,
@@ -394,7 +395,7 @@ function transformarAhorro(ahorro) {
     }
 }
 
-// ========== CÁLCULOS FINANCIEROS ==========
+// ========== CÁLCULOS FINANCIEROS (CORREGIDOS) ==========
 function calcularProximaFecha(fechaBase, unidadTiempo, incremento = 1) {
     if (!fechaBase) return new Date().toISOString().split('T')[0];
     try {
@@ -434,11 +435,34 @@ function calcularDiasMora(fechaVencimiento) {
     }
 }
 
-function calcularInteresOrdinarioVencido(prestamo) {
+// Nueva función principal: calcula el total a pagar según la lógica real.
+function calcularTotalPagar(prestamo) {
+    const capital = prestamo.saldoPendiente || 0;
+    if (capital <= 0 || prestamo.estado === 'Pagado') return 0;
+
+    const tasaMensual = (prestamo.tasaInteres || 0) / 100;
+    const plazoMeses = prestamo.plazoTotal || 1;  // asumimos que el plazo está en meses
+    const fechaVencimiento = prestamo.proximoVencimiento;
+    if (!fechaVencimiento) return capital;
+
+    // Interés ordinario del período completo (simple, sin amortizar)
+    const interesOrdinarioPeriodo = capital * tasaMensual * plazoMeses;
+    const montoVencimiento = capital + interesOrdinarioPeriodo;
+
+    const diasMora = calcularDiasMora(fechaVencimiento);
+    if (diasMora <= 0) return montoVencimiento;
+
+    // Interés de mora sobre montoVencimiento, con capitalización diaria
+    const tasaDiaria = Math.pow(1 + tasaMensual, 1 / 30) - 1;
+    const interesMora = montoVencimiento * (Math.pow(1 + tasaDiaria, diasMora) - 1);
+    return montoVencimiento + interesMora;
+}
+
+// Funciones legacy para mostrar desglose (NO se usan para el total a pagar)
+function calcularInteresOrdinarioVencidoLegacy(prestamo) {
     if (prestamo.tasaInteres == 0) return 0;
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     if (diasMora <= 0 || prestamo.estado === 'Pagado') return 0;
-    
     const capital = prestamo.saldoPendiente;
     const tasaMensual = prestamo.tasaInteres / 100;
     const mesesVencidos = Math.floor(diasMora / 30);
@@ -446,11 +470,10 @@ function calcularInteresOrdinarioVencido(prestamo) {
     return capital * tasaMensual * mesesVencidos;
 }
 
-function calcularInteresMora(prestamo) {
+function calcularInteresMoraLegacy(prestamo) {
     if (prestamo.tasaInteres == 0) return 0;
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     if (diasMora <= 0 || prestamo.estado === 'Pagado') return 0;
-    
     const capital = prestamo.saldoPendiente;
     const tasaMensual = prestamo.tasaInteres / 100;
     const tasaDiaria = Math.pow(1 + tasaMensual, 1/30) - 1;
@@ -470,14 +493,6 @@ function calcularMultaMora(prestamo) {
     return 0;
 }
 
-function calcularTotalPagar(prestamo) {
-    const capital = prestamo.saldoPendiente || 0;
-    const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-    const mora = calcularInteresMora(prestamo);
-    const multa = calcularMultaMora(prestamo);
-    return capital + interesOrdinario + mora + multa;
-}
-
 function actualizarEstadoPorMora(prestamo) {
     const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
     let actualizado = false;
@@ -485,13 +500,12 @@ function actualizarEstadoPorMora(prestamo) {
     if (diasMora > 0 && prestamo.estado !== 'En mora' && prestamo.saldoPendiente > 0) {
         prestamo.estado = 'En mora';
         prestamo.diasMora = diasMora;
-        prestamo.interesMoraAcumulado = calcularInteresMora(prestamo);
+        // No actualizamos interés mora legacy porque ya no se usa para total
         actualizado = true;
-        logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días, Mora: ${formatearMoneda(prestamo.interesMoraAcumulado)}`);
+        logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días`);
     } else if (diasMora <= 0 && prestamo.estado === 'En mora') {
         prestamo.estado = 'Al día';
         prestamo.diasMora = 0;
-        prestamo.interesMoraAcumulado = 0;
         actualizado = true;
         logDebug(`✅ Préstamo ${prestamo.prestamo} regularizado`);
     }
@@ -961,12 +975,14 @@ function cargarTablaPrestamos() {
     }
 
     tbody.innerHTML = prestamosFiltrados.map(prestamo => {
+        const totalPagar = calcularTotalPagar(prestamo);
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
-        const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-        const interesMora = calcularInteresMora(prestamo);
-        const multa = calcularMultaMora(prestamo);
-        const totalPagar = prestamo.saldoPendiente + interesOrdinario + interesMora + multa;
         const tieneMora = diasMora > 0 && prestamo.estado !== 'Pagado';
+
+        // Desglose informativo (no se usa para el total)
+        const interesOrdinario = calcularInteresOrdinarioVencidoLegacy(prestamo);
+        const interesMora = calcularInteresMoraLegacy(prestamo);
+        const multa = calcularMultaMora(prestamo);
 
         let cuotasPagadas = prestamo.cuotasPagadas || 0;
         const plazoTotal = prestamo.plazoTotal || 1;
@@ -1572,8 +1588,8 @@ function verDetallePrestamo(id) {
     if (!prestamo) { mostrarNotificacion('Préstamo no encontrado', 'error'); return; }
     actualizarEstadoPorMora(prestamo);
     const totalPagar = calcularTotalPagar(prestamo);
-    const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-    const interesMora = calcularInteresMora(prestamo);
+    const interesOrdinario = calcularInteresOrdinarioVencidoLegacy(prestamo);
+    const interesMora = calcularInteresMoraLegacy(prestamo);
     const multa = calcularMultaMora(prestamo);
     const mensaje = `📋 Préstamo: ${prestamo.prestamo || 'N/A'}\n👤 Cliente: ${prestamo.cliente || 'N/A'}\n📅 Desembolso: ${formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso)}\n💰 Monto Original: ${formatearMoneda(prestamo.montoOriginal)}\n💵 Saldo Capital: ${formatearMoneda(prestamo.saldoPendiente)}\n⚠️  Días Mora: ${prestamo.diasMora || 0}\n📈 Interés Ordinario Vencido: ${formatearMoneda(interesOrdinario)}\n💸 Interés Mora Acumulado: ${formatearMoneda(interesMora)}\n💰 Multa por mora prolongada: ${formatearMoneda(multa)}\n💰 TOTAL A PAGAR: ${formatearMoneda(totalPagar)}\n📊 Tasa Interés: ${prestamo.tasaInteres}%\n📅 Próximo Vencimiento: ${formatearFecha(prestamo.proximoVencimiento)}\n📊 Cuotas: ${prestamo.cuotasPagadas} de ${prestamo.plazoTotal} ${prestamo.unidadTiempo || 'meses'}\n📈 Estado: ${prestamo.estado}`;
     alert(mensaje);
@@ -1623,11 +1639,19 @@ async function registrarPagoPrestamo(id) {
 }
 
 function actualizarInfoPagoModal(prestamo) {
-    const saldoCapital = prestamo.saldoPendiente || 0;
-    const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-    const interesMora = calcularInteresMora(prestamo);
+    const totalPagar = calcularTotalPagar(prestamo);
+    const capital = prestamo.saldoPendiente || 0;
+    // Desglose aproximado para mostrar en el modal (opcional)
+    const tasaMensual = (prestamo.tasaInteres || 0) / 100;
+    const interesOrdinarioPeriodo = capital * tasaMensual * (prestamo.plazoTotal || 1);
+    const montoVencimiento = capital + interesOrdinarioPeriodo;
+    const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
+    let interesMora = 0;
+    if (diasMora > 0) {
+        const tasaDiaria = Math.pow(1 + tasaMensual, 1 / 30) - 1;
+        interesMora = montoVencimiento * (Math.pow(1 + tasaDiaria, diasMora) - 1);
+    }
     const multa = calcularMultaMora(prestamo);
-    const totalPagar = saldoCapital + interesOrdinario + interesMora + multa;
     const cuota = prestamo.monthlyPayment || 0;
 
     const clienteInfo = document.getElementById('pago-cliente-info');
@@ -1639,7 +1663,7 @@ function actualizarInfoPagoModal(prestamo) {
     const totalInfo = document.getElementById('pago-total-info');
 
     if (clienteInfo) clienteInfo.textContent = prestamo.cliente || '-';
-    if (saldoInfo) saldoInfo.textContent = formatearMoneda(saldoCapital).replace('US$', '').trim();
+    if (saldoInfo) saldoInfo.textContent = formatearMoneda(capital).replace('US$', '').trim();
     if (cuotaInfo) cuotaInfo.textContent = formatearMoneda(cuota).replace('US$', '').trim();
     if (moraInfo) moraInfo.textContent = formatearMoneda(interesMora).replace('US$', '').trim();
     if (multaInfo) multaInfo.textContent = formatearMoneda(multa).replace('US$', '').trim();
@@ -1846,11 +1870,7 @@ async function perdonarInteres(loanId) {
             return;
         }
 
-        const capital = prestamo.saldoPendiente;
-        const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-        const interesMora = calcularInteresMora(prestamo);
-        const totalIntereses = interesOrdinario + interesMora;
-        const totalDeuda = capital + totalIntereses;
+        const totalDeuda = calcularTotalPagar(prestamo);
 
         const modalHtml = `
             <div id="perdonInteresModal" class="modal-overlay active">
@@ -1863,9 +1883,7 @@ async function perdonarInteres(loanId) {
                         <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
                             <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
                             <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
-                            <p><strong>Capital pendiente:</strong> ${formatearMoneda(capital)}</p>
-                            <p><strong>Interés ordinario vencido:</strong> ${formatearMoneda(interesOrdinario)}</p>
-                            <p><strong>Interés de mora actual:</strong> ${formatearMoneda(interesMora)}</p>
+                            <p><strong>Capital pendiente:</strong> ${formatearMoneda(prestamo.saldoPendiente)}</p>
                             <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalDeuda)}</p>
                         </div>
                         <div class="form-group">
@@ -2027,7 +2045,7 @@ async function cargarProximosVencimientos() {
 function debugPrestamos() {
     console.log("=== DEBUG PRÉSTAMOS ===");
     appState.prestamos.forEach((p, i) => {
-        console.log(`${i + 1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, InterésOrd=${calcularInteresOrdinarioVencido(p)}, Mora=${calcularInteresMora(p)}, Multa=${calcularMultaMora(p)}, DíasMora=${p.diasMora}`);
+        console.log(`${i + 1}. ${p.prestamo}: Estado=${p.estado}, Saldo=${p.saldoPendiente}, Total a pagar=${calcularTotalPagar(p)}`);
     });
     console.log("======================");
 }
@@ -2038,41 +2056,31 @@ function verificarCalculoP0014() {
         console.log("Préstamo P-007-0011 no encontrado");
         return;
     }
-    const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
-    const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-    const interesMora = calcularInteresMora(prestamo);
-    console.log("=== CÁLCULO CORRECTO ===");
+    const total = calcularTotalPagar(prestamo);
+    console.log("=== CÁLCULO CORREGIDO ===");
     console.log(`Capital: ${prestamo.saldoPendiente}`);
-    console.log(`Días mora: ${diasMora}`);
-    console.log(`Interés ordinario vencido: ${interesOrdinario.toFixed(2)}`);
-    console.log(`Interés mora: ${interesMora.toFixed(2)}`);
-    console.log(`Total: ${(prestamo.saldoPendiente + interesOrdinario + interesMora).toFixed(2)}`);
+    console.log(`Total a pagar: ${total.toFixed(2)}`);
 }
 
 function calcularMoraForzada() {
-    console.log("=== RECALCULANDO MORA MANUALMENTE ===");
+    console.log("=== RECALCULANDO MORA MANUALMENTE (con nueva lógica) ===");
     let totalMora = 0;
     let actualizados = 0;
     appState.prestamos.forEach(prestamo => {
         if (prestamo.saldoPendiente > 0 && prestamo.proximoVencimiento) {
-            const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
-            if (diasMora > 0 && prestamo.estado !== 'Pagado') {
-                const interesOrdinario = calcularInteresOrdinarioVencido(prestamo);
-                const interesMora = calcularInteresMora(prestamo);
-                prestamo.diasMora = diasMora;
-                prestamo.interesMoraAcumulado = interesOrdinario + interesMora;
-                prestamo.estado = 'En mora';
-                totalMora += interesMora;
+            const total = calcularTotalPagar(prestamo);
+            if (total > prestamo.saldoPendiente) {
+                console.log(`${prestamo.prestamo}: Total = ${total.toFixed(2)} (Capital ${prestamo.saldoPendiente})`);
+                totalMora += (total - prestamo.saldoPendiente);
                 actualizados++;
-                console.log(`${prestamo.prestamo}: ${diasMora} días, InterésOrd: $${interesOrdinario.toFixed(2)}, Mora: $${interesMora.toFixed(2)}`);
             }
         }
     });
     console.log(`\n=== RESUMEN ===`);
-    console.log(`Préstamos actualizados: ${actualizados}`);
-    console.log(`Mora total calculada: $${totalMora.toFixed(2)}`);
+    console.log(`Préstamos con intereses/mora: ${actualizados}`);
+    console.log(`Total intereses+mora calculados: $${totalMora.toFixed(2)}`);
     cargarTablaPrestamos();
-    mostrarNotificacion(`Mora calculada para ${actualizados} préstamos`, 'success');
+    mostrarNotificacion(`Intereses recalculados para ${actualizados} préstamos`, 'success');
 }
 
 function verDatosReales() {
@@ -2090,6 +2098,7 @@ function verDatosReales() {
         console.log(`   Plazo: ${p.plazoTotal} ${p.unidadTiempo}`);
         console.log(`   Cuotas Pagadas: ${p.cuotasPagadas}`);
         console.log(`   Días Mora: ${p.diasMora}`);
+        console.log(`   Total a pagar (corregido): ${calcularTotalPagar(p).toFixed(2)}`);
     });
     console.log("--- AHORROS ---");
     appState.ahorros.forEach((a, i) => console.log(`${i + 1}. ID: ${a.id}, Cuenta: "${a.cuenta}", Cliente: ${a.cliente}, Saldo: ${a.saldoActual}`));
@@ -2144,45 +2153,41 @@ async function generarReporte() {
         XLSX.utils.book_append_sheet(wb, wsEgresos, 'Egresos');
 
         const intereses = appState.prestamos.map(p => {
-            const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
-            const interesOrdinarioVencido = calcularInteresOrdinarioVencido(p);
-            const interesMora = calcularInteresMora(p);
-            const multa = calcularMultaMora(p);
+            const totalPagar = calcularTotalPagar(p);
+            const interesTotal = totalPagar - p.saldoPendiente;
             return {
                 Préstamo: p.prestamo || '',
                 Cliente: p.cliente || '',
                 'Monto Original': p.montoOriginal || 0,
                 'Tasa Interés (%)': p.tasaInteres || 0,
                 Plazo: p.plazoTotal || 1,
-                'Interés Programado': interesProgramado,
-                'Interés Ordinario Vencido': interesOrdinarioVencido,
+                'Total a Pagar (con intereses)': totalPagar,
+                'Interés Total': interesTotal,
                 'Días Mora': p.diasMora || 0,
-                'Interés Mora': interesMora,
-                'Multa': multa,
-                'Total Intereses': interesProgramado + interesOrdinarioVencido + interesMora + multa
+                Estado: p.estado || ''
             };
         });
         const wsIntereses = XLSX.utils.json_to_sheet(intereses, {
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Interés Programado', 'Interés Ordinario Vencido', 'Días Mora', 'Interés Mora', 'Multa', 'Total Intereses']
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Tasa Interés (%)', 'Plazo', 'Total a Pagar (con intereses)', 'Interés Total', 'Días Mora', 'Estado']
         });
         XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
 
-        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => ({
-            Préstamo: p.prestamo || '',
-            Cliente: p.cliente || '',
-            'Monto Original': p.montoOriginal || 0,
-            'Saldo Pendiente': p.saldoPendiente || 0,
-            'Tasa Interés (%)': p.tasaInteres || 0,
-            'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
-            'Días Mora': p.diasMora || 0,
-            'Interés Ordinario Vencido': calcularInteresOrdinarioVencido(p),
-            'Interés Mora': calcularInteresMora(p),
-            'Multa': calcularMultaMora(p),
-            'Total a Pagar': calcularTotalPagar(p),
-            Estado: p.estado || ''
-        }));
+        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => {
+            const totalPagar = calcularTotalPagar(p);
+            return {
+                Préstamo: p.prestamo || '',
+                Cliente: p.cliente || '',
+                'Monto Original': p.montoOriginal || 0,
+                'Saldo Pendiente': p.saldoPendiente || 0,
+                'Tasa Interés (%)': p.tasaInteres || 0,
+                'Próximo Vencimiento': formatearFecha(p.proximoVencimiento),
+                'Días Mora': p.diasMora || 0,
+                'Total a Pagar': totalPagar,
+                Estado: p.estado || ''
+            };
+        });
         const wsPrestamos = XLSX.utils.json_to_sheet(prestamosActivos, {
-            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Interés Ordinario Vencido', 'Interés Mora', 'Multa', 'Total a Pagar', 'Estado']
+            header: ['Préstamo', 'Cliente', 'Monto Original', 'Saldo Pendiente', 'Tasa Interés (%)', 'Próximo Vencimiento', 'Días Mora', 'Total a Pagar', 'Estado']
         });
         XLSX.utils.book_append_sheet(wb, wsPrestamos, 'Préstamos Activos');
 
@@ -2210,11 +2215,8 @@ async function generarReporte() {
 
 function calcularInteresesCobrados() {
     return appState.prestamos.reduce((sum, p) => {
-        const interesProgramado = (p.montoOriginal || 0) * ((p.tasaInteres || 0) / 100) * (p.plazoTotal || 1);
-        const interesOrdinarioVencido = calcularInteresOrdinarioVencido(p);
-        const interesMora = calcularInteresMora(p);
-        const multa = calcularMultaMora(p);
-        return sum + interesProgramado + interesOrdinarioVencido + interesMora + multa;
+        const total = calcularTotalPagar(p);
+        return sum + (total - p.saldoPendiente);
     }, 0);
 }
 
