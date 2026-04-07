@@ -933,7 +933,16 @@ def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
     # tasa diaria compuesta = (1 + tasa_mensual)^(1/30) - 1
     tasa_diaria = (1 + tasa_mensual) ** (1/30) - 1
     return capital * ((1 + tasa_diaria) ** dias_mora - 1)
-
+    
+def calcular_mora_compuesta_decimal(capital, tasa_mensual, dias_mora):
+    from decimal import Decimal, ROUND_HALF_UP
+    if dias_mora <= 0 or tasa_mensual == 0:
+        return Decimal('0')
+    # tasa_diaria = (1 + tasa_mensual)^(1/30) - 1
+    tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
+    factor = Decimal(str((1 + float(tasa_diaria)) ** dias_mora))
+    interes = capital * (factor - Decimal('1'))
+    return interes.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 def crear_tablas_compras_automatico():
     """Crear tablas de compras automáticamente al iniciar la aplicación"""
@@ -21766,7 +21775,7 @@ def finanzas_registrar_pago():
         amount = Decimal(str(data['amount']))
         today = datetime.utcnow().date()
         capital = loan.outstanding_balance
-        tasa_mensual = loan.interest_rate / 100.0   # ej: 0.04
+        tasa_mensual = loan.interest_rate / Decimal('100')
 
         # --- Calcular días de mora y meses vencidos ---
         if loan.next_due_date and loan.next_due_date < today:
@@ -26388,6 +26397,15 @@ def update_product_stock(product_id):
 @login_required
 def perdonar_interes():
     """Perdonar total o parcialmente los intereses de mora de un préstamo"""
+    from decimal import Decimal, ROUND_HALF_UP
+    from datetime import date
+
+    def formatear_moneda(valor):
+        """Convierte Decimal a string con formato de moneda USD"""
+        if isinstance(valor, Decimal):
+            valor = float(valor)
+        return f"${valor:,.2f}"
+
     try:
         data = request.get_json()
         loan_id = data.get('loan_id')
@@ -26404,38 +26422,41 @@ def perdonar_interes():
         if not loan:
             return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
 
-        # Calcular interés de mora actual (usando la misma lógica que en el frontend)
-        from datetime import date
+        # --- Calcular interés de mora actual (siguiendo la misma lógica que en pagos) ---
         today = date.today()
         days_late = 0
         if loan.next_due_date and loan.next_due_date < today and loan.interest_rate > 0:
+            # Días de mora (sin días de gracia)
             days_late = (today - loan.next_due_date).days
-            days_late = max(0, days_late - 0)  # días de gracia
+
+        # Interés de mora compuesto diario (igual que en el registro de pago)
         late_interest = Decimal('0')
-        if days_late > 0 and loan.tasa_mora and loan.tasa_mora > 0:
-            late_interest = loan.outstanding_balance * loan.tasa_mora * days_late
+        if days_late > 0 and loan.interest_rate > 0:
+            # tasa mensual en Decimal
+            tasa_mensual = loan.interest_rate / Decimal('100')  # ej: 4% -> 0.04
+            # tasa diaria compuesta = (1 + tasa_mensual)^(1/30) - 1
+            # Usamos float temporalmente para la potencia, luego convertimos a Decimal
+            tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
+            # Interés mora = capital * ((1 + tasa_diaria)^dias - 1)
+            capital = loan.outstanding_balance
+            factor = Decimal(str((1 + float(tasa_diaria)) ** days_late))
+            late_interest = capital * (factor - Decimal('1'))
+            # Redondear a 2 decimales
+            late_interest = late_interest.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
         # Asegurar que el monto a perdonar no exceda el interés acumulado
         if monto_perdonar > late_interest:
             monto_perdonar = late_interest
 
-        # Reducir el interés acumulado (si se guarda en la BD) o simplemente registrar ajuste
-        # Si tienes un campo 'interes_mora_acumulado', actualízalo:
-        if hasattr(loan, 'interes_mora_acumulado'):
-            loan.interes_mora_acumulado = max(Decimal('0'), (loan.interes_mora_acumulado or 0) - monto_perdonar)
-        else:
-            # Si no, podemos llevar el registro solo en transacciones
-            pass
-
-        # Registrar transacción de tipo 'perdon_interes'
+        # Registrar transacción de tipo 'perdon_interes' (monto negativo para reducir deuda)
         transaccion = Transaction(
             client_id=client_id,
             customer_id=loan.customer_id,
             transaction_type='perdon_interes',
             concept=f'Condonación de intereses - Préstamo {loan.loan_number}',
-            amount=-monto_perdonar,  # negativo porque es una reducción de deuda
-            balance_after=loan.outstanding_balance,  # no afecta capital
-            transaction_date=date.today(),
+            amount=-monto_perdonar,
+            balance_after=loan.outstanding_balance,
+            transaction_date=today,
             status='completed',
             related_entity_id=loan.id,
             related_entity_type='loan',
@@ -26443,11 +26464,12 @@ def perdonar_interes():
         )
         db.session.add(transaccion)
 
-        # Si además se va a cobrar un monto, registrar el pago
+        # Si además se va a cobrar un monto, registrar el pago (aplicar a capital)
         if monto_cobrar and monto_cobrar > 0:
-            # Reutilizar la lógica de pago (pero asegurando que se aplique primero al capital)
-            # Para simplificar, llamamos a la función de pago existente o replicamos su lógica
-            # Aquí usaremos una versión simplificada:
+            # Aplicar el cobro al capital pendiente
+            if monto_cobrar > loan.outstanding_balance:
+                monto_cobrar = loan.outstanding_balance
+
             pago = Transaction(
                 client_id=client_id,
                 customer_id=loan.customer_id,
@@ -26455,7 +26477,7 @@ def perdonar_interes():
                 concept=f'Pago con condonación - {loan.loan_number}',
                 amount=monto_cobrar,
                 balance_after=loan.outstanding_balance - monto_cobrar,
-                transaction_date=date.today(),
+                transaction_date=today,
                 status='completed',
                 related_entity_id=loan.id,
                 related_entity_type='loan',
@@ -26464,19 +26486,24 @@ def perdonar_interes():
             db.session.add(pago)
             loan.outstanding_balance -= monto_cobrar
             if loan.outstanding_balance < 0:
-                loan.outstanding_balance = 0
-            # Actualizar cuotas pagadas (opcional)
+                loan.outstanding_balance = Decimal('0')
+
+            # Actualizar cuotas pagadas si existe monthly_payment
             if loan.monthly_payment and loan.monthly_payment > 0:
-                loan.cuotas_pagadas = int((loan.original_amount - loan.outstanding_balance) / loan.monthly_payment)
+                total_pagado_capital = loan.original_amount - loan.outstanding_balance
+                loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
 
         # Actualizar estado del préstamo
         if loan.outstanding_balance <= 0:
             loan.status = 'Pagado'
             loan.dias_mora = 0
-        elif days_late > 0 and loan.interest_rate > 0:
+            loan.next_due_date = None
+        elif days_late > 0:
             loan.status = 'En mora'
+            loan.dias_mora = days_late
         else:
             loan.status = 'Al día'
+            loan.dias_mora = 0
 
         db.session.commit()
 
@@ -26489,8 +26516,9 @@ def perdonar_interes():
     except Exception as e:
         db.session.rollback()
         print(f"❌ Error en perdonar_interes: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 500
-
 @app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
 @login_required
 def sincronizar_cuentas_por_pagar():
