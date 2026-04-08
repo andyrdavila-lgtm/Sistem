@@ -12,7 +12,7 @@ from flask import make_response
 from datetime import datetime, timedelta, date
 from models.base import validate_and_repair_database
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import base64
 import uuid
