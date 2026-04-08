@@ -723,7 +723,7 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    const fechaInicioFija = '2026-02-01';
+    const fechaInicioFija = '2025-02-01';
     const hoy = new Date();
     const fechaFinFija = hoy.toISOString().split('T')[0];
     let ingresosDesdeFebrero = 0;
