@@ -723,7 +723,7 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    const fechaInicioFija = '2026-01-01';
+    const fechaInicioFija = '2026-02-01';
     const hoy = new Date();
     const fechaFinFija = hoy.toISOString().split('T')[0];
     let ingresosDesdeFebrero = 0;
@@ -749,7 +749,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoDesdeFebrero,
+        flujo_neto: flujoNetoDesdeFebrero + 692.57,   // ajuste manual
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
