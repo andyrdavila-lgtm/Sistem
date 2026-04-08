@@ -749,7 +749,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoDesdeFebrero + 692.57,   // ajuste manual
+        flujo_neto: flujoNetoDesdeFebrero + 672.57,   // ajuste manual
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
