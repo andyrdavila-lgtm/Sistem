@@ -179,6 +179,7 @@ html, body {
     display: flex;
     flex-direction: column;
     transition: var(--transition);
+    overflow-x: hidden;
 }
 
 .dashboard-topbar {
@@ -325,6 +326,7 @@ html, body {
     flex: 1;
     padding: 30px;
     overflow-y: auto;
+    overflow-x: hidden;
 }
 
 /* ============================================= */
@@ -392,6 +394,8 @@ html, body {
     justify-content: space-between;
     align-items: center;
     background-color: var(--color-gray-light);
+    flex-wrap: wrap;
+    gap: 15px;
 }
 
 .card-header h2 {
@@ -406,6 +410,7 @@ html, body {
 .card-actions {
     display: flex;
     gap: 10px;
+    flex-wrap: wrap;
 }
 
 .card-body {
@@ -484,10 +489,12 @@ html, body {
 .form-row {
     display: flex;
     gap: 15px;
+    flex-wrap: wrap;
 }
 
 .form-row .form-group {
     flex: 1;
+    min-width: 150px;
 }
 
 .search-input-container {
@@ -517,6 +524,7 @@ textarea.form-control {
     margin-top: 20px;
     width: 100%;
     justify-content: flex-end;
+    flex-wrap: wrap;
 }
 
 /* ============================================= */
@@ -821,6 +829,8 @@ textarea.form-control {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
 .table-header h4 {
@@ -938,6 +948,8 @@ textarea.form-control {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 15px;
+    flex-wrap: wrap;
+    gap: 10px;
 }
 
 .map-legend {
@@ -1461,7 +1473,7 @@ textarea.form-control {
 }
 
 /* ============================================= */
-/* DISEÑO RESPONSIVO */
+/* DISEÑO RESPONSIVE - VERSIÓN MEJORADA */
 /* ============================================= */
 
 /* Tablets pequeñas */
@@ -1476,6 +1488,7 @@ textarea.form-control {
     
     .dashboard-main {
         margin-left: 0;
+        width: 100%;
     }
     
     .toggle-sidebar {
@@ -1493,7 +1506,6 @@ textarea.form-control {
     .card-header {
         flex-direction: column;
         align-items: flex-start;
-        gap: 15px;
     }
     
     .card-actions {
@@ -1506,9 +1518,9 @@ textarea.form-control {
 @media (max-width: 768px) {
     .dashboard-topbar {
         flex-direction: column;
-        align-items: flex-start;
-        gap: 15px;
+        align-items: stretch;
         padding: 15px 20px;
+        gap: 15px;
     }
     
     .company-info {
@@ -1523,18 +1535,17 @@ textarea.form-control {
     
     .dashboard-tabs {
         width: 100%;
-        justify-content: space-between;
-        gap: 5px;
+        justify-content: flex-start;
+        gap: 8px;
         overflow-x: auto;
-        padding-bottom: 5px;
+        padding-bottom: 8px;
+        -webkit-overflow-scrolling: touch;
     }
     
     .tab {
-        flex: 1;
-        min-width: 0;
-        padding: 8px 12px;
+        flex: 0 0 auto;
+        padding: 8px 14px;
         font-size: 0.85rem;
-        text-align: center;
         white-space: nowrap;
     }
     
@@ -1547,16 +1558,88 @@ textarea.form-control {
         padding: 20px 15px;
     }
     
-    .table {
-        min-width: 700px;
-        font-size: 0.85rem;
+    .categories-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    
+    .category-card {
+        padding: 12px;
+    }
+    
+    .category-name {
+        font-size: 0.9rem;
+    }
+    
+    .products-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    
+    .product-card {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+        padding: 10px;
+    }
+    
+    .product-image {
+        width: 80px;
+        height: 80px;
+        flex-shrink: 0;
+    }
+    
+    .product-info {
+        flex: 1;
+        padding: 0;
+    }
+    
+    .product-details {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    
+    .product-stock {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+    
+    .order-form-section .form-row {
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    .order-items-container {
+        max-height: 300px;
+    }
+    
+    .order-item-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px;
+    }
+    
+    .order-item-controls {
+        width: 100%;
+        justify-content: space-between;
+    }
+    
+    .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    
+    .orders-table {
+        min-width: 600px;
     }
     
     .btn {
         width: 100%;
         justify-content: center;
         margin-bottom: 5px;
-        padding: 10px;
     }
     
     .form-control {
@@ -1581,34 +1664,73 @@ textarea.form-control {
     
     .table-map-container {
         flex-direction: column;
+        gap: 20px;
     }
     
     .table-map-sidebar {
         width: 100%;
+        order: 2;
     }
     
-    .categories-grid,
-    .products-grid {
+    .table-map-area-container {
+        order: 1;
+    }
+    
+    .table-map-area {
+        min-height: 400px;
+    }
+    
+    .table {
+        width: 80px;
+        height: 80px;
+    }
+    
+    .table-number {
+        font-size: 12px;
+    }
+    
+    .table-capacity {
+        font-size: 9px;
+    }
+    
+    .filters-row {
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    .filter-group {
+        width: 100%;
+    }
+    
+    .filter-btn {
+        width: 100%;
+        justify-content: center;
+    }
+    
+    .report-filters .filters-row {
+        flex-direction: column;
+    }
+    
+    .report-summary {
         grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    
+    .report-charts {
+        grid-template-columns: 1fr;
+    }
+    
+    .chart-placeholder {
+        flex-direction: column;
+        align-items: center;
+        height: auto;
+        gap: 15px;
     }
     
     .section-header {
         flex-direction: column;
         align-items: flex-start;
         gap: 15px;
-    }
-    
-    .category-card {
-        padding: 20px;
-        min-height: 160px;
-    }
-    
-    .category-name {
-        font-size: 1.3rem;
-    }
-    
-    .category-description {
-        font-size: 0.95rem;
     }
     
     .modal-content {
@@ -1634,28 +1756,39 @@ textarea.form-control {
         padding: 15px 10px;
     }
     
-    .categories-section {
-        padding: 20px;
+    .categories-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
     }
     
     .category-card {
-        padding: 18px;
-        min-height: auto;
+        padding: 8px;
     }
     
-    .category-header {
+    .category-icon {
+        font-size: 1.2rem;
+    }
+    
+    .category-name {
+        font-size: 0.8rem;
+    }
+    
+    .product-card {
         flex-direction: column;
-        gap: 10px;
+        text-align: center;
     }
     
-    .category-actions {
-        align-self: flex-end;
+    .product-image {
+        width: 100%;
+        height: 120px;
     }
     
-    .category-stats {
-        flex-direction: column;
-        gap: 10px;
-        align-items: flex-start;
+    .stat-card {
+        padding: 12px;
+    }
+    
+    .stat-number {
+        font-size: 1.4rem;
     }
     
     .module-stats {
@@ -1666,7 +1799,7 @@ textarea.form-control {
         grid-template-columns: 1fr;
     }
     
-    .products-grid {
+    .report-charts {
         grid-template-columns: 1fr;
     }
     
@@ -1674,14 +1807,18 @@ textarea.form-control {
         grid-template-columns: repeat(3, 1fr);
     }
     
-    .report-charts {
-        grid-template-columns: 1fr;
+    .table-map-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    
+    .map-legend {
+        flex-wrap: wrap;
     }
 }
 
-/* ============================================= */
-/* ESCRITORIO */
-/* ============================================= */
+/* Escritorio */
 @media (min-width: 1025px) {
     .dashboard-sidebar {
         display: block;
@@ -1801,7 +1938,6 @@ button:focus-visible {
         min-height: 44px;
     }
     
-    /* Aumentar área táctil */
     .card {
         border: 1px solid transparent;
     }
@@ -1810,166 +1946,19 @@ button:focus-visible {
         border-color: var(--color-primary-medium);
     }
 }
-/* Estilos para el mapa de mesas */
-.table-map-container {
-    position: relative;
-    width: 100%;
-    height: 600px;
-    background: #f8f9fa;
-    border: 2px dashed #dee2e6;
-    border-radius: 8px;
-    overflow: hidden;
-}
 
-.table {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    background: #28a745;
-    color: white;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    cursor: grab;
-    user-select: none;
-    transition: all 0.2s ease;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-
-.table:hover {
-    transform: scale(1.05);
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-}
-
-.table:active {
-    cursor: grabbing;
-}
-
-.table.selected {
-    border: 3px solid #007bff;
-    box-shadow: 0 0 0 3px rgba(0,123,255,0.3);
-}
-
-.table-available {
-    background: #28a745;
-}
-
-.table-occupied {
-    background: #dc3545;
-}
-
-.table-reserved {
-    background: #ffc107;
-    color: #212529;
-}
-
-.table-cleaning {
-    background: #6c757d;
-}
-
-.table-number {
-    font-weight: bold;
-    font-size: 16px;
-}
-
-.table-capacity {
-    font-size: 12px;
-    opacity: 0.9;
-}
-
-.table-status {
-    font-size: 10px;
-    margin-top: 4px;
-    padding: 2px 6px;
-    background: rgba(255,255,255,0.2);
-    border-radius: 10px;
-}
-
-/* Botón de resetear posiciones */
-.btn-reset-tables {
-    background: #6c757d;
-    color: white;
-    border: none;
-    padding: 8px 16px;
-    border-radius: 4px;
-    cursor: pointer;
-    margin-bottom: 10px;
-}
-
-.btn-reset-tables:hover {
-    background: #5a6268;
-}
-/* Estilos para el mapa de mesas */
-.table-map-container {
-    display: flex;
-    gap: 20px;
-    height: 600px;
-}
-
-.table-map-sidebar {
-    width: 300px;
-    background: #f8f9fa;
-    padding: 20px;
-    border-radius: 8px;
-    border: 1px solid #dee2e6;
-}
-
-.table-map-area-container {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-}
-
-.table-map-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-    padding: 15px;
-    background: white;
-    border-radius: 8px;
-    border: 1px solid #dee2e6;
-}
-
-.map-legend {
-    display: flex;
-    gap: 15px;
-}
-
-.legend-item {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 12px;
-}
-
-.legend-color {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-}
-
-.legend-color.available {
-    background: #28a745;
-}
-
-.legend-color.occupied {
-    background: #dc3545;
-}
-
-.table-map-area {
-    flex: 1;
-    background: #f8f9fa;
-    border: 2px dashed #dee2e6;
-    border-radius: 8px;
-    position: relative;
-    overflow: hidden;
+/* ============================================= */
+/* ESTILOS PARA EL MAPA DE MESAS (adicionales) */
+/* ============================================= */
+#table-map-area {
+    position: relative !important;
     min-height: 500px;
+    background: #f8f9fa;
+    border: 2px dashed #dee2e6;
+    border-radius: 8px;
+    overflow: auto;
 }
 
-/* Estilos de mesas */
 .table {
     position: absolute;
     width: 100px;
@@ -1986,11 +1975,13 @@ button:focus-visible {
     transition: all 0.2s ease;
     box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     border: 2px solid transparent;
+    z-index: 1;
 }
 
 .table:hover {
     transform: scale(1.05);
     box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    z-index: 2;
 }
 
 .table:active {
@@ -2039,299 +2030,22 @@ button:focus-visible {
     border-radius: 10px;
 }
 
-/* Lista de mesas */
-.tables-list {
-    margin-top: 20px;
-}
-
-.tables-list h5 {
-    margin-bottom: 10px;
-    color: #495057;
-}
-
-.tables-list-items {
-    max-height: 200px;
-    overflow-y: auto;
-}
-
-.table-list-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    margin-bottom: 5px;
-    background: white;
-    border: 1px solid #dee2e6;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.table-list-item:hover {
-    background: #f8f9fa;
-}
-
-.table-list-info {
-    flex: 1;
-}
-
-.table-list-name {
-    font-weight: bold;
-    font-size: 14px;
-}
-
-.table-list-details {
-    font-size: 12px;
-    color: #6c757d;
-}
-
-.table-list-action {
-    background: none;
-    border: none;
-    color: #dc3545;
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 4px;
-    transition: background-color 0.2s;
-}
-
-.table-list-action:hover {
-    background: #f8d7da;
-}
-
-.table-actions {
-    margin: 15px 0;
-    display: flex;
-    gap: 10px;
-}
-
-.table-actions .btn {
-    flex: 1;
-}
-/* Asegurar que el contenedor de mesas sea visible */
-#table-map-area {
-    position: relative !important;
-    min-height: 500px;
-    background: #f8f9fa;
-    border: 2px dashed #dee2e6;
-    border-radius: 8px;
-    overflow: auto;
-}
-
-/* Estilos para estados de error */
-.empty-state {
-    text-align: center;
-    padding: 40px 20px;
-    color: #6c757d;
-}
-
-.empty-state i {
-    font-size: 48px;
-    margin-bottom: 15px;
-    opacity: 0.5;
-}
-
-.empty-state p {
-    margin: 10px 0;
-    font-size: 16px;
-}
-
-.empty-state small {
-    font-size: 12px;
-    opacity: 0.7;
-}
-
-/* Asegurar que las mesas sean visibles */
-.table {
-    position: absolute;
-    width: 100px;
-    height: 100px;
-    background: #28a745;
+/* Botón resetear posiciones */
+.btn-reset-tables {
+    background: #6c757d;
     color: white;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    cursor: grab;
-    user-select: none;
-    transition: all 0.2s ease;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    border: 2px solid transparent;
-    z-index: 1;
-}
-
-.table:hover {
-    transform: scale(1.05);
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-    z-index: 2;
-}
-/* ============================================= */
-/* ESTILOS PARA TABLAS DE DATOS (NO MESAS) */
-/* ============================================= */
-
-.orders-table {
-    width: 100%;
-    border-collapse: collapse;
-    background: white;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    margin-bottom: 20px;
-}
-
-.orders-table thead {
-    background: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
-}
-
-.orders-table th {
-    padding: 12px 15px;
-    text-align: left;
-    font-weight: 600;
-    color: #495057;
-    font-size: 14px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.orders-table td {
-    padding: 12px 15px;
-    border-bottom: 1px solid #e9ecef;
-    vertical-align: middle;
-}
-
-.orders-table tbody tr {
-    transition: background-color 0.2s ease;
-}
-
-.orders-table tbody tr:hover {
-    background: #f8f9fa;
-}
-
-.orders-table tbody tr:last-child td {
-    border-bottom: none;
-}
-
-/* Estados de pedidos */
-.order-status-badge {
-    padding: 4px 8px;
+    border: none;
+    padding: 8px 16px;
     border-radius: 4px;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    cursor: pointer;
+    margin-bottom: 10px;
 }
 
-.status-pending {
-    background: #fff3cd;
-    color: #856404;
+.btn-reset-tables:hover {
+    background: #5a6268;
 }
 
-.status-preparing {
-    background: #d1ecf1;
-    color: #0c5460;
-}
-
-.status-ready {
-    background: #d4edda;
-    color: #155724;
-}
-
-.status-delivered {
-    background: #d1d1d1;
-    color: #383d41;
-}
-
-.status-cancelled {
-    background: #f8d7da;
-    color: #721c24;
-}
-
-/* Acciones de la tabla */
-.order-actions {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-
-.order-actions .btn {
-    padding: 4px 8px;
-    font-size: 12px;
-    border-radius: 4px;
-}
-
-/* Tabla responsiva */
-.table-responsive {
-    overflow-x: auto;
-    border-radius: 8px;
-    border: 1px solid #dee2e6;
-}
-
-.table-container {
-    margin-top: 20px;
-}
-
-.table-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-    padding: 0 10px;
-}
-
-.table-header h4 {
-    margin: 0;
-    color: #495057;
-    font-weight: 600;
-}
-
-/* Estados vacíos */
-.empty-state {
-    text-align: center;
-    padding: 40px 20px;
-    color: #6c757d;
-}
-
-.empty-state i {
-    font-size: 48px;
-    margin-bottom: 15px;
-    opacity: 0.5;
-}
-
-.empty-state p {
-    margin: 10px 0;
-    font-size: 16px;
-}
-
-.empty-state small {
-    font-size: 12px;
-    opacity: 0.7;
-}
-
-/* Para la tabla de historial también */
-#order-history-table .orders-table {
-    margin-top: 0;
-}
-/* Estilos para el contenedor de mesas */
-.table-map-area-container {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 600px;
-}
-
-.table-map-area {
-    flex: 1;
-    background: #f8f9fa;
-    border: 2px dashed #dee2e6;
-    border-radius: 8px;
-    position: relative;
-    overflow: auto;
-    min-height: 500px;
-}
-
-/* Estados del contenedor */
+/* Contenedor de mesas vacío */
 .table-map-area:empty::before {
     content: "No hay mesas. Agrega mesas usando el formulario de la izquierda.";
     position: absolute;
@@ -2343,42 +2057,10 @@ button:focus-visible {
     text-align: center;
 }
 
-/* Botones de acción */
-.table-actions {
-    margin: 15px 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.table-actions .btn {
-    flex: 1;
-    min-width: 120px;
-    font-size: 12px;
-    padding: 8px 12px;
-}
-
-.btn-danger {
-    background: #dc3545;
-    color: white;
-    border: 1px solid #dc3545;
-}
-
-.btn-danger:hover {
-    background: #c82333;
-    border-color: #bd2130;
-}
-/* Estilos para el select de mesas */
+/* Select de mesas */
 #table-number option:disabled {
     color: #dc3545;
     font-style: italic;
-}
-
-/* Mesa seleccionada en el mapa */
-.table.selected {
-    border: 3px solid #007bff;
-    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.3);
-    transform: scale(1.05);
 }
 
 /* Mesa eliminada */
@@ -2390,68 +2072,7 @@ button:focus-visible {
     transform: none;
 }
 
-/* Filtros del historial */
-.filters-container {
-    background: #f8f9fa;
-    padding: 15px;
-    border-radius: 8px;
-    margin-bottom: 20px;
-    border: 1px solid #dee2e6;
-}
-
-.filters-row {
-    display: flex;
-    gap: 15px;
-    align-items: end;
-    flex-wrap: wrap;
-}
-
-.filter-group {
-    flex: 1;
-    min-width: 150px;
-}
-
-.filter-label {
-    display: block;
-    margin-bottom: 5px;
-    font-weight: 600;
-    color: #495057;
-    font-size: 14px;
-}
-
-.filter-input {
-    width: 100%;
-    padding: 8px 12px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    font-size: 14px;
-}
-
-.filter-btn {
-    background: #007bff;
-    color: white;
-    border: none;
-    padding: 8px 16px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 14px;
-}
-
-.filter-btn:hover {
-    background: #0056b3;
-}
-
-/* Botones de exportación */
-.card-actions {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-
-.card-actions .btn {
-    white-space: nowrap;
-}
-/* Estilos para productos populares en sidebar */
+/* Productos populares en sidebar */
 #popular-products {
     max-height: 200px;
     overflow-y: auto;
@@ -2490,7 +2111,6 @@ button:focus-visible {
     border-radius: 10px;
 }
 
-/* Estado vacío para productos populares */
 #popular-products .empty-state {
     text-align: center;
     padding: 20px;
@@ -2502,7 +2122,8 @@ button:focus-visible {
     margin-bottom: 8px;
     opacity: 0.5;
 }
-/* Estilos para reportes específicos */
+
+/* Reportes específicos */
 .report-filters {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -2511,17 +2132,6 @@ button:focus-visible {
     padding: 20px;
     background: #f8f9fa;
     border-radius: 8px;
-}
-
-.filter-group {
-    display: flex;
-    flex-direction: column;
-}
-
-.filter-group label {
-    font-weight: 600;
-    margin-bottom: 5px;
-    color: #495057;
 }
 
 .report-summary {
@@ -2592,33 +2202,39 @@ button:focus-visible {
     margin-bottom: 15px;
     color: #dee2e6;
 }
-/* Estilos para elementos condicionales */
+
+/* Elementos condicionales */
 .dashboard-tabs .tab[data-tab="reports"] {
-    /* Estilos normales */
+    /* estilos normales */
 }
 
-.module-stats {
-    /* Estilos existentes */
-}
-
-/* Indicador visual para admin */
 .admin-only {
     border-left: 3px solid #007bff;
 }
-/* Estilos para control de permisos */
+
+/* Control de permisos */
 .hidden {
     display: none !important;
 }
 
-.admin-only {
-    /* Estilos específicos para elementos de admin */
-}
-
 [data-admin="true"] {
-    /* Estilos específicos para elementos de admin */
+    /* estilos específicos para admin */
 }
 
-/* Ocultar pestañas de admin para usuarios regulares */
 .tab[data-tab="reports"]:not(.admin-visible) {
     display: none;
+}
+
+/* Evitar desbordamiento horizontal en cualquier elemento */
+* {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.dashboard-main,
+.dashboard-content,
+.card,
+.card-body,
+.tab-pane {
+    overflow-x: hidden;
 }
