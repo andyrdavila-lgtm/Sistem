@@ -1,6 +1,8 @@
 // ========== finanzas.js - VERSIÓN CORREGIDA (LÓGICA DE INTERESES Y MORA REAL) ==========
 // Al vencimiento: se debe capital + interés ordinario completo del período.
 // Mora: se calcula sobre ese total, con capitalización diaria, por los días excedidos.
+// CORRECCIÓN: Las condonaciones (perdon_interes) ya no afectan el flujo neto.
+// CORRECCIÓN: Al perdonar deuda, la tabla de préstamos se actualiza inmediatamente.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -500,7 +502,6 @@ function actualizarEstadoPorMora(prestamo) {
     if (diasMora > 0 && prestamo.estado !== 'En mora' && prestamo.saldoPendiente > 0) {
         prestamo.estado = 'En mora';
         prestamo.diasMora = diasMora;
-        // No actualizamos interés mora legacy porque ya no se usa para total
         actualizado = true;
         logDebug(`⚠️  Préstamo ${prestamo.prestamo} en mora: ${diasMora} días`);
     } else if (diasMora <= 0 && prestamo.estado === 'En mora') {
@@ -679,6 +680,7 @@ function calcularKPILocales(filtros = null) {
 
     const tiposIngreso = ['pago_prestamo'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
+    const tiposIgnorar = ['perdon_interes']; // 🔥 Las condonaciones no afectan el flujo neto
 
     let fechaInicio = filtros?.fechaInicio;
     let fechaFin = filtros?.fechaFin;
@@ -699,6 +701,9 @@ function calcularKPILocales(filtros = null) {
     let ingresosPrestamos = 0;
 
     const movimientosFiltrados = appState.movimientos.filter(m => {
+        // Excluir movimientos que deben ignorarse completamente
+        if (tiposIgnorar.includes(m.tipo)) return false;
+        
         if (m.fecha < fechaInicio) return false;
         if (m.fecha > fechaFin) return false;
         if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
@@ -729,6 +734,8 @@ function calcularKPILocales(filtros = null) {
     let ingresosDesdeFebrero = 0;
     let egresosDesdeFebrero = 0;
     appState.movimientos.forEach(m => {
+        // 🔥 Excluir condonaciones también aquí
+        if (tiposIgnorar.includes(m.tipo)) return;
         if (m.fecha < fechaInicioFija) return;
         if (m.fecha > fechaFinFija) return;
         const monto = Math.abs(parseFloat(m.monto) || 0);
@@ -1966,9 +1973,19 @@ async function confirmarPerdonInteres(loanId) {
         if (response.success) {
             mostrarNotificacion(response.message, 'success');
             cerrarPerdonInteres();
-            await cargarPrestamos();
-            await cargarMovimientos();
-            actualizarUI();
+            
+            // 🔥 FORZAR ACTUALIZACIÓN COMPLETA DE DATOS
+            await cargarPrestamos();        // Recargar préstamos desde backend
+            await cargarMovimientos();      // Recargar movimientos (incluye la condonación)
+            aplicarActualizacionMora();     // Recalcular días de mora y estados
+            await actualizarDashboard();    // Refrescar KPIs
+            
+            // Refrescar todas las tablas visualmente
+            cargarTablaPrestamos();
+            cargarTablaMovimientos();
+            cargarTablaClientes(); // por si algún cliente tiene cambios
+            
+            mostrarNotificacion('Datos actualizados correctamente', 'success');
         } else {
             throw new Error(response.message || 'Error al condonar');
         }
