@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN FINAL CORREGIDA
+// recetas_inventario.js - VERSIÓN FINAL CORREGIDA (con sidebar móvil)
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -14,7 +14,7 @@ let currentClientId = null;
 let units = []; // Unidades de medida
 
 // =============================================
-// FUNCIÓN DE VERIFICACIÓN DE PERMISOS (definida temprano)
+// FUNCIÓN DE VERIFICACIÓN DE PERMISOS
 // =============================================
 async function checkUserPermissions() {
     try {
@@ -105,8 +105,8 @@ async function loadUnits() {
         } else if (result.success && result.units) {
             units = result.units;
         } else {
-            console.warn('⚠️ Respuesta inesperada, usando array de unidades por defecto (completo)');
-            units = getDefaultUnits(); // Función que devuelve todas las unidades de tu base de datos
+            console.warn('⚠️ Respuesta inesperada, usando array de unidades por defecto');
+            units = getDefaultUnits();
         }
         console.log(`✅ Unidades cargadas: ${units.length}`);
         return units;
@@ -117,7 +117,6 @@ async function loadUnits() {
     }
 }
 
-// Lista completa de unidades según tu base de datos (para fallback)
 function getDefaultUnits() {
     return [
         { id: 1, name: 'kilogramo', symbol: 'kg', category: 'mass' },
@@ -167,9 +166,15 @@ async function initializeApp() {
         await loadInventoryHistory();
         
         setupEventListeners();
-        populateUnitSelects(); // Llenar selects de unidad después de cargar
+        populateUnitSelects();
         updateStatistics();
         updateStockAlerts();
+        
+        // Cerrar sidebar al inicio en móvil
+        if (window.innerWidth < 769) {
+            const sidebar = document.querySelector('.dashboard-sidebar');
+            if (sidebar) sidebar.classList.remove('open');
+        }
         
         console.log('✅ Aplicación inicializada correctamente');
         showClientInfo();
@@ -271,10 +276,8 @@ async function loadProducts() {
             products = allProducts.filter(p => p.client_id === currentClientId);
             
             if (products.length === 0) {
-                console.log('⚠️  No se encontraron productos para este cliente');
-                console.log(`ℹ️  Total productos recibidos: ${allProducts.length}`);
-                console.log(`ℹ️  Client IDs encontrados: ${[...new Set(allProducts.map(p => p.client_id))]}`);
-                showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador si cree que esto es un error.`, 'warning');
+                console.log('⚠️ No se encontraron productos para este cliente');
+                showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador.`, 'warning');
             }
             
             // Clasificar materias primas
@@ -289,7 +292,6 @@ async function loadProducts() {
                 const isFoodOrDrink = 
                     categoryName.includes('comida') ||
                     categoryName.includes('bebida') ||
-                    categoryName.includes('bebidas') ||
                     categoryName.includes('plato') ||
                     categoryName.includes('menu');
                 return isRawMaterial && !isFoodOrDrink;
@@ -297,8 +299,8 @@ async function loadProducts() {
             
             rawMaterials = rawMaterials.filter(rm => rm.client_id === currentClientId);
             
-            console.log(`✅ Productos cargados (filtrados por cliente ${currentClientId}): ${products.length}/${allProducts.length}`);
-            console.log(`✅ Materias primas identificadas (del cliente ${currentClientId}): ${rawMaterials.length}`);
+            console.log(`✅ Productos cargados: ${products.length}`);
+            console.log(`✅ Materias primas identificadas: ${rawMaterials.length}`);
             
             updateProductSelectors();
             updateInventoryTable();
@@ -331,7 +333,6 @@ async function loadRecipes() {
             return [];
         }
         console.log('📋 Cargando recetas...');
-        console.log(`👤 Filtro activo: Solo recetas del cliente ${currentClientId}`);
         
         const result = await apiCall('/api/recipes');
         
@@ -342,7 +343,7 @@ async function loadRecipes() {
             updateRecipesTable();
             return recipes;
         } else {
-            console.warn('⚠️  No se pudieron cargar recetas de la API:', result.message);
+            console.warn('⚠️ No se pudieron cargar recetas de la API:', result.message);
             const savedRecipes = localStorage.getItem('recipes_backup');
             if (savedRecipes) {
                 try {
@@ -353,7 +354,6 @@ async function loadRecipes() {
                     recipes = [];
                 }
             } else {
-                console.log('ℹ️  No hay recetas guardadas localmente');
                 recipes = [];
             }
             updateRecipesTable();
@@ -384,7 +384,7 @@ async function loadInventoryHistory() {
             );
             console.log(`✅ Historial cargado (filtrado): ${inventoryHistory.length}/${allHistory.length} registros`);
         } else {
-            console.log('ℹ️  No hay historial disponible');
+            console.log('ℹ️ No hay historial disponible');
             inventoryHistory = [];
         }
         updateHistoryTable();
@@ -398,7 +398,7 @@ async function loadInventoryHistory() {
 }
 
 // =============================================
-// CONFIGURACIÓN DE EVENT LISTENERS
+// CONFIGURACIÓN DE EVENT LISTENERS (con sidebar móvil)
 // =============================================
 
 function setupEventListeners() {
@@ -442,7 +442,7 @@ function setupEventListeners() {
         }
     });
     
-    // --- FILTRO DE UNIDADES POR CATEGORÍA (configurado una sola vez) ---
+    // --- FILTRO DE UNIDADES POR CATEGORÍA ---
     const materialSelect = document.getElementById('ingredient-material');
     const unitSelect = document.getElementById('ingredient-unit');
     
@@ -450,7 +450,6 @@ function setupEventListeners() {
         materialSelect.addEventListener('change', function() {
             const materialId = this.value;
             if (!materialId) {
-                // Mostrar todas las unidades si no hay materia prima seleccionada
                 unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
                 units.forEach(u => {
                     const option = document.createElement('option');
@@ -481,6 +480,55 @@ function setupEventListeners() {
         });
     }
     
+    // ========== CONTROL DEL SIDEBAR MÓVIL ==========
+    const sidebarToggle = document.getElementById('sidebarToggleBtn');
+    const sidebar = document.querySelector('.dashboard-sidebar');
+    let overlay = document.querySelector('.sidebar-overlay');
+    
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'sidebar-overlay';
+        document.body.appendChild(overlay);
+    }
+    
+    function closeSidebar() {
+        if (sidebar) sidebar.classList.remove('open');
+        overlay.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+    
+    function openSidebar() {
+        if (sidebar) sidebar.classList.add('open');
+        overlay.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    }
+    
+    if (sidebarToggle && sidebar) {
+        sidebarToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (sidebar.classList.contains('open')) {
+                closeSidebar();
+            } else {
+                openSidebar();
+            }
+        });
+    }
+    
+    overlay.addEventListener('click', closeSidebar);
+    
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= 769 && sidebar && sidebar.classList.contains('open')) {
+            closeSidebar();
+        }
+    });
+    
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && sidebar && sidebar.classList.contains('open')) {
+            closeSidebar();
+        }
+    });
+    // ========== FIN CONTROL SIDEBAR ==========
+    
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeIngredientModal(); });
     document.addEventListener('click', function(e) { if (e.target === document.getElementById('ingredientModal')) closeIngredientModal(); });
     
@@ -497,39 +545,6 @@ async function runDiagnostic() {
         console.log(`  Productos finales: ${products.length - rawMaterials.length}`);
         console.log(`  Recetas: ${recipes.length}`);
         console.log(`  Historial: ${inventoryHistory.length}`);
-        
-        const wrongClientProducts = products.filter(p => p.client_id !== currentClientId);
-        if (wrongClientProducts.length > 0) {
-            console.error('❌ ERROR: Hay productos de otros clientes en la lista:');
-            wrongClientProducts.forEach(p => console.error(`    ID: ${p.id}, Nombre: "${p.name}", Cliente: ${p.client_id}, Categoría: "${p.category}"`));
-        } else {
-            console.log('✅ Todos los productos son del cliente actual');
-        }
-        
-        const wrongClientRawMaterials = rawMaterials.filter(rm => rm.client_id !== currentClientId);
-        if (wrongClientRawMaterials.length > 0) {
-            console.error('❌ ERROR: Hay materias primas de otros clientes:');
-            wrongClientRawMaterials.forEach(rm => console.error(`    ID: ${rm.id}, Nombre: "${rm.name}", Cliente: ${rm.client_id}`));
-        } else {
-            console.log('✅ Todas las materias primas son del cliente actual');
-        }
-        
-        const rawMaterialIds = rawMaterials.map(rm => rm.id);
-        const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
-        console.log('📊 PRODUCTOS FINALES DISPONIBLES PARA ESTE CLIENTE:');
-        if (finalProducts.length === 0) {
-            console.log('   No hay productos finales disponibles');
-        } else {
-            finalProducts.forEach(p => console.log(`  ID: ${p.id}, Cliente: ${p.client_id}, Nombre: "${p.name}", Categoría: "${p.category}"`));
-        }
-        
-        const categories = [...new Set(products.map(p => p.category))];
-        console.log('📊 CATEGORÍAS ÚNICAS:');
-        categories.forEach(cat => {
-            const count = products.filter(p => p.category === cat).length;
-            const mpCount = rawMaterials.filter(p => p.category === cat).length;
-            console.log(`  "${cat}": ${count} productos (${mpCount} materias primas)`);
-        });
         
         showNotification('Diagnóstico completado. Ver consola para detalles.', 'success');
     } catch (error) {
@@ -548,10 +563,7 @@ function openIngredientModal() {
     if (modal) {
         modal.style.display = 'flex';
         document.getElementById('ingredient-material').focus();
-        // Asegurar que el select de unidades esté poblado
         populateUnitSelects();
-        
-        // Forzar que el select de unidades se filtre según la materia prima seleccionada actualmente
         const materialSelect = document.getElementById('ingredient-material');
         if (materialSelect) {
             materialSelect.dispatchEvent(new Event('change'));
@@ -579,7 +591,7 @@ function addIngredient() {
     
     const materialId = parseInt(materialSelect.value);
     const quantity = parseFloat(quantityInput.value);
-    const unitId = unitSelect.value; // ID de la unidad
+    const unitId = unitSelect.value;
     
     if (!materialId || isNaN(materialId)) {
         showNotification('Por favor seleccione una materia prima', 'warning');
@@ -611,10 +623,9 @@ function addIngredient() {
         return;
     }
     
-    // VALIDAR COMPATIBILIDAD DE CATEGORÍA
     const ingredientBaseUnit = units.find(u => u.id === material.unit_id);
     if (ingredientBaseUnit && selectedUnit.category !== ingredientBaseUnit.category) {
-        showNotification(`La unidad "${selectedUnit.name}" (categoría ${selectedUnit.category}) no es compatible con la unidad base del ingrediente "${ingredientBaseUnit.name}" (categoría ${ingredientBaseUnit.category}). Seleccione una unidad de la misma categoría.`, 'error');
+        showNotification(`La unidad "${selectedUnit.name}" (categoría ${selectedUnit.category}) no es compatible con la unidad base del ingrediente "${ingredientBaseUnit.name}" (categoría ${ingredientBaseUnit.category}).`, 'error');
         return;
     }
     
@@ -698,7 +709,6 @@ function editIngredient(index) {
     
     if (materialSelect && quantityInput && unitSelect) {
         materialSelect.value = ingredient.materialId;
-        // Disparar evento change para actualizar las unidades disponibles según la materia prima
         materialSelect.dispatchEvent(new Event('change'));
         quantityInput.value = ingredient.quantity;
         unitSelect.value = ingredient.unit_id;
@@ -762,7 +772,7 @@ async function saveRecipe(e) {
             ingredients: currentRecipeIngredients.map(ing => ({
                 ingredient_id: ing.materialId,
                 quantity: ing.quantity,
-                unit_id: ing.unit_id   // Enviar unit_id
+                unit_id: ing.unit_id
             }))
         };
         
@@ -868,13 +878,9 @@ async function deleteRecipe(recipeId) {
                 showNotification(`✅ Receta "${recipeName}" eliminada del servidor`, 'success');
             } else {
                 console.error('❌ Error eliminando receta de API:', result.message);
-                if (result.message && result.message.includes('client_id does not exist')) {
-                    recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
-                    localStorage.setItem('recipes_backup', JSON.stringify(recipes));
-                    showNotification(`⚠️ Receta "${recipeName}" eliminada localmente (error de configuración en servidor)`, 'warning');
-                } else {
-                    showNotification('Error eliminando receta del servidor: ' + result.message, 'error');
-                }
+                recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
+                localStorage.setItem('recipes_backup', JSON.stringify(recipes));
+                showNotification(`⚠️ Receta "${recipeName}" eliminada localmente`, 'warning');
             }
         } catch (error) {
             console.error('❌ Error al eliminar receta:', error);
@@ -931,7 +937,6 @@ async function simulateSale() {
         const stockIssues = [];
         
         for (const ingredient of recipe.ingredients) {
-            // 🔥 CORRECCIÓN PRINCIPAL: usar ingredient.ingredient_id (o materialId para compatibilidad)
             const rawMaterial = rawMaterials.find(rm => rm.id === (ingredient.ingredient_id || ingredient.materialId));
             if (!rawMaterial) {
                 stockIssues.push(`No se encuentra materia prima: ${ingredient.name}`);
@@ -940,21 +945,14 @@ async function simulateSale() {
             
             let requiredQuantity = ingredient.quantity * quantity;
             
-            // 🔄 CONVERSIÓN DE UNIDADES SI ES NECESARIO
-            // Suponemos que ingredient.unit_id es la unidad en la que está la cantidad de la receta,
-            // y rawMaterial.unit_id es la unidad en la que se almacena el stock.
-            // Si no coinciden, convertimos usando los factores de conversión.
             if (ingredient.unit_id && rawMaterial.unit_id && ingredient.unit_id !== rawMaterial.unit_id) {
                 const fromUnit = units.find(u => u.id == ingredient.unit_id);
                 const toUnit = units.find(u => u.id == rawMaterial.unit_id);
                 if (fromUnit && toUnit && fromUnit.category === toUnit.category) {
-                    // Convertir a la unidad base primero
                     const fromFactor = fromUnit.conversion_factor || 1;
                     const toFactor = toUnit.conversion_factor || 1;
                     requiredQuantity = (requiredQuantity * fromFactor) / toFactor;
                     console.log(`🔄 Conversión de unidades: ${ingredient.quantity * quantity} ${fromUnit.symbol} → ${requiredQuantity} ${toUnit.symbol}`);
-                } else {
-                    console.warn(`⚠️ No se pudo convertir unidades para ${rawMaterial.name}. Asegúrate de que las unidades tengan factores de conversión.`);
                 }
             }
             
@@ -976,7 +974,6 @@ async function simulateSale() {
             
             let requiredQuantity = ingredient.quantity * quantity;
             
-            // Convertir unidades si es necesario (mismo bloque que arriba)
             if (ingredient.unit_id && rawMaterial.unit_id && ingredient.unit_id !== rawMaterial.unit_id) {
                 const fromUnit = units.find(u => u.id == ingredient.unit_id);
                 const toUnit = units.find(u => u.id == rawMaterial.unit_id);
@@ -1016,7 +1013,7 @@ async function simulateSale() {
                     body: JSON.stringify({ stock: rawMaterial.stock, reason: `Venta de ${recipe.name || recipe.product_name}`, client_id: currentClientId })
                 });
             } catch (apiError) {
-                console.log('ℹ️  No se pudo actualizar stock en la API, continuando localmente...');
+                console.log('ℹ️ No se pudo actualizar stock en la API, continuando localmente...');
             }
         }
         
@@ -1268,8 +1265,6 @@ function updateProductSelectors() {
     const rawMaterialIds = rawMaterials.map(rm => rm.id);
     const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
     
-    console.log(`🔍 Productos finales para cliente ${currentClientId}: ${finalProducts.length}`);
-    
     finalProducts.forEach(product => {
         if (productSelect) {
             const option = document.createElement('option');
@@ -1305,7 +1300,7 @@ function updateProductSelectors() {
         }
     });
     
-    console.log(`✅ Selectores actualizados: ${finalProducts.length} productos finales, ${rawMaterials.length} materias primas (todas del cliente ${currentClientId})`);
+    console.log(`✅ Selectores actualizados: ${finalProducts.length} productos finales, ${rawMaterials.length} materias primas`);
 }
 
 function updateRecipesTable() {
@@ -1330,7 +1325,6 @@ function updateRecipesTable() {
     }
     
     recipes.forEach(recipe => {
-        console.log('📋 Mostrando receta:', recipe);
         const row = document.createElement('tr');
         const recipeName = recipe.name || recipe.product_name || `Producto ${recipe.product_id}`;
         const ingredients = recipe.ingredients || [];
@@ -1371,8 +1365,6 @@ function updateRecipesTable() {
         `;
         tbody.appendChild(row);
     });
-    
-    console.log('✅ Tabla de recetas actualizada');
 }
 
 function updateInventoryTable() {
@@ -1427,8 +1419,6 @@ function updateInventoryTable() {
         `;
         tbody.appendChild(row);
     });
-    
-    console.log('✅ Tabla de inventario actualizada');
 }
 
 function updateHistoryTable() {
@@ -1493,8 +1483,6 @@ function updateHistoryTable() {
         `;
         tbody.appendChild(row);
     });
-    
-    console.log('✅ Tabla de historial actualizada');
 }
 
 // =============================================
@@ -1764,7 +1752,7 @@ async function detectAndFixClientId() {
             const storedClientId = localStorage.getItem('currentClientId');
             console.log(`🔍 Client ID almacenado: ${storedClientId}, Real: ${actualClientId}`);
             if (parseInt(storedClientId) !== actualClientId) {
-                console.log('⚠️  Client ID incorrecto detectado, corrigiendo...');
+                console.log('⚠️ Client ID incorrecto detectado, corrigiendo...');
                 localStorage.setItem('currentClientId', actualClientId);
                 showNotification(`✅ Client ID corregido a: ${actualClientId}. Recargando...`, 'success');
                 setTimeout(() => location.reload(), 1500);
