@@ -1,5 +1,5 @@
 /* static/css/recetas_inventario.css */
-/* Versión optimizada para móviles */
+/* Versión optimizada para móviles - CORREGIDA (sin desbordamiento) */
 
 /* Variables de colores */
 :root {
@@ -18,12 +18,17 @@
     --color-danger: #dc3545;
 }
 
-/* Reset y estilos base */
+/* Reset y estilos base - evitar desbordamiento horizontal */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+html, body {
+    overflow-x: hidden;
+    max-width: 100%;
 }
 
 body {
@@ -36,6 +41,8 @@ body {
 .dashboard-container {
     display: flex;
     min-height: 100vh;
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 /* Sidebar izquierdo */
@@ -51,7 +58,7 @@ body {
     z-index: 100;
 }
 
-/* Botón para toggle sidebar (opcional, se agrega estilo) */
+/* Botón para toggle sidebar */
 .sidebar-toggle {
     display: none;
     position: fixed;
@@ -142,6 +149,8 @@ body {
     margin-left: 300px;
     display: flex;
     flex-direction: column;
+    max-width: calc(100% - 300px);
+    overflow-x: hidden;
 }
 
 /* Top bar */
@@ -251,6 +260,8 @@ body {
 .dashboard-content {
     padding: 30px;
     flex: 1;
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 /* Secciones del módulo */
@@ -293,15 +304,18 @@ body {
     align-items: center;
     gap: 15px;
     border-top: 4px solid var(--color-primary-medium);
+    overflow: hidden;
 }
 
 .kpi-icon {
     font-size: 2.5rem;
     color: var(--color-primary-dark);
+    flex-shrink: 0;
 }
 
 .kpi-content {
     flex: 1;
+    min-width: 0; /* evita desbordamiento */
 }
 
 .kpi-number {
@@ -309,6 +323,7 @@ body {
     font-weight: bold;
     color: var(--color-secondary-dark);
     margin-bottom: 5px;
+    word-break: break-word;
 }
 
 .kpi-label {
@@ -323,6 +338,7 @@ body {
     padding: 25px;
     margin-bottom: 30px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    overflow-x: hidden;
 }
 
 .form-header, .table-header {
@@ -365,6 +381,7 @@ body {
     border-radius: 4px;
     font-size: 0.9rem;
     transition: border-color 0.3s;
+    width: 100%;
 }
 
 .form-input:focus {
@@ -385,12 +402,29 @@ body {
     margin-bottom: 15px;
     min-height: 100px;
     background-color: var(--color-gray-light);
+    overflow-x: auto;
 }
 
 .empty-state {
     text-align: center;
     color: var(--color-gray-dark);
     font-style: italic;
+}
+
+.ingredients-list {
+    width: 100%;
+}
+
+.ingredients-header {
+    display: flex;
+    font-weight: bold;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-gray-medium);
+    margin-bottom: 8px;
+}
+
+.ingredients-header span {
+    flex: 1;
 }
 
 .ingredient-item {
@@ -402,6 +436,13 @@ body {
     border-radius: 4px;
     margin-bottom: 8px;
     border-left: 3px solid var(--color-primary-medium);
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ingredient-item span {
+    word-break: break-word;
+    white-space: normal;
 }
 
 .ingredient-info {
@@ -469,14 +510,18 @@ body {
     justify-content: flex-end;
 }
 
-/* Tablas */
+/* Tablas responsive */
 .table-responsive {
+    width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 1rem;
 }
 
 .data-table {
     width: 100%;
     border-collapse: collapse;
+    min-width: 600px; /* para que el scroll aparezca en móviles */
 }
 
 .data-table th,
@@ -484,6 +529,8 @@ body {
     padding: 12px 15px;
     text-align: left;
     border-bottom: 1px solid var(--color-gray-medium);
+    word-break: break-word;
+    white-space: normal;
 }
 
 .data-table th {
@@ -502,16 +549,23 @@ body {
     border-radius: 12px;
     font-size: 0.8rem;
     font-weight: 500;
+    display: inline-block;
+    white-space: nowrap;
 }
 
-.status-paid {
+.status-ok {
     background-color: rgba(40, 167, 69, 0.1);
     color: #155724;
 }
 
-.status-pending {
+.status-critical {
     background-color: rgba(255, 193, 7, 0.1);
     color: #856404;
+}
+
+.status-out {
+    background-color: rgba(220, 53, 69, 0.1);
+    color: #721c24;
 }
 
 /* Botones de acción */
@@ -597,6 +651,8 @@ body {
 
 .modal-body {
     padding: 20px;
+    overflow-y: auto;
+    max-height: calc(90vh - 120px);
 }
 
 .modal-footer {
@@ -607,12 +663,36 @@ body {
     gap: 10px;
 }
 
-/* Mejoras para móviles */
+/* Notificaciones fijas */
+.notification-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    width: calc(100% - 40px);
+    max-width: 350px;
+}
+
+.notification {
+    padding: 15px 20px;
+    margin-bottom: 10px;
+    border-radius: 4px;
+    color: white;
+    font-weight: 500;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    word-wrap: break-word;
+}
+
+/* ============================================= */
+/* MEDIA QUERIES - RESPONSIVE PARA MÓVILES */
+/* ============================================= */
+
 @media (max-width: 768px) {
-    /* Sidebar oculto por defecto con toggle */
+    /* Sidebar oculto con toggle */
     .dashboard-sidebar {
         transform: translateX(-100%);
-        width: 280px;
+        width: 85%;
+        max-width: 300px;
     }
     .dashboard-sidebar.open {
         transform: translateX(0);
@@ -622,6 +702,7 @@ body {
     }
     .dashboard-main {
         margin-left: 0;
+        max-width: 100%;
     }
 
     /* Topbar */
@@ -637,6 +718,7 @@ body {
     .dashboard-tabs {
         justify-content: space-around;
         gap: 5px;
+        flex-wrap: wrap;
     }
     .tab {
         padding: 6px 12px;
@@ -654,10 +736,12 @@ body {
     /* KPI cards */
     .kpi-cards {
         grid-template-columns: 1fr;
-        gap: 15px;
+        gap: 12px;
     }
     .kpi-card {
         padding: 15px;
+        flex-direction: row;
+        align-items: center;
     }
     .kpi-number {
         font-size: 1.5rem;
@@ -677,45 +761,20 @@ body {
         justify-content: center;
     }
 
-    /* Tablas: scroll horizontal */
-    .table-responsive {
-        overflow-x: auto;
+    /* Tablas: permitir scroll horizontal */
+    .data-table {
+        min-width: 100%; /* fuerza que intente ajustarse pero con scroll si es necesario */
     }
     .data-table th, .data-table td {
         padding: 8px 10px;
         font-size: 0.85rem;
+        white-space: normal;
     }
 
-    /* Opcional: para pantallas muy pequeñas convertir la tabla en tarjetas */
-    /* Descomentar si se desea una vista tipo tarjeta en lugar de scroll */
-    /*
-    @media (max-width: 480px) {
-        .data-table, .data-table thead, .data-table tbody, .data-table th, .data-table td, .data-table tr {
-            display: block;
-        }
-        .data-table thead {
-            display: none;
-        }
-        .data-table tr {
-            border: 1px solid var(--color-gray-medium);
-            margin-bottom: 15px;
-            border-radius: 8px;
-            padding: 10px;
-        }
-        .data-table td {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 8px;
-            border-bottom: 1px solid #eee;
-        }
-        .data-table td::before {
-            content: attr(data-label);
-            font-weight: bold;
-            width: 40%;
-        }
+    /* Ajuste de contenedores */
+    .form-container, .table-container {
+        padding: 15px;
     }
-    */
 
     /* Modal */
     .modal {
@@ -741,11 +800,13 @@ body {
         font-size: 0.9rem;
     }
 
-    /* Ingredientes */
+    /* Lista de ingredientes */
+    .ingredients-header {
+        display: none; /* ocultar cabecera para simplificar en móvil */
+    }
     .ingredient-item {
         flex-direction: column;
         align-items: flex-start;
-        gap: 8px;
     }
     .ingredient-actions {
         align-self: flex-end;
@@ -753,7 +814,7 @@ body {
 }
 
 @media (max-width: 480px) {
-    /* Ajustes extra */
+    /* Ajustes extra para pantallas muy pequeñas */
     .dashboard-topbar {
         padding: 10px;
     }
@@ -763,9 +824,6 @@ body {
     .section-header h2 {
         font-size: 1.4rem;
     }
-    .form-container, .table-container {
-        padding: 15px;
-    }
     .kpi-card {
         flex-direction: column;
         text-align: center;
@@ -773,33 +831,50 @@ body {
     .kpi-icon {
         font-size: 2rem;
     }
+    .kpi-number {
+        font-size: 1.3rem;
+    }
+    .btn-primary, .btn-secondary, .btn-outline {
+        white-space: normal;
+        word-break: keep-all;
+        text-align: center;
+    }
+    .status-badge {
+        white-space: normal;
+    }
+    .action-buttons {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .action-btn {
+        width: 100%;
+        margin-right: 0;
+        text-align: center;
+    }
+    .notification-container {
+        width: calc(100% - 20px);
+        right: 10px;
+        left: auto;
+    }
 }
 
-/* Estilos auxiliares (ingredient-summary, etc.) */
-.ingredient-summary {
-    display: flex;
-    flex-direction: column;
+/* Clases auxiliares para texto y contenedores */
+.text-center {
+    text-align: center;
+}
+.text-danger {
+    color: var(--color-danger);
+}
+.text-success {
+    color: var(--color-success);
+}
+.text-warning {
+    color: var(--color-warning);
 }
 
-.ingredient-count {
-    font-weight: 600;
-    color: #333;
-    margin-bottom: 4px;
-}
-
-.ingredient-details {
-    font-size: 12px;
-    color: #666;
-    line-height: 1.4;
-    max-height: 60px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-}
-
-.data-table td {
-    vertical-align: top;
-    padding: 12px 8px;
+/* Para evitar desbordamiento de imágenes y otros elementos */
+img, iframe, video, canvas, svg {
+    max-width: 100%;
+    height: auto;
 }
