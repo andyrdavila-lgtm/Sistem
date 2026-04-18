@@ -8,18 +8,28 @@
 {% endblock %}
 
 {% block content %}
-    <!-- Botón para toggle del sidebar en móviles -->
-    <button class="sidebar-toggle" id="sidebarToggleBtn">
-        <i class="fas fa-bars"></i>
-    </button>
+
+    {# ── Overlay que cierra el sidebar al tocar fuera (móvil) ── #}
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <div class="dashboard-container">
-        <!-- Sidebar izquierdo -->
-        <aside class="dashboard-sidebar">
+
+        {# ── SIDEBAR ── #}
+        <aside class="dashboard-sidebar" id="dashboardSidebar">
+
+            {# Botón cerrar sidebar (dentro del sidebar, para móvil) #}
+            <button class="sidebar-toggle sidebar-toggle--inside" id="sidebarCloseBtn"
+                    aria-label="Cerrar menú"
+                    style="display:none; position:absolute; top:10px; right:10px;
+                           background:rgba(255,255,255,.15); border:none; border-radius:8px;
+                           padding:6px 10px; color:white; font-size:1.1rem; cursor:pointer;">
+                <i class="fas fa-times"></i>
+            </button>
+
             <div class="sidebar-header">
                 <h2><i class="fas fa-utensils"></i> AMR Cocina</h2>
             </div>
-            
+
             <div class="sidebar-section">
                 <h3>Resumen Cocina</h3>
                 <div class="stats-card">
@@ -35,32 +45,37 @@
                     <div class="stats-label">Costo Total Inv.</div>
                 </div>
             </div>
-            
+
             <div class="sidebar-section">
                 <h3>Acciones Rápidas</h3>
-                <div class="reminder-item">
-                    <div class="reminder-text">Nueva Receta</div>
+                <div class="reminder-item" onclick="showSection('recetas-section')">
+                    <i class="fas fa-book" style="margin-right:8px;"></i> Nueva Receta
                 </div>
-                <div class="reminder-item">
-                    <div class="reminder-text">Actualizar Inventario</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-text">Ver Reportes</div>
+                <div class="reminder-item" onclick="showSection('inventario-section')">
+                    <i class="fas fa-boxes" style="margin-right:8px;"></i> Actualizar Inventario
                 </div>
             </div>
         </aside>
-        
-        <!-- Contenido principal -->
+
+        {# ── CONTENIDO PRINCIPAL ── #}
         <main class="dashboard-main">
-            <!-- Contenido del Módulo -->
+
+            {# Botón hamburguesa — dentro del flujo del main, posición fixed vía CSS #}
+            <button class="sidebar-toggle" id="sidebarToggleBtn" aria-label="Abrir menú">
+                <i class="fas fa-bars"></i>
+            </button>
+
             <div class="dashboard-content">
-                <!-- Sección de Recetas -->
+
+                {# ────────────────────────────────
+                   SECCIÓN RECETAS
+                ──────────────────────────────── #}
                 <div id="recetas-section" class="module-section active">
                     <div class="section-header">
                         <h2><i class="fas fa-book"></i> Gestión de Recetas</h2>
                     </div>
-                    
-                    <!-- Formulario de Recetas -->
+
+                    {# Formulario Recetas #}
                     <div class="form-container">
                         <div class="form-header">
                             <h3><i class="fas fa-plus-circle"></i> Crear / Editar Receta</h3>
@@ -71,24 +86,27 @@
                                     <label class="form-label">Vincular a producto existente</label>
                                     <select id="recipe-product-select" class="form-input">
                                         <option value="">-- Seleccionar producto --</option>
-                                        <!-- Los productos se cargarán dinámicamente -->
                                     </select>
                                 </div>
                             </div>
-                            
+
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">Chef / Responsable</label>
-                                    <input type="text" id="recipe-chef" class="form-input" placeholder="Nombre del chef">
+                                    <input type="text" id="recipe-chef" class="form-input"
+                                           placeholder="Nombre del chef">
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Tiempo de preparación (min)</label>
-                                    <input type="number" id="recipe-prep-time" class="form-input" min="0" placeholder="Minutos">
+                                    <input type="number" id="recipe-prep-time" class="form-input"
+                                           min="0" placeholder="Minutos">
                                 </div>
                             </div>
-                            
+
                             <div class="form-group">
-                                <label class="form-label">Ingredientes (Materia Prima + cantidad por unidad)</label>
+                                <label class="form-label">
+                                    Ingredientes (Materia Prima + cantidad por unidad)
+                                </label>
                                 <div id="recipe-ingredients-list" class="ingredients-container">
                                     <p class="empty-state">No hay ingredientes agregados.</p>
                                 </div>
@@ -96,7 +114,7 @@
                                     <i class="fas fa-plus-circle"></i> Agregar ingrediente
                                 </button>
                             </div>
-                            
+
                             <div class="form-actions">
                                 <button type="submit" class="btn-primary">
                                     <i class="fas fa-check-circle"></i> Guardar Receta
@@ -104,8 +122,8 @@
                             </div>
                         </form>
                     </div>
-                    
-                    <!-- Lista de Recetas Existentes -->
+
+                    {# Tabla Recetas #}
                     <div class="table-container">
                         <div class="table-header">
                             <h3><i class="fas fa-list"></i> Recetas Existentes</h3>
@@ -116,66 +134,58 @@
                                     <tr>
                                         <th>Producto</th>
                                         <th>Ingredientes</th>
-                                        <th>Costo Estimado</th>
+                                        <th>Costo Est.</th>
                                         <th>Acciones</th>
                                     </tr>
                                 </thead>
-                                <tbody id="recipes-body">
-                                    <!-- Los datos se cargarán dinámicamente -->
-                                </tbody>
+                                <tbody id="recipes-body"></tbody>
                             </table>
                         </div>
                     </div>
                 </div>
-                
-                <!-- Sección de Inventario -->
+
+                {# ────────────────────────────────
+                   SECCIÓN INVENTARIO
+                ──────────────────────────────── #}
                 <div id="inventario-section" class="module-section">
                     <div class="section-header">
                         <h2><i class="fas fa-boxes"></i> Gestión de Inventario</h2>
                     </div>
-                    
-                    <!-- Tarjetas de KPI -->
+
+                    {# KPI Cards #}
                     <div class="kpi-cards">
                         <div class="kpi-card">
-                            <div class="kpi-icon">
-                                <i class="fas fa-box"></i>
-                            </div>
+                            <div class="kpi-icon"><i class="fas fa-box"></i></div>
                             <div class="kpi-content">
                                 <div class="kpi-number" id="total-products">0</div>
                                 <div class="kpi-label">Total Productos</div>
                             </div>
                         </div>
                         <div class="kpi-card">
-                            <div class="kpi-icon">
-                                <i class="fas fa-truck"></i>
-                            </div>
+                            <div class="kpi-icon"><i class="fas fa-truck"></i></div>
                             <div class="kpi-content">
                                 <div class="kpi-number" id="total-suppliers">0</div>
                                 <div class="kpi-label">Proveedores</div>
                             </div>
                         </div>
                         <div class="kpi-card">
-                            <div class="kpi-icon">
-                                <i class="fas fa-dollar-sign"></i>
-                            </div>
+                            <div class="kpi-icon"><i class="fas fa-dollar-sign"></i></div>
                             <div class="kpi-content">
                                 <div class="kpi-number" id="total-cost">$0</div>
                                 <div class="kpi-label">Costo Total</div>
                             </div>
                         </div>
                         <div class="kpi-card">
-                            <div class="kpi-icon">
-                                <i class="fas fa-clock"></i>
-                            </div>
+                            <div class="kpi-icon"><i class="fas fa-clock"></i></div>
                             <div class="kpi-content">
                                 <div class="kpi-number" id="pending-payments">$0</div>
                                 <div class="kpi-label">Pagos Pendientes</div>
                             </div>
                         </div>
                     </div>
-                    
-                    <!-- Formulario de Inventario -->
-                    <div class="form-container">
+
+                    {# Formulario Inventario #}
+                    <div id="inventory-section" class="form-container">
                         <div class="form-header">
                             <h3><i class="fas fa-plus-circle"></i> Agregar Producto al Inventario</h3>
                         </div>
@@ -183,20 +193,21 @@
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">Nombre del Producto *</label>
-                                    <input type="text" class="form-input" id="inventory-product-name" required>
+                                    <input type="text" class="form-input"
+                                           id="inventory-product-name" required>
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Cantidad *</label>
-                                    <input type="number" step="0.01" class="form-input" id="inventory-quantity" required>
+                                    <input type="number" step="0.01" class="form-input"
+                                           id="inventory-quantity" required>
                                 </div>
                             </div>
-                            
+
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">Unidad de Medida *</label>
                                     <select class="form-input" id="inventory-unit" required>
                                         <option value="">Seleccionar</option>
-                                        <!-- Las opciones se cargarán dinámicamente desde la base de datos -->
                                     </select>
                                 </div>
                                 <div class="form-group">
@@ -204,18 +215,20 @@
                                     <input type="text" class="form-input" id="inventory-location">
                                 </div>
                             </div>
-                            
+
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">Proveedor *</label>
-                                    <input type="text" class="form-input" id="inventory-supplier" required>
+                                    <input type="text" class="form-input"
+                                           id="inventory-supplier" required>
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Costo *</label>
-                                    <input type="number" step="0.01" class="form-input" id="inventory-cost" required>
+                                    <input type="number" step="0.01" class="form-input"
+                                           id="inventory-cost" required>
                                 </div>
                             </div>
-                            
+
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">Estado de Pago *</label>
@@ -227,17 +240,20 @@
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Notas</label>
-                                    <textarea class="form-input" id="inventory-notes" rows="2"></textarea>
+                                    <textarea class="form-input" id="inventory-notes"
+                                              rows="2"></textarea>
                                 </div>
                             </div>
-                            
+
                             <div class="form-actions">
-                                <button type="submit" class="btn-primary">Guardar Producto</button>
+                                <button type="submit" class="btn-primary">
+                                    <i class="fas fa-save"></i> Guardar Producto
+                                </button>
                             </div>
                         </form>
                     </div>
-                    
-                    <!-- Tabla de Inventario -->
+
+                    {# Tabla Inventario #}
                     <div class="table-container">
                         <div class="table-header">
                             <h3><i class="fas fa-list"></i> Registros de Inventario</h3>
@@ -247,27 +263,26 @@
                                 <thead>
                                     <tr>
                                         <th>Producto</th>
-                                        <th>Cantidad</th>
+                                        <th>Cant.</th>
                                         <th>Unidad</th>
                                         <th>Ubicación</th>
                                         <th>Proveedor</th>
                                         <th>Costo</th>
-                                        <th>Estado Pago</th>
+                                        <th>Pago</th>
                                         <th>Acciones</th>
                                     </tr>
                                 </thead>
-                                <tbody id="inventory-body">
-                                    <!-- Los datos se cargarán dinámicamente -->
-                                </tbody>
+                                <tbody id="inventory-body"></tbody>
                             </table>
                         </div>
                     </div>
                 </div>
-            </div>
-        </main>
-    </div>
 
-    <!-- Modal para agregar ingredientes -->
+            </div>{# /dashboard-content #}
+        </main>
+    </div>{# /dashboard-container #}
+
+    {# ── MODAL INGREDIENTES ── #}
     <div class="modal-overlay" id="ingredientModal">
         <div class="modal">
             <div class="modal-header">
@@ -276,33 +291,93 @@
             </div>
             <div class="modal-body">
                 <form id="ingredient-form">
-                    <div class="form-group">
+                    <div class="form-group" style="margin-bottom:14px;">
                         <label class="form-label">Materia Prima</label>
                         <select class="form-input" id="ingredient-material" required>
                             <option value="">Seleccionar materia prima</option>
-                            <!-- Las opciones se cargarán dinámicamente -->
                         </select>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" style="margin-bottom:14px;">
                         <label class="form-label">Cantidad</label>
-                        <input type="number" step="0.01" class="form-input" id="ingredient-quantity" required>
+                        <input type="number" step="0.01" class="form-input"
+                               id="ingredient-quantity" required>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Unidad</label>
                         <select class="form-input" id="ingredient-unit" required>
                             <option value="">Seleccionar unidad</option>
-                            <!-- Las opciones se cargarán dinámicamente desde la base de datos -->
                         </select>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn-secondary" onclick="closeIngredientModal()">Cancelar</button>
-                <button type="button" class="btn-primary" onclick="addIngredient()">Agregar</button>
+                <button type="button" class="btn-secondary"
+                        onclick="closeIngredientModal()">Cancelar</button>
+                <button type="button" class="btn-primary"
+                        onclick="addIngredient()">
+                    <i class="fas fa-plus"></i> Agregar
+                </button>
             </div>
         </div>
     </div>
 
-    <!-- Script externo (sin inline JS) -->
+    {# ── JS: sidebar toggle + secciones ── #}
+    <script>
+    (function () {
+        const sidebar    = document.getElementById('dashboardSidebar');
+        const overlay    = document.getElementById('sidebarOverlay');
+        const toggleBtn  = document.getElementById('sidebarToggleBtn');
+        const closeBtn   = document.getElementById('sidebarCloseBtn');
+
+        function openSidebar() {
+            sidebar.classList.add('open');
+            overlay.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeSidebar() {
+            sidebar.classList.remove('open');
+            overlay.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        if (toggleBtn) toggleBtn.addEventListener('click', openSidebar);
+        if (closeBtn)  closeBtn.addEventListener('click',  closeSidebar);
+        if (overlay)   overlay.addEventListener('click',   closeSidebar);
+
+        // Mostrar botón interno de cierre solo en móvil
+        function updateCloseBtn() {
+            if (closeBtn) {
+                closeBtn.style.display = window.innerWidth < 769 ? 'block' : 'none';
+            }
+        }
+        updateCloseBtn();
+        window.addEventListener('resize', () => {
+            updateCloseBtn();
+            if (window.innerWidth >= 769) closeSidebar();
+        });
+
+        // Cerrar con ESC
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeSidebar();
+        });
+    })();
+
+    // Cambio de sección
+    function showSection(sectionId) {
+        document.querySelectorAll('.module-section').forEach(s => s.classList.remove('active'));
+        const target = document.getElementById(sectionId);
+        if (target) {
+            target.classList.add('active');
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        // Cerrar sidebar en móvil al navegar
+        if (window.innerWidth < 769) {
+            document.getElementById('dashboardSidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+            document.body.style.overflow = '';
+        }
+    }
+    </script>
+
     <script src="{{ url_for('static', filename='js/recetas_inventario.js') }}"></script>
 {% endblock %}
