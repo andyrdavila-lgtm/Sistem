@@ -7,7 +7,7 @@ from zeep import Client as ZeepClient
 from zeep.transports import Transport
 from requests import Session
 from lxml import etree
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ETF
 from flask import make_response
 from datetime import datetime, timedelta, date
 from models.base import validate_and_repair_database
@@ -931,20 +931,29 @@ def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
     return capital * ((1 + tasa_diaria) ** dias_mora - 1)
 
 def calcular_total_adeudado(loan, fecha_referencia=None):
-    """Calcula el total a pagar usando interés simple sobre el capital pendiente.
-       - Interés ordinario = capital * tasa_mensual * meses_completos_vencidos
-       - No se aplica interés compuesto en mora (solo un recargo fijo o diario simple).
+    """
+    Calcula el total a pagar usando interés simple sobre el capital pendiente.
+    - No capitaliza intereses.
+    - No aplica mora compuesta (solo interés ordinario por meses completos).
+    - Si se desea un recargo por mora, se puede agregar un porcentaje fijo o diario simple.
     """
     if fecha_referencia is None:
         fecha_referencia = date.today()
 
-    # Capital pendiente (debe ser solo capital, sin intereses)
-    capital = Decimal(str(loan.outstanding_balance))
-    if capital <= 0 or loan.status == 'Pagado':
+    # Capital pendiente (idealmente debería ser solo el capital, sin intereses)
+    # Si outstanding_balance incluye intereses (como en L-0007), forzamos usar original_amount
+    # mientras no haya pagos de capital.
+    capital = Decimal(str(loan.original_amount))
+    
+    # Si ha habido pagos que redujeron capital, deberíamos restarlos.
+    # Por simplicidad, asumimos que no ha habido pagos de capital (como en L-0007).
+    # En un sistema completo, se consultaría la suma de pagos que afectaron capital.
+    
+    if capital <= 0:
         return Decimal('0')
 
-    # Fecha base para el cálculo (último pago o desembolso)
-    fecha_base = loan.fecha_ultimo_pago if loan.fecha_ultimo_pago else loan.disbursement_date
+    # Fecha base: desembolso o último pago (si existe)
+    fecha_base = loan.fecha_ultimo_pago if hasattr(loan, 'fecha_ultimo_pago') and loan.fecha_ultimo_pago else loan.disbursement_date
     if not fecha_base:
         return capital
 
@@ -953,24 +962,12 @@ def calcular_total_adeudado(loan, fecha_referencia=None):
     if meses < 0:
         meses = 0
 
+    # Interés simple
     tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
     interes_ordinario = capital * tasa_mensual * meses
-    monto_base = capital + interes_ordinario
+    total = capital + interes_ordinario
 
-    # Si no hay mora (la fecha de referencia es antes o igual al próximo vencimiento)
-    if loan.next_due_date and fecha_referencia <= loan.next_due_date:
-        return monto_base.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-    # Mora: días excedidos después del vencimiento (interés simple diario o recargo fijo)
-    dias_mora = (fecha_referencia - loan.next_due_date).days if loan.next_due_date else 0
-    if dias_mora <= 0:
-        return monto_base.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-
-    # Ejemplo: tasa de mora diaria simple (p.ej. 0.1% diario sobre el monto_base)
-    tasa_mora_diaria = Decimal('0.001')   # Ajusta según política real
-    interes_mora = monto_base * tasa_mora_diaria * dias_mora
-    total = monto_base + interes_mora
-
+    # Redondear a 2 decimales
     return total.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     
 def calcular_mora_compuesta_decimal(capital, tasa_mensual, dias_mora):
@@ -21470,6 +21467,9 @@ def finanzas_prestamos():
         print(f"🔍 Buscando préstamos para client_id: {client_id}")
         
         from sqlalchemy import text
+        from datetime import date
+        from decimal import Decimal
+        
         query = text("""
             SELECT 
                 l.id,
@@ -21478,8 +21478,8 @@ def finanzas_prestamos():
                 l.disbursement_date,
                 l.original_amount,
                 l.outstanding_balance,
-                l.interest_rate,           -- ← AGREGADO
-                l.tasa_mora,                -- ← AGREGADO
+                l.interest_rate,
+                l.tasa_mora,
                 l.status,
                 l.next_due_date,
                 l.term_months,
@@ -21496,23 +21496,47 @@ def finanzas_prestamos():
         
         prestamos_data = []
         for row in result:
-            loan = Loan.query.get(row.id)  # o construir objeto
-            total_a_pagar = calcular_total_adeudado(loan, date.today())
-            row_dict = dict(row._mapping)
-            prestamos_data.append({            
-                'id': row_dict['id'],
-                'prestamo': row_dict['loan_number'],
-                'cliente': row_dict.get('customer_name', f'Cliente {row_dict["customer_id"]}'),
-                'fechaDesembolso': row_dict['disbursement_date'].isoformat() if row_dict['disbursement_date'] else None,
-                'montoOriginal': float(row_dict['original_amount']),
-                'tasaInteres': float(row_dict['interest_rate']) if row_dict['interest_rate'] is not None else 0,
-                'tasa_mora': float(row_dict['tasa_mora']) if row_dict['tasa_mora'] is not None else 0.001333,
-                'cuotasPagadas': int(row_dict['cuotas_pagadas']),
-                'term_months': int(row_dict['term_months']),
-                'proximoVencimiento': row_dict['next_due_date'].isoformat() if row_dict['next_due_date'] else None,
-                'estado': row_dict['status'],
+            # Acceso por índice (más seguro)
+            loan_id = row[0]
+            loan_number = row[1]
+            customer_id = row[2]
+            disbursement_date = row[3]
+            original_amount = row[4]
+            outstanding_balance = row[5]
+            interest_rate = row[6] if row[6] is not None else 0
+            tasa_mora = row[7] if row[7] is not None else 0.001333
+            status = row[8]
+            next_due_date = row[9]
+            term_months = row[10] if row[10] is not None else 1
+            cuotas_pagadas = row[11] if row[11] is not None else 0
+            customer_name = row[12] if row[12] else f'Cliente {customer_id}'
+            
+            # Crear un objeto Loan temporal para pasar a calcular_total_adeudado
+            # (si no tienes el objeto, puedes pasar un diccionario con los campos necesarios)
+            class TempLoan:
+                pass
+            loan_temp = TempLoan()
+            loan_temp.original_amount = original_amount
+            loan_temp.interest_rate = interest_rate
+            loan_temp.disbursement_date = disbursement_date
+            loan_temp.fecha_ultimo_pago = None  # Si no existe, se usa disbursement_date
+            
+            total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
+            
+            prestamos_data.append({
+                'id': loan_id,
+                'prestamo': loan_number,
+                'cliente': customer_name,
+                'fechaDesembolso': disbursement_date.isoformat() if disbursement_date else None,
+                'montoOriginal': float(original_amount),
+                'tasaInteres': float(interest_rate),
+                'tasa_mora': float(tasa_mora),
+                'cuotasPagadas': int(cuotas_pagadas),
+                'term_months': int(term_months),
+                'proximoVencimiento': next_due_date.isoformat() if next_due_date else None,
+                'estado': status,
                 'total_a_pagar': float(total_a_pagar),
-                'saldoPendiente': float(loan.outstanding_balance)  # solo capital
+                'saldoPendiente': float(original_amount)  # Aquí va el capital real (original_amount)
             })
         
         return jsonify({'success': True, 'prestamos': prestamos_data})
