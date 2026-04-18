@@ -931,39 +931,47 @@ def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
     return capital * ((1 + tasa_diaria) ** dias_mora - 1)
 
 def calcular_total_adeudado(loan, fecha_referencia=None):
-    """
-    Calcula el total a pagar para un préstamo en una fecha dada.
-    Lógica:
-    - Al vencimiento: capital + interés ordinario del período completo (desde desembolso hasta vencimiento)
-    - Si hay mora: se suma interés de mora sobre el monto al vencimiento.
+    """Calcula el total a pagar usando interés simple sobre el capital pendiente.
+       - Interés ordinario = capital * tasa_mensual * meses_completos_vencidos
+       - No se aplica interés compuesto en mora (solo un recargo fijo o diario simple).
     """
     if fecha_referencia is None:
         fecha_referencia = date.today()
 
-    capital = loan.outstanding_balance
-    if capital <= 0:
+    # Capital pendiente (debe ser solo capital, sin intereses)
+    capital = Decimal(str(loan.outstanding_balance))
+    if capital <= 0 or loan.status == 'Pagado':
         return Decimal('0')
 
-    # Si no hay fecha de vencimiento o ya está pagado, solo el capital
-    if not loan.next_due_date or loan.status == 'Pagado':
+    # Fecha base para el cálculo (último pago o desembolso)
+    fecha_base = loan.fecha_ultimo_pago if loan.fecha_ultimo_pago else loan.disbursement_date
+    if not fecha_base:
         return capital
 
-    tasa_mensual = loan.interest_rate / Decimal('100')  # ej. 0.04
-    # Interés ordinario del período (asumimos período de 30 días para préstamos mensuales)
-    interes_ordinario_periodo = capital * tasa_mensual
-    monto_vencimiento = capital + interes_ordinario_periodo
+    # Calcular meses completos transcurridos
+    meses = (fecha_referencia.year - fecha_base.year) * 12 + (fecha_referencia.month - fecha_base.month)
+    if meses < 0:
+        meses = 0
 
-    # Calcular días de mora
-    if fecha_referencia <= loan.next_due_date:
-        return monto_vencimiento
+    tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
+    interes_ordinario = capital * tasa_mensual * meses
+    monto_base = capital + interes_ordinario
 
-    dias_mora = (fecha_referencia - loan.next_due_date).days
-    # Tasa diaria efectiva a partir de la tasa mensual
-    tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
-    interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
-    interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    # Si no hay mora (la fecha de referencia es antes o igual al próximo vencimiento)
+    if loan.next_due_date and fecha_referencia <= loan.next_due_date:
+        return monto_base.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-    return monto_vencimiento + interes_mora
+    # Mora: días excedidos después del vencimiento (interés simple diario o recargo fijo)
+    dias_mora = (fecha_referencia - loan.next_due_date).days if loan.next_due_date else 0
+    if dias_mora <= 0:
+        return monto_base.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    # Ejemplo: tasa de mora diaria simple (p.ej. 0.1% diario sobre el monto_base)
+    tasa_mora_diaria = Decimal('0.001')   # Ajusta según política real
+    interes_mora = monto_base * tasa_mora_diaria * dias_mora
+    total = monto_base + interes_mora
+
+    return total.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
     
 def calcular_mora_compuesta_decimal(capital, tasa_mensual, dias_mora):
     from decimal import Decimal, ROUND_HALF_UP
