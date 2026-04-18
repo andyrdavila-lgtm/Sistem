@@ -21496,20 +21496,23 @@ def finanzas_prestamos():
         
         prestamos_data = []
         for row in result:
-            row_dict = dict(row._mapping)
+            loan = Loan.query.get(row.id)  # o construir objeto
+            total_a_pagar = calcular_total_adeudado(loan, date.today())
             prestamos_data.append({
+            row_dict = dict(row._mapping)
                 'id': row_dict['id'],
                 'prestamo': row_dict['loan_number'],
                 'cliente': row_dict.get('customer_name', f'Cliente {row_dict["customer_id"]}'),
                 'fechaDesembolso': row_dict['disbursement_date'].isoformat() if row_dict['disbursement_date'] else None,
                 'montoOriginal': float(row_dict['original_amount']),
-                'saldoPendiente': float(row_dict['outstanding_balance']),
                 'tasaInteres': float(row_dict['interest_rate']) if row_dict['interest_rate'] is not None else 0,
                 'tasa_mora': float(row_dict['tasa_mora']) if row_dict['tasa_mora'] is not None else 0.001333,
                 'cuotasPagadas': int(row_dict['cuotas_pagadas']),
                 'term_months': int(row_dict['term_months']),
                 'proximoVencimiento': row_dict['next_due_date'].isoformat() if row_dict['next_due_date'] else None,
-                'estado': row_dict['status']
+                'estado': row_dict['status'],
+                'total_a_pagar': float(total_a_pagar),
+                'saldoPendiente': float(loan.outstanding_balance)  # solo capital
             })
         
         return jsonify({'success': True, 'prestamos': prestamos_data})
