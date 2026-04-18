@@ -21498,8 +21498,8 @@ def finanzas_prestamos():
         for row in result:
             loan = Loan.query.get(row.id)  # o construir objeto
             total_a_pagar = calcular_total_adeudado(loan, date.today())
-            prestamos_data.append({
             row_dict = dict(row._mapping)
+            prestamos_data.append({            
                 'id': row_dict['id'],
                 'prestamo': row_dict['loan_number'],
                 'cliente': row_dict.get('customer_name', f'Cliente {row_dict["customer_id"]}'),
