@@ -1,5 +1,5 @@
-/* static/css/productos.css - VERSIÓN COMPLETA CORREGIDA */
-/* Se han eliminado duplicados y se ha corregido el desbordamiento de tablas */
+/* static/css/productos.css - VERSIÓN FINAL CORREGIDA */
+/* El texto en tablas se ajusta al ancho, creciendo en altura si es necesario */
 /* ============================================= */
 /* VARIABLES GLOBALES */
 /* ============================================= */
@@ -39,7 +39,7 @@ html, body {
     background-color: var(--color-gray-light);
     color: var(--color-text);
     line-height: 1.6;
-    overflow-x: hidden; /* Evita scroll horizontal no deseado */
+    overflow-x: hidden;
 }
 
 /* ============================================= */
@@ -255,7 +255,7 @@ html, body {
     flex-direction: column;
     gap: 20px;
     width: 100%;
-    overflow-x: auto; /* Permite scroll interno solo si es necesario */
+    overflow-x: auto;
 }
 
 .tab-content {
@@ -425,7 +425,7 @@ textarea.form-input {
 }
 
 /* ============================================= */
-/* TABLAS - CORRECCIÓN DE DESBORDAMIENTO */
+/* TABLAS - TEXTO AJUSTADO A LO ANCHO (alto en lugar de largo) */
 /* ============================================= */
 .table-responsive {
     width: 100%;
@@ -438,7 +438,7 @@ textarea.form-input {
     position: relative;
 }
 
-/* Indicador visual de scroll horizontal en móvil */
+/* Indicador visual de scroll horizontal en móvil (solo si aún hay desbordamiento) */
 .table-responsive::after {
     content: "↔️ Desliza para ver más columnas";
     display: none;
@@ -459,17 +459,26 @@ textarea.form-input {
 .table {
     width: 100%;
     border-collapse: collapse;
-    /* Ya no se fuerza un min-width fijo; el contenido natural decide */
+    table-layout: auto; /* Permite que las columnas se ajusten al contenido */
 }
 
+/* Celdas con ajuste de texto: se vuelven más altas en lugar de anchas */
 .table th,
 .table td {
     padding: 12px 15px;
     text-align: left;
     border-bottom: 1px solid var(--color-gray-medium);
-    white-space: nowrap; /* Necesario para que el scroll funcione */
+    white-space: normal;    /* El texto se ajusta y salta a la siguiente línea */
+    word-break: break-word; /* Rompe palabras largas si es necesario */
+    max-width: 300px;       /* Ancho máximo por celda (opcional, evita anchuras excesivas) */
 }
 
+/* Para columnas de descripción, podemos permitir un poco más de ancho máximo */
+.table td.product-description-cell {
+    max-width: 400px;
+}
+
+/* La cabecera puede seguir con nowrap para que no se rompan los títulos */
 .table th {
     background-color: var(--color-primary-light);
     font-weight: 600;
@@ -477,6 +486,7 @@ textarea.form-input {
     position: sticky;
     top: 0;
     z-index: 1;
+    white-space: nowrap;    /* Los títulos no se rompen */
 }
 
 .table tr:hover {
@@ -500,13 +510,14 @@ textarea.form-input {
     object-fit: cover;
 }
 
-/* Descripción de producto */
+/* Descripción de producto (dentro de celda) */
 .product-description {
     display: block;
     font-size: 0.8rem;
     color: var(--color-gray-dark);
     margin-top: 4px;
     white-space: normal;
+    word-break: break-word;
 }
 
 /* Botones de acción dentro de tablas */
@@ -546,37 +557,28 @@ textarea.form-input {
 /* ============================================= */
 /* ESTADOS DE STOCK */
 /* ============================================= */
-.low-stock {
-    color: #856404;
-    background: #fff3cd;
+.low-stock, .out-of-stock, .normal-stock {
     padding: 8px 12px;
     border-radius: var(--border-radius);
     font-size: 0.8rem;
     display: inline-block;
     white-space: nowrap;
     font-weight: 600;
+}
+
+.low-stock {
+    color: #856404;
+    background: #fff3cd;
 }
 
 .out-of-stock {
     color: #721c24;
     background: #f8d7da;
-    padding: 8px 12px;
-    border-radius: var(--border-radius);
-    font-size: 0.8rem;
-    display: inline-block;
-    white-space: nowrap;
-    font-weight: 600;
 }
 
 .normal-stock {
     color: #155724;
     background: #d4edda;
-    padding: 8px 12px;
-    border-radius: var(--border-radius);
-    font-size: 0.8rem;
-    display: inline-block;
-    white-space: nowrap;
-    font-weight: 600;
 }
 
 /* ============================================= */
@@ -806,9 +808,9 @@ textarea.form-input {
     .dashboard-content {
         padding: 20px 15px;
     }
-    /* En móvil, la tabla debe forzar un ancho mínimo para que el scroll sea necesario */
+    /* En móvil, las celdas ya se ajustan, pero permitimos que la tabla tenga un ancho automático */
     .table {
-        min-width: 700px;
+        min-width: 100%;
     }
     .action-btn {
         width: 100%;
@@ -837,6 +839,10 @@ textarea.form-input {
     .form-actions {
         flex-direction: column;
         gap: 10px;
+    }
+    /* Reducimos max-width de celdas en móvil */
+    .table th, .table td {
+        max-width: 200px;
     }
 }
 
@@ -869,15 +875,17 @@ textarea.form-input {
         margin: 0 -5px;
         width: calc(100% + 10px);
     }
-    .table {
-        min-width: 600px;
-    }
     #sidebarToggle {
         bottom: 15px;
         left: 15px;
         width: 50px;
         height: 50px;
         font-size: 1.5rem;
+    }
+    .table th, .table td {
+        max-width: 150px;
+        padding: 10px 8px;
+        font-size: 0.8rem;
     }
 }
 
@@ -886,21 +894,11 @@ textarea.form-input {
     .dashboard-content {
         padding: 10px 5px;
     }
-    /* Ocultar columnas opcionales solo si es absolutamente necesario, pero preferimos scroll */
-    /* En lugar de ocultar, se mantiene el scroll horizontal */
-    .table th,
-    .table td {
-        padding: 10px 8px;
-        font-size: 0.8rem;
-    }
     .inventory-actions {
         padding: 15px 10px;
     }
     .product-description {
         font-size: 0.75rem;
-        max-width: 150px;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 }
 
