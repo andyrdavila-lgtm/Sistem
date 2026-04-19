@@ -21496,13 +21496,12 @@ def finanzas_prestamos():
         
         prestamos_data = []
         for row in result:
-            # Acceso por índice (más seguro)
             loan_id = row[0]
             loan_number = row[1]
             customer_id = row[2]
             disbursement_date = row[3]
             original_amount = row[4]
-            outstanding_balance = row[5]
+            outstanding_balance = row[5]          # ← valor real de la BD
             interest_rate = row[6] if row[6] is not None else 0
             tasa_mora = row[7] if row[7] is not None else 0.001333
             status = row[8]
@@ -21511,17 +21510,23 @@ def finanzas_prestamos():
             cuotas_pagadas = row[11] if row[11] is not None else 0
             customer_name = row[12] if row[12] else f'Cliente {customer_id}'
             
-            # Crear un objeto Loan temporal para pasar a calcular_total_adeudado
-            # (si no tienes el objeto, puedes pasar un diccionario con los campos necesarios)
+            # Preparar objeto temporal para calcular total adeudado (solo si no está pagado)
             class TempLoan:
                 pass
             loan_temp = TempLoan()
             loan_temp.original_amount = original_amount
             loan_temp.interest_rate = interest_rate
             loan_temp.disbursement_date = disbursement_date
-            loan_temp.fecha_ultimo_pago = None  # Si no existe, se usa disbursement_date
+            loan_temp.fecha_ultimo_pago = None
             
-            total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
+            # Si el préstamo está pagado, el total a pagar es 0
+            if status == 'Pagado':
+                total_a_pagar = 0.0
+                saldo_pendiente = 0.0
+            else:
+                total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
+                # Usar outstanding_balance de la BD, no original_amount
+                saldo_pendiente = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
             
             prestamos_data.append({
                 'id': loan_id,
@@ -21535,8 +21540,8 @@ def finanzas_prestamos():
                 'term_months': int(term_months),
                 'proximoVencimiento': next_due_date.isoformat() if next_due_date else None,
                 'estado': status,
-                'total_a_pagar': float(total_a_pagar),
-                'saldoPendiente': float(original_amount)  # Aquí va el capital real (original_amount)
+                'total_a_pagar': total_a_pagar,
+                'saldoPendiente': saldo_pendiente
             })
         
         return jsonify({'success': True, 'prestamos': prestamos_data})
