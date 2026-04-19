@@ -1,5 +1,4 @@
-/* static/css/productos.css - VERSIÓN FINAL CORREGIDA */
-/* El texto en tablas se ajusta al ancho, creciendo en altura si es necesario */
+/* static/css/productos.css - VERSIÓN FINAL CON MEJORAS DE TÍTULOS Y PRECIOS */
 /* ============================================= */
 /* VARIABLES GLOBALES */
 /* ============================================= */
@@ -425,7 +424,7 @@ textarea.form-input {
 }
 
 /* ============================================= */
-/* TABLAS - TEXTO AJUSTADO A LO ANCHO (alto en lugar de largo) */
+/* TABLAS - MEJORAS DE TÍTULOS Y PRECIOS */
 /* ============================================= */
 .table-responsive {
     width: 100%;
@@ -438,7 +437,7 @@ textarea.form-input {
     position: relative;
 }
 
-/* Indicador visual de scroll horizontal en móvil (solo si aún hay desbordamiento) */
+/* Indicador visual de scroll horizontal en móvil */
 .table-responsive::after {
     content: "↔️ Desliza para ver más columnas";
     display: none;
@@ -459,26 +458,19 @@ textarea.form-input {
 .table {
     width: 100%;
     border-collapse: collapse;
-    table-layout: auto; /* Permite que las columnas se ajusten al contenido */
+    table-layout: auto;
 }
 
-/* Celdas con ajuste de texto: se vuelven más altas en lugar de anchas */
+/* ESTILOS DE CELDAS GENERALES */
 .table th,
 .table td {
     padding: 12px 15px;
     text-align: left;
     border-bottom: 1px solid var(--color-gray-medium);
-    white-space: normal;    /* El texto se ajusta y salta a la siguiente línea */
-    word-break: break-word; /* Rompe palabras largas si es necesario */
-    max-width: 300px;       /* Ancho máximo por celda (opcional, evita anchuras excesivas) */
+    vertical-align: top;
 }
 
-/* Para columnas de descripción, podemos permitir un poco más de ancho máximo */
-.table td.product-description-cell {
-    max-width: 400px;
-}
-
-/* La cabecera puede seguir con nowrap para que no se rompan los títulos */
+/* ENCABEZADOS: permitimos que ocupen varias líneas (como "Stock Mínimo") */
 .table th {
     background-color: var(--color-primary-light);
     font-weight: 600;
@@ -486,38 +478,45 @@ textarea.form-input {
     position: sticky;
     top: 0;
     z-index: 1;
-    white-space: nowrap;    /* Los títulos no se rompen */
+    white-space: normal;      /* Permite saltos de línea */
+    word-break: keep-all;     /* Evita romper palabras compuestas */
+    line-height: 1.3;
+    min-width: 80px;          /* Ancho mínimo para evitar compresión excesiva */
 }
 
-.table tr:hover {
-    background-color: rgba(167, 235, 242, 0.1);
-}
-
-/* Imágenes de productos */
-.product-image {
-    width: 50px;
-    height: 50px;
-    border-radius: var(--border-radius);
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.product-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-/* Descripción de producto (dentro de celda) */
-.product-description {
-    display: block;
-    font-size: 0.8rem;
-    color: var(--color-gray-dark);
-    margin-top: 4px;
+/* CELDAS DE DATOS: texto normal, se ajusta */
+.table td {
     white-space: normal;
     word-break: break-word;
+    max-width: 300px;
+}
+
+/* PRECIOS: nunca se rompen (se mantienen en una línea) */
+.table td:nth-child(3),      /* Columna Precio en tabla productos */
+.table td.price-column,
+.table td.precio {
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+/* También aseguramos que los títulos de columnas de precio no se rompan innecesariamente */
+.table th:nth-child(3) {
+    white-space: nowrap;
+}
+
+/* Para la columna "Stock Mínimo" (puede estar en diferentes posiciones según la tabla) */
+/* Permitimos que el título se divida en dos líneas */
+.table th:contains("Stock Mínimo"),
+.table th:nth-child(5) {  /* Posición típica en tabla productos */
+    white-space: normal;
+    line-height: 1.2;
+    min-width: 90px;
+}
+
+/* Ajustes para la tabla de inventario si existe */
+.table th:nth-child(4), /* Precio Unitario */
+.table td:nth-child(4) {
+    white-space: nowrap;
 }
 
 /* Botones de acción dentro de tablas */
@@ -554,11 +553,38 @@ textarea.form-input {
     color: white;
 }
 
+/* Imágenes de productos */
+.product-image {
+    width: 50px;
+    height: 50px;
+    border-radius: var(--border-radius);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.product-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Descripción de producto */
+.product-description {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--color-gray-dark);
+    margin-top: 4px;
+    white-space: normal;
+    word-break: break-word;
+}
+
 /* ============================================= */
 /* ESTADOS DE STOCK */
 /* ============================================= */
 .low-stock, .out-of-stock, .normal-stock {
-    padding: 8px 12px;
+    padding: 6px 12px;
     border-radius: var(--border-radius);
     font-size: 0.8rem;
     display: inline-block;
@@ -808,10 +834,6 @@ textarea.form-input {
     .dashboard-content {
         padding: 20px 15px;
     }
-    /* En móvil, las celdas ya se ajustan, pero permitimos que la tabla tenga un ancho automático */
-    .table {
-        min-width: 100%;
-    }
     .action-btn {
         width: 100%;
         justify-content: center;
@@ -843,6 +865,10 @@ textarea.form-input {
     /* Reducimos max-width de celdas en móvil */
     .table th, .table td {
         max-width: 200px;
+    }
+    /* Los precios siguen siendo nowrap, pero en móvil pequeño pueden romperse? No, mejor mantener */
+    .table td:nth-child(3) {
+        white-space: nowrap;
     }
 }
 
@@ -886,6 +912,11 @@ textarea.form-input {
         max-width: 150px;
         padding: 10px 8px;
         font-size: 0.8rem;
+    }
+    /* Los precios se mantienen en línea incluso en móvil muy pequeño */
+    .table td:nth-child(3) {
+        white-space: nowrap;
+        font-size: 0.85rem;
     }
 }
 
