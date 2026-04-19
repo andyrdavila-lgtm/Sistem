@@ -1,6 +1,6 @@
-/* static/css/productos.css - Optimizado para todos los dispositivos */
+/* static/css/productos.css - Corregido y optimizado */
 /* ============================================= */
-/* VARIABLES GLOBALES */
+/* VARIABLES GLOBALES (coherentes con base.css) */
 /* ============================================= */
 :root {
     --color-primary-light: #A7EBF2;
@@ -16,6 +16,7 @@
     --color-success: #28a745;
     --color-warning: #ffc107;
     --color-danger: #dc3545;
+    --color-info: #17a2b8;
     --shadow-light: 0 2px 8px rgba(0,0,0,0.1);
     --shadow-medium: 0 4px 12px rgba(0,0,0,0.15);
     --border-radius: 12px;
@@ -248,6 +249,12 @@ textarea.form-input {
     margin-top: 8px;
 }
 
+.form-text.text-muted {
+    font-size: 0.75rem;
+    color: var(--color-gray-dark);
+    margin-top: 4px;
+}
+
 /* ============================================= */
 /* BOTONES - TÁCTILES */
 /* ============================================= */
@@ -271,29 +278,31 @@ textarea.form-input {
     background-color: var(--color-primary-medium);
     color: white;
 }
-
-.btn-primary:hover {
-    background-color: var(--color-primary-dark);
-}
+.btn-primary:hover { background-color: var(--color-primary-dark); }
 
 .btn-success {
     background-color: var(--color-success);
     color: white;
 }
-
-.btn-success:hover {
-    background-color: #218838;
-}
+.btn-success:hover { background-color: #218838; }
 
 .btn-danger {
     background-color: var(--color-danger);
     color: white;
 }
+.btn-danger:hover { background-color: #c82333; }
 
 .btn-secondary {
     background-color: var(--color-gray-dark);
     color: white;
 }
+.btn-secondary:hover { background-color: #556b82; }
+
+.btn-info {
+    background-color: var(--color-info);
+    color: white;
+}
+.btn-info:hover { background-color: #138496; }
 
 /* ============================================= */
 /* TABLAS - SCROLL HORIZONTAL CON INDICADOR */
@@ -313,7 +322,6 @@ textarea.form-input {
 .table-scroll::-webkit-scrollbar {
     height: 6px;
 }
-
 .table-scroll::-webkit-scrollbar-thumb {
     background-color: var(--color-primary-medium);
     border-radius: 3px;
@@ -380,14 +388,19 @@ textarea.form-input {
     color: var(--color-secondary-dark);
     transition: var(--transition);
 }
-
 .action-btn.danger {
     background-color: #f8d7da;
     color: #721c24;
 }
-
 .action-btn:hover {
     transform: scale(1.02);
+}
+
+/* ============================================= */
+/* SIDEBAR DE ESCRITORIO (oculto en móvil) */
+/* ============================================= */
+.dashboard-sidebar {
+    display: none; /* oculto por defecto (móvil) */
 }
 
 /* ============================================= */
@@ -423,12 +436,10 @@ textarea.form-input {
     color: var(--color-primary-dark);
     flex-shrink: 0;
 }
-
 .stat-icon.low-stock {
     background: #fff3cd;
     color: #856404;
 }
-
 .stat-icon.out-of-stock {
     background: #f8d7da;
     color: #721c24;
@@ -439,7 +450,6 @@ textarea.form-input {
     font-weight: bold;
     color: var(--color-secondary-dark);
 }
-
 .stat-label {
     font-size: 0.85rem;
     color: var(--color-gray-dark);
@@ -459,7 +469,8 @@ textarea.form-input {
     position: fixed;
     top: 0;
     left: -100%;
-    width: 100%;
+    width: 85%;
+    max-width: 320px;
     height: 100vh;
     background: linear-gradient(135deg, var(--color-secondary-darker), var(--color-secondary-dark));
     color: white;
@@ -472,7 +483,6 @@ textarea.form-input {
     padding-top: env(safe-area-inset-top, 20px);
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
 }
-
 #mobileSidebar.mobile-open {
     left: 0;
 }
@@ -489,7 +499,6 @@ textarea.form-input {
     transition: opacity 0.3s ease;
     z-index: 999;
 }
-
 #sidebarOverlay.active {
     opacity: 1;
     visibility: visible;
@@ -514,9 +523,132 @@ textarea.form-input {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     transition: transform 0.2s;
 }
-
 #sidebarToggle:active {
     transform: scale(0.95);
+}
+
+/* Estilos internos del sidebar móvil */
+.mobile-sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.2);
+}
+.mobile-sidebar-header h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    color: white;
+}
+.close-sidebar {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 1.5rem;
+    cursor: pointer;
+    padding: 8px;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.mobile-sidebar-section {
+    margin-bottom: 24px;
+}
+.mobile-sidebar-section h3 {
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+    color: var(--color-primary-light);
+}
+
+.mobile-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+.mobile-stats-card {
+    background: rgba(255,255,255,0.1);
+    border-radius: var(--border-radius);
+    padding: 12px;
+    text-align: center;
+}
+.mobile-stats-number {
+    font-size: 1.6rem;
+    font-weight: bold;
+}
+.mobile-stats-label {
+    font-size: 0.7rem;
+    opacity: 0.8;
+}
+
+.mobile-quick-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.mobile-quick-action-btn {
+    background: rgba(255,255,255,0.15);
+    border: none;
+    border-radius: var(--border-radius);
+    padding: 12px;
+    color: white;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    transition: var(--transition);
+    min-height: 48px;
+}
+.mobile-quick-action-btn:hover {
+    background: var(--color-primary-medium);
+}
+
+/* ============================================= */
+/* SIDEBAR DE ESCRITORIO (estilos) */
+/* ============================================= */
+.dashboard-sidebar .sidebar-header {
+    padding: 1.5rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--color-secondary-darker);
+}
+.dashboard-sidebar .sidebar-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--color-white);
+}
+.dashboard-sidebar .sidebar-section {
+    padding: 1rem;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+.dashboard-sidebar .sidebar-section h3 {
+    color: var(--color-primary-light);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+}
+.quick-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.quick-action-btn {
+    background: rgba(255,255,255,0.1);
+    border: none;
+    border-radius: var(--border-radius);
+    padding: 10px;
+    color: white;
+    font-weight: 500;
+    text-align: center;
+    cursor: pointer;
+    transition: var(--transition);
+    min-height: 44px;
+}
+.quick-action-btn:hover {
+    background: var(--color-primary-medium);
 }
 
 /* ============================================= */
@@ -526,44 +658,31 @@ textarea.form-input {
     .dashboard-content {
         padding: 20px 24px;
     }
-    
     .form-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
         gap: 20px;
     }
-    
     .form-group.full-width {
         grid-column: 1 / -1;
     }
-    
     .form-actions {
         flex-direction: row;
         justify-content: flex-end;
     }
-    
     .btn {
         width: auto;
         min-width: 140px;
     }
-    
     .inventory-stats {
         flex-direction: row;
         gap: 20px;
     }
-    
     .stat-card {
         flex: 1;
     }
-    
     .table {
         min-width: auto;
-    }
-    
-    /* Mostrar más columnas en tablet */
-    .table th:nth-child(1), /* Imagen */
-    .table td:nth-child(1) {
-        display: table-cell;
     }
 }
 
@@ -574,38 +693,36 @@ textarea.form-input {
     .dashboard-container {
         flex-direction: row;
     }
-    
     /* Sidebar de escritorio visible */
     .dashboard-sidebar {
         display: block !important;
-        width: 300px;
+        width: 280px;
         background: linear-gradient(135deg, var(--color-secondary-darker), var(--color-secondary-dark));
         color: white;
-        padding: 20px 0;
-        position: fixed;
+        position: sticky;
+        top: 0;
         height: 100vh;
         overflow-y: auto;
-        z-index: 100;
+        flex-shrink: 0;
     }
-    
     .dashboard-main {
-        margin-left: 300px;
+        margin-left: 0;
+        flex: 1;
     }
-    
     .dashboard-topbar {
         flex-direction: row;
         align-items: center;
         padding: 15px 30px;
         position: sticky;
+        top: 0;
+        z-index: 99;
     }
-    
     .search-bar {
         order: 1;
         flex: 1;
         max-width: 400px;
         margin: 0 20px;
     }
-    
     .dashboard-tabs {
         order: 2;
         width: auto;
@@ -613,24 +730,19 @@ textarea.form-input {
         padding: 0;
         overflow: visible;
     }
-    
     .tab {
         flex: 0 0 auto;
         padding: 10px 24px;
     }
-    
     #mobileSidebar,
     #sidebarOverlay,
     #sidebarToggle {
         display: none;
     }
-    
     /* Todas las columnas visibles en escritorio */
-    .table th,
-    .table td {
+    .table th, .table td {
         display: table-cell !important;
     }
-    
     .table-scroll::before {
         display: none !important;
     }
@@ -640,29 +752,28 @@ textarea.form-input {
 /* VISIBILIDAD INTELIGENTE DE COLUMNAS EN MÓVIL */
 /* ============================================= */
 @media (max-width: 767px) {
-    /* Tabla de Productos: mostrar nombre, precio, estado, acciones */
+    /* Tabla de Productos: mostrar nombre, precio, stock, estado, acciones */
     #tab-productos .table th:nth-child(2),
     #tab-productos .table td:nth-child(2),
     #tab-productos .table th:nth-child(3),
     #tab-productos .table td:nth-child(3),
+    #tab-productos .table th:nth-child(4),
+    #tab-productos .table td:nth-child(4),
     #tab-productos .table th:nth-child(7),
     #tab-productos .table td:nth-child(7),
     #tab-productos .table th:nth-child(8),
     #tab-productos .table td:nth-child(8) {
         display: table-cell;
     }
-    
+    /* Ocultar imagen, stock mínimo, categoría */
     #tab-productos .table th:nth-child(1),
     #tab-productos .table td:nth-child(1),
-    #tab-productos .table th:nth-child(4),
-    #tab-productos .table td:nth-child(4),
     #tab-productos .table th:nth-child(5),
     #tab-productos .table td:nth-child(5),
     #tab-productos .table th:nth-child(6),
     #tab-productos .table td:nth-child(6) {
         display: none;
     }
-    
     /* Tabla de Categorías: mostrar nombre, productos, acciones */
     #tab-categorias .table th:nth-child(1),
     #tab-categorias .table td:nth-child(1),
@@ -672,12 +783,10 @@ textarea.form-input {
     #tab-categorias .table td:nth-child(4) {
         display: table-cell;
     }
-    
     #tab-categorias .table th:nth-child(2),
     #tab-categorias .table td:nth-child(2) {
         display: none;
     }
-    
     /* Tabla de Inventario: mostrar producto, stock, valor total */
     #tab-inventario .table th:nth-child(1),
     #tab-inventario .table td:nth-child(1),
@@ -687,7 +796,6 @@ textarea.form-input {
     #tab-inventario .table td:nth-child(5) {
         display: table-cell;
     }
-    
     #tab-inventario .table th:nth-child(2),
     #tab-inventario .table td:nth-child(2),
     #tab-inventario .table th:nth-child(4),
@@ -696,7 +804,6 @@ textarea.form-input {
     #tab-inventario .table td:nth-child(6) {
         display: none;
     }
-    
     /* Botones de acción dentro de la tabla se apilan verticalmente */
     .action-btn {
         display: flex;
@@ -715,7 +822,6 @@ textarea.form-input {
         font-size: 16px !important;
     }
 }
-
 /* Mejoras de accesibilidad */
 @media (prefers-reduced-motion: reduce) {
     * {
@@ -723,8 +829,22 @@ textarea.form-input {
         transition-duration: 0.01ms !important;
     }
 }
-
 button:focus-visible, .tab:focus-visible {
     outline: 2px solid var(--color-primary-dark);
     outline-offset: 2px;
+}
+/* Ajustes de scrollbar en sidebar de escritorio */
+.dashboard-sidebar::-webkit-scrollbar {
+    width: 6px;
+}
+.dashboard-sidebar::-webkit-scrollbar-track {
+    background: rgba(255,255,255,0.1);
+}
+.dashboard-sidebar::-webkit-scrollbar-thumb {
+    background: var(--color-primary-medium);
+    border-radius: 3px;
+}
+/* Contenedor de alertas de stock */
+#stock-alerts-container, #mobile-stock-alerts {
+    font-size: 0.85rem;
 }
