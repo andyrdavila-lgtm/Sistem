@@ -688,6 +688,16 @@
                             <h2><i class="fas fa-hand-holding-usd"></i> Préstamos Activos</h2>
                             <div class="table-actions">
                                 <span class="table-counter" id="prestamos-counter">0 préstamos</span>
+                                <!-- NUEVO FILTRO POR ESTADO PARA PRÉSTAMOS -->
+                                <div class="prestamo-filtros" style="margin-left: 15px;">
+                                    <label for="prestamo-filtro-estado" style="margin-right: 8px;">Filtrar por estado:</label>
+                                    <select id="prestamo-filtro-estado" class="filter-input" style="width: auto; display: inline-block;">
+                                        <option value="">Todos</option>
+                                        <option value="Pagado">Pagado</option>
+                                        <option value="Al día">Al día</option>
+                                        <option value="En mora">En mora</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
                         <div class="table-responsive">
