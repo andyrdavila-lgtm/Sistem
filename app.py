@@ -1031,7 +1031,7 @@ def crear_tablas_compras_automatico():
         print("✅ Tabla ordenes_compra verificada/creada")
         
         # Tabla de detalles de órdenes
-        crear_detalles = ""
+        crear_detalles = """
         IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
         CREATE TABLE orden_compra_detalles (
             id INT PRIMARY KEY IDENTITY(1,1),
