@@ -1150,16 +1150,16 @@ def get_client_modules_fixed(client_id):
                 m.category,
                 m.is_core,
                 m.price_tier,
-                TRUE as is_active,  -- ✅ CORREGIDO: TRUE en lugar de 1
+                TRUE as is_active,  -- CORREGIDO: TRUE en lugar de 1
                 :client_id as client_id,
                 CASE 
                     WHEN cm.id IS NOT NULL OR cma.id IS NOT NULL THEN TRUE
                     ELSE FALSE
                 END as is_assigned
             FROM modules m
-            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = TRUE  -- ✅ CORREGIDO
-            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = TRUE  -- ✅ CORREGIDO
-            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = TRUE)  -- ✅ CORREGIDO
+            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = TRUE  -- CORREGIDO
+            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = TRUE  --  CORREGIDO
+            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = TRUE)  -- CORREGIDO
             ORDER BY m.is_core DESC, m.category, m.display_name
         """)
         
