@@ -21468,6 +21468,7 @@ def finanzas_prestamos():
         
         from sqlalchemy import text
         from datetime import date
+        from decimal import Decimal
         
         query = text("""
             SELECT 
@@ -21483,9 +21484,7 @@ def finanzas_prestamos():
                 l.next_due_date,
                 l.term_months,
                 COALESCE(l.cuotas_pagadas, 0) as cuotas_pagadas,
-                fc.name as customer_name,
-                l.monthly_payment,
-                l.total_amount
+                fc.name as customer_name
             FROM loans l
             LEFT JOIN finance_customers fc ON l.customer_id = fc.id
             WHERE l.client_id = :client_id
@@ -21496,15 +21495,13 @@ def finanzas_prestamos():
         print(f"✅ Préstamos encontrados en BD: {len(result)}")
         
         prestamos_data = []
-        today = date.today()
-        
         for row in result:
             loan_id = row[0]
             loan_number = row[1]
             customer_id = row[2]
             disbursement_date = row[3]
             original_amount = row[4]
-            outstanding_balance = row[5]
+            outstanding_balance = row[5]          # ← valor real de la BD
             interest_rate = row[6] if row[6] is not None else 0
             tasa_mora = row[7] if row[7] is not None else 0.001333
             status = row[8]
@@ -21512,33 +21509,24 @@ def finanzas_prestamos():
             term_months = row[10] if row[10] is not None else 1
             cuotas_pagadas = row[11] if row[11] is not None else 0
             customer_name = row[12] if row[12] else f'Cliente {customer_id}'
-            monthly_payment = row[13] if row[13] is not None else 0
-            total_amount = row[14] if row[14] is not None else 0
             
-            # Si el préstamo está pagado, todo es cero
+            # Preparar objeto temporal para calcular total adeudado (solo si no está pagado)
+            class TempLoan:
+                pass
+            loan_temp = TempLoan()
+            loan_temp.original_amount = original_amount
+            loan_temp.interest_rate = interest_rate
+            loan_temp.disbursement_date = disbursement_date
+            loan_temp.fecha_ultimo_pago = None
+            
+            # Si el préstamo está pagado, el total a pagar es 0
             if status == 'Pagado':
-                saldo_pendiente = 0.0
                 total_a_pagar = 0.0
-                dias_mora = 0
+                saldo_pendiente = 0.0
             else:
-                # Usar outstanding_balance de la BD
+                total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
+                # Usar outstanding_balance de la BD, no original_amount
                 saldo_pendiente = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
-                
-                # Calcular días de mora solo si next_due_date no es None
-                dias_mora = 0
-                if next_due_date is not None:
-                    due = next_due_date if isinstance(next_due_date, date) else next_due_date.date()
-                    if due < today:
-                        dias_mora = (today - due).days
-                
-                # Calcular total a pagar: saldo pendiente + intereses de mora (simple)
-                # Si no hay mora, total = saldo pendiente
-                if dias_mora > 0 and tasa_mora > 0:
-                    # Interés moratorio diario sobre saldo pendiente
-                    interes_mora = saldo_pendiente * (tasa_mora / 100) * dias_mora
-                    total_a_pagar = saldo_pendiente + interes_mora
-                else:
-                    total_a_pagar = saldo_pendiente
             
             prestamos_data.append({
                 'id': loan_id,
@@ -21553,10 +21541,7 @@ def finanzas_prestamos():
                 'proximoVencimiento': next_due_date.isoformat() if next_due_date else None,
                 'estado': status,
                 'total_a_pagar': total_a_pagar,
-                'saldoPendiente': saldo_pendiente,
-                'diasMora': dias_mora,
-                'monthly_payment': float(monthly_payment),
-                'total_amount': float(total_amount)
+                'saldoPendiente': saldo_pendiente
             })
         
         return jsonify({'success': True, 'prestamos': prestamos_data})
@@ -21895,8 +21880,15 @@ def finanzas_registrar_pago():
         monto_vencimiento = capital_actual + interes_ordinario_periodo
 
         # Determinar intereses y mora según fecha
-        if fecha_pago <= loan.next_due_date:
-            # Pago puntual o anticipado: solo se debe el monto al vencimiento
+        # CORRECCIÓN: manejar caso cuando next_due_date es None
+        if loan.next_due_date is None:
+            # Préstamo sin próxima fecha (pagado o recién creado sin vencimiento)
+            intereses_cobrados = Decimal('0')
+            mora_cobrada = Decimal('0')
+            multa_cobrada = Decimal('0')
+            monto_a_capital = monto_pagado
+        elif fecha_pago <= loan.next_due_date:
+            # Pago puntual o anticipado
             intereses_cobrados = interes_ordinario_periodo
             mora_cobrada = Decimal('0')
             multa_cobrada = Decimal('0')
@@ -21906,7 +21898,9 @@ def finanzas_registrar_pago():
         else:
             # Pago con mora: calcular intereses de mora sobre monto_vencimiento
             dias_mora = (fecha_pago - loan.next_due_date).days
-            tasa_diaria = Decimal(str((1 + float(tasa_mensual)) ** (1/30) - 1))
+            # Tasa diaria compuesta a partir de la tasa mensual
+            tasa_mensual_float = float(tasa_mensual)
+            tasa_diaria = Decimal(str((1 + tasa_mensual_float) ** (1/30) - 1))
             interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
             interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
