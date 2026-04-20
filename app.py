@@ -1150,16 +1150,16 @@ def get_client_modules_fixed(client_id):
                 m.category,
                 m.is_core,
                 m.price_tier,
-                TRUE as is_active,  -- CORREGIDO: TRUE en lugar de 1
+                TRUE as is_active,  -- ✅ CORREGIDO: TRUE en lugar de 1
                 :client_id as client_id,
                 CASE 
                     WHEN cm.id IS NOT NULL OR cma.id IS NOT NULL THEN TRUE
                     ELSE FALSE
                 END as is_assigned
             FROM modules m
-            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = TRUE  -- CORREGIDO
-            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = TRUE  --  CORREGIDO
-            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = TRUE)  -- CORREGIDO
+            LEFT JOIN client_modules cm ON m.name = cm.module_name AND cm.client_id = :client_id AND cm.is_active = TRUE  -- ✅ CORREGIDO
+            LEFT JOIN client_module_assignments cma ON m.id = cma.module_id AND cma.client_id = :client_id AND cma.is_active = TRUE  -- ✅ CORREGIDO
+            WHERE (cm.id IS NOT NULL OR cma.id IS NOT NULL OR m.is_core = TRUE)  -- ✅ CORREGIDO
             ORDER BY m.is_core DESC, m.category, m.display_name
         """)
         
@@ -21468,6 +21468,7 @@ def finanzas_prestamos():
         
         from sqlalchemy import text
         from datetime import date
+        from decimal import Decimal
         
         query = text("""
             SELECT 
@@ -21500,7 +21501,7 @@ def finanzas_prestamos():
             customer_id = row[2]
             disbursement_date = row[3]
             original_amount = row[4]
-            outstanding_balance = row[5]
+            outstanding_balance = row[5]          # ← valor real de la BD
             interest_rate = row[6] if row[6] is not None else 0
             tasa_mora = row[7] if row[7] is not None else 0.001333
             status = row[8]
@@ -21509,32 +21510,22 @@ def finanzas_prestamos():
             cuotas_pagadas = row[11] if row[11] is not None else 0
             customer_name = row[12] if row[12] else f'Cliente {customer_id}'
             
-            # Si el préstamo está pagado, todo es cero
+            # Preparar objeto temporal para calcular total adeudado (solo si no está pagado)
+            class TempLoan:
+                pass
+            loan_temp = TempLoan()
+            loan_temp.original_amount = original_amount
+            loan_temp.interest_rate = interest_rate
+            loan_temp.disbursement_date = disbursement_date
+            loan_temp.fecha_ultimo_pago = None
+            
+            # Si el préstamo está pagado, el total a pagar es 0
             if status == 'Pagado':
                 total_a_pagar = 0.0
                 saldo_pendiente = 0.0
             else:
-                # Preparar objeto temporal para calcular total adeudado
-                class TempLoan:
-                    pass
-                loan_temp = TempLoan()
-                loan_temp.original_amount = original_amount
-                loan_temp.interest_rate = interest_rate
-                loan_temp.disbursement_date = disbursement_date
-                # Asignar fecha_ultimo_pago para evitar None (usamos disbursement_date o fecha actual)
-                if hasattr(loan_temp, 'fecha_ultimo_pago'):
-                    loan_temp.fecha_ultimo_pago = disbursement_date if disbursement_date else date.today()
-                else:
-                    loan_temp.fecha_ultimo_pago = disbursement_date if disbursement_date else date.today()
-                
-                # Llamada segura a la función (asumiendo que existe)
-                try:
-                    total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
-                except Exception as e:
-                    print(f"⚠️ Error en calcular_total_adeudado para préstamo {loan_number}: {e}")
-                    # Fallback: usar outstanding_balance + interés simple (opcional)
-                    total_a_pagar = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
-                
+                total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
+                # Usar outstanding_balance de la BD, no original_amount
                 saldo_pendiente = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
             
             prestamos_data.append({
@@ -25916,4 +25907,815 @@ def crear_tablas_compras_basicas():
             proveedor_id INT,
             fecha_entrega DATE,
             total DECIMAL(18,2) DEFAULT 0,
-            estado 
+            estado NVARCHAR(20) DEFAULT 'pendiente',
+            observaciones NVARCHAR(MAX),
+            client_id INT,
+            created_at DATETIME2 DEFAULT NOW()
+        )
+        """
+        db.session.execute(text(crear_ordenes))
+        print("✅ Tabla ordenes_compra creada/verificada")
+        
+        # Tabla de detalles de órdenes
+        crear_detalles = """
+        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
+        CREATE TABLE orden_compra_detalles (
+            id INT PRIMARY KEY IDENTITY(1,1),
+            orden_id INT,
+            producto_id INT,
+            cantidad DECIMAL(18,3) DEFAULT 1,
+            precio_unitario DECIMAL(18,2) DEFAULT 0,
+            subtotal DECIMAL(18,2) DEFAULT 0,
+            created_at DATETIME2 DEFAULT NOW()
+        )
+        """
+        db.session.execute(text(crear_detalles))
+        print("✅ Tabla orden_compra_detalles creada/verificada")
+        
+        print("✅ Todas las tablas básicas de compras creadas/verificadas")
+        
+    except Exception as e:
+        print(f"❌ Error creando tablas básicas de compras: {str(e)}")
+        raise
+
+# ========== CAMPAÑAS ==========
+
+@app.route('/api/campanias', methods=['GET'])
+@login_required
+def listar_campanias():
+    """Lista todas las campañas del cliente actual"""
+    try:
+        client_id = current_user.client_id
+        campaigns = Campaign.query.filter_by(client_id=client_id).order_by(Campaign.created_at.desc()).all()
+        
+        result = []
+        for c in campaigns:
+            total_aportes = db.session.query(db.func.sum(Contribution.monto)).filter_by(campaign_id=c.id).scalar() or 0
+            progreso = (total_aportes / c.meta_monto * 100) if c.meta_monto > 0 else 0
+            result.append({
+                'id': c.id,
+                'nombre': c.nombre,
+                'descripcion': c.descripcion,
+                'meta_monto': float(c.meta_monto),
+                'total_aportes': float(total_aportes),
+                'progreso': round(progreso, 2),
+                'fecha_inicio': c.fecha_inicio.isoformat() if c.fecha_inicio else None,
+                'fecha_fin': c.fecha_fin.isoformat() if c.fecha_fin else None,
+                'estado': c.estado,
+                'created_at': c.created_at.isoformat() if c.created_at else None
+            })
+        
+        return jsonify({'success': True, 'campanias': result})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/crear', methods=['POST'])
+@login_required
+def crear_campania():
+    """Crea una nueva campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        # Validaciones
+        if not data.get('nombre') or not data.get('meta_monto'):
+            return jsonify({'success': False, 'message': 'Nombre y meta son obligatorios'}), 400
+        
+        campaign = Campaign(
+            client_id=client_id,
+            nombre=data['nombre'].strip(),
+            descripcion=data.get('descripcion', '').strip(),
+            meta_monto=data['meta_monto'],
+            fecha_inicio=datetime.strptime(data['fecha_inicio'], '%Y-%m-%d').date() if data.get('fecha_inicio') else datetime.today().date(),
+            fecha_fin=datetime.strptime(data['fecha_fin'], '%Y-%m-%d').date() if data.get('fecha_fin') else None,
+            estado='activa',
+            created_by=current_user.id
+        )
+        db.session.add(campaign)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Campaña creada', 'id': campaign.id})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/<int:id>', methods=['GET'])
+@login_required
+def detalle_campania(id):
+    """Obtiene detalles de una campaña con sus aportes"""
+    try:
+        client_id = current_user.client_id
+        campaign = Campaign.query.filter_by(id=id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        aportes = []
+        for a in Contribution.query.filter_by(campaign_id=id).order_by(Contribution.fecha.desc()).all():
+            cliente = FinanceCustomer.query.get(a.customer_id)
+            aportes.append({
+                'id': a.id,
+                'cliente': cliente.name if cliente else 'Cliente no encontrado',
+                'monto': float(a.monto),
+                'fecha': a.fecha.isoformat() if a.fecha else None,
+                'metodo': a.metodo,
+                'descripcion': a.descripcion
+            })
+        
+        total_aportes = sum(a['monto'] for a in aportes)
+        progreso = (total_aportes / float(campaign.meta_monto) * 100) if campaign.meta_monto > 0 else 0
+        
+        return jsonify({
+            'success': True,
+            'campania': {
+                'id': campaign.id,
+                'nombre': campaign.nombre,
+                'descripcion': campaign.descripcion,
+                'meta_monto': float(campaign.meta_monto),
+                'fecha_inicio': campaign.fecha_inicio.isoformat() if campaign.fecha_inicio else None,
+                'fecha_fin': campaign.fecha_fin.isoformat() if campaign.fecha_fin else None,
+                'estado': campaign.estado,
+                'total_aportes': total_aportes,
+                'progreso': round(progreso, 2),
+                'aportes': aportes
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/<int:id>/finalizar', methods=['POST'])
+@login_required
+def finalizar_campania(id):
+    """Marca una campaña como finalizada"""
+    try:
+        client_id = current_user.client_id
+        campaign = Campaign.query.filter_by(id=id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        campaign.estado = 'finalizada'
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Campaña finalizada'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/aporte', methods=['POST'])
+@login_required
+def registrar_aporte():
+    """Registra un aporte a una campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        # Validar que la campaña exista y pertenezca al cliente
+        campaign = Campaign.query.filter_by(id=data['campania_id'], client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no válida'}), 400
+        if campaign.estado != 'activa':
+            return jsonify({'success': False, 'message': 'La campaña no está activa'}), 400
+        
+        # Validar cliente
+        cliente = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
+        if not cliente:
+            return jsonify({'success': False, 'message': 'Cliente no válido'}), 400
+        
+        aporte = Contribution(
+            campaign_id=campaign.id,
+            customer_id=cliente.id,
+            monto=data['monto'],
+            fecha=datetime.strptime(data['fecha'], '%Y-%m-%d').date(),
+            metodo=data.get('metodo', ''),
+            descripcion=data.get('descripcion', ''),
+            created_by=current_user.id
+        )
+        db.session.add(aporte)
+        db.session.commit()
+        
+        # Opcional: si existe un compromiso pendiente para este cliente, marcarlo como pagado
+        compromiso = Commitment.query.filter_by(campaign_id=campaign.id, customer_id=cliente.id, pagado=False).first()
+        if compromiso:
+            compromiso.pagado = True
+            db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Aporte registrado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+# ========== COMPROMISOS ==========
+
+@app.route('/api/campanias/compromisos/<int:campania_id>', methods=['GET'])
+@login_required
+def listar_compromisos(campania_id):
+    """Lista los compromisos de una campaña"""
+    try:
+        client_id = current_user.client_id
+        # Verificar que la campaña pertenezca al cliente
+        campaign = Campaign.query.filter_by(id=campania_id, client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no encontrada'}), 404
+        
+        compromisos = Commitment.query.filter_by(campaign_id=campania_id).all()
+        result = []
+        for c in compromisos:
+            cliente = FinanceCustomer.query.get(c.customer_id)
+            result.append({
+                'id': c.id,
+                'cliente': cliente.name if cliente else 'Cliente no encontrado',
+                'monto': float(c.monto),
+                'fecha_compromiso': c.fecha_compromiso.isoformat() if c.fecha_compromiso else None,
+                'pagado': c.pagado
+            })
+        
+        return jsonify({'success': True, 'compromisos': result})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@app.route('/api/campanias/compromisos/crear', methods=['POST'])
+@login_required
+def crear_compromiso():
+    """Crea un nuevo compromiso para una campaña"""
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        
+        campaign = Campaign.query.filter_by(id=data['campania_id'], client_id=client_id).first()
+        if not campaign:
+            return jsonify({'success': False, 'message': 'Campaña no válida'}), 400
+        
+        cliente = FinanceCustomer.query.filter_by(id=data['customer_id'], client_id=client_id).first()
+        if not cliente:
+            return jsonify({'success': False, 'message': 'Cliente no válido'}), 400
+        
+        compromiso = Commitment(
+            campaign_id=campaign.id,
+            customer_id=cliente.id,
+            monto=data['monto'],
+            fecha_compromiso=datetime.strptime(data['fecha_compromiso'], '%Y-%m-%d').date() if data.get('fecha_compromiso') else None,
+            pagado=False,
+            created_by=current_user.id
+        )
+        db.session.add(compromiso)
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Compromiso creado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+        
+@app.route('/api/superadmin/users/<int:user_id>', methods=['GET', 'PUT', 'DELETE'])
+@superadmin_required
+def superadmin_user_detail(user_id):
+    try:
+        user = User.query.get_or_404(user_id)
+        
+        if request.method == 'GET':
+            # Devolver datos del usuario
+            user_data = {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'full_name': user.full_name,
+                'role': user.role,
+                'client_id': user.client_id,
+                'is_active': user.is_active,
+                'is_blocked': user.is_blocked,
+                'phone': user.phone,
+                'department': user.department,
+                'created_at': user.created_at.isoformat() if user.created_at else None,
+                'last_login': user.last_login.isoformat() if user.last_login else None
+            }
+            return jsonify({'success': True, 'user': user_data})
+        
+        elif request.method == 'PUT':
+            data = request.get_json()
+            # Actualizar campos permitidos
+            if 'full_name' in data:
+                user.full_name = data['full_name']
+            if 'email' in data:
+                user.email = data['email']
+            if 'role' in data:
+                user.role = data['role']
+            if 'client_id' in data:
+                user.client_id = data['client_id'] if data['client_id'] else None
+            if 'is_active' in data:
+                user.is_active = data['is_active']
+            if 'is_blocked' in data:
+                user.is_blocked = data['is_blocked']
+            if 'phone' in data:
+                user.phone = data['phone']
+            if 'department' in data:
+                user.department = data['department']
+            if 'password' in data and data['password']:
+                from werkzeug.security import generate_password_hash
+                user.password_hash = generate_password_hash(data['password'])
+            
+            user.updated_at = datetime.utcnow()
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Usuario actualizado correctamente'})
+        
+        elif request.method == 'DELETE':
+            # Desactivar usuario (soft delete)
+            user.is_active = False
+            user.updated_at = datetime.utcnow()
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Usuario desactivado correctamente'})
+    
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en superadmin_user_detail: {str(e)}")
+        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
+
+@app.route('/api/campanias/compromisos/pagar', methods=['POST'])
+@login_required
+def marcar_compromiso_pagado():
+    """Marca un compromiso como pagado y opcionalmente registra el aporte si no existe"""
+    try:
+        data = request.get_json()
+        compromiso_id = data['compromiso_id']
+        
+        compromiso = Commitment.query.get(compromiso_id)
+        if not compromiso:
+            return jsonify({'success': False, 'message': 'Compromiso no encontrado'}), 404
+        
+        # Verificar permiso del cliente
+        campaign = Campaign.query.get(compromiso.campaign_id)
+        if campaign.client_id != current_user.client_id:
+            return jsonify({'success': False, 'message': 'No autorizado'}), 403
+        
+        if compromiso.pagado:
+            return jsonify({'success': False, 'message': 'El compromiso ya estaba pagado'}), 400
+        
+        # Verificar si ya existe un aporte con este monto y cliente (para no duplicar)
+        aporte_existente = Contribution.query.filter_by(
+            campaign_id=compromiso.campaign_id,
+            customer_id=compromiso.customer_id,
+            monto=compromiso.monto
+        ).first()
+        
+        if not aporte_existente:
+            # Crear el aporte automáticamente
+            aporte = Contribution(
+                campaign_id=compromiso.campaign_id,
+                customer_id=compromiso.customer_id,
+                monto=compromiso.monto,
+                fecha=datetime.today().date(),
+                metodo='compromiso',
+                descripcion='Aporte automático por compromiso',
+                created_by=current_user.id
+            )
+            db.session.add(aporte)
+        
+        compromiso.pagado = True
+        db.session.commit()
+        
+        return jsonify({'success': True, 'message': 'Compromiso marcado como pagado'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/superadmin/users/<int:user_id>', methods=['DELETE'])
+@superadmin_required
+def superadmin_delete_user(user_id):
+    """
+    Elimina un usuario y todas sus dependencias conocidas.
+    """
+    try:
+        user = User.query.get(user_id)
+        if not user:
+            return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
+
+        # No permitir auto-eliminación
+        if user.id == current_user.id:
+            return jsonify({'success': False, 'message': 'No puedes eliminar tu propia cuenta'}), 400
+
+        from sqlalchemy import text
+
+        # 1. Eliminar dependencias en user_modules (si existe la tabla)
+        try:
+            db.session.execute(text("DELETE FROM user_modules WHERE user_id = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando user_modules (puede ignorarse si no existe): {e}")
+
+        # 2. Eliminar dependencias en orders (si existe)
+        try:
+            db.session.execute(text("DELETE FROM orders WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando orders: {e}")
+
+        # 3. Eliminar dependencias en transactions (si existe)
+        try:
+            db.session.execute(text("DELETE FROM transactions WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando transactions: {e}")
+
+        # 4. Eliminar dependencias en facturas (si existe)
+        try:
+            db.session.execute(text("DELETE FROM facturas WHERE created_by = :user_id"), {'user_id': user_id})
+        except Exception as e:
+            print(f"⚠️ Error eliminando facturas: {e}")
+
+        # 5. Finalmente eliminar el usuario
+        db.session.delete(user)
+        db.session.commit()
+
+        return jsonify({'success': True, 'message': 'Usuario eliminado correctamente'})
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error eliminando usuario {user_id}: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+
+@app.route('/api/units', methods=['GET'])
+@login_required
+def get_units():
+    units = UnitOfMeasure.query.filter_by(is_active=True).all()
+    return jsonify([{
+        'id': u.id,
+        'name': u.name,
+        'symbol': u.symbol,
+        'category': u.category
+    } for u in units])
+    
+@app.route('/api/units/category/<category>', methods=['GET'])
+@login_required
+def get_units_by_category(category):
+    units = UnitOfMeasure.query.filter_by(category=category, is_active=True).all()
+    return jsonify([{'id': u.id, 'name': u.name, 'symbol': u.symbol} for u in units])
+
+@app.route('/api/units/convert', methods=['POST'])
+@login_required
+def convert_units_api():
+    data = request.get_json()
+    try:
+        result = convert_units(
+            data['quantity'],
+            data['from_unit_id'],
+            data['to_unit_id']
+        )
+        return jsonify({'success': True, 'result': float(result)})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+@app.route('/api/debug/fix-recipes-table', methods=['POST'])
+def fix_recipes_table():
+    try:
+        from sqlalchemy import text
+        inspector = inspect(db.engine)
+        columns = [col['name'] for col in inspector.get_columns('recipes')]
+        if 'product_id' not in columns:
+            db.session.execute(text("ALTER TABLE recipes ADD COLUMN product_id INTEGER REFERENCES products(id)"))
+            db.session.commit()
+            return jsonify({'success': True, 'message': 'Columna product_id agregada a recipes'})
+        else:
+            return jsonify({'success': True, 'message': 'La columna product_id ya existe'})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/products/<int:product_id>/stock', methods=['PUT'])
+@login_required
+def update_product_stock(product_id):
+    """
+    Actualiza el stock de un producto y registra el movimiento en el historial.
+    Espera JSON con:
+        - stock: nuevo stock (float)
+        - reason: motivo del cambio (string)
+        - client_id: (opcional, se toma del usuario autenticado)
+    """
+    try:
+        data = request.get_json()
+        if not data or 'stock' not in data:
+            return jsonify({'success': False, 'message': 'Se requiere el nuevo stock'}), 400
+
+        new_stock = float(data['stock'])
+        reason = data.get('reason', 'Ajuste manual')
+
+        client_id = current_user.client_id
+        if not client_id:
+            return jsonify({'success': False, 'message': 'Usuario sin cliente asociado'}), 400
+
+        # Obtener el producto actual (solo si pertenece al cliente)
+        from sqlalchemy import text
+        product = db.session.execute(
+            text("SELECT id, stock, name FROM products WHERE id = :id AND client_id = :client_id"),
+            {'id': product_id, 'client_id': client_id}
+        ).fetchone()
+
+        if not product:
+            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
+
+        previous_stock = product.stock if product.stock is not None else 0.0
+        quantity_change = new_stock - previous_stock
+
+        # Actualizar stock
+        update_query = text("""
+            UPDATE products 
+            SET stock = :stock, updated_at = NOW()
+            WHERE id = :id AND client_id = :client_id
+        """)
+        db.session.execute(update_query, {
+            'stock': new_stock,
+            'id': product_id,
+            'client_id': client_id
+        })
+
+        # Registrar en inventory_history (si la tabla existe)
+        try:
+            # Verificar si la tabla existe
+            inspector = inspect(db.engine)
+            if 'inventory_history' in inspector.get_table_names():
+                insert_history = text("""
+                    INSERT INTO inventory_history 
+                    (product_id, movement_type, quantity, previous_quantity, new_quantity, reason, user_id, created_at)
+                    VALUES 
+                    (:product_id, :movement_type, :quantity, :previous_quantity, :new_quantity, :reason, :user_id, NOW())
+                """)
+                db.session.execute(insert_history, {
+                    'product_id': product_id,
+                    'movement_type': 'adjustment',
+                    'quantity': quantity_change,
+                    'previous_quantity': previous_stock,
+                    'new_quantity': new_stock,
+                    'reason': reason,
+                    'user_id': current_user.id
+                })
+        except Exception as e:
+            # Si la tabla no existe, no detener la operación, solo loguear
+            print(f"⚠️ No se pudo registrar en inventory_history: {str(e)}")
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': 'Stock actualizado correctamente',
+            'previous_stock': previous_stock,
+            'new_stock': new_stock
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando stock: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+
+@app.route('/api/finanzas/prestamos/perdonar-interes', methods=['POST'])
+@login_required
+def perdonar_interes():
+    """
+    Perdona total o parcialmente la deuda (intereses y/o capital) de un préstamo.
+    Sigue la lógica:
+      - Primero se calcula el total adeudado con la nueva fórmula.
+      - El monto perdonar se aplica primero a intereses (ordinario + mora), luego a capital.
+      - Opcionalmente se puede cobrar un monto adicional.
+    """
+    from decimal import Decimal, ROUND_HALF_UP
+
+    try:
+        data = request.get_json()
+        loan_id = data.get('loan_id')
+        monto_perdonar = Decimal(str(data.get('monto_perdonar', 0)))
+        monto_cobrar = data.get('monto_cobrar')
+        if monto_cobrar is not None:
+            monto_cobrar = Decimal(str(monto_cobrar))
+
+        if not loan_id:
+            return jsonify({'success': False, 'message': 'Se requiere loan_id'}), 400
+
+        client_id = current_user.client_id
+        loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
+        if not loan:
+            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
+
+        today = date.today()
+
+        # 1. Calcular el total adeudado según la nueva lógica
+        total_deuda = calcular_total_adeudado(loan, today)
+
+        # 2. Validar monto a perdonar
+        if monto_perdonar > total_deuda:
+            monto_perdonar = total_deuda
+        if monto_perdonar < 0:
+            return jsonify({'success': False, 'message': 'Monto a perdonar inválido'}), 400
+
+        # 3. Desglosar los componentes de la deuda para aplicar correctamente la condonación
+        # Necesitamos saber cuánto es capital y cuánto son intereses (ordinario + mora) en el total_deuda.
+        # Para ello, calculamos el capital actual y el monto al vencimiento (sin mora)
+        capital = Decimal(str(loan.outstanding_balance))
+        tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
+        interes_ordinario_periodo = capital * tasa_mensual
+        monto_vencimiento = capital + interes_ordinario_periodo
+
+        # Si la fecha actual es posterior al vencimiento, calcular intereses de mora
+        if loan.next_due_date and today > loan.next_due_date:
+            dias_mora = (today - loan.next_due_date).days
+            tasa_mensual_float = float(tasa_mensual)
+            tasa_diaria = Decimal(str((1 + tasa_mensual_float) ** (1/30) - 1))
+            interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
+            interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        else:
+            interes_mora = Decimal('0')
+
+        total_intereses = interes_ordinario_periodo + interes_mora
+
+        # 4. Aplicar condonación: primero a intereses, luego a capital
+        monto_restante = monto_perdonar
+        intereses_perdonados = Decimal('0')
+        capital_perdonado = Decimal('0')
+
+        if monto_restante > 0 and total_intereses > 0:
+            intereses_perdonados = min(monto_restante, total_intereses)
+            monto_restante -= intereses_perdonados
+
+        if monto_restante > 0 and capital > 0:
+            capital_perdonado = min(monto_restante, capital)
+            monto_restante -= capital_perdonado
+
+        # Actualizar el saldo pendiente (solo capital)
+        loan.outstanding_balance -= capital_perdonado
+        if loan.outstanding_balance < 0:
+            loan.outstanding_balance = Decimal('0')
+
+        # Registrar la transacción de condonación (monto negativo)
+        transaccion = Transaction(
+            client_id=client_id,
+            customer_id=loan.customer_id,
+            transaction_type='perdon_interes',
+            concept=f'Condonación {"de intereses" if intereses_perdonados>0 else ""}{" y capital" if capital_perdonado>0 else ""} - Préstamo {loan.loan_number}',
+            amount=-monto_perdonar,
+            balance_after=loan.outstanding_balance,
+            transaction_date=today,
+            status='completed',
+            related_entity_id=loan.id,
+            related_entity_type='loan',
+            created_by=current_user.id
+        )
+        db.session.add(transaccion)
+
+        # 5. Si además se cobra un monto (pago voluntario)
+        if monto_cobrar and monto_cobrar > 0:
+            if monto_cobrar > loan.outstanding_balance:
+                monto_cobrar = loan.outstanding_balance
+
+            pago = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='pago_prestamo',
+                concept=f'Pago con condonación - {loan.loan_number}',
+                amount=monto_cobrar,
+                balance_after=loan.outstanding_balance - monto_cobrar,
+                transaction_date=today,
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=current_user.id
+            )
+            db.session.add(pago)
+            loan.outstanding_balance -= monto_cobrar
+            if loan.outstanding_balance < 0:
+                loan.outstanding_balance = Decimal('0')
+
+            # Actualizar cuotas pagadas (si aplica cuota fija)
+            if loan.monthly_payment and loan.monthly_payment > 0:
+                total_pagado_capital = loan.original_amount - loan.outstanding_balance
+                loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
+
+        # 6. Actualizar estado del préstamo
+        if loan.outstanding_balance <= 0:
+            loan.status = 'Pagado'
+            loan.dias_mora = 0
+            loan.next_due_date = None
+        else:
+            # Recalcular días de mora según la nueva fecha de vencimiento (siguiente cuota)
+            if loan.next_due_date and today > loan.next_due_date:
+                dias_mora = (today - loan.next_due_date).days
+                loan.status = 'En mora'
+                loan.dias_mora = dias_mora
+            else:
+                loan.status = 'Al día'
+                loan.dias_mora = 0
+
+        # Limpiar campos de mora acumulada si existen
+        if hasattr(loan, 'interes_mora_acumulado'):
+            loan.interes_mora_acumulado = Decimal('0')
+
+        db.session.commit()
+
+        # 7. Mensaje de respuesta
+        partes = []
+        if intereses_perdonados > 0:
+            partes.append(f"${intereses_perdonados:,.2f} de intereses")
+        if capital_perdonado > 0:
+            partes.append(f"${capital_perdonado:,.2f} de capital")
+        mensaje = f"Se condonaron {' y '.join(partes)}. Nuevo saldo: ${loan.outstanding_balance:,.2f}"
+
+        return jsonify({
+            'success': True,
+            'message': mensaje,
+            'nuevo_saldo': float(loan.outstanding_balance)
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en perdonar_interes: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
+        
+@app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
+@login_required
+def sincronizar_cuentas_por_pagar():
+    """Sincronizar cuentas por pagar desde órdenes de compra"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
+        
+        # Buscar órdenes recibidas pero no pagadas que no estén en cuentas por pagar
+        query_ordenes = text("""
+            SELECT oc.id, oc.numero_orden, oc.proveedor_id, oc.total, p.nombre as proveedor_nombre
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            WHERE oc.client_id = :client_id 
+            AND oc.estado = 'recibido'
+            AND NOT EXISTS (
+                SELECT 1 FROM cuentas_por_pagar cp 
+                WHERE cp.orden_compra_id = oc.id AND cp.client_id = :client_id
+            )
+        """)
+        
+        ordenes_result = db.session.execute(query_ordenes, {'client_id': current_user.client_id}).fetchall()
+        
+        cuentas_creadas = 0
+        for orden in ordenes_result:
+            # Registrar en cuentas por pagar
+            insert_query = text("""
+                INSERT INTO cuentas_por_pagar 
+                (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                VALUES 
+                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
+            """)
+            
+            db.session.execute(insert_query, {
+                'orden_compra_id': orden[0],
+                'proveedor_id': orden[2],
+                'monto': float(orden[3]) if orden[3] else 0,
+                'descripcion': f'Orden de compra {orden[1]} - {orden[4]}',
+                'client_id': current_user.client_id
+            })
+            
+            cuentas_creadas += 1
+            print(f"✅ Creada cuenta por pagar para orden {orden[1]}")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Se sincronizaron {cuentas_creadas} cuentas por pagar desde órdenes de compra',
+            'cuentas_creadas': cuentas_creadas
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error sincronizando cuentas por pagar: {str(e)}'
+        }), 500
+        
+# =============================================================================
+# INICIALIZACIÓN DE LA APLICACIÓN
+# =============================================================================
+
+def create_tables():
+    """Crear tablas automáticamente al iniciar"""
+    try:
+        with app.app_context():
+            db.create_all()
+            print("✅ Tablas verificadas/creadas")
+            
+            # Crear tablas de compras si no existen
+            crear_tablas_compras_automatico()
+            
+    except Exception as e:
+        print(f"❌ Error creando tablas: {str(e)}")
+
+if __name__ == '__main__':
+    # Crear tablas al iniciar
+    create_tables()
+    
+    # Ejecutar la aplicación
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=True)
