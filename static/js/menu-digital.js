@@ -1,4 +1,4 @@
-// static/js/menu-digital.js - VERSIÓN CORREGIDA SIN PDFGenerator DUPLICADO
+// static/js/menu-digital.js - VERSIÓN CORREGIDA (EXCLUSIÓN ROBUSTA DE MATERIA PRIMA)
 
 window.currentProducts = [];
 window.currentCategories = [];
@@ -6,8 +6,18 @@ window.currentMenuStats = {};
 let eventListenersSetup = false;
 let moduleInitialized = false;
 
-// Nombre de la categoría a excluir
-const EXCLUDED_CATEGORY = "Materia Prima";
+// =============================================
+// FUNCIÓN ROBUSTA PARA EXCLUIR MATERIA PRIMA
+// =============================================
+function isMateriaPrimaCategory(categoryName) {
+    if (!categoryName) return false;
+    // Normalizar: minúsculas, eliminar acentos, eliminar espacios y guiones
+    const normalized = categoryName.toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // elimina acentos
+        .replace(/[\s\-_]+/g, ''); // elimina espacios, guiones, guiones bajos
+    // Compara con "materiaprima" (sin espacios ni guiones)
+    return normalized === 'materiaprima';
+}
 
 // =============================================
 // FUNCIONES DE INICIALIZACIÓN
@@ -147,13 +157,13 @@ async function loadProductsData() {
         const result = await response.json();
         
         if (result.success) {
-            // Filtrar productos excluyendo "Materia Prima"
+            // Filtrar productos excluyendo "Materia Prima" (robusto)
             currentProducts = (result.products || []).filter(product => {
                 const categoryName = product.category_name || product.category || '';
-                return categoryName.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase();
+                return !isMateriaPrimaCategory(categoryName);
             });
             
-            console.log(`✅ ${currentProducts.length} productos cargados (excluyendo ${EXCLUDED_CATEGORY})`);
+            console.log(`✅ ${currentProducts.length} productos cargados (materia prima excluida)`);
             renderMenuProducts();
             updateStatsDisplay();
             updateProductCounter();
@@ -188,10 +198,10 @@ async function loadCategoriesData() {
         if (result.success) {
             // Filtrar categorías excluyendo "Materia Prima"
             currentCategories = (result.categories || []).filter(category => {
-                return category.name.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase();
+                return !isMateriaPrimaCategory(category.name);
             });
             
-            console.log(`✅ ${currentCategories.length} categorías cargadas (excluyendo ${EXCLUDED_CATEGORY})`);
+            console.log(`✅ ${currentCategories.length} categorías cargadas (materia prima excluida)`);
             renderCategoriesManagement();
             updateCategoryFilter();
             updateSidebarCategories();
@@ -258,15 +268,15 @@ function createProductCard(product) {
             ${badges.join('')}
         </div>
         <div class="product-info">
-            <h3 class="product-name">${product.name}</h3>
-            <p class="product-description">${product.description || 'Sin descripción'}</p>
+            <h3 class="product-name">${escapeHtml(product.name)}</h3>
+            <p class="product-description">${escapeHtml(product.description || 'Sin descripción')}</p>
             
             <div class="product-pricing">
                 <span class="product-price">$${displayPrice.toFixed(2)}</span>
             </div>
             
             <div class="product-details">
-                <span class="product-category">${categoryName}</span>
+                <span class="product-category">${escapeHtml(categoryName)}</span>
                 <span class="product-id">#${productId}</span>
             </div>
             
@@ -294,6 +304,19 @@ function createProductCard(product) {
     return card;
 }
 
+// Función auxiliar para escapar HTML y prevenir XSS
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        return m;
+    }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+        return c;
+    });
+}
+
 function renderCategoriesManagement() {
     const categoriesGrid = document.querySelector('.categories-grid');
     if (!categoriesGrid) return;
@@ -311,7 +334,7 @@ function renderCategoriesManagement() {
         return;
     }
     
-    // Crear tarjetas de categorías (ya filtradas para excluir "Materia Prima")
+    // Crear tarjetas de categorías (ya filtradas)
     currentCategories.forEach(category => {
         const categoryCard = document.createElement('div');
         categoryCard.className = 'category-card';
@@ -322,14 +345,14 @@ function renderCategoriesManagement() {
         
         categoryCard.innerHTML = `
             <div class="category-header">
-                <h4 class="category-name">${category.name}</h4>
+                <h4 class="category-name">${escapeHtml(category.name)}</h4>
                 <div class="category-actions">
-                    <button class="category-action-btn delete" onclick="deleteCategory(${categoryId}, '${category.name.replace(/'/g, "\\'")}')" title="Eliminar categoría">
+                    <button class="category-action-btn delete" onclick="deleteCategory(${categoryId}, '${escapeHtml(category.name).replace(/'/g, "\\'")}')" title="Eliminar categoría">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
             </div>
-            <p class="category-description">${category.description || 'Sin descripción'}</p>
+            <p class="category-description">${escapeHtml(category.description || 'Sin descripción')}</p>
             <div class="category-stats">
                 <span class="product-count">${productCount} productos</span>
                 <span class="category-badge ${isActive ? 'active' : 'inactive'}">
@@ -361,7 +384,7 @@ function updateSidebarCategories() {
         return;
     }
     
-    // Agregar nuevas categorías al sidebar (ya filtradas para excluir "Materia Prima")
+    // Agregar nuevas categorías al sidebar (ya filtradas)
     currentCategories.forEach(category => {
         const item = document.createElement('div');
         item.className = 'reminder-item';
@@ -369,7 +392,7 @@ function updateSidebarCategories() {
         const productCount = category.product_count || 0;
         
         item.innerHTML = `
-            <div class="reminder-text">${category.name}</div>
+            <div class="reminder-text">${escapeHtml(category.name)}</div>
             <small>${productCount} producto${productCount !== 1 ? 's' : ''}</small>
         `;
         
@@ -401,32 +424,28 @@ function updateCategoryFilter() {
         categoryFilter.remove(1);
     }
     
-    // Agregar categorías únicas de productos y categorías
+    // Agregar categorías únicas de productos y categorías (excluyendo materia prima)
     const categoryNames = new Set();
     
-    // De categorías existentes (ya filtradas para excluir "Materia Prima")
+    // De categorías existentes (ya filtradas)
     currentCategories.forEach(category => {
         categoryNames.add(category.name);
     });
     
     // De productos (por si hay categorías en productos que no están en la lista de categorías)
-    // Nota: Los productos ya están filtrados para excluir "Materia Prima"
     currentProducts.forEach(product => {
         const categoryName = product.category_name || product.category;
-        if (categoryName) {
+        if (categoryName && !isMateriaPrimaCategory(categoryName)) {
             categoryNames.add(categoryName);
         }
     });
     
     // Agregar al filtro
     categoryNames.forEach(categoryName => {
-        // Doble verificación para excluir "Materia Prima"
-        if (categoryName.toLowerCase() !== EXCLUDED_CATEGORY.toLowerCase()) {
-            const option = document.createElement('option');
-            option.value = categoryName;
-            option.textContent = categoryName;
-            categoryFilter.appendChild(option);
-        }
+        const option = document.createElement('option');
+        option.value = categoryName;
+        option.textContent = categoryName;
+        categoryFilter.appendChild(option);
     });
     
     // Restaurar selección si existe
@@ -550,26 +569,22 @@ function setupEventListeners() {
     // Filtros
     const categoryFilter = document.getElementById('filtro-categoria');
     if (categoryFilter) {
-        console.log('✅ Encontrado filtro categoría');
         categoryFilter.addEventListener('change', (e) => filterProductsByCategory(e.target.value));
     }
     
     const statusFilter = document.getElementById('filtro-estado');
     if (statusFilter) {
-        console.log('✅ Encontrado filtro estado');
         statusFilter.addEventListener('change', (e) => filterProductsByStatus(e.target.value));
     }
     
     // Botones de acción
     const newProductBtn = document.getElementById('nuevo-producto');
     if (newProductBtn) {
-        console.log('✅ Encontrado botón nuevo producto');
         newProductBtn.addEventListener('click', handleNewProduct);
     }
     
     const previewBtn = document.getElementById('vista-previa');
     if (previewBtn) {
-        console.log('✅ Encontrado botón vista previa');
         previewBtn.addEventListener('click', handlePreview);
     }
     
@@ -580,7 +595,6 @@ function setupEventListeners() {
     
     const inventoryBtn = document.getElementById('gestionar-productos');
     if (inventoryBtn) {
-        console.log('✅ Encontrado botón gestionar productos');
         inventoryBtn.addEventListener('click', handleInventoryTab);
     }
     
@@ -602,7 +616,7 @@ function handlePreview() {
         return;
     }
     
-    // Mostrar modal de opciones
+    // Mostrar modal de opciones (igual que antes)
     const optionsHTML = `
         <div class="preview-options-container" id="previewOptionsModal" style="
             position: fixed;
@@ -713,7 +727,6 @@ function handlePreview() {
         </div>
     `;
     
-    // Crear y agregar el modal
     const modalDiv = document.createElement('div');
     modalDiv.innerHTML = optionsHTML;
     document.body.appendChild(modalDiv);
@@ -805,21 +818,17 @@ function getNotificationIcon(type) {
 // FUNCIONES PARA PDF PERSONALIZADO
 // =============================================
 
-// Función para abrir el generador de PDF personalizado
 window.openPDFGenerator = function() {
-    // Verificar que hay productos
     if (!window.currentProducts || window.currentProducts.length === 0) {
         showNotification('No hay productos disponibles para generar PDF', 'warning');
         return;
     }
     
-    // Verificar que Bootstrap esté disponible
     if (typeof bootstrap === 'undefined') {
         showNotification('Bootstrap no está cargado correctamente', 'error');
         return;
     }
     
-    // Crear modal para selección de productos
     const modalHTML = `
         <div class="modal fade" id="pdfSelectionModal" tabindex="-1" aria-labelledby="pdfSelectionModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-xl">
@@ -851,21 +860,17 @@ window.openPDFGenerator = function() {
         </div>
     `;
     
-    // Crear y agregar el modal
     const modalDiv = document.createElement('div');
     modalDiv.innerHTML = modalHTML;
     document.body.appendChild(modalDiv);
     
-    // Mostrar el modal
     const pdfModal = new bootstrap.Modal(document.getElementById('pdfSelectionModal'));
     pdfModal.show();
     
-    // Inicializar el selector de productos
     setTimeout(() => {
         if (window.pdfGenerator && typeof window.pdfGenerator.initializeProductSelector === 'function') {
             window.pdfGenerator.initializeProductSelector();
         } else if (window.PDFGenerator) {
-            // Crear instancia si no existe
             window.pdfGenerator = new window.PDFGenerator();
             window.pdfGenerator.initializeProductSelector();
         } else {
@@ -874,7 +879,6 @@ window.openPDFGenerator = function() {
     }, 100);
 };
 
-// Función para cerrar el modal de selección de PDF
 window.closePDFSelectionModal = function() {
     const modal = document.getElementById('pdfSelectionModal');
     if (modal) {
@@ -886,7 +890,6 @@ window.closePDFSelectionModal = function() {
     }
 };
 
-// Función para generar PDF básico
 window.generateBasicPDF = function() {
     if (!window.currentProducts || window.currentProducts.length === 0) {
         showNotification('No hay productos para generar PDF', 'error');
@@ -900,7 +903,6 @@ window.generateBasicPDF = function() {
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
             
-            // Agrupar productos por categoría
             const productsByCategory = {};
             window.currentProducts.forEach(product => {
                 const category = product.category_name || product.category || 'Sin categoría';
@@ -914,7 +916,6 @@ window.generateBasicPDF = function() {
             const pageWidth = doc.internal.pageSize.width;
             const margin = 15;
             
-            // Título
             doc.setFontSize(20);
             doc.setTextColor(231, 76, 60);
             doc.text('MENÚ DIGITAL', pageWidth / 2, yPosition, { align: 'center' });
@@ -925,14 +926,12 @@ window.generateBasicPDF = function() {
             doc.text('Menú completo', pageWidth / 2, yPosition, { align: 'center' });
             yPosition += 15;
             
-            // Categorías y productos
             Object.keys(productsByCategory).forEach(category => {
                 if (yPosition > 250) {
                     doc.addPage();
                     yPosition = 20;
                 }
                 
-                // Encabezado de categoría
                 doc.setFontSize(16);
                 doc.setTextColor(44, 62, 80);
                 doc.setFillColor(236, 240, 241);
@@ -940,7 +939,6 @@ window.generateBasicPDF = function() {
                 doc.text(category, margin + 5, yPosition + 2);
                 yPosition += 15;
                 
-                // Productos
                 productsByCategory[category].forEach(product => {
                     if (yPosition > 270) {
                         doc.addPage();
@@ -951,17 +949,12 @@ window.generateBasicPDF = function() {
                     const isAvailable = product.stock > 0;
                     
                     doc.setFontSize(12);
-                    doc.setTextColor(
-                        isAvailable ? 44 : 127,
-                        isAvailable ? 62 : 140,
-                        isAvailable ? 80 : 141
-                    );
+                    doc.setTextColor(isAvailable ? 44 : 127, isAvailable ? 62 : 140, isAvailable ? 80 : 141);
                     let productName = product.name;
                     if (!isAvailable) productName += ' (Agotado)';
                     
                     doc.text(productName, margin, yPosition);
                     
-                    // Precio
                     if (isAvailable) {
                         doc.setTextColor(39, 174, 96);
                         const priceWidth = doc.getTextWidth(`$${price}`);
@@ -970,7 +963,6 @@ window.generateBasicPDF = function() {
                     
                     yPosition += 8;
                     
-                    // Descripción
                     if (product.description) {
                         doc.setFontSize(9);
                         doc.setTextColor(127, 140, 141);
@@ -992,7 +984,6 @@ window.generateBasicPDF = function() {
                 yPosition += 10;
             });
             
-            // Pie de página
             doc.setFontSize(8);
             doc.setTextColor(127, 140, 141);
             doc.text(`Generado el ${new Date().toLocaleDateString()}`, pageWidth / 2, 285, { align: 'center' });
@@ -1009,7 +1000,6 @@ window.generateBasicPDF = function() {
     }, 500);
 };
 
-// Función para mostrar estado de carga
 function showLoadingState(message) {
     const loading = document.createElement('div');
     loading.className = 'loading-overlay';
@@ -1040,7 +1030,6 @@ function showLoadingState(message) {
     document.body.appendChild(loading);
 }
 
-// Función para ocultar estado de carga
 function hideLoadingState() {
     const loading = document.querySelector('.loading-overlay');
     if (loading) loading.remove();
@@ -1050,33 +1039,23 @@ function hideLoadingState() {
 // FUNCIONES GLOBALES CORREGIDAS
 // =============================================
 
-// Función para abrir modal de nueva categoría
 window.handleNewCategory = function() {
-    // Verificar si el modal existe
     const categoryModal = document.getElementById('categoryModal');
     if (categoryModal) {
-        // Resetear formulario
         const form = document.getElementById('categoryForm');
         if (form) form.reset();
-        
-        // Establecer título
         const title = document.getElementById('categoryModalTitle');
         if (title) title.textContent = 'Nueva Categoría';
-        
-        // Mostrar modal
         categoryModal.classList.add('show');
     } else {
-        // Si no hay modal, redirigir a página de categorías
         window.location.href = '/productos/categorias';
     }
 };
 
-// Función para manejar nuevo producto
 window.handleNewProduct = function() {
     window.location.href = '/productos?action=create';
 };
 
-// Función para abrir modal de categoría (si se necesita desde JS)
 window.openCategoryModal = function(category = null) {
     const modal = document.getElementById('categoryModal');
     if (!modal) return;
@@ -1098,7 +1077,6 @@ window.openCategoryModal = function(category = null) {
     modal.classList.add('show');
 };
 
-// Función para cerrar modal de categoría
 window.closeCategoryModal = function() {
     const modal = document.getElementById('categoryModal');
     if (modal) {
@@ -1106,16 +1084,12 @@ window.closeCategoryModal = function() {
     }
 };
 
-// Función para generar código QR
 window.generateQRCode = function() {
     showLoadingState('Generando código QR...');
     
     setTimeout(() => {
         try {
-            // URL del menú público
             const menuUrl = window.location.origin + '/menu-publico';
-            
-            // Crear elemento para el QR
             const qrContainer = document.createElement('div');
             qrContainer.id = 'qr-code-container';
             qrContainer.style.cssText = `
@@ -1160,10 +1134,8 @@ window.generateQRCode = function() {
                 </div>
             `;
             
-            // Agregar al body
             document.body.appendChild(qrContainer);
             
-            // Generar QR usando la librería
             if (typeof QRCode !== 'undefined') {
                 new QRCode(document.getElementById("qrcode"), {
                     text: menuUrl,
@@ -1184,10 +1156,7 @@ window.generateQRCode = function() {
             }
             
             hideLoadingState();
-            
-            // Guardar URL para copiar
             window.qrMenuUrl = menuUrl;
-            
             showNotification('Código QR generado exitosamente', 'success');
             
         } catch (error) {
@@ -1198,7 +1167,6 @@ window.generateQRCode = function() {
     }, 500);
 };
 
-// Función para descargar código QR
 window.downloadQRCode = function() {
     const qrCanvas = document.querySelector('#qrcode canvas');
     if (qrCanvas) {
@@ -1210,7 +1178,6 @@ window.downloadQRCode = function() {
     }
 };
 
-// Función para copiar URL del menú
 window.copyQRUrl = function() {
     if (window.qrMenuUrl) {
         navigator.clipboard.writeText(window.qrMenuUrl).then(() => {
@@ -1222,7 +1189,6 @@ window.copyQRUrl = function() {
     }
 };
 
-// Asegurar que las funciones del sidebar estén disponibles
 window.viewProductsInCategory = viewProductsInCategory;
 window.editProduct = editProduct;
 window.handlePreview = handlePreview;
@@ -1233,7 +1199,6 @@ window.handleInventoryTab = handleInventoryTab;
 // INICIALIZACIÓN
 // =============================================
 
-// Hacer funciones disponibles globalmente
 window.initializeDigitalMenuModule = initializeDigitalMenuModule;
 window.openPDFGenerator = openPDFGenerator;
 window.closePDFSelectionModal = closePDFSelectionModal;
@@ -1245,19 +1210,14 @@ window.filterProductsByStatus = filterProductsByStatus;
 window.renderFilteredProducts = renderFilteredProducts;
 window.deleteCategory = function(id, name) {
     if (confirm(`¿Estás seguro de que deseas eliminar la categoría "${name}"? Esta acción no se puede deshacer.`)) {
-        // Aquí iría la lógica para eliminar la categoría
         showNotification(`Categoría "${name}" eliminada`, 'success');
     }
 };
 
-// Inicialización cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
     console.log('🚀 DOM cargado, inicializando módulo de menú digital...');
-    
-    // Inicializar módulo
     initializeDigitalMenuModule();
     
-    // Asegurar que los eventos del modal de categoría estén configurados
     const categoryModal = document.getElementById('categoryModal');
     if (categoryModal) {
         categoryModal.addEventListener('click', function(e) {
@@ -1267,7 +1227,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    // Asegurar que pdfGenerator esté disponible globalmente
     if (window.PDFGenerator && !window.pdfGenerator) {
         window.pdfGenerator = new window.PDFGenerator();
         console.log('✅ PDF Generator inicializado globalmente');
