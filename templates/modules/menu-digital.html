@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Menu - AMR{% endblock %}
+{% block title %}Menú Digital - AMR{% endblock %}
 
 {% block extra_css %}
 <!-- CSS específico del menú digital -->
@@ -1510,7 +1510,7 @@
             html += `
                 <div style="margin-bottom: 25px;">
                     <h2 style="color: #2c3e50; background: #ecf0f1; padding: 10px; border-left: 4px solid #e74c3c; margin: 0 0 15px 0;">
-                        ${category}
+                        ${escapeHtml(category)}
                     </h2>
             `;
 
@@ -1522,10 +1522,10 @@
                     <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px dashed #bdc3c7;">
                         <div style="flex: 1;">
                             <h3 style="margin: 0 0 5px 0; color: #2c3e50; font-size: 16px;">
-                                ${product.name}
+                                ${escapeHtml(product.name)}
                                 ${!isAvailable ? '<span style="color: #e74c3c; font-size: 12px;"> (Agotado)</span>' : ''}
                             </h3>
-                            ${product.description ? `<p style="margin: 0; color: #7f8c8d; font-size: 13px; line-height: 1.3;">${product.description}</p>` : ''}
+                            ${product.description ? `<p style="margin: 0; color: #7f8c8d; font-size: 13px; line-height: 1.3;">${escapeHtml(product.description)}</p>` : ''}
                         </div>
                         <div style="text-align: right; min-width: 80px;">
                             <span style="font-weight: bold; color: #27ae60; font-size: 16px;">$${price}</span>
@@ -1684,6 +1684,17 @@
         }, 1000);
     }
 
+    // Función auxiliar para escapar HTML (evita XSS)
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
     // Cerrar modal al hacer clic fuera
     const previewModal = document.getElementById('previewModal');
     if (previewModal) {
@@ -1712,11 +1723,16 @@
     window.openPDFPersonalizadoModal = openPDFPersonalizadoModal;
     window.openPDFConfirmModal = openPDFConfirmModal;
 
-    // Función para mostrar notificaciones
+    // Función para mostrar notificaciones (fallback si no existe en menu-digital.js)
     function showNotification(message, type = 'info') {
-        // Usar Bootstrap toast si está disponible
+        // Si ya existe la función global, usarla
+        if (typeof window.showNotification === 'function' && window.showNotification !== showNotification) {
+            window.showNotification(message, type);
+            return;
+        }
+        
+        // Fallback: usar Bootstrap Toast si está disponible
         if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
-            // Crear contenedor si no existe
             let toastContainer = document.querySelector('.toast-container');
             if (!toastContainer) {
                 toastContainer = document.createElement('div');
@@ -1743,7 +1759,6 @@
             const toast = new bootstrap.Toast(toastElement, { delay: 3000 });
             toast.show();
             
-            // Remover el toast del DOM después de que se esconda
             toastElement.addEventListener('hidden.bs.toast', function () {
                 this.remove();
             });
