@@ -26562,4 +26562,169 @@ def perdonar_interes():
             client_id=client_id,
             customer_id=loan.customer_id,
             transaction_type='perdon_interes',
-            concept=f'Condonación {"de intereses" if i
+            concept=f'Condonación {"de intereses" if intereses_perdonados>0 else ""}{" y capital" if capital_perdonado>0 else ""} - Préstamo {loan.loan_number}',
+            amount=-monto_perdonar,
+            balance_after=loan.outstanding_balance,
+            transaction_date=today,
+            status='completed',
+            related_entity_id=loan.id,
+            related_entity_type='loan',
+            created_by=current_user.id
+        )
+        db.session.add(transaccion)
+
+        # 5. Si además se cobra un monto (pago voluntario)
+        if monto_cobrar and monto_cobrar > 0:
+            if monto_cobrar > loan.outstanding_balance:
+                monto_cobrar = loan.outstanding_balance
+
+            pago = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='pago_prestamo',
+                concept=f'Pago con condonación - {loan.loan_number}',
+                amount=monto_cobrar,
+                balance_after=loan.outstanding_balance - monto_cobrar,
+                transaction_date=today,
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=current_user.id
+            )
+            db.session.add(pago)
+            loan.outstanding_balance -= monto_cobrar
+            if loan.outstanding_balance < 0:
+                loan.outstanding_balance = Decimal('0')
+
+            # Actualizar cuotas pagadas (si aplica cuota fija)
+            if loan.monthly_payment and loan.monthly_payment > 0:
+                total_pagado_capital = loan.original_amount - loan.outstanding_balance
+                loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
+
+        # 6. Actualizar estado del préstamo
+        if loan.outstanding_balance <= 0:
+            loan.status = 'Pagado'
+            loan.dias_mora = 0
+            loan.next_due_date = None
+        else:
+            # Recalcular días de mora según la nueva fecha de vencimiento (siguiente cuota)
+            if loan.next_due_date and today > loan.next_due_date:
+                dias_mora = (today - loan.next_due_date).days
+                loan.status = 'En mora'
+                loan.dias_mora = dias_mora
+            else:
+                loan.status = 'Al día'
+                loan.dias_mora = 0
+
+        # Limpiar campos de mora acumulada si existen
+        if hasattr(loan, 'interes_mora_acumulado'):
+            loan.interes_mora_acumulado = Decimal('0')
+
+        db.session.commit()
+
+        # 7. Mensaje de respuesta
+        partes = []
+        if intereses_perdonados > 0:
+            partes.append(f"${intereses_perdonados:,.2f} de intereses")
+        if capital_perdonado > 0:
+            partes.append(f"${capital_perdonado:,.2f} de capital")
+        mensaje = f"Se condonaron {' y '.join(partes)}. Nuevo saldo: ${loan.outstanding_balance:,.2f}"
+
+        return jsonify({
+            'success': True,
+            'message': mensaje,
+            'nuevo_saldo': float(loan.outstanding_balance)
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en perdonar_interes: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
+        
+@app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
+@login_required
+def sincronizar_cuentas_por_pagar():
+    """Sincronizar cuentas por pagar desde órdenes de compra"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
+        
+        # Buscar órdenes recibidas pero no pagadas que no estén en cuentas por pagar
+        query_ordenes = text("""
+            SELECT oc.id, oc.numero_orden, oc.proveedor_id, oc.total, p.nombre as proveedor_nombre
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            WHERE oc.client_id = :client_id 
+            AND oc.estado = 'recibido'
+            AND NOT EXISTS (
+                SELECT 1 FROM cuentas_por_pagar cp 
+                WHERE cp.orden_compra_id = oc.id AND cp.client_id = :client_id
+            )
+        """)
+        
+        ordenes_result = db.session.execute(query_ordenes, {'client_id': current_user.client_id}).fetchall()
+        
+        cuentas_creadas = 0
+        for orden in ordenes_result:
+            # Registrar en cuentas por pagar
+            insert_query = text("""
+                INSERT INTO cuentas_por_pagar 
+                (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                VALUES 
+                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
+            """)
+            
+            db.session.execute(insert_query, {
+                'orden_compra_id': orden[0],
+                'proveedor_id': orden[2],
+                'monto': float(orden[3]) if orden[3] else 0,
+                'descripcion': f'Orden de compra {orden[1]} - {orden[4]}',
+                'client_id': current_user.client_id
+            })
+            
+            cuentas_creadas += 1
+            print(f"✅ Creada cuenta por pagar para orden {orden[1]}")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Se sincronizaron {cuentas_creadas} cuentas por pagar desde órdenes de compra',
+            'cuentas_creadas': cuentas_creadas
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error sincronizando cuentas por pagar: {str(e)}'
+        }), 500
+        
+# =============================================================================
+# INICIALIZACIÓN DE LA APLICACIÓN
+# =============================================================================
+
+def create_tables():
+    """Crear tablas automáticamente al iniciar"""
+    try:
+        with app.app_context():
+            db.create_all()
+            print("✅ Tablas verificadas/creadas")
+            
+            # Crear tablas de compras si no existen
+            crear_tablas_compras_automatico()
+            
+    except Exception as e:
+        print(f"❌ Error creando tablas: {str(e)}")
+
+if __name__ == '__main__':
+    # Crear tablas al iniciar
+    create_tables()
+    
+    # Ejecutar la aplicación
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=True)
