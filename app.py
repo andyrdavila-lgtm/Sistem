@@ -3566,7 +3566,7 @@ def guardar_factura_completa():
                 
                 if 'factura_detalles' not in inspector.get_table_names():
                     # Crear tabla si no existe
-                    crear_detalles = ""
+                    crear_detalles = """
                     CREATE TABLE factura_detalles (
                         id INT PRIMARY KEY IDENTITY(1,1),
                         factura_id INT,
