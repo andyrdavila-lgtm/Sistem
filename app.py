@@ -1031,7 +1031,7 @@ def crear_tablas_compras_automatico():
         print("✅ Tabla ordenes_compra verificada/creada")
         
         # Tabla de detalles de órdenes
-        crear_detalles = """
+        crear_detalles = ""
         IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
         CREATE TABLE orden_compra_detalles (
             id INT PRIMARY KEY IDENTITY(1,1),
@@ -3566,7 +3566,7 @@ def guardar_factura_completa():
                 
                 if 'factura_detalles' not in inspector.get_table_names():
                     # Crear tabla si no existe
-                    crear_detalles = """
+                    crear_detalles = ""
                     CREATE TABLE factura_detalles (
                         id INT PRIMARY KEY IDENTITY(1,1),
                         factura_id INT,
@@ -25916,18 +25916,4 @@ def crear_tablas_compras_basicas():
             proveedor_id INT,
             fecha_entrega DATE,
             total DECIMAL(18,2) DEFAULT 0,
-            estado NVARCHAR(20) DEFAULT 'pendiente',
-            observaciones NVARCHAR(MAX),
-            client_id INT,
-            created_at DATETIME2 DEFAULT NOW()
-        )
-        """
-        db.session.execute(text(crear_ordenes))
-        print("✅ Tabla ordenes_compra creada/verificada")
-        
-        # Tabla de detalles de órdenes
-        crear_detalles = """
-        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='orden_compra_detalles' AND xtype='U')
-        CREATE TABLE orden_compra_detalles (
-            id INT PRIMARY KEY IDENTITY(1,1),
-            orden_id I
+            estado 
