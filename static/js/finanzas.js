@@ -1,6 +1,6 @@
 // ========== finanzas.js - VERSIÓN CORREGIDA (SIN CÁLCULOS LOCALES) ==========
 // El frontend ya no calcula intereses ni mora. Todo se obtiene del backend.
-// Las condonaciones (perdon_interes) se excluyen del flujo neto.
+// Las condonaciones (perdon_interes) se excluyen del flujo neto y de la tabla de movimientos.
 
 // ========== CONFIGURACIÓN GLOBAL ==========
 const DEBUG_MODE = true;
@@ -273,7 +273,6 @@ function transformarPrestamo(prestamo) {
         }
 
         const diasMora = calcularDiasMora(proximoVencimiento);
-        // El total a pagar se obtiene directamente del backend (campo total_a_pagar o saldoPendiente)
         const totalPagar = prestamo.total_a_pagar !== undefined ? parseFloat(prestamo.total_a_pagar) : saldoPendiente;
 
         return {
@@ -628,7 +627,6 @@ function calcularKPILocales(filtros = null) {
     let ingresosPrestamos = 0;
 
     const movimientosFiltrados = appState.movimientos.filter(m => {
-        // Excluir movimientos que deben ignorarse completamente
         if (tiposIgnorar.includes(m.tipo)) return false;
         
         if (m.fecha < fechaInicio) return false;
@@ -661,7 +659,6 @@ function calcularKPILocales(filtros = null) {
     let ingresosDesdeFebrero = 0;
     let egresosDesdeFebrero = 0;
     appState.movimientos.forEach(m => {
-        // 🔥 Excluir condonaciones también aquí
         if (tiposIgnorar.includes(m.tipo)) return;
         if (m.fecha < fechaInicioFija) return;
         if (m.fecha > fechaFinFija) return;
@@ -683,7 +680,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoDesdeFebrero + 172.57,   // ajuste manual
+        flujo_neto: flujoNetoDesdeFebrero + 172.57,
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
@@ -786,9 +783,16 @@ function cargarTablaMovimientos() {
     if (tipo) movimientos = movimientos.filter(m => m.tipo.toLowerCase().includes(tipo.toLowerCase()));
     if (estado) movimientos = movimientos.filter(m => m.estado.toLowerCase().includes(estado.toLowerCase()));
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
+
+    // 🔥 NUEVO FILTRO: Ocultar movimientos cuyo concepto contenga "Condonación"
+    movimientos = movimientos.filter(m => {
+        if (m.concepto && m.concepto.toLowerCase().includes('condonación')) return false;
+        return true;
+    });
+
     if (counter) counter.textContent = `${movimientos.length} movimiento${movimientos.length !== 1 ? 's' : ''}`;
     if (movimientos.length === 0) {
-        tbody.innerHTML = '</td><td colspan="8" class="text-center">No hay movimientos</td><tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center">No hay movimientos</td></tr>';
         return;
     }
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
@@ -853,7 +857,7 @@ function cargarTablaAhorros() {
                     <button class="action-btn success" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar"><i class="fas fa-money-bill-wave"></i></button>
                     ` : ''}
                 </div>
-             </td>
+              </td>
         </tr>
         `;
     }).join('');
@@ -877,17 +881,23 @@ function cargarTablaPrestamos() {
         prestamosFiltrados = prestamosFiltrados.filter(p => p.estado && p.estado.toLowerCase().includes(estado.toLowerCase()));
     }
 
+    // 🔥 NUEVO FILTRO POR ESTADO ESPECÍFICO (Pagado, Al día, En mora)
+    const filtroEstadoPrestamo = document.getElementById('prestamo-filtro-estado')?.value;
+    if (filtroEstadoPrestamo) {
+        prestamosFiltrados = prestamosFiltrados.filter(p => p.estado === filtroEstadoPrestamo);
+    }
+
     const totalPrestamos = appState.prestamos.length;
     const mostrados = prestamosFiltrados.length;
     if (counter) {
-        if (estado || cliente) {
+        if (estado || cliente || filtroEstadoPrestamo) {
             counter.textContent = `${mostrados} de ${totalPrestamos} préstamo${totalPrestamos !== 1 ? 's' : ''} (filtrados)`;
         } else {
             counter.textContent = `${totalPrestamos} préstamo${totalPrestamos !== 1 ? 's' : ''}`;
         }
     }
 
-    const filtrosActivos = (estado || cliente);
+    const filtrosActivos = (estado || cliente || filtroEstadoPrestamo);
     if (filtrosActivos && mostrados < totalPrestamos) {
         const warningMsg = document.getElementById('prestamos-filtro-warning');
         if (!warningMsg) {
@@ -936,7 +946,7 @@ function cargarTablaPrestamos() {
             <td>
                 <strong>${formatearMoneda(totalPagar)}</strong>
                 ${tieneMora ? `<div class="mora-detalle"><small class="text-danger"><i class="fas fa-exclamation-triangle"></i> Mora: ${diasMora} días</small></div>` : ''}
-             </td>
+              </td>
             <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}</td>
             <td>
                 <div class="cuotas-progress">
@@ -944,7 +954,7 @@ function cargarTablaPrestamos() {
                     <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${porcentaje}%"></div></div>
                     <div class="cuotas-porcentaje">${porcentaje}%</div>
                 </div>
-             </td>
+              </td>
             <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}</td>
             <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
             <td>
@@ -954,7 +964,7 @@ function cargarTablaPrestamos() {
                     <button class="action-btn warning" onclick="perdonarInteres(${prestamo.id})" title="Perdonar interés/capital"><i class="fas fa-hand-holding-heart"></i></button>
                     <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
                 </div>
-             </td>
+              </td>
         </tr>
         `;
     }).join('');
@@ -988,7 +998,7 @@ function cargarTablaClientes() {
                     <button class="action-btn" onclick="verDetalleCliente(${cliente.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
                     <button class="action-btn" onclick="editarCliente(${cliente.id})" title="Editar"><i class="fas fa-edit"></i></button>
                 </div>
-             </td>
+              </td>
         </tr>
     `).join('');
 }
@@ -1445,6 +1455,9 @@ function limpiarFiltros() {
     document.getElementById('filter-tipo').value = '';
     document.getElementById('filter-estado').value = '';
     document.getElementById('filter-cliente').value = '';
+    // También limpiar el filtro específico de préstamos si existe
+    const filtroEstadoPrestamo = document.getElementById('prestamo-filtro-estado');
+    if (filtroEstadoPrestamo) filtroEstadoPrestamo.value = '';
     appState.filtros = { fechaInicio: '', fechaFin: '', tipo: '', estado: '', cliente: '' };
     actualizarUI();
     document.getElementById('filter-indicator').style.display = 'none';
@@ -1873,7 +1886,6 @@ async function confirmarPerdonInteres(loanId) {
             mostrarNotificacion(response.message, 'success');
             cerrarPerdonInteres();
             
-            // Forzar actualización completa de datos
             await cargarPrestamos();
             await cargarMovimientos();
             aplicarActualizacionMora();
@@ -2153,7 +2165,7 @@ function cargarTablaCampanias() {
                     <span class="cuotas-text">${progreso}%</span>
                     <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${progreso}%"></div></div>
                 </div>
-             </td>
+              </td>
             <td>${formatearFecha(c.fecha_inicio)}</td>
             <td>${c.fecha_fin ? formatearFecha(c.fecha_fin) : 'N/A'}</td>
             <td><span class="badge badge-${getBadgeType(c.estado)}">${c.estado}</span></td>
@@ -2166,7 +2178,7 @@ function cargarTablaCampanias() {
                     <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
                     ` : ''}
                 </div>
-             </td>
+              </td>
         </tr>
         `;
     }).join('');
@@ -2200,7 +2212,7 @@ async function mostrarCompromisos(campaniaId) {
                                 ${!c.pagado ? `
                                     <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
                                 ` : ''}
-                             </td>
+                              </td>
                         </tr>
                     `).join('');
                 }
@@ -2440,6 +2452,12 @@ function configurarEventListeners() {
     if (filterEstado) filterEstado.addEventListener('change', aplicarFiltros);
     if (filterCliente) filterCliente.addEventListener('input', aplicarFiltros);
     if (clearFilters) clearFilters.addEventListener('click', limpiarFiltros);
+
+    // 🔥 NUEVO: Listener para el filtro de estado de préstamos
+    const filtroEstadoPrestamo = document.getElementById('prestamo-filtro-estado');
+    if (filtroEstadoPrestamo) {
+        filtroEstadoPrestamo.addEventListener('change', () => cargarTablaPrestamos());
+    }
 
     document.querySelectorAll('.content-tab').forEach(tab => {
         tab.addEventListener('click', function () { cambiarTabContenido(this.dataset.tab); });
