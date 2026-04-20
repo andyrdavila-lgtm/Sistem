@@ -21483,7 +21483,9 @@ def finanzas_prestamos():
                 l.next_due_date,
                 l.term_months,
                 COALESCE(l.cuotas_pagadas, 0) as cuotas_pagadas,
-                fc.name as customer_name
+                fc.name as customer_name,
+                l.monthly_payment,
+                l.total_amount
             FROM loans l
             LEFT JOIN finance_customers fc ON l.customer_id = fc.id
             WHERE l.client_id = :client_id
@@ -21494,6 +21496,8 @@ def finanzas_prestamos():
         print(f"✅ Préstamos encontrados en BD: {len(result)}")
         
         prestamos_data = []
+        today = date.today()
+        
         for row in result:
             loan_id = row[0]
             loan_number = row[1]
@@ -21508,34 +21512,33 @@ def finanzas_prestamos():
             term_months = row[10] if row[10] is not None else 1
             cuotas_pagadas = row[11] if row[11] is not None else 0
             customer_name = row[12] if row[12] else f'Cliente {customer_id}'
+            monthly_payment = row[13] if row[13] is not None else 0
+            total_amount = row[14] if row[14] is not None else 0
             
             # Si el préstamo está pagado, todo es cero
             if status == 'Pagado':
-                total_a_pagar = 0.0
                 saldo_pendiente = 0.0
+                total_a_pagar = 0.0
+                dias_mora = 0
             else:
-                # Preparar objeto temporal para calcular total adeudado
-                class TempLoan:
-                    pass
-                loan_temp = TempLoan()
-                loan_temp.original_amount = original_amount
-                loan_temp.interest_rate = interest_rate
-                loan_temp.disbursement_date = disbursement_date
-                # Asignar fecha_ultimo_pago para evitar None (usamos disbursement_date o fecha actual)
-                if hasattr(loan_temp, 'fecha_ultimo_pago'):
-                    loan_temp.fecha_ultimo_pago = disbursement_date if disbursement_date else date.today()
-                else:
-                    loan_temp.fecha_ultimo_pago = disbursement_date if disbursement_date else date.today()
-                
-                # Llamada segura a la función (asumiendo que existe)
-                try:
-                    total_a_pagar = calcular_total_adeudado(loan_temp, date.today())
-                except Exception as e:
-                    print(f"⚠️ Error en calcular_total_adeudado para préstamo {loan_number}: {e}")
-                    # Fallback: usar outstanding_balance + interés simple (opcional)
-                    total_a_pagar = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
-                
+                # Usar outstanding_balance de la BD
                 saldo_pendiente = float(outstanding_balance) if outstanding_balance is not None else float(original_amount)
+                
+                # Calcular días de mora solo si next_due_date no es None
+                dias_mora = 0
+                if next_due_date is not None:
+                    due = next_due_date if isinstance(next_due_date, date) else next_due_date.date()
+                    if due < today:
+                        dias_mora = (today - due).days
+                
+                # Calcular total a pagar: saldo pendiente + intereses de mora (simple)
+                # Si no hay mora, total = saldo pendiente
+                if dias_mora > 0 and tasa_mora > 0:
+                    # Interés moratorio diario sobre saldo pendiente
+                    interes_mora = saldo_pendiente * (tasa_mora / 100) * dias_mora
+                    total_a_pagar = saldo_pendiente + interes_mora
+                else:
+                    total_a_pagar = saldo_pendiente
             
             prestamos_data.append({
                 'id': loan_id,
@@ -21550,7 +21553,10 @@ def finanzas_prestamos():
                 'proximoVencimiento': next_due_date.isoformat() if next_due_date else None,
                 'estado': status,
                 'total_a_pagar': total_a_pagar,
-                'saldoPendiente': saldo_pendiente
+                'saldoPendiente': saldo_pendiente,
+                'diasMora': dias_mora,
+                'monthly_payment': float(monthly_payment),
+                'total_amount': float(total_amount)
             })
         
         return jsonify({'success': True, 'prestamos': prestamos_data})
