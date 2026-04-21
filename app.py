@@ -26673,6 +26673,23 @@ def sincronizar_cuentas_por_pagar():
             'message': f'Error sincronizando cuentas por pagar: {str(e)}'
         }), 500
 
+@app.route('/api/debug/check-materials-units', methods=['GET'])
+@login_required
+def check_materials_units():
+    client_id = current_user.client_id
+    materials = Product.query.filter_by(client_id=client_id, is_raw_material=True).all()
+    result = []
+    for m in materials:
+        unit = UnitOfMeasure.query.get(m.unit_id)
+        result.append({
+            'id': m.id,
+            'name': m.name,
+            'unit_id': m.unit_id,
+            'unit_name': unit.name if unit else '❌ NO DEFINIDA',
+            'unit_category': unit.category if unit else 'N/A'
+        })
+    return jsonify({'success': True, 'materials': result})
+
 @app.route('/api/debug/recipe/<int:recipe_id>', methods=['GET'])
 @login_required
 def debug_recipe(recipe_id):
