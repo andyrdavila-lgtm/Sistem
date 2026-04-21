@@ -26672,6 +26672,37 @@ def sincronizar_cuentas_por_pagar():
             'success': False,
             'message': f'Error sincronizando cuentas por pagar: {str(e)}'
         }), 500
+
+@app.route('/api/debug/recipe/<int:recipe_id>', methods=['GET'])
+@login_required
+def debug_recipe(recipe_id):
+    recipe = Recipe.query.get(recipe_id)
+    if not recipe or recipe.client_id != current_user.client_id:
+        return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
+
+    ingredients = []
+    for ing in recipe.ingredients:
+        ingredients.append({
+            'id': ing.id,
+            'ingredient_id': ing.ingredient_id,
+            'ingredient_name': ing.ingredient.name if ing.ingredient else '?',
+            'quantity': float(ing.quantity),
+            'unit_id': ing.unit_id,
+            'unit_symbol': ing.unit.symbol if ing.unit else '?',
+            'unit_category': ing.unit.category if ing.unit else '?',
+            'notes': ing.notes
+        })
+
+    return jsonify({
+        'success': True,
+        'recipe': {
+            'id': recipe.id,
+            'name': recipe.name,
+            'product_id': recipe.product_id,
+            'client_id': recipe.client_id,
+            'ingredients': ingredients
+        }
+    })
         
 # =============================================================================
 # INICIALIZACIÓN DE LA APLICACIÓN
