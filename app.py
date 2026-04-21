@@ -16370,171 +16370,140 @@ def enviar_factura_email():
 def create_recipe():
     """
     Crea o reemplaza una receta para un producto final.
-    Espera un JSON con:
-        - product_id (int): ID del producto final (obligatorio)
-        - name (str, opcional): Nombre de la receta (si no se envía, se usa el nombre del producto)
-        - description (str, opcional): Descripción de la receta
-        - ingredients (list): Lista de ingredientes, cada uno con:
-            - ingredient_id (int): ID del producto ingrediente
-            - quantity (float): Cantidad necesaria
+    Espera JSON:
+        - product_id (int): ID del producto final
+        - name (str, opcional): nombre de la receta
+        - description (str, opcional)
+        - ingredients (list): cada elemento con:
+            - ingredient_id (int): ID de la materia prima
+            - quantity (float): cantidad
             - unit_id (int): ID de la unidad de medida para esta cantidad
-            - notes (str, opcional): Nota adicional
-    Si ya existe una receta para el producto, se elimina y se crea una nueva.
+            - notes (str, opcional)
     """
     try:
         data = request.get_json()
         client_id = current_user.client_id
+        user_id = current_user.id
 
-        # --- Validaciones básicas ---
+        # Validar product_id
         product_id = data.get('product_id')
         if not product_id:
             return jsonify({'success': False, 'message': 'product_id es requerido'}), 400
 
-        # Verificar que el producto final existe y pertenece al cliente
-        producto = Product.query.filter_by(id=product_id, client_id=client_id).first()
-        if not producto:
-            return jsonify({
-                'success': False,
-                'message': 'Producto no encontrado o no pertenece al cliente'
-            }), 404
+        # Verificar que el producto existe y pertenece al cliente
+        product = Product.query.filter_by(id=product_id, client_id=client_id).first()
+        if not product:
+            return jsonify({'success': False, 'message': 'Producto no encontrado o no pertenece al cliente'}), 404
 
         # Validar lista de ingredientes
         ingredients_data = data.get('ingredients', [])
         if not ingredients_data:
-            return jsonify({
-                'success': False,
-                'message': 'Debe incluir al menos un ingrediente'
-            }), 400
+            return jsonify({'success': False, 'message': 'Debe incluir al menos un ingrediente'}), 400
 
-        # --- Eliminar receta anterior si existe (reemplazo) ---
-        receta_existente = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
-        if receta_existente:
-            # Eliminar ingredientes asociados (cascade puede hacerlo automático si está configurado)
-            RecipeIngredient.query.filter_by(recipe_id=receta_existente.id).delete()
-            db.session.delete(receta_existente)
+        # --- Reemplazar receta anterior si existe ---
+        existing_recipe = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
+        if existing_recipe:
+            # Eliminar ingredientes asociados (cascade debe estar configurado, pero lo hacemos explícitamente)
+            RecipeIngredient.query.filter_by(recipe_id=existing_recipe.id).delete()
+            db.session.delete(existing_recipe)
             db.session.flush()
 
         # --- Crear nueva receta ---
-        recipe_name = data.get('name', '').strip() or producto.name
+        recipe_name = data.get('name', '').strip() or product.name
         recipe_description = data.get('description', '').strip()
 
-        nueva_receta = Recipe(
+        new_recipe = Recipe(
             name=recipe_name,
             description=recipe_description,
-            product_id=producto.id,
+            product_id=product.id,
             client_id=client_id,
-            created_by=current_user.id,
+            created_by=user_id,
             updated_at=datetime.utcnow()
         )
-        db.session.add(nueva_receta)
-        db.session.flush()
+        db.session.add(new_recipe)
+        db.session.flush()   # para obtener el id
 
-        # --- Procesar ingredientes ---
-        ingredientes_agregados = 0
-        errores = []
+        # --- Procesar cada ingrediente con validación completa ---
+        errors = []
+        added_count = 0
 
-        for idx, ing_data in enumerate(ingredients_data):
-            # Validar campos requeridos por ingrediente
-            if 'ingredient_id' not in ing_data or 'quantity' not in ing_data:
-                errores.append(f"Ingrediente {idx+1}: faltan campos requeridos (ingredient_id, quantity)")
+        for idx, ing in enumerate(ingredients_data):
+            # Validar campos requeridos
+            if not all(k in ing for k in ('ingredient_id', 'quantity', 'unit_id')):
+                errors.append(f"Ingrediente {idx+1}: faltan campos (ingredient_id, quantity, unit_id)")
                 continue
 
-            # Buscar ingrediente (producto) y verificar que pertenezca al cliente
-            ingrediente = Product.query.filter_by(
-                id=ing_data['ingredient_id'],
-                client_id=client_id
-            ).first()
-            if not ingrediente:
-                errores.append(f"Ingrediente {idx+1}: producto ID {ing_data['ingredient_id']} no encontrado o no válido")
+            ingredient_id = ing['ingredient_id']
+            quantity = float(ing['quantity'])
+            unit_id = int(ing['unit_id'])
+
+            if quantity <= 0:
+                errors.append(f"Ingrediente {idx+1}: cantidad debe ser positiva")
                 continue
 
-            # Validar cantidad
-            try:
-                cantidad = float(ing_data['quantity'])
-                if cantidad <= 0:
-                    raise ValueError
-            except (ValueError, TypeError):
-                errores.append(f"Ingrediente {idx+1}: cantidad debe ser un número positivo")
+            # Verificar que el ingrediente (materia prima) existe y pertenece al cliente
+            ingredient = Product.query.filter_by(id=ingredient_id, client_id=client_id).first()
+            if not ingredient:
+                errors.append(f"Ingrediente {idx+1}: materia prima ID {ingredient_id} no encontrada o no pertenece al cliente")
                 continue
 
-            # Determinar unidad de medida
-            unit_id = None
-            if 'unit_id' in ing_data and ing_data['unit_id']:
-                unit_id = ing_data['unit_id']
-            else:
-                # Compatibilidad con frontend antiguo: buscar por nombre/símbolo en el campo 'unit'
-                unit_str = ing_data.get('unit', '').strip()
-                if unit_str:
-                    unidad = UnitOfMeasure.query.filter(
-                        (UnitOfMeasure.name.ilike(unit_str)) |
-                        (UnitOfMeasure.symbol.ilike(unit_str))
-                    ).filter(
-                        (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None))
-                    ).first()
-                    if unidad:
-                        unit_id = unidad.id
-
-            if not unit_id:
-                errores.append(f"Ingrediente {idx+1}: unidad de medida no especificada o no válida")
-                continue
-
-            # Verificar que la unidad existe y es accesible
-            unidad = UnitOfMeasure.query.filter(
+            # Verificar que la unidad existe y está activa (global o del cliente)
+            unit = UnitOfMeasure.query.filter(
                 UnitOfMeasure.id == unit_id,
-                (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None))
+                (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)),
+                UnitOfMeasure.is_active == True
             ).first()
-            if not unidad:
-                errores.append(f"Ingrediente {idx+1}: unidad de medida ID {unit_id} no válida")
+            if not unit:
+                errors.append(f"Ingrediente {idx+1}: unidad ID {unit_id} no válida")
                 continue
 
-            # --- VALIDACIÓN DE COMPATIBILIDAD DE CATEGORÍAS ---
-            # Obtener la unidad base del ingrediente (materia prima)
-            unidad_ingrediente = UnitOfMeasure.query.get(ingrediente.unit_id)
-            if not unidad_ingrediente:
-                errores.append(f"Ingrediente {idx+1}: el producto '{ingrediente.name}' no tiene unidad base definida")
+            # Obtener la unidad base del ingrediente (la que tiene el producto)
+            base_unit = UnitOfMeasure.query.get(ingredient.unit_id)
+            if not base_unit:
+                errors.append(f"Ingrediente {idx+1}: el producto '{ingredient.name}' no tiene unidad base definida")
                 continue
 
-            if unidad.category != unidad_ingrediente.category:
-                errores.append(
-                    f"Ingrediente {idx+1}: la unidad '{unidad.name}' (categoría {unidad.category}) "
-                    f"no es compatible con la unidad base del ingrediente '{unidad_ingrediente.name}' "
-                    f"(categoría {unidad_ingrediente.category}). Seleccione una unidad de la misma categoría."
+            # ** Validación CRÍTICA: compatibilidad de categorías **
+            if unit.category != base_unit.category:
+                errors.append(
+                    f"Ingrediente {idx+1}: la unidad '{unit.name}' (categoría {unit.category}) "
+                    f"no es compatible con la unidad base del ingrediente '{base_unit.name}' "
+                    f"(categoría {base_unit.category}). Use una unidad de la misma categoría."
                 )
                 continue
 
-            # Crear detalle de ingrediente
-            detalle = RecipeIngredient(
-                recipe_id=nueva_receta.id,
-                ingredient_id=ingrediente.id,
-                quantity=cantidad,
-                unit_id=unidad.id,
-                notes=ing_data.get('notes', '').strip()
+            # Crear el detalle de ingrediente
+            detail = RecipeIngredient(
+                recipe_id=new_recipe.id,
+                ingredient_id=ingredient.id,
+                quantity=quantity,
+                unit_id=unit.id,
+                notes=ing.get('notes', '').strip()
             )
-            db.session.add(detalle)
-            ingredientes_agregados += 1
+            db.session.add(detail)
+            added_count += 1
 
-        # Si no se pudo agregar ningún ingrediente, revertir y responder error
-        if ingredientes_agregados == 0:
+        # Si no se pudo agregar ningún ingrediente, revertir y responder con errores
+        if added_count == 0:
             db.session.rollback()
             return jsonify({
                 'success': False,
                 'message': 'No se pudo agregar ningún ingrediente válido',
-                'errores': errores
+                'errores': errors
             }), 400
 
-        # Confirmar transacción
+        # Commit final
         db.session.commit()
 
-        app.logger.info(f"Receta '{nueva_receta.name}' (ID: {nueva_receta.id}) creada para producto {producto.id} por usuario {current_user.id}")
-
+        # Respuesta exitosa con detalles
         return jsonify({
             'success': True,
-            'message': 'Receta creada exitosamente',
-            'recipe_id': nueva_receta.id,
-            'product_id': producto.id,
-            'ingredientes_agregados': ingredientes_agregados,
-            'errores': errores if errores else None
-        }), 201
+            'message': f'Receta creada/actualizada con {added_count} ingrediente(s)',
+            'recipe_id': new_recipe.id,
+            'product_id': product.id,
+            'added_count': added_count,
+            'errores': errors if errors else None
+        })
 
     except Exception as e:
         db.session.rollback()
@@ -16544,7 +16513,7 @@ def create_recipe():
             'message': 'Error interno del servidor',
             'error': str(e)
         }), 500
-        
+
 @app.route('/api/recipes/<int:product_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(product_id):
