@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN FINAL CORREGIDA (con sidebar móvil)
+// recetas_inventario.js - VERSIÓN CORREGIDA (con filtrado por cliente y manejo de errores)
 
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
@@ -59,14 +59,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
 async function getCurrentClientId() {
     try {
+        // Primero desde localStorage
         let clientId = localStorage.getItem('currentClientId') || sessionStorage.getItem('currentClientId');
         if (clientId) return parseInt(clientId);
         
+        // Desde el usuario actual (variable global)
         if (window.currentUser && window.currentUser.client_id) {
             localStorage.setItem('currentClientId', window.currentUser.client_id);
             return window.currentUser.client_id;
         }
         
+        // Desde cookie
         const cookies = document.cookie.split(';').reduce((acc, cookie) => {
             const [key, value] = cookie.trim().split('=');
             acc[key] = value;
@@ -77,12 +80,14 @@ async function getCurrentClientId() {
             return parseInt(cookies.client_id);
         }
         
+        // Desde API
         const result = await apiCall('/api/user/profile');
         if (result.success && result.user && result.user.client_id) {
             localStorage.setItem('currentClientId', result.user.client_id);
             return result.user.client_id;
         }
         
+        // Último recurso
         const authResult = await apiCall('/api/auth/check');
         if (authResult.success && authResult.user && authResult.user.client_id) {
             localStorage.setItem('currentClientId', authResult.user.client_id);
@@ -256,7 +261,7 @@ async function apiCall(url, options = {}) {
 }
 
 // =============================================
-// CARGA DE DATOS DESDE LAS APIS
+// CARGA DE DATOS DESDE LAS APIS (FILTRADOS POR CLIENTE)
 // =============================================
 
 async function loadProducts() {
@@ -266,13 +271,14 @@ async function loadProducts() {
             showNotification('Error: No se pudo identificar el cliente', 'error');
             return [];
         }
-        console.log('📦 Cargando productos...');
-        console.log(`👤 Filtro activo: Solo productos del cliente ${currentClientId}`);
+        console.log(`📦 Cargando productos para cliente ${currentClientId}...`);
         
+        // Usar endpoint que devuelve productos del cliente actual (sin necesidad de filtrar después)
         const result = await apiCall('/api/products/with-materia-prima');
         
         if (result.success && result.products) {
             const allProducts = result.products || [];
+            // Filtrar por client_id para mayor seguridad
             products = allProducts.filter(p => p.client_id === currentClientId);
             
             if (products.length === 0) {
@@ -280,7 +286,7 @@ async function loadProducts() {
                 showNotification(`No se encontraron productos para su cliente (ID: ${currentClientId}). Contacte al administrador.`, 'warning');
             }
             
-            // Clasificar materias primas
+            // Clasificar materias primas (is_raw_material = true o categoría especial)
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material !== undefined) return p.is_raw_material === true;
                 const categoryName = (p.category || '').toLowerCase().trim();
@@ -297,6 +303,7 @@ async function loadProducts() {
                 return isRawMaterial && !isFoodOrDrink;
             });
             
+            // Asegurar que las materias primas también pertenezcan al cliente
             rawMaterials = rawMaterials.filter(rm => rm.client_id === currentClientId);
             
             console.log(`✅ Productos cargados: ${products.length}`);
@@ -332,12 +339,13 @@ async function loadRecipes() {
             console.error('❌ Error: currentClientId no está definido');
             return [];
         }
-        console.log('📋 Cargando recetas...');
+        console.log(`📋 Cargando recetas para cliente ${currentClientId}...`);
         
         const result = await apiCall('/api/recipes');
         
         if (result.success && result.recipes) {
-            recipes = result.recipes || [];
+            // Filtrar recetas por client_id (el backend debería hacerlo, pero reforzamos)
+            recipes = (result.recipes || []).filter(r => r.client_id === currentClientId);
             console.log(`✅ Recetas cargadas desde API: ${recipes.length}`);
             localStorage.setItem('recipes_backup', JSON.stringify(recipes));
             updateRecipesTable();
@@ -348,6 +356,8 @@ async function loadRecipes() {
             if (savedRecipes) {
                 try {
                     recipes = JSON.parse(savedRecipes);
+                    // Filtrar también las guardadas localmente
+                    recipes = recipes.filter(r => r.client_id === currentClientId);
                     console.log(`✅ Recetas cargadas desde localStorage: ${recipes.length}`);
                 } catch (parseError) {
                     console.error('❌ Error parseando recetas de localStorage:', parseError);
@@ -461,7 +471,7 @@ function setupEventListeners() {
             }
             const material = rawMaterials.find(m => m.id == materialId);
             if (!material) {
-                unitSelect.innerHTML = '<option value="">Seleccionar unidad</option>';
+                unitSelect.innerHTML = '<option value="">Materia prima no encontrada</option>';
                 return;
             }
             const baseUnit = units.find(u => u.id == material.unit_id);
@@ -680,7 +690,7 @@ function updateIngredientsList() {
     currentRecipeIngredients.forEach((ing, index) => {
         html += `
             <div class="ingredient-item">
-                <span>${ing.name}</span>
+                <span>${escapeHtml(ing.name)}</span>
                 <span>${ing.quantity}</span>
                 <span>${ing.unit_symbol}</span>
                 <div class="ingredient-actions">
@@ -759,10 +769,12 @@ async function saveRecipe(e) {
     }
     
     try {
-        const rawMaterialIds = rawMaterials.map(rm => rm.id);
-        const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
-        const product = finalProducts.find(p => p.id === productId);
-        const productName = product ? product.name : `Producto ${productId}`;
+        // Verificar que el producto seleccionado pertenece al cliente actual
+        const selectedProduct = products.find(p => p.id === productId);
+        if (!selectedProduct || selectedProduct.client_id !== currentClientId) {
+            showNotification('El producto seleccionado no pertenece a su cliente. Por favor seleccione otro.', 'error');
+            return;
+        }
         
         const recipeData = {
             product_id: productId,
@@ -785,40 +797,51 @@ async function saveRecipe(e) {
         
         if (result.success) {
             showNotification('✅ Receta guardada en el servidor', 'success');
-            await loadRecipes();
+            await loadRecipes();  // Recargar lista
+            clearRecipeForm();
         } else {
-            console.error('❌ Error al guardar receta en API:', result.message);
-            const existingIndex = recipes.findIndex(r => r.product_id === productId);
-            const newRecipe = {
-                id: productId,
-                product_id: productId,
-                client_id: currentClientId,
-                product_name: productName,
-                name: productName,
-                chef: chef,
-                prep_time: prepTime,
-                ingredients: currentRecipeIngredients.map(ing => ({
-                    ...ing,
-                    unit_id: ing.unit_id,
-                    unit_symbol: ing.unit_symbol
-                })),
-                created_at: new Date().toISOString()
-            };
-            
-            if (existingIndex !== -1) {
-                recipes[existingIndex] = newRecipe;
-                showNotification('✅ Receta actualizada localmente', 'info');
-            } else {
-                recipes.push(newRecipe);
-                showNotification('✅ Receta creada localmente', 'info');
+            // Mostrar mensaje de error detallado
+            let errorMsg = result.message || 'Error desconocido';
+            if (result.status === 400 && errorMsg.includes('unidad')) {
+                errorMsg = 'Error de unidades: ' + errorMsg;
             }
+            showNotification(`❌ Error al guardar receta: ${errorMsg}`, 'error');
+            console.error('Detalles del error:', result);
             
-            localStorage.setItem('recipes_backup', JSON.stringify(recipes));
-            updateRecipesTable();
-            updateStatistics();
+            // Si el error es por validación, no guardar localmente
+            if (result.status !== 400) {
+                // Fallback a guardado local
+                const existingIndex = recipes.findIndex(r => r.product_id === productId);
+                const productName = selectedProduct.name;
+                const newRecipe = {
+                    id: productId,
+                    product_id: productId,
+                    client_id: currentClientId,
+                    product_name: productName,
+                    name: productName,
+                    chef: chef,
+                    prep_time: prepTime,
+                    ingredients: currentRecipeIngredients.map(ing => ({
+                        ...ing,
+                        unit_id: ing.unit_id,
+                        unit_symbol: ing.unit_symbol
+                    })),
+                    created_at: new Date().toISOString()
+                };
+                
+                if (existingIndex !== -1) {
+                    recipes[existingIndex] = newRecipe;
+                    showNotification('✅ Receta actualizada localmente (fallback)', 'info');
+                } else {
+                    recipes.push(newRecipe);
+                    showNotification('✅ Receta creada localmente (fallback)', 'info');
+                }
+                
+                localStorage.setItem('recipes_backup', JSON.stringify(recipes));
+                updateRecipesTable();
+                updateStatistics();
+            }
         }
-        
-        clearRecipeForm();
     } catch (error) {
         console.error('❌ Error al guardar receta:', error);
         showNotification('Error al guardar la receta: ' + error.message, 'error');
@@ -876,20 +899,23 @@ async function deleteRecipe(recipeId) {
             if (result.success) {
                 recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
                 showNotification(`✅ Receta "${recipeName}" eliminada del servidor`, 'success');
+                await loadRecipes(); // Recargar para asegurar consistencia
             } else {
                 console.error('❌ Error eliminando receta de API:', result.message);
                 recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
                 localStorage.setItem('recipes_backup', JSON.stringify(recipes));
                 showNotification(`⚠️ Receta "${recipeName}" eliminada localmente`, 'warning');
+                updateRecipesTable();
+                updateStatistics();
             }
         } catch (error) {
             console.error('❌ Error al eliminar receta:', error);
             recipes = recipes.filter(r => r.id !== recipeId && r.product_id !== recipeId);
             localStorage.setItem('recipes_backup', JSON.stringify(recipes));
             showNotification(`✅ Receta "${recipeName}" eliminada localmente`, 'warning');
+            updateRecipesTable();
+            updateStatistics();
         }
-        updateRecipesTable();
-        updateStatistics();
     }
 }
 
@@ -1078,7 +1104,8 @@ async function saveInventoryProduct(e) {
         payment_status: paymentStatusSelect ? paymentStatusSelect.value : 'Pendiente',
         notes: notesInput ? notesInput.value.trim() : '',
         category: 'Materia Prima',
-        client_id: currentClientId
+        client_id: currentClientId,
+        is_raw_material: true
     };
     
     if (!productData.name) {
@@ -1266,16 +1293,18 @@ function updateProductSelectors() {
     const finalProducts = products.filter(p => !rawMaterialIds.includes(p.id));
     
     finalProducts.forEach(product => {
+        if (product.client_id !== currentClientId) return;
         if (productSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = `${product.name} (${product.category})`;
+            // Mostrar ID temporalmente para depuración
+            option.textContent = `${product.name} (ID:${product.id}) - ${product.category}`;
             productSelect.appendChild(option);
         }
         if (saleProductSelect) {
             const option = document.createElement('option');
             option.value = product.id;
-            option.textContent = `${product.name} (${product.category})`;
+            option.textContent = `${product.name} (ID:${product.id}) - ${product.category}`;
             saleProductSelect.appendChild(option);
         }
     });
@@ -1353,8 +1382,8 @@ function updateRecipesTable() {
         }
         
         row.innerHTML = `
-            <td>${recipeName}</td>
-            <td><div class="ingredients-preview">${ingredientsText}</div></td>
+            <td>${escapeHtml(recipeName)}</td>
+            <td><div class="ingredients-preview">${escapeHtml(ingredientsText)}</div></td>
             <td>$${costPrice.toFixed(2)}</td>
             <td>
                 <div class="action-buttons">
@@ -1382,8 +1411,8 @@ function updateInventoryTable() {
                     <i class="fas fa-boxes"></i>
                     <p>No hay materias primas en el inventario</p>
                     <small>Agrega materias primas usando el formulario</small>
-                </td>
-            </tr>
+                 </td>
+             </tr>
         `;
         return;
     }
@@ -1403,7 +1432,7 @@ function updateInventoryTable() {
         const unitSymbol = product.unit_symbol || (units.find(u => u.id == product.unit_id)?.symbol) || 'ud';
         
         row.innerHTML = `
-            <td>${productName}</td>
+            <td>${escapeHtml(productName)}</td>
             <td>${product.stock || 0}</td>
             <td>${unitSymbol}</td>
             <td>${product.category || ''}</td>
@@ -1415,7 +1444,7 @@ function updateInventoryTable() {
                     <button class="action-btn primary" onclick="editInventoryProduct(${product.id})" title="Editar producto"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteInventoryProduct(${product.id})" title="Eliminar producto"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-            </td>
+             </td>
         `;
         tbody.appendChild(row);
     });
@@ -1436,8 +1465,8 @@ function updateHistoryTable() {
                     <i class="fas fa-history"></i>
                     <p>No hay historial de movimientos</p>
                     <small>Los movimientos aparecerán aquí cuando realices ajustes o ventas</small>
-                </td>
-            </tr>
+                 </td>
+             </tr>
         `;
         return;
     }
@@ -1474,7 +1503,7 @@ function updateHistoryTable() {
         
         row.innerHTML = `
             <td>${formattedDate}</td>
-            <td>${productName}</td>
+            <td>${escapeHtml(productName)}</td>
             <td class="${typeClass}"><i class="${typeIcon}"></i> ${typeText}</td>
             <td>${movement.quantity > 0 ? '+' : ''}${movement.quantity}</td>
             <td>${movement.previous_quantity}</td>
@@ -1579,7 +1608,7 @@ function showNotification(message, type = 'info') {
         <div style="display: flex; align-items: center; justify-content: space-between;">
             <div style="display: flex; align-items: center;">
                 <i class="fas ${icons[type] || 'fa-info-circle'}" style="margin-right: 10px;"></i>
-                <span>${message}</span>
+                <span>${escapeHtml(message)}</span>
             </div>
             <button onclick="this.parentElement.parentElement.remove()" style="background: none; border: none; color: white; cursor: pointer; margin-left: 15px;">
                 <i class="fas fa-times"></i>
@@ -1590,6 +1619,16 @@ function showNotification(message, type = 'info') {
     setTimeout(() => {
         if (notification.parentElement) notification.remove();
     }, 5000);
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/[&<>]/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        return m;
+    });
 }
 
 // =============================================
@@ -1615,7 +1654,7 @@ function showProductDetail(productId) {
     if (!product) return;
     const unitSymbol = product.unit_symbol || (units.find(u => u.id == product.unit_id)?.symbol) || 'ud';
     const detail = `
-        <strong>${product.name}</strong><br>
+        <strong>${escapeHtml(product.name)}</strong><br>
         <small>Categoría: ${product.category || 'No especificado'}</small><br>
         <small>Stock: ${product.stock || 0} ${unitSymbol}</small><br>
         <small>Precio: $${(product.price || 0).toFixed(2)}</small><br>
