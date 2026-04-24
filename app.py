@@ -15963,21 +15963,24 @@ def get_recipes():
                     'id': ing.id,
                     'ingredient_id': ing.ingredient_id,
                     'name': ingredient_name,
-                    'ingredient_name': ingredient_name,  # duplicado para compatibilidad
+                    'ingredient_name': ingredient_name,
                     'category': ingredient_category,
                     'quantity': quantity,
-                    'unit': ingredient_unit,
+                    'unit_id': ing.unit_id,         # ← AGREGAR ESTO
+                    'unit_symbol': ingredient_unit,  # ← renombrar para claridad
+                    'unit': ingredient_unit,         # ← mantener para compatibilidad
                     'cost': cost,
                     'notes': ing.notes or '',
                     'created_at': ing.created_at.isoformat() if ing.created_at else None
                 })
-
             result.append({
                 'id': recipe.id,
                 'name': recipe.name,
                 'description': recipe.description or '',
                 'product_id': recipe.product_id,
                 'product_name': product_name,
+                'chef': getattr(recipe, 'chef', '') or '',         
+                'prep_time': getattr(recipe, 'prep_time', 0) or 0, 
                 'product_category': product_category,
                 'product_price': product_price,
                 'product_unit': product_unit,
