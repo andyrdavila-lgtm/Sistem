@@ -204,11 +204,14 @@ class Recipe(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    chef = db.Column(db.String(100))
+    prep_time = db.Column(db.Integer) 
     
     # Relaciones
     product = db.relationship('Product', foreign_keys=[product_id])
     client = db.relationship('Client', backref='recipes')
     ingredients = db.relationship('RecipeIngredient', backref='recipe', cascade='all, delete-orphan', lazy='dynamic')
+    
 
 class RecipeIngredient(db.Model):
     __tablename__ = 'recipe_ingredients'
