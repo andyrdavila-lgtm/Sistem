@@ -16417,6 +16417,8 @@ def create_recipe():
         # --- Crear nueva receta ---
         recipe_name = data.get('name', '').strip() or product.name
         recipe_description = data.get('description', '').strip()
+        recipe_chef = data.get('chef', '').strip()
+        recipe_prep_time = int(data.get('prep_time', 0) or 0)
 
         new_recipe = Recipe(
             name=recipe_name,
@@ -16424,6 +16426,8 @@ def create_recipe():
             product_id=product.id,
             client_id=client_id,
             created_by=user_id,
+            chef=recipe_chef,
+            prep_time=recipe_prep_time,
             updated_at=datetime.utcnow()
         )
         db.session.add(new_recipe)
@@ -16632,6 +16636,128 @@ def debug_recipes():
             'error': str(e)
         }), 500
         
+@app.route('/api/recipes/<int:recipe_id>', methods=['PUT'])
+@login_required
+def update_recipe(recipe_id):
+    """
+    Actualiza una receta existente por su ID.
+    Reemplaza sus ingredientes con los nuevos datos recibidos.
+    Acepta los mismos campos que create_recipe más chef y prep_time.
+    """
+    try:
+        data = request.get_json()
+        client_id = current_user.client_id
+        user_id = current_user.id
+
+        # Verificar que la receta existe y pertenece al cliente
+        recipe = Recipe.query.filter_by(id=recipe_id, client_id=client_id).first()
+        if not recipe:
+            return jsonify({'success': False, 'message': 'Receta no encontrada o no pertenece al cliente'}), 404
+
+        # Si se cambia el producto vinculado, verificarlo
+        product_id = data.get('product_id', recipe.product_id)
+        product = Product.query.filter_by(id=product_id, client_id=client_id).first()
+        if not product:
+            return jsonify({'success': False, 'message': 'Producto no encontrado o no pertenece al cliente'}), 404
+
+        # Validar ingredientes
+        ingredients_data = data.get('ingredients', [])
+        if not ingredients_data:
+            return jsonify({'success': False, 'message': 'Debe incluir al menos un ingrediente'}), 400
+
+        # Actualizar campos de la receta
+        recipe.product_id = product.id
+        recipe.name = data.get('name', '').strip() or product.name
+        recipe.description = data.get('description', recipe.description or '').strip()
+        recipe.chef = data.get('chef', recipe.chef or '').strip()
+        recipe.prep_time = int(data.get('prep_time', recipe.prep_time or 0) or 0)
+        recipe.updated_at = datetime.utcnow()
+
+        # Eliminar ingredientes anteriores
+        RecipeIngredient.query.filter_by(recipe_id=recipe.id).delete()
+        db.session.flush()
+
+        # Procesar nuevos ingredientes
+        errors = []
+        added_count = 0
+
+        for idx, ing in enumerate(ingredients_data):
+            if not all(k in ing for k in ('ingredient_id', 'quantity', 'unit_id')):
+                errors.append(f"Ingrediente {idx+1}: faltan campos (ingredient_id, quantity, unit_id)")
+                continue
+
+            ingredient_id = ing['ingredient_id']
+            quantity = float(ing['quantity'])
+            unit_id = int(ing['unit_id'])
+
+            if quantity <= 0:
+                errors.append(f"Ingrediente {idx+1}: cantidad debe ser positiva")
+                continue
+
+            ingredient = Product.query.filter_by(id=ingredient_id, client_id=client_id).first()
+            if not ingredient:
+                errors.append(f"Ingrediente {idx+1}: materia prima ID {ingredient_id} no encontrada")
+                continue
+
+            unit = UnitOfMeasure.query.filter(
+                UnitOfMeasure.id == unit_id,
+                (UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)),
+                UnitOfMeasure.is_active == True
+            ).first()
+            if not unit:
+                errors.append(f"Ingrediente {idx+1}: unidad ID {unit_id} no válida")
+                continue
+
+            base_unit = UnitOfMeasure.query.get(ingredient.unit_id)
+            if not base_unit:
+                errors.append(f"Ingrediente {idx+1}: el producto '{ingredient.name}' no tiene unidad base definida")
+                continue
+
+            if unit.category != base_unit.category:
+                errors.append(
+                    f"Ingrediente {idx+1}: la unidad '{unit.name}' ({unit.category}) "
+                    f"no es compatible con la unidad base '{base_unit.name}' ({base_unit.category})"
+                )
+                continue
+
+            detail = RecipeIngredient(
+                recipe_id=recipe.id,
+                ingredient_id=ingredient.id,
+                quantity=quantity,
+                unit_id=unit.id,
+                notes=ing.get('notes', '').strip()
+            )
+            db.session.add(detail)
+            added_count += 1
+
+        if added_count == 0:
+            db.session.rollback()
+            return jsonify({
+                'success': False,
+                'message': 'No se pudo agregar ningún ingrediente válido',
+                'errores': errors
+            }), 400
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'Receta actualizada con {added_count} ingrediente(s)',
+            'recipe_id': recipe.id,
+            'product_id': product.id,
+            'added_count': added_count,
+            'errores': errors if errors else None
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        app.logger.error(f"Error al actualizar receta: {str(e)}", exc_info=True)
+        return jsonify({
+            'success': False,
+            'message': 'Error interno del servidor',
+            'error': str(e)
+        }), 500
+
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(recipe_id):
