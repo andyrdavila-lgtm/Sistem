@@ -16513,42 +16513,6 @@ def create_recipe():
             'message': 'Error interno del servidor',
             'error': str(e)
         }), 500
-
-@app.route('/api/recipes/<int:product_id>', methods=['DELETE'])
-@login_required
-def delete_recipe(product_id):
-    """Eliminar una receta (por product_id)"""
-    try:
-        client_id = current_user.client_id
-        print(f"🗑️ Eliminando receta para producto {product_id}, cliente {client_id}")
-        
-        # Eliminar todos los registros de recetas para este producto y cliente
-        delete_query = text("""
-            DELETE FROM recipes 
-            WHERE product_id = :product_id 
-            AND client_id = :client_id
-        """)
-        
-        result = db.session.execute(delete_query, {
-            'product_id': product_id,
-            'client_id': client_id
-        })
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Receta eliminada exitosamente',
-            'deleted_count': result.rowcount
-        })
-            
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error eliminando receta: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error al eliminar receta: {str(e)}'
-        }), 500
         
 @app.route('/api/debug/recipes', methods=['GET'])
 @login_required
