@@ -10,19 +10,12 @@
 {% block content %}
 
     {# Overlay para cerrar sidebar en móvil #}
-    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+    <div id="sidebarOverlay"></div>
 
     <div class="dashboard-container">
 
-        {# ── SIDEBAR ── #}
+        {# ── SIDEBAR (igual estructura que productos) ── #}
         <aside class="dashboard-sidebar" id="dashboardSidebar">
-            <button class="sidebar-toggle sidebar-toggle--inside" id="sidebarCloseBtn"
-                    aria-label="Cerrar menú" style="display:none; position:absolute; top:10px; right:10px;
-                    background:rgba(255,255,255,.15); border:none; border-radius:8px;
-                    padding:6px 10px; color:white; font-size:1.1rem; cursor:pointer;">
-                <i class="fas fa-times"></i>
-            </button>
-
             <div class="sidebar-header">
                 <h2><i class="fas fa-utensils"></i> AMR Cocina</h2>
             </div>
@@ -45,11 +38,13 @@
 
             <div class="sidebar-section">
                 <h3>Acciones Rápidas</h3>
-                <div class="reminder-item" onclick="showSection('recetas-section')">
-                    <i class="fas fa-book"></i>&nbsp; Nueva Receta
-                </div>
-                <div class="reminder-item" onclick="showSection('inventario-section')">
-                    <i class="fas fa-boxes"></i>&nbsp; Actualizar Inventario
+                <div class="quick-actions">
+                    <button type="button" class="quick-action-btn" onclick="showSection('recetas-section')">
+                        <i class="fas fa-book"></i> Nueva Receta
+                    </button>
+                    <button type="button" class="quick-action-btn" onclick="showSection('inventario-section')">
+                        <i class="fas fa-boxes"></i> Actualizar Inventario
+                    </button>
                 </div>
             </div>
         </aside>
@@ -57,8 +52,8 @@
         {# ── CONTENIDO PRINCIPAL ── #}
         <main class="dashboard-main">
 
-            <button class="sidebar-toggle" id="sidebarToggleBtn" aria-label="Abrir menú">
-                <i class="fas fa-bars"></i>
+            <button id="sidebarToggle" aria-label="Abrir menú">
+                <i id="sidebarToggleIcon" class="fas fa-bars"></i>
             </button>
 
             <div class="dashboard-content">
@@ -313,37 +308,41 @@
     (function () {
         const sidebar    = document.getElementById('dashboardSidebar');
         const overlay    = document.getElementById('sidebarOverlay');
-        const toggleBtn  = document.getElementById('sidebarToggleBtn');
-        const closeBtn   = document.getElementById('sidebarCloseBtn');
+        const toggleBtn  = document.getElementById('sidebarToggle');
+        const toggleIcon = document.getElementById('sidebarToggleIcon');
 
         function openSidebar() {
-            sidebar.classList.add('open');
+            sidebar.classList.add('mobile-open');
             overlay.classList.add('active');
             document.body.style.overflow = 'hidden';
+            if (toggleIcon) toggleIcon.className = 'fas fa-times';
         }
+
         function closeSidebar() {
-            sidebar.classList.remove('open');
+            sidebar.classList.remove('mobile-open');
             overlay.classList.remove('active');
             document.body.style.overflow = '';
+            if (toggleIcon) toggleIcon.className = 'fas fa-bars';
         }
 
-        if (toggleBtn) toggleBtn.addEventListener('click', openSidebar);
-        if (closeBtn)  closeBtn.addEventListener('click',  closeSidebar);
-        if (overlay)   overlay.addEventListener('click',   closeSidebar);
-
-        function updateCloseBtn() {
-            if (closeBtn) {
-                closeBtn.style.display = window.innerWidth < 769 ? 'block' : 'none';
+        if (toggleBtn) toggleBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (sidebar.classList.contains('mobile-open')) {
+                closeSidebar();
+            } else {
+                openSidebar();
             }
-        }
-        updateCloseBtn();
-        window.addEventListener('resize', () => {
-            updateCloseBtn();
-            if (window.innerWidth >= 769) closeSidebar();
+        });
+        if (overlay) overlay.addEventListener('click', closeSidebar);
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) closeSidebar();
         });
 
-        document.addEventListener('keydown', e => {
-            if (e.key === 'Escape') closeSidebar();
+        window.addEventListener('resize', function() {
+            if (window.innerWidth >= 992 && sidebar.classList.contains('mobile-open')) {
+                closeSidebar();
+            }
         });
     })();
 
@@ -354,14 +353,15 @@
             target.classList.add('active');
             target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-        if (window.innerWidth < 769) {
-            document.getElementById('dashboardSidebar').classList.remove('open');
+        if (window.innerWidth < 992) {
+            document.getElementById('dashboardSidebar').classList.remove('mobile-open');
             document.getElementById('sidebarOverlay').classList.remove('active');
             document.body.style.overflow = '';
+            const toggleIcon = document.getElementById('sidebarToggleIcon');
+            if (toggleIcon) toggleIcon.className = 'fas fa-bars';
         }
     }
 
-    // clearRecipeForm se define en recetas_inventario.js, no redefinir aquí para no pisar la implementación real.
     window.resetInventoryForm = function() {
         const form = document.getElementById('inventory-form');
         if (form) form.reset();
