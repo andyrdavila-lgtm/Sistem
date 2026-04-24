@@ -1,4 +1,5 @@
-// recetas_inventario.js - VERSIÓN DEFINITIVA (CORREGIDA)
+// recetas_inventario.js - VERSIÓN FINAL CON CHEF Y PREP_TIME
+// (Incluye todas las correcciones de unidades y manejo de chef/prep_time)
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -61,7 +62,6 @@ async function getCurrentClientId() {
 }
 
 async function loadUnits() {
-    // Usar unidades por defecto (independiente de API)
     units = getDefaultUnits();
     console.log(`✅ Unidades cargadas (por defecto): ${units.length}`);
     return units;
@@ -136,10 +136,6 @@ function populateUnitSelects() {
     });
 }
 
-// =============================================
-// FUNCIONES API CALL
-// =============================================
-
 async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`, options.method || 'GET');
@@ -165,10 +161,6 @@ async function apiCall(url, options = {}) {
         return { success: false, message: 'Error de conexión: ' + error.message };
     }
 }
-
-// =============================================
-// CARGA DE DATOS
-// =============================================
 
 async function loadProducts() {
     try {
@@ -225,12 +217,19 @@ async function loadProducts() {
     }
 }
 
+// =============================================
+// CARGA DE RECETAS - GUARDA CHEF Y PREP_TIME
+// =============================================
 async function loadRecipes() {
     try {
         console.log('📋 Cargando recetas...');
         const result = await apiCall('/api/recipes');
         if (result.success && result.recipes) {
-            recipes = result.recipes || [];
+            recipes = result.recipes.map(r => ({
+                ...r,
+                chef: r.chef || '',
+                prep_time: r.prep_time || 0
+            }));
             console.log(`✅ Recetas cargadas: ${recipes.length}`);
             updateRecipesTable();
             return recipes;
@@ -268,10 +267,6 @@ async function loadInventoryHistory() {
         return inventoryHistory;
     }
 }
-
-// =============================================
-// CONFIGURACIÓN DE EVENT LISTENERS
-// =============================================
 
 function setupEventListeners() {
     console.log('🔧 Configurando event listeners...');
@@ -326,7 +321,6 @@ function setupEventListeners() {
                 unitSelect.appendChild(option);
             });
             
-            // Si hay un valor seleccionado previamente (al editar), restaurarlo
             const currentUnitSelect = document.getElementById('ingredient-unit');
             if (currentUnitSelect && currentUnitSelect.dataset.selectedUnitId) {
                 const selectedId = parseInt(currentUnitSelect.dataset.selectedUnitId);
@@ -385,10 +379,6 @@ function setupEventListeners() {
         });
     }
 }
-
-// =============================================
-// GESTIÓN DE RECETAS (MODAL Y AGREGAR)
-// =============================================
 
 function openIngredientModal() {
     const modal = document.getElementById('ingredientModal');
@@ -548,9 +538,7 @@ function editIngredient(index) {
     
     if (materialSelect && quantityInput) {
         materialSelect.value = ingredient.materialId;
-        // Disparar change para cargar las unidades compatibles
         materialSelect.dispatchEvent(new Event('change'));
-        // Guardar temporalmente el unit_id seleccionado para restaurarlo después del change
         const unitSelect = document.getElementById('ingredient-unit');
         if (unitSelect) {
             unitSelect.dataset.selectedUnitId = ingredient.unit_id;
@@ -640,7 +628,7 @@ function clearRecipeForm() {
 }
 
 // =============================================
-// FUNCIÓN EDITAR RECETA CORREGIDA (usa unit_id, unit_symbol, unit)
+// EDITAR RECETA - AHORA CON CHEF Y PREP_TIME
 // =============================================
 function editRecipe(recipeId) {
     const recipe = recipes.find(r => r.id === recipeId);
@@ -655,23 +643,21 @@ function editRecipe(recipeId) {
     
     if (productSelect) productSelect.value = recipe.product_id;
     if (chefInput) chefInput.value = recipe.chef || '';
-    if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
+    if (prepTimeInput) prepTimeInput.value = recipe.prep_time || 0;
     
-    // ✅ CORREGIDO: leer unit_symbol, unit (fallback) y unit_id
+    // Mapeo de ingredientes
     currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
-        let unitSymbol = ing.unit_symbol || ing.unit;  // ← prioriza unit_symbol, luego unit (string)
+        let unitSymbol = ing.unit_symbol || ing.unit;
         if (!unitSymbol && ing.unit_id) {
             const foundUnit = units.find(u => u.id == ing.unit_id);
             unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
         }
-        if (!unitSymbol) unitSymbol = 'ud';
-        
         return {
             materialId: ing.ingredient_id,
             name: ing.name || ing.ingredient_name || 'Ingrediente',
             quantity: ing.quantity,
             unit_id: ing.unit_id,
-            unit_symbol: unitSymbol
+            unit_symbol: unitSymbol || 'ud'
         };
     });
     
@@ -950,17 +936,13 @@ async function simulateSale() {
     showNotification('Venta simulada completada. Inventario actualizado.', 'success');
 }
 
-// =============================================
-// ACTUALIZACIÓN DE LA INTERFAZ
-// =============================================
-
 function updateRecipesTable() {
     const tbody = document.getElementById('recipes-body');
     if (!tbody) return;
     tbody.innerHTML = '';
     
     if (recipes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td</td>';
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td<tr>';
         return;
     }
     
@@ -972,7 +954,6 @@ function updateRecipesTable() {
             ingredientsText = recipe.ingredients.slice(0, 3).map(ing => {
                 const ingName = ing.name || ing.ingredient_name || '?';
                 const qty = ing.quantity;
-                // ✅ CORREGIDO: usar unit_symbol o unit (string) y también unit_id
                 let unitSym = ing.unit_symbol || ing.unit || 'ud';
                 if ((!unitSym || unitSym === 'ud') && ing.unit_id) {
                     const foundUnit = units.find(u => u.id == ing.unit_id);
@@ -1007,7 +988,7 @@ function updateInventoryTable() {
     tbody.innerHTML = '';
     
     if (rawMaterials.length === 0) {
-        tbody.innerHTML = '</table><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
         return;
     }
     
@@ -1127,10 +1108,6 @@ function updateStockAlerts() {
         sidebarStats.style.fontWeight = '';
     }
 }
-
-// =============================================
-// FUNCIONES AUXILIARES
-// =============================================
 
 function escapeHtml(str) {
     if (!str) return '';
