@@ -31,25 +31,25 @@
                 <h3>Resumen Cocina</h3>
                 <div class="stats-card">
                     <div class="stats-number" id="sidebar-total-recipes">0</div>
-                    <div class="stats-label">Recetas Totales</div>
+                    <div class="stats-label">Recetas<br>Totales</div>
                 </div>
                 <div class="stats-card">
                     <div class="stats-number" id="sidebar-low-stock">0</div>
-                    <div class="stats-label">Productos Bajo Stock</div>
+                    <div class="stats-label">Productos<br>Bajo Stock</div>
                 </div>
                 <div class="stats-card">
                     <div class="stats-number" id="sidebar-total-cost">$0</div>
-                    <div class="stats-label">Costo Total Inv.</div>
+                    <div class="stats-label">Costo Total<br>Inventario</div>
                 </div>
             </div>
 
             <div class="sidebar-section">
                 <h3>Acciones Rápidas</h3>
                 <div class="reminder-item" onclick="showSection('recetas-section')">
-                    <i class="fas fa-book" style="margin-right:8px;"></i> Nueva Receta
+                    <i class="fas fa-book"></i>&nbsp; Nueva Receta
                 </div>
                 <div class="reminder-item" onclick="showSection('inventario-section')">
-                    <i class="fas fa-boxes" style="margin-right:8px;"></i> Actualizar Inventario
+                    <i class="fas fa-boxes"></i>&nbsp; Actualizar Inventario
                 </div>
             </div>
         </aside>
@@ -361,11 +361,7 @@
         }
     }
 
-    // Funciones auxiliares (deben estar definidas en recetas_inventario.js)
-    window.clearRecipeForm = function() {
-        if (typeof window.resetOrderForm === 'function') window.resetOrderForm();
-        else console.warn('clearRecipeForm no definida en el script principal');
-    };
+    // clearRecipeForm se define en recetas_inventario.js, no redefinir aquí para no pisar la implementación real.
     window.resetInventoryForm = function() {
         const form = document.getElementById('inventory-form');
         if (form) form.reset();
