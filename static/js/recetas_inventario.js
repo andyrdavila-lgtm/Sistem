@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CORREGIDA (Unidades desde defaults + identificación robusta de materias primas)
+// recetas_inventario.js - VERSIÓN DEFINITIVA CORREGIDA
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -180,17 +180,21 @@ async function loadProducts() {
             const allProducts = result.products || [];
             products = allProducts.filter(p => p.client_id === currentClientId);
             
-            // ✅ Identificar materias primas: is_raw_material = true O categoría contiene "materia prima"
+            // ✅ Identificar materias primas (flag true O categoría que contenga "materia prima" incluso con guiones)
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material === true) return true;
-                const cat = (p.category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                return cat.includes('materiaprima') || cat.includes('materia prima');
+                let cat = (p.category || '').toLowerCase();
+                cat = cat.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // elimina acentos
+                const catNoSeparators = cat.replace(/[\s\-_]+/g, ''); // elimina espacios, guiones
+                if (catNoSeparators.includes('materiaprima')) return true;
+                if (cat.includes('materia') && cat.includes('prima')) return true;
+                return false;
             });
             
-            // Asignar unidad base por defecto si falta (para evitar errores)
+            // Asignar unidad base por defecto si falta
             rawMaterials.forEach(m => {
                 if (!m.unit_id) {
-                    const defaultUnit = units.find(u => u.name === 'unidad') || units.find(u => u.id === 8);
+                    const defaultUnit = units.find(u => u.category === 'unit') || units.find(u => u.id === 8);
                     if (defaultUnit) {
                         m.unit_id = defaultUnit.id;
                         console.warn(`⚠️ Producto "${m.name}" sin unidad base, se asigna "${defaultUnit.name}" temporalmente.`);
@@ -502,7 +506,6 @@ function updateIngredientsList() {
     `;
     
     currentRecipeIngredients.forEach((ing, idx) => {
-        // Si no tiene unit_symbol, obtenerlo del array units usando unit_id
         let unitSymbol = ing.unit_symbol;
         if (!unitSymbol && ing.unit_id) {
             const foundUnit = units.find(u => u.id == ing.unit_id);
@@ -675,7 +678,7 @@ async function deleteRecipe(recipeId) {
         const result = await apiCall(`/api/recipes/${recipeId}`, { method: 'DELETE' });
         if (result.success) {
             showNotification('Receta eliminada', 'success');
-            await loadRecipes();
+            await loadRecipes(); // Recargar lista
         } else {
             showNotification('Error al eliminar: ' + (result.message || 'Desconocido'), 'error');
         }
@@ -880,7 +883,10 @@ async function simulateSale() {
         const ingUnit = units.find(u => u.id === ing.unit_id);
         const matUnit = units.find(u => u.id === material.unit_id);
         if (ingUnit && matUnit && ingUnit.category === matUnit.category) {
-            needed = (needed * (ingUnit.conversion_factor || 1)) / (matUnit.conversion_factor || 1);
+            // Si hay conversión, aplicarla (factores por defecto 1 si no existen)
+            const ingFactor = ingUnit.conversion_factor || 1;
+            const matFactor = matUnit.conversion_factor || 1;
+            needed = (needed * ingFactor) / matFactor;
         }
         if ((material.stock || 0) < needed) {
             insufficient.push(`${material.name} (necesita ${needed.toFixed(2)} ${matUnit?.symbol || 'ud'}, stock ${material.stock || 0})`);
@@ -899,7 +905,9 @@ async function simulateSale() {
         const ingUnit = units.find(u => u.id === ing.unit_id);
         const matUnit = units.find(u => u.id === material.unit_id);
         if (ingUnit && matUnit && ingUnit.category === matUnit.category) {
-            needed = (needed * (ingUnit.conversion_factor || 1)) / (matUnit.conversion_factor || 1);
+            const ingFactor = ingUnit.conversion_factor || 1;
+            const matFactor = matUnit.conversion_factor || 1;
+            needed = (needed * ingFactor) / matFactor;
         }
         const previousStock = material.stock || 0;
         const newStock = previousStock - needed;
@@ -972,7 +980,7 @@ function updateRecipesTable() {
                     <button class="action-btn primary" onclick="editRecipe(${recipe.id})"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-             </td>
+            </td>
         `;
         tbody.appendChild(row);
     });
@@ -984,7 +992,7 @@ function updateInventoryTable() {
     tbody.innerHTML = '';
     
     if (rawMaterials.length === 0) {
-        tbody.innerHTML = '<td><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
         return;
     }
     
@@ -1014,7 +1022,7 @@ function updateInventoryTable() {
                     <button class="action-btn primary" onclick="editInventoryProduct(${product.id})"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteInventoryProduct(${product.id})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-             </td>
+            </td>
         `;
         tbody.appendChild(row);
     });
