@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN CORREGIDA (soporte para categoría MATERIA PRIMA y respuesta de unidades)
+// recetas_inventario.js - VERSIÓN CORREGIDA (Unidades desde defaults + identificación robusta de materias primas)
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -61,40 +61,10 @@ async function getCurrentClientId() {
 }
 
 async function loadUnits() {
-    try {
-        console.log('📏 Cargando unidades de medida...');
-        const response = await fetch('/api/units');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        
-        const result = await response.json();
-        console.log('📦 Respuesta de unidades:', result);
-        
-        // Manejar diferentes formatos de respuesta
-        let unitsArray = null;
-        if (Array.isArray(result)) {
-            unitsArray = result;
-        } else if (result.success && Array.isArray(result.units)) {
-            unitsArray = result.units;
-        } else if (Array.isArray(result.units)) {
-            unitsArray = result.units;
-        } else if (result.data && Array.isArray(result.data)) {
-            unitsArray = result.data;
-        }
-        
-        if (unitsArray && unitsArray.length > 0) {
-            units = unitsArray;
-            console.log(`✅ Unidades cargadas desde API: ${units.length}`);
-        } else {
-            console.warn('⚠️ No se recibieron unidades válidas, usando por defecto');
-            units = getDefaultUnits();
-        }
-        return units;
-    } catch (error) {
-        console.error('❌ Error cargando unidades:', error);
-        units = getDefaultUnits();
-        showNotification('No se pudieron cargar las unidades de medida. Usando valores por defecto.', 'warning');
-        return units;
-    }
+    // Siempre usar unidades por defecto (no depender de la API, que puede fallar)
+    units = getDefaultUnits();
+    console.log(`✅ Unidades cargadas (por defecto): ${units.length}`);
+    return units;
 }
 
 function getDefaultUnits() {
@@ -130,6 +100,7 @@ async function initializeApp() {
         updateStatistics();
         updateStockAlerts();
         
+        // Cerrar sidebar en móvil
         if (window.innerWidth < 769) {
             const sidebar = document.querySelector('.dashboard-sidebar');
             if (sidebar) sidebar.classList.remove('open');
@@ -209,13 +180,11 @@ async function loadProducts() {
             const allProducts = result.products || [];
             products = allProducts.filter(p => p.client_id === currentClientId);
             
-            // ✅ CRITERIO AMPLIADO: materias primas
-            // 1. is_raw_material === true
-            // 2. categoría (normalizada) contiene 'materia prima'
+            // ✅ Identificar materias primas: is_raw_material = true O categoría contiene "materia prima"
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material === true) return true;
-                const category = (p.category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                return category.includes('materia prima');
+                const cat = (p.category || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                return cat.includes('materiaprima') || cat.includes('materia prima');
             });
             
             // Asignar unidad base por defecto si falta (para evitar errores)
@@ -224,7 +193,7 @@ async function loadProducts() {
                     const defaultUnit = units.find(u => u.name === 'unidad') || units.find(u => u.id === 8);
                     if (defaultUnit) {
                         m.unit_id = defaultUnit.id;
-                        console.warn(`⚠️ Producto "${m.name}" no tiene unidad base, se asigna "${defaultUnit.name}" temporalmente.`);
+                        console.warn(`⚠️ Producto "${m.name}" sin unidad base, se asigna "${defaultUnit.name}" temporalmente.`);
                     }
                 }
             });
@@ -401,6 +370,7 @@ function setupEventListeners() {
         if (e.key === 'Escape') closeSidebar();
     });
     
+    // Cerrar modal al hacer clic fuera
     const modal = document.getElementById('ingredientModal');
     if (modal) {
         modal.addEventListener('click', function(e) {
@@ -417,7 +387,7 @@ function openIngredientModal() {
     const modal = document.getElementById('ingredientModal');
     if (modal) {
         modal.style.display = 'flex';
-        // Repoblar select de materias primas por si acaso
+        // Repoblar select de materias primas
         const ingredientSelect = document.getElementById('ingredient-material');
         if (ingredientSelect) {
             ingredientSelect.innerHTML = '<option value="">Seleccionar materia prima</option>';
@@ -532,11 +502,19 @@ function updateIngredientsList() {
     `;
     
     currentRecipeIngredients.forEach((ing, idx) => {
+        // Si no tiene unit_symbol, obtenerlo del array units usando unit_id
+        let unitSymbol = ing.unit_symbol;
+        if (!unitSymbol && ing.unit_id) {
+            const foundUnit = units.find(u => u.id == ing.unit_id);
+            unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
+        }
+        if (!unitSymbol) unitSymbol = 'ud';
+        
         html += `
             <div class="ingredient-item">
                 <span>${escapeHtml(ing.name)}</span>
                 <span>${ing.quantity}</span>
-                <span>${ing.unit_symbol || 'ud'}</span>
+                <span>${unitSymbol}</span>
                 <div class="ingredient-actions">
                     <button type="button" class="btn-icon" onclick="editIngredient(${idx})" title="Editar">
                         <i class="fas fa-edit"></i>
@@ -662,13 +640,20 @@ function editRecipe(recipeId) {
     if (chefInput) chefInput.value = recipe.chef || '';
     if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
     
-    currentRecipeIngredients = (recipe.ingredients || []).map(ing => ({
-        materialId: ing.ingredient_id,
-        name: ing.name || ing.ingredient_name || 'Ingrediente',
-        quantity: ing.quantity,
-        unit_id: ing.unit_id,
-        unit_symbol: ing.unit_symbol || (units.find(u => u.id === ing.unit_id)?.symbol) || 'ud'
-    }));
+    currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
+        let unitSymbol = ing.unit_symbol;
+        if (!unitSymbol && ing.unit_id) {
+            const foundUnit = units.find(u => u.id == ing.unit_id);
+            unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
+        }
+        return {
+            materialId: ing.ingredient_id,
+            name: ing.name || ing.ingredient_name || 'Ingrediente',
+            quantity: ing.quantity,
+            unit_id: ing.unit_id,
+            unit_symbol: unitSymbol
+        };
+    });
     
     updateIngredientsList();
     editingRecipeId = recipe.id;
@@ -965,8 +950,12 @@ function updateRecipesTable() {
             ingredientsText = recipe.ingredients.slice(0, 3).map(ing => {
                 const ingName = ing.name || ing.ingredient_name || '?';
                 const qty = ing.quantity;
-                const unitSym = ing.unit_symbol || (units.find(u => u.id === ing.unit_id)?.symbol) || 'ud';
-                return `${ingName} (${qty} ${unitSym})`;
+                let unitSym = ing.unit_symbol;
+                if (!unitSym && ing.unit_id) {
+                    const foundUnit = units.find(u => u.id == ing.unit_id);
+                    unitSym = foundUnit ? foundUnit.symbol : 'ud';
+                }
+                return `${ingName} (${qty} ${unitSym || 'ud'})`;
             }).join(', ');
             if (recipe.ingredients.length > 3) ingredientsText += `... +${recipe.ingredients.length - 3} más`;
         } else {
@@ -995,7 +984,7 @@ function updateInventoryTable() {
     tbody.innerHTML = '';
     
     if (rawMaterials.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
+        tbody.innerHTML = '<td><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
         return;
     }
     
