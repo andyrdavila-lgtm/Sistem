@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN DEFINITIVA CORREGIDA (edición usa unidad base real)
+// recetas_inventario.js - VERSIÓN FINAL CORREGIDA
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -61,6 +61,7 @@ async function getCurrentClientId() {
 }
 
 async function loadUnits() {
+    // Usar unidades por defecto (independiente de API)
     units = getDefaultUnits();
     console.log(`✅ Unidades cargadas (por defecto): ${units.length}`);
     return units;
@@ -99,6 +100,7 @@ async function initializeApp() {
         updateStatistics();
         updateStockAlerts();
         
+        // Cerrar sidebar en móvil
         if (window.innerWidth < 769) {
             const sidebar = document.querySelector('.dashboard-sidebar');
             if (sidebar) sidebar.classList.remove('open');
@@ -178,6 +180,7 @@ async function loadProducts() {
             const allProducts = result.products || [];
             products = allProducts.filter(p => p.client_id === currentClientId);
             
+            // Identificar materias primas (is_raw_material o categoría)
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material === true) return true;
                 let cat = (p.category || '').toLowerCase();
@@ -188,6 +191,7 @@ async function loadProducts() {
                 return false;
             });
             
+            // Asignar unidad base por defecto si falta
             rawMaterials.forEach(m => {
                 if (!m.unit_id) {
                     const defaultUnit = units.find(u => u.category === 'unit') || units.find(u => u.id === 8);
@@ -293,6 +297,7 @@ function setupEventListeners() {
     const simulateSaleBtn = document.getElementById('simulate-sale-btn');
     if (simulateSaleBtn) simulateSaleBtn.addEventListener('click', simulateSale);
     
+    // Filtro de unidades por categoría en el modal de ingredientes
     const materialSelect = document.getElementById('ingredient-material');
     if (materialSelect) {
         materialSelect.addEventListener('change', function() {
@@ -369,6 +374,7 @@ function setupEventListeners() {
         if (e.key === 'Escape') closeSidebar();
     });
     
+    // Cerrar modal al hacer clic fuera
     const modal = document.getElementById('ingredientModal');
     if (modal) {
         modal.addEventListener('click', function(e) {
@@ -385,6 +391,7 @@ function openIngredientModal() {
     const modal = document.getElementById('ingredientModal');
     if (modal) {
         modal.style.display = 'flex';
+        // Repoblar select de materias primas
         const ingredientSelect = document.getElementById('ingredient-material');
         if (ingredientSelect) {
             ingredientSelect.innerHTML = '<option value="">Seleccionar materia prima</option>';
@@ -639,9 +646,8 @@ function editRecipe(recipeId) {
     if (chefInput) chefInput.value = recipe.chef || '';
     if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
     
-    // ✅ FORZAR USO DE LA UNIDAD BASE DE LA MATERIA PRIMA (ignorar lo guardado)
+    // ✅ Forzar uso de la unidad base de la materia prima (ignorar lo guardado)
     currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
-        // Buscar la materia prima actual (con sus datos correctos)
         const material = rawMaterials.find(m => m.id === ing.ingredient_id);
         if (material && material.unit_id) {
             const baseUnit = units.find(u => u.id === material.unit_id);
@@ -653,7 +659,6 @@ function editRecipe(recipeId) {
                 unit_symbol: baseUnit ? baseUnit.symbol : 'ud'
             };
         } else {
-            // Fallback: usar lo que venga
             let unitSymbol = ing.unit_symbol;
             if (!unitSymbol && ing.unit_id) {
                 const foundUnit = units.find(u => u.id == ing.unit_id);
@@ -699,7 +704,7 @@ async function deleteRecipe(recipeId) {
 }
 
 // =============================================
-// GESTIÓN DE INVENTARIO (resumido para espacio, pero completo)
+// GESTIÓN DE INVENTARIO
 // =============================================
 
 function updateProductSelectors() {
@@ -708,6 +713,7 @@ function updateProductSelectors() {
     const saleProductSelect = document.getElementById('sale-product');
     const adjustProductSelect = document.getElementById('adjust-product');
     
+    // Productos finales (excluir materias primas)
     const finalProducts = products.filter(p => !rawMaterials.some(rm => rm.id === p.id));
     
     if (recipeProductSelect) {
@@ -720,6 +726,7 @@ function updateProductSelectors() {
         });
     }
     
+    // Selector de materias primas
     if (ingredientSelect) {
         ingredientSelect.innerHTML = '<option value="">Seleccionar materia prima</option>';
         if (rawMaterials.length === 0) {
@@ -1075,7 +1082,7 @@ function updateHistoryTable() {
             <td class="${typeClass}"><i class="fas ${typeIcon}"></i> ${typeText}</td>
             <td>${mov.quantity > 0 ? '+' : ''}${mov.quantity}</td>
             <td>${mov.previous_quantity}</td>
-            <td>${mov.new_quantity}</td>
+            <td>${mov.new_quantity}<td>
             <td>${escapeHtml(mov.reason || 'N/A')}</td>
         `;
         tbody.appendChild(row);
