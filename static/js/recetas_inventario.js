@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN FINAL CORREGIDA
+// recetas_inventario.js - VERSIÓN DEFINITIVA CORREGIDA
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -973,12 +973,14 @@ function updateRecipesTable() {
             ingredientsText = recipe.ingredients.slice(0, 3).map(ing => {
                 const ingName = ing.name || ing.ingredient_name || '?';
                 const qty = ing.quantity;
-                let unitSym = ing.unit_symbol;
-                if (!unitSym && ing.unit_id) {
+                // ✅ OBTENER SÍMBOLO CORRECTO DESDE units usando unit_id
+                let unitSym = 'ud';
+                if (ing.unit_id) {
                     const foundUnit = units.find(u => u.id == ing.unit_id);
                     unitSym = foundUnit ? foundUnit.symbol : 'ud';
+                } else if (ing.unit_symbol) {
+                    unitSym = ing.unit_symbol;
                 }
-                if (!unitSym) unitSym = 'ud';
                 return `${ingName} (${qty} ${unitSym})`;
             }).join(', ');
             if (recipe.ingredients.length > 3) ingredientsText += `... +${recipe.ingredients.length - 3} más`;
@@ -1082,7 +1084,7 @@ function updateHistoryTable() {
             <td class="${typeClass}"><i class="fas ${typeIcon}"></i> ${typeText}</td>
             <td>${mov.quantity > 0 ? '+' : ''}${mov.quantity}</td>
             <td>${mov.previous_quantity}</td>
-            <td>${mov.new_quantity}<td>
+            <td>${mov.new_quantity}</td>
             <td>${escapeHtml(mov.reason || 'N/A')}</td>
         `;
         tbody.appendChild(row);
