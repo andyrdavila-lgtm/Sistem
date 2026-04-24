@@ -61,7 +61,7 @@ async function getCurrentClientId() {
 }
 
 async function loadUnits() {
-    // Siempre usar unidades por defecto (no depender de la API, que puede fallar)
+    // Siempre usar unidades por defecto (independiente de la API)
     units = getDefaultUnits();
     console.log(`✅ Unidades cargadas (por defecto): ${units.length}`);
     return units;
@@ -69,16 +69,16 @@ async function loadUnits() {
 
 function getDefaultUnits() {
     return [
-        { id: 1, name: 'gramo', symbol: 'g', category: 'mass', is_active: true },
-        { id: 2, name: 'kilogramo', symbol: 'kg', category: 'mass', is_active: true },
-        { id: 3, name: 'libra', symbol: 'lb', category: 'mass', is_active: true },
-        { id: 4, name: 'onza', symbol: 'oz', category: 'mass', is_active: true },
-        { id: 5, name: 'litro', symbol: 'l', category: 'volume', is_active: true },
-        { id: 6, name: 'mililitro', symbol: 'ml', category: 'volume', is_active: true },
-        { id: 7, name: 'galón', symbol: 'gal', category: 'volume', is_active: true },
-        { id: 8, name: 'unidad', symbol: 'ud', category: 'unit', is_active: true },
-        { id: 9, name: 'docena', symbol: 'doc', category: 'unit', is_active: true },
-        { id: 10, name: 'caja', symbol: 'caja', category: 'unit', is_active: true }
+        { id: 1, name: 'gramo', symbol: 'g', category: 'mass', is_active: true, conversion_factor: 1 },
+        { id: 2, name: 'kilogramo', symbol: 'kg', category: 'mass', is_active: true, conversion_factor: 1000 },
+        { id: 3, name: 'libra', symbol: 'lb', category: 'mass', is_active: true, conversion_factor: 453.592 },
+        { id: 4, name: 'onza', symbol: 'oz', category: 'mass', is_active: true, conversion_factor: 28.3495 },
+        { id: 5, name: 'litro', symbol: 'l', category: 'volume', is_active: true, conversion_factor: 1000 },
+        { id: 6, name: 'mililitro', symbol: 'ml', category: 'volume', is_active: true, conversion_factor: 1 },
+        { id: 7, name: 'galón', symbol: 'gal', category: 'volume', is_active: true, conversion_factor: 3785.41 },
+        { id: 8, name: 'unidad', symbol: 'ud', category: 'unit', is_active: true, conversion_factor: 1 },
+        { id: 9, name: 'docena', symbol: 'doc', category: 'unit', is_active: true, conversion_factor: 12 },
+        { id: 10, name: 'caja', symbol: 'caja', category: 'unit', is_active: true, conversion_factor: 24 }
     ];
 }
 
@@ -180,7 +180,7 @@ async function loadProducts() {
             const allProducts = result.products || [];
             products = allProducts.filter(p => p.client_id === currentClientId);
             
-            // ✅ Identificar materias primas (flag true O categoría que contenga "materia prima" incluso con guiones)
+            // ✅ Identificar materias primas (flag true O categoría que contenga "materia prima" incluso con guiones, mayúsculas)
             rawMaterials = products.filter(p => {
                 if (p.is_raw_material === true) return true;
                 let cat = (p.category || '').toLowerCase();
@@ -643,12 +643,15 @@ function editRecipe(recipeId) {
     if (chefInput) chefInput.value = recipe.chef || '';
     if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
     
+    // Mapear ingredientes, buscando el símbolo en units
     currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
         let unitSymbol = ing.unit_symbol;
         if (!unitSymbol && ing.unit_id) {
             const foundUnit = units.find(u => u.id == ing.unit_id);
             unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
         }
+        if (!unitSymbol) unitSymbol = 'ud';
+        
         return {
             materialId: ing.ingredient_id,
             name: ing.name || ing.ingredient_name || 'Ingrediente',
@@ -883,7 +886,6 @@ async function simulateSale() {
         const ingUnit = units.find(u => u.id === ing.unit_id);
         const matUnit = units.find(u => u.id === material.unit_id);
         if (ingUnit && matUnit && ingUnit.category === matUnit.category) {
-            // Si hay conversión, aplicarla (factores por defecto 1 si no existen)
             const ingFactor = ingUnit.conversion_factor || 1;
             const matFactor = matUnit.conversion_factor || 1;
             needed = (needed * ingFactor) / matFactor;
@@ -946,7 +948,7 @@ function updateRecipesTable() {
     tbody.innerHTML = '';
     
     if (recipes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td</tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td</td>';
         return;
     }
     
@@ -963,7 +965,8 @@ function updateRecipesTable() {
                     const foundUnit = units.find(u => u.id == ing.unit_id);
                     unitSym = foundUnit ? foundUnit.symbol : 'ud';
                 }
-                return `${ingName} (${qty} ${unitSym || 'ud'})`;
+                if (!unitSym) unitSym = 'ud';
+                return `${ingName} (${qty} ${unitSym})`;
             }).join(', ');
             if (recipe.ingredients.length > 3) ingredientsText += `... +${recipe.ingredients.length - 3} más`;
         } else {
@@ -992,7 +995,7 @@ function updateInventoryTable() {
     tbody.innerHTML = '';
     
     if (rawMaterials.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
+        tbody.innerHTML = '</table><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
         return;
     }
     
