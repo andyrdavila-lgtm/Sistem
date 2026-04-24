@@ -16665,36 +16665,17 @@ def debug_recipes():
 @app.route('/api/recipes/<int:recipe_id>', methods=['DELETE'])
 @login_required
 def delete_recipe(recipe_id):
-    """Eliminar una receta por su ID (con verificación de cliente)"""
     try:
         client_id = current_user.client_id
-        print(f"🗑️ Eliminando receta ID {recipe_id} para cliente {client_id}")
-        
-        from sqlalchemy import text
-        
-        # Verificar que la receta existe y pertenece al cliente
-        recipe = db.session.execute(
-            text("SELECT id, name, product_id FROM recipes WHERE id = :recipe_id AND client_id = :client_id"),
-            {'recipe_id': recipe_id, 'client_id': client_id}
-        ).fetchone()
-        
+        recipe = Recipe.query.filter_by(id=recipe_id, client_id=client_id).first()
         if not recipe:
-            return jsonify({'success': False, 'message': 'Receta no encontrada o no pertenece al cliente'}), 404
-        
-        # Eliminar la receta (los ingredientes se eliminarán en cascada si la FK está bien configurada)
-        delete_query = text("DELETE FROM recipes WHERE id = :recipe_id AND client_id = :client_id")
-        result = db.session.execute(delete_query, {'recipe_id': recipe_id, 'client_id': client_id})
+            return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
+        db.session.delete(recipe)
         db.session.commit()
-        
-        if result.rowcount > 0:
-            return jsonify({'success': True, 'message': 'Receta eliminada correctamente'})
-        else:
-            return jsonify({'success': False, 'message': 'No se pudo eliminar la receta'}), 500
-            
+        return jsonify({'success': True, 'message': 'Receta eliminada'})
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error eliminando receta: {str(e)}")
-        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
+        return jsonify({'success': False, 'message': str(e)}), 500
         
 @app.route('/api/sales/process-recipe', methods=['POST'])
 def process_recipe_sale():
