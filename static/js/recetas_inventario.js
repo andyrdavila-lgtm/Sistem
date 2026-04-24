@@ -532,23 +532,33 @@ function updateIngredientsList() {
 function editIngredient(index) {
     if (index < 0 || index >= currentRecipeIngredients.length) return;
     const ingredient = currentRecipeIngredients[index];
-    
+
+    // 1) Remover primero para evitar duplicados al re-agregar
+    currentRecipeIngredients.splice(index, 1);
+
+    // 2) Abrir el modal con el select de materia prima limpio y poblado
+    openIngredientModal();
+
+    // 3) Ahora asignar el material en el select
     const materialSelect = document.getElementById('ingredient-material');
+    const unitSelect = document.getElementById('ingredient-unit');
     const quantityInput = document.getElementById('ingredient-quantity');
-    
-    if (materialSelect && quantityInput) {
-        materialSelect.value = ingredient.materialId;
-        materialSelect.dispatchEvent(new Event('change'));
-        const unitSelect = document.getElementById('ingredient-unit');
-        if (unitSelect) {
-            unitSelect.dataset.selectedUnitId = ingredient.unit_id;
-        }
-        quantityInput.value = ingredient.quantity;
-        
-        currentRecipeIngredients.splice(index, 1);
-        openIngredientModal();
-        showNotification('✏️ Editando ingrediente...', 'info');
+
+    if (!materialSelect || !unitSelect || !quantityInput) return;
+
+    // 4) Guardar el unit_id que queremos restaurar ANTES de disparar el change
+    if (ingredient.unit_id) {
+        unitSelect.dataset.selectedUnitId = ingredient.unit_id;
     }
+
+    // 5) Asignar el material — esto poblará el select de unidades vía el listener 'change'
+    materialSelect.value = ingredient.materialId;
+    materialSelect.dispatchEvent(new Event('change'));
+
+    // 6) Cantidad al final (el change pudo haberla resetado si el form se resetea)
+    quantityInput.value = ingredient.quantity;
+
+    showNotification('✏️ Editando ingrediente — modifique y presione Agregar', 'info');
 }
 
 function removeIngredient(index) {
@@ -599,13 +609,23 @@ async function saveRecipe(e) {
     };
     
     try {
-        const result = await apiCall('/api/recipes', {
-            method: 'POST',
-            body: JSON.stringify(recipeData)
-        });
+        let result;
+        if (editingRecipeId) {
+            // PUT para actualizar receta existente
+            result = await apiCall(`/api/recipes/${editingRecipeId}`, {
+                method: 'PUT',
+                body: JSON.stringify(recipeData)
+            });
+        } else {
+            // POST para crear nueva receta
+            result = await apiCall('/api/recipes', {
+                method: 'POST',
+                body: JSON.stringify(recipeData)
+            });
+        }
         
         if (result.success) {
-            showNotification('✅ Receta guardada correctamente', 'success');
+            showNotification(editingRecipeId ? '✅ Receta actualizada correctamente' : '✅ Receta guardada correctamente', 'success');
             await loadRecipes();
             clearRecipeForm();
         } else {
@@ -636,39 +656,57 @@ function editRecipe(recipeId) {
         showNotification('Receta no encontrada', 'error');
         return;
     }
-    
+
+    // Asegurarse de que la sección recetas esté activa
+    if (typeof showSection === 'function') showSection('recetas-section');
+
     const productSelect = document.getElementById('recipe-product-select');
     const chefInput = document.getElementById('recipe-chef');
     const prepTimeInput = document.getElementById('recipe-prep-time');
-    
-    if (productSelect) productSelect.value = recipe.product_id;
+
+    // Restaurar campos chef y prep_time
     if (chefInput) chefInput.value = recipe.chef || '';
     if (prepTimeInput) prepTimeInput.value = recipe.prep_time || 0;
-    
-    // Mapeo de ingredientes
+
+    // Restaurar producto seleccionado — el select puede no estar poblado aún
+    if (productSelect) {
+        // Si el option ya existe, seleccionarlo; si no, forzar repoblado y luego seleccionar
+        const optionExists = Array.from(productSelect.options).some(o => parseInt(o.value) === recipe.product_id);
+        if (optionExists) {
+            productSelect.value = recipe.product_id;
+        } else {
+            updateProductSelectors();
+            productSelect.value = recipe.product_id;
+        }
+    }
+
+    // Mapeo de ingredientes con símbolo de unidad correcto
     currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
+        const unitId = ing.unit_id;
         let unitSymbol = ing.unit_symbol || ing.unit;
-        if (!unitSymbol && ing.unit_id) {
-            const foundUnit = units.find(u => u.id == ing.unit_id);
+        if (!unitSymbol && unitId) {
+            const foundUnit = units.find(u => u.id == unitId);
             unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
         }
+        if (!unitSymbol) unitSymbol = 'ud';
         return {
             materialId: ing.ingredient_id,
             name: ing.name || ing.ingredient_name || 'Ingrediente',
             quantity: ing.quantity,
-            unit_id: ing.unit_id,
-            unit_symbol: unitSymbol || 'ud'
+            unit_id: unitId,
+            unit_symbol: unitSymbol
         };
     });
-    
+
     updateIngredientsList();
     editingRecipeId = recipe.id;
+
     const submitBtn = document.querySelector('#recipe-form .btn-primary');
     if (submitBtn) submitBtn.innerHTML = '<i class="fas fa-save"></i> Actualizar Receta';
-    
-    const formContainer = document.querySelector('.form-container');
-    if (formContainer) formContainer.scrollIntoView({ behavior: 'smooth' });
-    showNotification(`Editando receta: ${recipe.name || recipe.product_name}`, 'info');
+
+    const formContainer = document.querySelector('#recetas-section .form-container');
+    if (formContainer) formContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showNotification(`✏️ Editando receta: ${recipe.name || recipe.product_name}`, 'info');
 }
 
 async function deleteRecipe(recipeId) {
@@ -954,11 +992,13 @@ function updateRecipesTable() {
             ingredientsText = recipe.ingredients.slice(0, 3).map(ing => {
                 const ingName = ing.name || ing.ingredient_name || '?';
                 const qty = ing.quantity;
-                let unitSym = ing.unit_symbol || ing.unit || 'ud';
-                if ((!unitSym || unitSym === 'ud') && ing.unit_id) {
+                // Resolver símbolo desde unit_id primero, luego fallback a campos de texto
+                let unitSym = null;
+                if (ing.unit_id) {
                     const foundUnit = units.find(u => u.id == ing.unit_id);
                     if (foundUnit) unitSym = foundUnit.symbol;
                 }
+                if (!unitSym) unitSym = ing.unit_symbol || ing.unit || 'ud';
                 return `${ingName} (${qty} ${unitSym})`;
             }).join(', ');
             if (recipe.ingredients.length > 3) ingredientsText += `... +${recipe.ingredients.length - 3} más`;
