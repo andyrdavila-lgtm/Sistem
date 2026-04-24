@@ -1,5 +1,6 @@
 // recetas_inventario.js - VERSIÓN FINAL CON CHEF Y PREP_TIME
 // Incluye corrección de unidades al editar recetas
+// Y corrección de scrollIntoView en editInventoryProduct
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -1203,6 +1204,10 @@ function showNotification(message, type = 'info') {
 // Funciones globales expuestas
 window.editRecipe = editRecipe;
 window.deleteRecipe = deleteRecipe;
+
+// ------------------------------------------------------------
+// FUNCIÓN CORREGIDA: scrollIntoView solo si el elemento existe
+// ------------------------------------------------------------
 window.editInventoryProduct = function(productId) {
     const product = rawMaterials.find(p => p.id === productId);
     if (!product) return;
@@ -1215,8 +1220,19 @@ window.editInventoryProduct = function(productId) {
     document.getElementById('inventory-payment-status').value = product.payment_status || 'Pendiente';
     document.getElementById('inventory-notes').value = product.notes || '';
     showNotification(`Editando: ${product.name}. Guarda los cambios como nuevo producto.`, 'info');
-    document.querySelector('#inventory-section .form-container').scrollIntoView({ behavior: 'smooth' });
+    
+    // Solo hacer scroll si el contenedor existe
+    const formContainer = document.querySelector('#inventory-section .form-container');
+    if (formContainer) {
+        formContainer.scrollIntoView({ behavior: 'smooth' });
+    } else {
+        console.warn('No se encontró el contenedor .form-container dentro de #inventory-section');
+        // Fallback: scroll al principio de la página o a la sección de inventario
+        const inventorySection = document.getElementById('inventory-section');
+        if (inventorySection) inventorySection.scrollIntoView({ behavior: 'smooth' });
+    }
 };
+
 window.deleteInventoryProduct = async function(productId) {
     const product = rawMaterials.find(p => p.id === productId);
     if (!product) return;
