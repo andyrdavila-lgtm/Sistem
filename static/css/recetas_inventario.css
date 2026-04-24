@@ -75,59 +75,90 @@ html, body {
 }
 
 .sidebar-header {
-    padding: 20px 16px;
-    border-bottom: 1px solid rgba(255,255,255,.12);
+    padding: 22px 18px 16px;
+    border-bottom: 1px solid rgba(255,255,255,.15);
+    background: rgba(0,0,0,.15);
 }
 .sidebar-header h2 {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     margin: 0;
     display: flex;
     align-items: center;
     gap: 10px;
     color: var(--color-white);
+    letter-spacing: .3px;
+}
+.sidebar-header h2 i {
+    color: var(--color-primary-light);
+    font-size: 1.1rem;
 }
 
 .sidebar-section {
-    padding: 16px;
-    border-bottom: 1px solid rgba(255,255,255,.1);
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
 }
 .sidebar-section h3 {
-    font-size: .85rem;
-    margin-bottom: 12px;
+    font-size: .72rem;
+    margin: 0 0 14px;
     color: var(--color-primary-light);
     text-transform: uppercase;
-    letter-spacing: .5px;
+    letter-spacing: 1px;
+    font-weight: 700;
+    opacity: .9;
 }
 
 .stats-card {
-    background: rgba(255,255,255,.1);
-    border-radius: 8px;
-    padding: 12px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 10px;
+    padding: 14px 16px;
     margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    transition: background .2s;
+}
+.stats-card:hover {
+    background: rgba(255,255,255,.14);
 }
 .stats-number {
-    font-size: 1.8rem;
-    font-weight: 700;
-    line-height: 1.1;
+    font-size: 1.7rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--color-primary-light);
+    min-width: 40px;
 }
 .stats-label {
-    font-size: .75rem;
-    opacity: .8;
-    margin-top: 2px;
+    font-size: .78rem;
+    opacity: .85;
+    margin-top: 3px;
+    line-height: 1.3;
+    color: rgba(255,255,255,.9);
 }
 
 .reminder-item {
-    background: rgba(255,255,255,.1);
-    border-radius: 8px;
-    padding: 10px 12px;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 10px;
+    padding: 11px 14px;
     margin-bottom: 8px;
     border-left: 3px solid var(--color-primary-medium);
     cursor: pointer;
-    font-size: .9rem;
-    transition: background .2s;
+    font-size: .88rem;
+    font-weight: 500;
+    transition: background .2s, border-left-color .2s, transform .15s;
+    display: flex;
+    align-items: center;
 }
 .reminder-item:hover {
-    background: rgba(255,255,255,.18);
+    background: rgba(255,255,255,.16);
+    border-left-color: var(--color-primary-light);
+    transform: translateX(3px);
+}
+.reminder-item i {
+    color: var(--color-primary-light);
+    width: 20px;
+    flex-shrink: 0;
 }
 
 /* ============================================================
