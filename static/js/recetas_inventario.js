@@ -1,4 +1,4 @@
-// recetas_inventario.js - VERSIÓN DEFINITIVA (respeta unidad guardada)
+// recetas_inventario.js - VERSIÓN DEFINITIVA (CORREGIDA)
 // =============================================
 // VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
 // =============================================
@@ -61,6 +61,7 @@ async function getCurrentClientId() {
 }
 
 async function loadUnits() {
+    // Usar unidades por defecto (independiente de API)
     units = getDefaultUnits();
     console.log(`✅ Unidades cargadas (por defecto): ${units.length}`);
     return units;
@@ -135,6 +136,10 @@ function populateUnitSelects() {
     });
 }
 
+// =============================================
+// FUNCIONES API CALL
+// =============================================
+
 async function apiCall(url, options = {}) {
     try {
         console.log(`📡 API Call: ${url}`, options.method || 'GET');
@@ -160,6 +165,10 @@ async function apiCall(url, options = {}) {
         return { success: false, message: 'Error de conexión: ' + error.message };
     }
 }
+
+// =============================================
+// CARGA DE DATOS
+// =============================================
 
 async function loadProducts() {
     try {
@@ -259,6 +268,10 @@ async function loadInventoryHistory() {
         return inventoryHistory;
     }
 }
+
+// =============================================
+// CONFIGURACIÓN DE EVENT LISTENERS
+// =============================================
 
 function setupEventListeners() {
     console.log('🔧 Configurando event listeners...');
@@ -372,6 +385,10 @@ function setupEventListeners() {
         });
     }
 }
+
+// =============================================
+// GESTIÓN DE RECETAS (MODAL Y AGREGAR)
+// =============================================
 
 function openIngredientModal() {
     const modal = document.getElementById('ingredientModal');
@@ -623,7 +640,7 @@ function clearRecipeForm() {
 }
 
 // =============================================
-// FUNCIÓN EDITAR RECETA CORREGIDA (NO fuerza unidad base)
+// FUNCIÓN EDITAR RECETA CORREGIDA (usa unit_id, unit_symbol, unit)
 // =============================================
 function editRecipe(recipeId) {
     const recipe = recipes.find(r => r.id === recipeId);
@@ -640,20 +657,21 @@ function editRecipe(recipeId) {
     if (chefInput) chefInput.value = recipe.chef || '';
     if (prepTimeInput) prepTimeInput.value = recipe.prep_time || '';
     
-    // ✅ AHORA RESPETA LA UNIDAD GUARDADA (no fuerza la unidad base)
+    // ✅ CORREGIDO: leer unit_symbol, unit (fallback) y unit_id
     currentRecipeIngredients = (recipe.ingredients || []).map(ing => {
-        // Obtener símbolo de la unidad guardada (si existe)
-        let unitSymbol = ing.unit_symbol;
+        let unitSymbol = ing.unit_symbol || ing.unit;  // ← prioriza unit_symbol, luego unit (string)
         if (!unitSymbol && ing.unit_id) {
             const foundUnit = units.find(u => u.id == ing.unit_id);
             unitSymbol = foundUnit ? foundUnit.symbol : 'ud';
         }
+        if (!unitSymbol) unitSymbol = 'ud';
+        
         return {
             materialId: ing.ingredient_id,
             name: ing.name || ing.ingredient_name || 'Ingrediente',
             quantity: ing.quantity,
             unit_id: ing.unit_id,
-            unit_symbol: unitSymbol || 'ud'
+            unit_symbol: unitSymbol
         };
     });
     
@@ -942,7 +960,7 @@ function updateRecipesTable() {
     tbody.innerHTML = '';
     
     if (recipes.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td</tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-table">No hay recetas registradas</td</td>';
         return;
     }
     
@@ -954,12 +972,11 @@ function updateRecipesTable() {
             ingredientsText = recipe.ingredients.slice(0, 3).map(ing => {
                 const ingName = ing.name || ing.ingredient_name || '?';
                 const qty = ing.quantity;
-                let unitSym = 'ud';
-                if (ing.unit_id) {
+                // ✅ CORREGIDO: usar unit_symbol o unit (string) y también unit_id
+                let unitSym = ing.unit_symbol || ing.unit || 'ud';
+                if ((!unitSym || unitSym === 'ud') && ing.unit_id) {
                     const foundUnit = units.find(u => u.id == ing.unit_id);
-                    unitSym = foundUnit ? foundUnit.symbol : 'ud';
-                } else if (ing.unit_symbol) {
-                    unitSym = ing.unit_symbol;
+                    if (foundUnit) unitSym = foundUnit.symbol;
                 }
                 return `${ingName} (${qty} ${unitSym})`;
             }).join(', ');
@@ -990,7 +1007,7 @@ function updateInventoryTable() {
     tbody.innerHTML = '';
     
     if (rawMaterials.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
+        tbody.innerHTML = '</table><td colspan="8" class="empty-table">No hay materias primas registradas</td</tr>';
         return;
     }
     
@@ -1020,7 +1037,7 @@ function updateInventoryTable() {
                     <button class="action-btn primary" onclick="editInventoryProduct(${product.id})"><i class="fas fa-edit"></i> Editar</button>
                     <button class="action-btn danger" onclick="deleteInventoryProduct(${product.id})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
-            </td>
+             </td>
         `;
         tbody.appendChild(row);
     });
