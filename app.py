@@ -37,6 +37,7 @@ from flask import jsonify, request
 from datetime import datetime
 import random
 from dashboard_routes import dashboard_bp
+from flask_login import current_user
 import re
 
 # Agregar después de las importaciones existentes
@@ -911,6 +912,22 @@ class FirmaXadesSRI:
         except Exception as e:
             raise Exception(f"Error en firma XAdES Ecuador: {str(e)}")
 
+def login_required_json(f):
+    """
+    Decorador que verifica autenticación y devuelve JSON en lugar de redirigir
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated:
+            return jsonify({
+                'success': False,
+                'message': 'Usuario no autenticado. Por favor inicie sesión.',
+                'code': 'UNAUTHORIZED'
+            }), 401
+        return f(*args, **kwargs)
+    return decorated_function
+
+
 # =============================================================================
 # FUNCIONES AUXILIARES
 # =============================================================================
@@ -932,6 +949,8 @@ def calcular_mora_compuesta(capital, tasa_mensual, dias_mora):
     # tasa diaria compuesta = (1 + tasa_mensual)^(1/30) - 1
     tasa_diaria = (1 + tasa_mensual) ** (1/30) - 1
     return capital * ((1 + tasa_diaria) ** dias_mora - 1)
+
+
 
 def calcular_total_adeudado(loan, fecha_referencia=None):
     """
@@ -14847,7 +14866,7 @@ def diagnosticar_tabla_clients():
         }), 500
 
 @app.route('/api/finanzas/debug/clientes', methods=['GET'])
-@login_required
+@login_required_json
 def debug_clientes():
     """Endpoint de depuración para ver clientes"""
     try:
@@ -20867,7 +20886,7 @@ def debug_assignment_error(user_id, module_id):
         
 # En app.py, agregar después de las rutas de finanzas
 @app.route('/api/finanzas/calcular-mora-automatica', methods=['POST'])
-@login_required
+@login_required_json
 def calcular_mora_automatica():
     """Calcular mora automáticamente para todos los préstamos"""
     try:
@@ -20893,7 +20912,7 @@ def calcular_mora_automatica():
         }), 500
 
 @app.route('/api/finanzas/prestamos/pagar-intereses', methods=['POST'])
-@login_required
+@login_required_json
 def pagar_intereses_prestamo():
     """Pagar solo los intereses pendientes de un préstamo (para refinanciamiento)"""
     try:
@@ -20972,7 +20991,7 @@ def pagar_intereses_prestamo():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/refinanciar', methods=['POST'])
-@login_required
+@login_required_json
 def refinanciar_prestamo():
     """Refinanciar un préstamo existente: crea uno nuevo y marca el original como refinanciado"""
     try:
@@ -21118,7 +21137,7 @@ def refinanciar_prestamo():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/ahorros/<int:ahorro_id>/movimientos', methods=['GET'])
-@login_required
+@login_required_json
 def historial_ahorro(ahorro_id):
     """Obtener el historial de movimientos de una cuenta de ahorro"""
     try:
@@ -21161,7 +21180,7 @@ def historial_ahorro(ahorro_id):
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/<int:loan_id>', methods=['GET'])
-@login_required
+@login_required_json
 def detalle_prestamo(loan_id):
     """Obtener información detallada de un préstamo, incluyendo intereses y multas calculados al momento"""
     try:
@@ -21222,7 +21241,7 @@ def detalle_prestamo(loan_id):
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/<int:loan_id>/calcular-mora', methods=['POST'])
-@login_required
+@login_required_json
 def calcular_mora_prestamo(loan_id):
     """Calcular mora para un préstamo específico"""
     try:
@@ -21250,7 +21269,7 @@ def calcular_mora_prestamo(loan_id):
         }), 500
         
 @app.route('/api/finanzas/user-info', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_user_info():
     """Información del usuario para el módulo de finanzas"""
     try:
@@ -21264,7 +21283,7 @@ def finanzas_user_info():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/dashboard', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_dashboard():
     """Datos del dashboard de finanzas - con cálculo correcto de ingresos por intereses"""
     try:
@@ -21409,7 +21428,7 @@ def finanzas_dashboard():
         })
         
 @app.route('/api/finanzas/movimientos', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_movimientos():
     """Obtener movimientos financieros"""
     try:
@@ -21462,7 +21481,7 @@ def finanzas_movimientos():
         return jsonify({'success': False, 'message': str(e)}), 500
         
 @app.route('/api/finanzas/ahorros', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_ahorros():
     """Obtener cuentas de ahorro"""
     try:
@@ -21497,7 +21516,7 @@ def finanzas_ahorros():
         return jsonify({'success': False, 'message': str(e)}), 500
         
 @app.route('/api/finanzas/prestamos', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_prestamos():
     try:
         client_id = current_user.client_id
@@ -21590,7 +21609,7 @@ def finanzas_prestamos():
         return jsonify({'success': False, 'message': str(e), 'prestamos': []}), 500
         
 @app.route('/api/finanzas/init-test-data', methods=['POST'])
-@login_required
+@login_required_json
 def init_finanzas_test_data():
     """Inicializar datos de prueba para el módulo de finanzas"""
     try:
@@ -21694,7 +21713,7 @@ def init_finanzas_test_data():
         }), 500
 
 @app.route('/api/finanzas/clientes', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_clientes():
     """Obtener clientes financieros"""
     try:
@@ -21743,7 +21762,7 @@ def finanzas_clientes():
         })
         
 @app.route('/api/finanzas/proximos-vencimientos', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_proximos_vencimientos():
     """Obtener préstamos próximos a vencer"""
     try:
@@ -21805,7 +21824,7 @@ def finanzas_proximos_vencimientos():
 
 
 @app.route('/api/finanzas/ahorros/depositar', methods=['POST'])
-@login_required
+@login_required_json
 def finanzas_depositar_ahorro():
     try:
         data = request.get_json()
@@ -21859,7 +21878,7 @@ def finanzas_depositar_ahorro():
         return jsonify({'success': False, 'message': f'Error al registrar depósito: {str(e)}'}), 500
         
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
-@login_required
+@login_required_json
 def finanzas_registrar_pago():
     """
     Registra un pago de préstamo aplicando la lógica correcta:
@@ -22045,7 +22064,7 @@ from datetime import datetime, timedelta
 import random, time
 
 @app.route('/api/finanzas/prestamos/registrar', methods=['POST'])
-@login_required
+@login_required_json
 def finanzas_registrar_prestamo():
     try:
         data = request.get_json()
@@ -22181,7 +22200,7 @@ def health_status():
         }), 500
     
 @app.route('/api/finanzas/prestamos/activos', methods=['GET'])
-@login_required
+@login_required_json
 def finanzas_prestamos_activos():
     """Obtener préstamos activos para pagos"""
     try:
@@ -22216,7 +22235,7 @@ def finanzas_prestamos_activos():
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/clientes/registrar', methods=['POST'])
-@login_required
+@login_required_json
 def finanzas_registrar_cliente():
     try:
         data = request.get_json()
@@ -22261,7 +22280,7 @@ def finanzas_registrar_cliente():
         return jsonify({'success': False, 'message': str(e)}), 500     
 
 @app.route('/api/finanzas/ahorros/registrar', methods=['POST'])
-@login_required
+@login_required_json
 def finanzas_registrar_ahorro():
     try:
         data = request.get_json()
@@ -26518,7 +26537,7 @@ def update_product_stock(product_id):
         }), 500
 
 @app.route('/api/finanzas/prestamos/perdonar-interes', methods=['POST'])
-@login_required
+@login_required_json
 def perdonar_interes():
     """
     Perdona total o parcialmente la deuda (intereses y/o capital) de un préstamo.
