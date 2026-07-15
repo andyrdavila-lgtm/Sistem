@@ -1,5 +1,5 @@
 // ========== finanzas.js - VERSIÓN COMPLETA CORREGIDA ==========
-// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos futuros
+// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos futuros estrictos (fecha > hoy)
 // 🔥 REGISTRO DE AHORRO: Verifica si el cliente ya tiene cuenta activa
 // 🔥 PRÉSTAMOS ACTIVOS: Solo con saldo pendiente > 0
 // ================================================================
@@ -611,17 +611,19 @@ function calcularKPILocales(filtros = null) {
     let ingresosAhorros = 0;
     let ingresosPrestamos = 0;
 
-    // 🔥 FILTRO DE MOVIMIENTOS: si NO hay filtros de fecha, usamos SALDO_INICIAL + movimientos futuros
-    let movimientosFiltrados;
+    // 🔥 SALDO INICIAL FIJO
     const SALDO_INICIAL = 1602.65;
 
+    // 🔥 FILTRO DE MOVIMIENTOS: si NO hay filtros de fecha, usamos SALDO_INICIAL + movimientos futuros estrictos (fecha > hoy)
+    let movimientosFiltrados;
+
     if (!fechaInicio && !fechaFin) {
-        // Sin filtros de fecha: tomamos solo movimientos a partir de hoy
+        // Sin filtros de fecha: tomamos solo movimientos con fecha estrictamente mayor a hoy
         const hoy = new Date().toISOString().split('T')[0];
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
-            if (m.fecha < hoy) return false; // Solo futuros o de hoy
+            if (m.fecha <= hoy) return false; // Excluye hoy y anteriores
             if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
             if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
             return true;
