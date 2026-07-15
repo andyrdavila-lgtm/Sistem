@@ -169,19 +169,40 @@ const ApiService = {
                 options.body = JSON.stringify(data);
             }
             const response = await fetch(fullUrl, options);
-            if (!response.ok) {
-                let errorMessage = `Error ${response.status}: ${response.statusText}`;
-                try {
-                    const responseText = await response.text();
-                    if (responseText) {
-                        const errorData = JSON.parse(responseText);
-                        errorMessage = errorData.message || errorData.error || errorMessage;
+            
+            const contentType = response.headers.get('content-type');
+            if (!contentType || !contentType.includes('application/json')) {
+                const text = await response.text();
+                if (text.includes('login') || text.includes('<!DOCTYPE')) {
+                    mostrarNotificacion('⚠️ Su sesión ha expirado. Por favor, inicie sesión nuevamente.', 'error');
+                    if (confirm('Su sesión ha expirado. ¿Desea ir a la página de login?')) {
+                        window.location.href = '/auth/login?next=' + encodeURIComponent(window.location.pathname);
                     }
-                } catch { }
-                throw new Error(errorMessage);
+                    throw new Error('Sesión expirada');
+                }
+                throw new Error('El servidor devolvió una respuesta inesperada');
             }
-            return await response.json();
+            
+            const responseData = await response.json();
+            
+            if (response.status === 401 || responseData.code === 'UNAUTHORIZED') {
+                mostrarNotificacion('⚠️ ' + (responseData.message || 'Sesión expirada'), 'error');
+                if (confirm('Su sesión ha expirado. ¿Desea ir a la página de login?')) {
+                    window.location.href = '/auth/login?next=' + encodeURIComponent(window.location.pathname);
+                }
+                throw new Error('Sesión expirada');
+            }
+            
+            if (!response.ok) {
+                throw new Error(responseData.message || `Error ${response.status}: ${response.statusText}`);
+            }
+            
+            return responseData;
         } catch (error) {
+            if (error.message === 'Failed to fetch' || error.message.includes('network')) {
+                mostrarNotificacion('⚠️ Error de conexión. Verifique su internet.', 'error');
+                throw error;
+            }
             logDebug(`❌ Error en ${method} ${endpoint}:`, error.message);
             throw error;
         }
@@ -280,7 +301,8 @@ function transformarPrestamo(prestamo) {
             garantia: prestamo.guarantee_type || prestamo.garantia || '',
             descripcion: prestamo.description || '',
             createdAt: prestamo.created_at,
-            interes_pagado: prestamo.interes_pagado || false
+            interes_pagado: prestamo.interes_pagado || false,
+            customer_id: prestamo.customer_id || 0
         };
     } catch (error) {
         console.error('❌ Error transformando préstamo:', error);
@@ -298,7 +320,8 @@ function transformarPrestamo(prestamo) {
             plazoTotal: 1,
             diasMora: 0,
             estado: 'active',
-            unidadTiempo: 'mensual'
+            unidadTiempo: 'mensual',
+            customer_id: 0
         };
     }
 }
@@ -550,13 +573,13 @@ async function actualizarDashboard() {
 function calcularKPILocales(filtros = null) {
     const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
     const prestamosActivos = appState.prestamos.filter(p =>
-        p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora'))
+        p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora')) && p.saldoPendiente > 0
     ).length;
     const prestamosMora = appState.prestamos.filter(p =>
-        p.estado && p.estado.toLowerCase().includes('en mora')
+        p.estado && p.estado.toLowerCase().includes('en mora') && p.saldoPendiente > 0
     ).length;
 
-    const tiposIngreso = ['pago_prestamo'];
+    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
     const tiposIgnorar = ['perdon_interes'];
 
@@ -590,8 +613,10 @@ function calcularKPILocales(filtros = null) {
     movimientosFiltrados.forEach(m => {
         const monto = Math.abs(parseFloat(m.monto) || 0);
         const tipo = m.tipo;
+        
         if (tipo === 'deposito_ahorro') ingresosAhorros += monto;
         else if (tipo === 'pago_prestamo') ingresosPrestamos += monto;
+        
         if (tiposIngreso.includes(tipo)) {
             ingresosPeriodo += monto;
             if (tipo === 'interes') ingresosInteresesPeriodo += monto;
@@ -604,26 +629,7 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    const fechaInicioFija = '2026-02-01';
-    const hoy = new Date();
-    const fechaFinFija = hoy.toISOString().split('T')[0];
-    let ingresosDesdeFebrero = 0;
-    let egresosDesdeFebrero = 0;
-    appState.movimientos.forEach(m => {
-        if (tiposIgnorar.includes(m.tipo)) return;
-        if (m.fecha < fechaInicioFija) return;
-        if (m.fecha > fechaFinFija) return;
-        const monto = Math.abs(parseFloat(m.monto) || 0);
-        const tipo = m.tipo;
-        if (tiposIngreso.includes(tipo)) ingresosDesdeFebrero += monto;
-        else if (tiposEgreso.includes(tipo)) egresosDesdeFebrero += monto;
-        else {
-            const montoOriginal = parseFloat(m.monto) || 0;
-            if (montoOriginal > 0) ingresosDesdeFebrero += montoOriginal;
-            else egresosDesdeFebrero += Math.abs(montoOriginal);
-        }
-    });
-    const flujoNetoDesdeFebrero = ingresosDesdeFebrero - egresosDesdeFebrero;
+    const flujoNeto = ingresosPeriodo - egresosPeriodo;
 
     return {
         total_ahorros: totalAhorros,
@@ -631,7 +637,7 @@ function calcularKPILocales(filtros = null) {
         prestamos_mora: prestamosMora,
         ingresos_mes: ingresosPeriodo,
         ingresos_intereses: ingresosInteresesPeriodo,
-        flujo_neto: flujoNetoDesdeFebrero + 172.57,
+        flujo_neto: flujoNeto,
         ingresos_ahorros_mes: ingresosAhorros,
         ingresos_prestamos_mes: ingresosPrestamos
     };
@@ -946,11 +952,21 @@ function cargarTablaClientes() {
     `).join('');
 }
 
+// ========== FUNCIONES PRINCIPALES ==========
+
 async function registrarPrestamo() {
     try {
         const form = document.getElementById('prestamoForm');
         if (!form.checkValidity()) {
             mostrarNotificacion('Complete todos los campos requeridos', 'warning');
+            return;
+        }
+
+        if (!appState.clientId || !appState.userId) {
+            mostrarNotificacion('⚠️ No está autenticado. Por favor, inicie sesión.', 'error');
+            if (confirm('No está autenticado. ¿Desea ir al login?')) {
+                window.location.href = '/auth/login?next=' + encodeURIComponent(window.location.pathname);
+            }
             return;
         }
 
@@ -977,28 +993,43 @@ async function registrarPrestamo() {
             description: document.getElementById('prestamo-descripcion').value || ''
         };
 
-        if (!prestamoData.customer_id) throw new Error('Seleccione un cliente');
-        if (montoOriginal <= 0) throw new Error('Monto inválido');
-        if (tasaInteres < 0) throw new Error('Tasa de interés inválida');
-        if (plazo <= 0) throw new Error('Plazo inválido');
+        if (!prestamoData.customer_id) {
+            mostrarNotificacion('Seleccione un cliente', 'warning');
+            return;
+        }
+        if (montoOriginal <= 0) {
+            mostrarNotificacion('El monto debe ser mayor a 0', 'warning');
+            return;
+        }
+        if (tasaInteres < 0) {
+            mostrarNotificacion('La tasa de interés no puede ser negativa', 'warning');
+            return;
+        }
+        if (plazo <= 0) {
+            mostrarNotificacion('El plazo debe ser mayor a 0', 'warning');
+            return;
+        }
+
+        mostrarNotificacion('⏳ Registrando préstamo...', 'info');
 
         const response = await ApiService.post(API_CONFIG.endpoints.registrarPrestamo, prestamoData);
         if (response.success) {
-            mostrarNotificacion(response.message, 'success');
+            mostrarNotificacion(response.message || 'Préstamo registrado correctamente', 'success');
             closeModal('prestamo');
             await cargarPrestamos();
             await cargarMovimientos();
             actualizarUI();
         } else {
-            throw new Error(response.message || 'Error registrando préstamo');
+            throw new Error(response.message || 'Error al registrar préstamo');
         }
     } catch (error) {
         logDebug('❌ Error registrando préstamo:', error);
-        mostrarNotificacion(error.message, 'error');
+        if (error.message !== 'Sesión expirada') {
+            mostrarNotificacion('❌ ' + error.message, 'error');
+        }
     }
 }
 
-// ========== FUNCIÓN PRINCIPAL CORREGIDA: REGISTRAR AHORRO ==========
 async function registrarAhorro() {
     try {
         const form = document.getElementById('ahorroForm');
@@ -1034,11 +1065,11 @@ async function registrarAhorro() {
                 ahorro_id: cuentaExistente.id,
                 monto: monto,
                 fecha: fecha,
-                concepto: descripcion || 'Depósito adicional'
+                concepto: descripcion || 'Depósito de ahorro'
             };
             response = await ApiService.post(API_CONFIG.endpoints.depositarAhorro, depositoData);
             if (response.success) {
-                mostrarNotificacion(`Depósito de ${formatearMoneda(monto)} realizado en cuenta ${response.account_number}`, 'success');
+                mostrarNotificacion(`✅ Depósito de ${formatearMoneda(monto)} realizado en cuenta ${response.account_number}`, 'success');
             }
         } else {
             const ahorroData = {
@@ -1050,25 +1081,26 @@ async function registrarAhorro() {
             };
             response = await ApiService.post(API_CONFIG.endpoints.registrarAhorro, ahorroData);
             if (response.success) {
-                mostrarNotificacion(`Cuenta de ahorro creada con ${formatearMoneda(monto)}`, 'success');
+                mostrarNotificacion(`✅ Cuenta de ahorro creada con ${formatearMoneda(monto)}`, 'success');
             }
         }
 
-        if (response.success) {
+        if (response?.success) {
             closeModal('ahorro');
             await cargarAhorros();
             await cargarMovimientos();
             await actualizarDashboard();
             actualizarUI();
         } else {
-            throw new Error(response.message || 'Error al procesar la operación');
+            throw new Error(response?.message || 'Error al procesar la operación');
         }
     } catch (error) {
         logDebug('❌ Error en registrarAhorro:', error);
-        mostrarNotificacion(error.message, 'error');
+        if (error.message !== 'Sesión expirada') {
+            mostrarNotificacion('❌ ' + error.message, 'error');
+        }
     }
 }
-// ========== FIN FUNCIÓN CORREGIDA ==========
 
 async function abrirDepositoAhorro(id) {
     const ahorro = appState.ahorros.find(a => a.id == id);
@@ -1957,8 +1989,8 @@ async function generarReporte() {
             ['', ''],
             ['Indicador', 'Valor'],
             ['Total Ahorrado', formatearMoneda(appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0))],
-            ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado').length],
-            ['Préstamos en Mora', appState.prestamos.filter(p => p.estado === 'En mora').length],
+            ['Préstamos Activos', appState.prestamos.filter(p => p.estado !== 'Pagado' && p.saldoPendiente > 0).length],
+            ['Préstamos en Mora', appState.prestamos.filter(p => p.estado === 'En mora' && p.saldoPendiente > 0).length],
             ['Ingresos del Período', formatearMoneda(calcularIngresosEgresos().ingresosMes)],
             ['Egresos del Período', formatearMoneda(calcularIngresosEgresos().egresosMes)],
             ['Flujo Neto del Período', formatearMoneda(calcularIngresosEgresos().flujoNeto)],
@@ -2011,7 +2043,7 @@ async function generarReporte() {
         });
         XLSX.utils.book_append_sheet(wb, wsIntereses, 'Intereses por Préstamo');
 
-        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado').map(p => {
+        const prestamosActivos = appState.prestamos.filter(p => p.estado !== 'Pagado' && p.saldoPendiente > 0).map(p => {
             const totalPagar = p.totalPagar !== undefined ? p.totalPagar : p.saldoPendiente;
             return {
                 Préstamo: p.prestamo || '',
