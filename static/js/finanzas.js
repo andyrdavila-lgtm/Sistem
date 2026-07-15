@@ -1,6 +1,7 @@
 // ========== finanzas.js - VERSIÓN COMPLETA CORREGIDA ==========
-// 🔥 CORRECCIÓN CLAVE: El Flujo Neto ahora calcula el total acumulado
-// cuando NO hay filtros de fecha (fechaInicio y fechaFin = null)
+// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos futuros
+// 🔥 REGISTRO DE AHORRO: Verifica si el cliente ya tiene cuenta activa
+// 🔥 PRÉSTAMOS ACTIVOS: Solo con saldo pendiente > 0
 // ================================================================
 
 const DEBUG_MODE = true;
@@ -574,7 +575,7 @@ async function actualizarDashboard() {
 }
 
 // ============================================================
-// 🔥 FUNCIÓN CORREGIDA: Flujo Neto acumulado total
+// 🔥 FUNCIÓN CORREGIDA: Flujo Neto con saldo inicial fijo
 // ============================================================
 function calcularKPILocales(filtros = null) {
     // Total de ahorros - solo cuentas activas
@@ -599,7 +600,6 @@ function calcularKPILocales(filtros = null) {
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
     const tiposIgnorar = ['perdon_interes'];
 
-    // ✅ Si hay filtros de fecha, usarlos; si no, NO filtrar por fecha (tomar todo el historial)
     const fechaInicio = filtros?.fechaInicio || null;
     const fechaFin = filtros?.fechaFin || null;
     const tipoFiltro = filtros?.tipo || null;
@@ -611,16 +611,35 @@ function calcularKPILocales(filtros = null) {
     let ingresosAhorros = 0;
     let ingresosPrestamos = 0;
 
-    const movimientosFiltrados = appState.movimientos.filter(m => {
-        if (tiposIgnorar.includes(m.tipo)) return false;
-        if (!m.fecha) return false;
-        if (fechaInicio && m.fecha < fechaInicio) return false;
-        if (fechaFin && m.fecha > fechaFin) return false;
-        if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
-        if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
-        return true;
-    });
+    // 🔥 FILTRO DE MOVIMIENTOS: si NO hay filtros de fecha, usamos SALDO_INICIAL + movimientos futuros
+    let movimientosFiltrados;
+    const SALDO_INICIAL = 1602.65;
 
+    if (!fechaInicio && !fechaFin) {
+        // Sin filtros de fecha: tomamos solo movimientos a partir de hoy
+        const hoy = new Date().toISOString().split('T')[0];
+        movimientosFiltrados = appState.movimientos.filter(m => {
+            if (tiposIgnorar.includes(m.tipo)) return false;
+            if (!m.fecha) return false;
+            if (m.fecha < hoy) return false; // Solo futuros o de hoy
+            if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
+            if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
+            return true;
+        });
+    } else {
+        // Con filtros de fecha: comportamiento normal
+        movimientosFiltrados = appState.movimientos.filter(m => {
+            if (tiposIgnorar.includes(m.tipo)) return false;
+            if (!m.fecha) return false;
+            if (fechaInicio && m.fecha < fechaInicio) return false;
+            if (fechaFin && m.fecha > fechaFin) return false;
+            if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
+            if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
+            return true;
+        });
+    }
+
+    // Sumar montos
     movimientosFiltrados.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
         const montoAbs = Math.abs(monto);
@@ -637,7 +656,15 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    const flujoNeto = ingresosPeriodo - egresosPeriodo;
+    // 🔥 CÁLCULO DEL FLUJO NETO
+    let flujoNeto;
+    if (!fechaInicio && !fechaFin) {
+        // Sin filtros de fecha: saldo inicial + ingresos_futuros - egresos_futuros
+        flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
+    } else {
+        // Con filtros: flujo neto del período (ingresos - egresos)
+        flujoNeto = ingresosPeriodo - egresosPeriodo;
+    }
 
     return {
         total_ahorros: totalAhorros,
