@@ -1,4 +1,7 @@
 // ========== finanzas.js - VERSIÓN COMPLETA CORREGIDA ==========
+// 🔥 CORRECCIÓN CLAVE: El Flujo Neto ahora calcula el total acumulado
+// cuando NO hay filtros de fecha (fechaInicio y fechaFin = null)
+// ================================================================
 
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -570,6 +573,9 @@ async function actualizarDashboard() {
     }
 }
 
+// ============================================================
+// 🔥 FUNCIÓN CORREGIDA: Flujo Neto acumulado total
+// ============================================================
 function calcularKPILocales(filtros = null) {
     // Total de ahorros - solo cuentas activas
     const totalAhorros = appState.ahorros
