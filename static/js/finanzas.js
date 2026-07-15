@@ -1,4 +1,4 @@
-// ========== finanzas.js - VERSIÓN CORREGIDA ==========
+// ========== finanzas.js - VERSIÓN COMPLETA CORREGIDA ==========
 
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -571,15 +571,25 @@ async function actualizarDashboard() {
 }
 
 function calcularKPILocales(filtros = null) {
-    const totalAhorros = appState.ahorros.reduce((sum, a) => sum + (a.saldoActual || 0), 0);
+    // Total de ahorros - solo cuentas activas
+    const totalAhorros = appState.ahorros
+        .filter(a => a.estado === 'active' || a.estado === 'activo')
+        .reduce((sum, a) => sum + (a.saldoActual || 0), 0);
+
+    // Préstamos activos - solo con saldo pendiente > 0
     const prestamosActivos = appState.prestamos.filter(p =>
-        p.estado && (p.estado.toLowerCase().includes('al día') || p.estado.toLowerCase().includes('active') || p.estado.toLowerCase().includes('en mora')) && p.saldoPendiente > 0
-    ).length;
-    const prestamosMora = appState.prestamos.filter(p =>
-        p.estado && p.estado.toLowerCase().includes('en mora') && p.saldoPendiente > 0
+        p.saldoPendiente > 0 && 
+        (p.estado?.toLowerCase().includes('al día') || 
+         p.estado?.toLowerCase().includes('active') || 
+         p.estado?.toLowerCase().includes('en mora'))
     ).length;
 
-    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes'];
+    const prestamosMora = appState.prestamos.filter(p =>
+        p.saldoPendiente > 0 && 
+        p.estado?.toLowerCase().includes('en mora')
+    ).length;
+
+    const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
     const tiposIgnorar = ['perdon_interes'];
 
@@ -603,6 +613,7 @@ function calcularKPILocales(filtros = null) {
 
     const movimientosFiltrados = appState.movimientos.filter(m => {
         if (tiposIgnorar.includes(m.tipo)) return false;
+        if (!m.fecha) return false;
         if (m.fecha < fechaInicio) return false;
         if (m.fecha > fechaFin) return false;
         if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
@@ -611,21 +622,18 @@ function calcularKPILocales(filtros = null) {
     });
 
     movimientosFiltrados.forEach(m => {
-        const monto = Math.abs(parseFloat(m.monto) || 0);
+        const monto = parseFloat(m.monto) || 0;
+        const montoAbs = Math.abs(monto);
         const tipo = m.tipo;
         
-        if (tipo === 'deposito_ahorro') ingresosAhorros += monto;
-        else if (tipo === 'pago_prestamo') ingresosPrestamos += monto;
+        if (tipo === 'deposito_ahorro') ingresosAhorros += montoAbs;
+        else if (tipo === 'pago_prestamo') ingresosPrestamos += montoAbs;
         
-        if (tiposIngreso.includes(tipo)) {
+        if (monto > 0) {
             ingresosPeriodo += monto;
             if (tipo === 'interes') ingresosInteresesPeriodo += monto;
-        } else if (tiposEgreso.includes(tipo)) {
-            egresosPeriodo += monto;
-        } else {
-            const montoOriginal = parseFloat(m.monto) || 0;
-            if (montoOriginal > 0) ingresosPeriodo += montoOriginal;
-            else egresosPeriodo += Math.abs(montoOriginal);
+        } else if (monto < 0) {
+            egresosPeriodo += Math.abs(monto);
         }
     });
 
@@ -659,6 +667,7 @@ function actualizarKPI(dashboardData) {
         ingresosAhorros: document.getElementById('ingresos-ahorros-mes'),
         ingresosPrestamos: document.getElementById('ingresos-prestamos-mes')
     };
+
     const valores = {
         totalAhorros: dashboardData.total_ahorros || 0,
         prestamosActivos: dashboardData.prestamos_activos || 0,
@@ -669,17 +678,26 @@ function actualizarKPI(dashboardData) {
         ingresosAhorros: dashboardData.ingresos_ahorros_mes || 0,
         ingresosPrestamos: dashboardData.ingresos_prestamos_mes || 0
     };
+
     if (elementos.totalAhorros) elementos.totalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.prestamosActivos) elementos.prestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.ingresosMes) elementos.ingresosMes.textContent = formatearMoneda(valores.ingresosMes);
     if (elementos.prestamosMora) elementos.prestamosMora.textContent = valores.prestamosMora;
-    if (elementos.neto) elementos.neto.textContent = formatearMoneda(valores.flujoNeto);
+    if (elementos.neto) {
+        const neto = valores.flujoNeto;
+        elementos.neto.textContent = formatearMoneda(neto);
+        elementos.neto.style.color = neto >= 0 ? '#28a745' : '#dc3545';
+    }
     if (elementos.netoPorcentaje) elementos.netoPorcentaje.textContent = '0%';
     if (elementos.ingresosIntereses) elementos.ingresosIntereses.textContent = formatearMoneda(valores.ingresosIntereses);
     if (elementos.sidebarTotalAhorros) elementos.sidebarTotalAhorros.textContent = formatearMoneda(valores.totalAhorros);
     if (elementos.sidebarPrestamosActivos) elementos.sidebarPrestamosActivos.textContent = valores.prestamosActivos;
     if (elementos.sidebarMora) elementos.sidebarMora.textContent = valores.prestamosMora;
-    if (elementos.sidebarNeto) elementos.sidebarNeto.textContent = formatearMoneda(valores.flujoNeto);
+    if (elementos.sidebarNeto) {
+        const neto = valores.flujoNeto;
+        elementos.sidebarNeto.textContent = formatearMoneda(neto);
+        elementos.sidebarNeto.style.color = neto >= 0 ? '#28a745' : '#dc3545';
+    }
     if (elementos.ingresosAhorros) elementos.ingresosAhorros.textContent = formatearMoneda(valores.ingresosAhorros);
     if (elementos.ingresosPrestamos) elementos.ingresosPrestamos.textContent = formatearMoneda(valores.ingresosPrestamos);
 }
@@ -1054,6 +1072,7 @@ async function registrarAhorro() {
             return;
         }
 
+        // Verificar si el cliente ya tiene cuenta activa
         const cuentaExistente = appState.ahorros.find(a => 
             a.customer_id === customerId && a.estado === 'active'
         );
@@ -1061,6 +1080,7 @@ async function registrarAhorro() {
         let response;
 
         if (cuentaExistente) {
+            // Depositar en cuenta existente
             const depositoData = {
                 ahorro_id: cuentaExistente.id,
                 monto: monto,
@@ -1072,6 +1092,7 @@ async function registrarAhorro() {
                 mostrarNotificacion(`✅ Depósito de ${formatearMoneda(monto)} realizado en cuenta ${response.account_number}`, 'success');
             }
         } else {
+            // Crear nueva cuenta
             const ahorroData = {
                 customer_id: customerId,
                 monto: monto,
@@ -1933,7 +1954,7 @@ async function cargarProximosVencimientos() {
         }
         if (vencimientos.length === 0) {
             vencimientos = appState.prestamos
-                .filter(p => p.estado === 'Al día' || p.estado === 'active')
+                .filter(p => (p.estado === 'Al día' || p.estado === 'active') && p.saldoPendiente > 0)
                 .slice(0, 5)
                 .map(p => ({ fecha: p.proximoVencimiento, prestamo: p.prestamo, cliente: p.cliente }));
         }
