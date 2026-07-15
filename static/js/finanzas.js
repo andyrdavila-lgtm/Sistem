@@ -1,8 +1,8 @@
-// ========== finanzas.js - VERSIÓN COMPLETA CORREGIDA ==========
-// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos futuros estrictos (fecha > hoy)
+// ========== finanzas.js - VERSIÓN COMPLETA ==========
+// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 (no suma movimientos futuros)
 // 🔥 REGISTRO DE AHORRO: Verifica si el cliente ya tiene cuenta activa
 // 🔥 PRÉSTAMOS ACTIVOS: Solo con saldo pendiente > 0
-// ================================================================
+// =====================================================
 
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -574,9 +574,6 @@ async function actualizarDashboard() {
     }
 }
 
-// ============================================================
-// 🔥 FUNCIÓN CORREGIDA: Flujo Neto con saldo inicial fijo
-// ============================================================
 function calcularKPILocales(filtros = null) {
     // Total de ahorros - solo cuentas activas
     const totalAhorros = appState.ahorros
@@ -611,25 +608,21 @@ function calcularKPILocales(filtros = null) {
     let ingresosAhorros = 0;
     let ingresosPrestamos = 0;
 
-    // 🔥 SALDO INICIAL FIJO
     const SALDO_INICIAL = 1602.65;
 
-    // 🔥 FILTRO DE MOVIMIENTOS: si NO hay filtros de fecha, usamos SALDO_INICIAL + movimientos futuros estrictos (fecha > hoy)
     let movimientosFiltrados;
 
     if (!fechaInicio && !fechaFin) {
-        // Sin filtros de fecha: tomamos solo movimientos con fecha estrictamente mayor a hoy
         const hoy = new Date().toISOString().split('T')[0];
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
-            if (m.fecha <= hoy) return false; // Excluye hoy y anteriores
+            if (m.fecha <= hoy) return false;
             if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
             if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
             return true;
         });
     } else {
-        // Con filtros de fecha: comportamiento normal
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
@@ -641,7 +634,6 @@ function calcularKPILocales(filtros = null) {
         });
     }
 
-    // Sumar montos
     movimientosFiltrados.forEach(m => {
         const monto = parseFloat(m.monto) || 0;
         const montoAbs = Math.abs(monto);
@@ -658,13 +650,10 @@ function calcularKPILocales(filtros = null) {
         }
     });
 
-    // 🔥 CÁLCULO DEL FLUJO NETO
     let flujoNeto;
     if (!fechaInicio && !fechaFin) {
-        // Sin filtros de fecha: saldo inicial + ingresos_futuros - egresos_futuros
-        flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
+        flujoNeto = SALDO_INICIAL;
     } else {
-        // Con filtros: flujo neto del período (ingresos - egresos)
         flujoNeto = ingresosPeriodo - egresosPeriodo;
     }
 
@@ -1101,7 +1090,6 @@ async function registrarAhorro() {
             return;
         }
 
-        // ✅ Verificar si el cliente ya tiene cuenta activa
         const cuentaExistente = appState.ahorros.find(a => 
             a.customer_id === customerId && a.estado === 'active'
         );
@@ -1109,7 +1097,6 @@ async function registrarAhorro() {
         let response;
 
         if (cuentaExistente) {
-            // ✅ Depositar en cuenta existente
             const depositoData = {
                 ahorro_id: cuentaExistente.id,
                 monto: monto,
@@ -1121,7 +1108,6 @@ async function registrarAhorro() {
                 mostrarNotificacion(`✅ Depósito de ${formatearMoneda(monto)} realizado en cuenta ${response.account_number}`, 'success');
             }
         } else {
-            // ✅ Crear nueva cuenta
             const ahorroData = {
                 customer_id: customerId,
                 monto: monto,
