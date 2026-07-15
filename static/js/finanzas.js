@@ -593,17 +593,11 @@ function calcularKPILocales(filtros = null) {
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
     const tiposIgnorar = ['perdon_interes'];
 
-    let fechaInicio = filtros?.fechaInicio;
-    let fechaFin = filtros?.fechaFin;
-    if (!fechaInicio || !fechaFin) {
-        const hoy = new Date();
-        const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-        fechaInicio = primerDiaMes.toISOString().split('T')[0];
-        fechaFin = hoy.toISOString().split('T')[0];
-    }
-
-    const tipoFiltro = filtros?.tipo;
-    const estadoFiltro = filtros?.estado;
+    // ✅ Si hay filtros de fecha, usarlos; si no, NO filtrar por fecha (tomar todo el historial)
+    const fechaInicio = filtros?.fechaInicio || null;
+    const fechaFin = filtros?.fechaFin || null;
+    const tipoFiltro = filtros?.tipo || null;
+    const estadoFiltro = filtros?.estado || null;
 
     let ingresosPeriodo = 0;
     let egresosPeriodo = 0;
@@ -614,8 +608,8 @@ function calcularKPILocales(filtros = null) {
     const movimientosFiltrados = appState.movimientos.filter(m => {
         if (tiposIgnorar.includes(m.tipo)) return false;
         if (!m.fecha) return false;
-        if (m.fecha < fechaInicio) return false;
-        if (m.fecha > fechaFin) return false;
+        if (fechaInicio && m.fecha < fechaInicio) return false;
+        if (fechaFin && m.fecha > fechaFin) return false;
         if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
         if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
         return true;
@@ -1072,7 +1066,7 @@ async function registrarAhorro() {
             return;
         }
 
-        // Verificar si el cliente ya tiene cuenta activa
+        // ✅ Verificar si el cliente ya tiene cuenta activa
         const cuentaExistente = appState.ahorros.find(a => 
             a.customer_id === customerId && a.estado === 'active'
         );
@@ -1080,7 +1074,7 @@ async function registrarAhorro() {
         let response;
 
         if (cuentaExistente) {
-            // Depositar en cuenta existente
+            // ✅ Depositar en cuenta existente
             const depositoData = {
                 ahorro_id: cuentaExistente.id,
                 monto: monto,
@@ -1092,7 +1086,7 @@ async function registrarAhorro() {
                 mostrarNotificacion(`✅ Depósito de ${formatearMoneda(monto)} realizado en cuenta ${response.account_number}`, 'success');
             }
         } else {
-            // Crear nueva cuenta
+            // ✅ Crear nueva cuenta
             const ahorroData = {
                 customer_id: customerId,
                 monto: monto,
