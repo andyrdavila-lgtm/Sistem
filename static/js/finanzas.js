@@ -575,12 +575,10 @@ async function actualizarDashboard() {
 }
 
 function calcularKPILocales(filtros = null) {
-    // Total de ahorros - solo cuentas activas
     const totalAhorros = appState.ahorros
         .filter(a => a.estado === 'active' || a.estado === 'activo')
         .reduce((sum, a) => sum + (a.saldoActual || 0), 0);
 
-    // Préstamos activos - solo con saldo pendiente > 0
     const prestamosActivos = appState.prestamos.filter(p =>
         p.saldoPendiente > 0 && 
         (p.estado?.toLowerCase().includes('al día') || 
@@ -609,7 +607,6 @@ function calcularKPILocales(filtros = null) {
     let ingresosPrestamos = 0;
 
     const SALDO_INICIAL = 1602.65;
-
     let movimientosFiltrados;
 
     if (!fechaInicio && !fechaFin) {
@@ -617,7 +614,7 @@ function calcularKPILocales(filtros = null) {
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
-            if (m.fecha <= hoy) return false;
+            if (m.fecha < hoy) return false; // INCLUYE HOY Y FUTUROS
             if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
             if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
             return true;
@@ -652,7 +649,7 @@ function calcularKPILocales(filtros = null) {
 
     let flujoNeto;
     if (!fechaInicio && !fechaFin) {
-        flujoNeto = SALDO_INICIAL;
+        flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
     } else {
         flujoNeto = ingresosPeriodo - egresosPeriodo;
     }
