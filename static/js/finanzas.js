@@ -1,8 +1,8 @@
-// ========== finanzas.js - VERSIÓN COMPLETA ==========
-// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos del mes actual (desde el primer día del mes hasta hoy)
-// 🔥 REGISTRO DE AHORRO: Verifica si el cliente ya tiene cuenta activa
-// 🔥 PRÉSTAMOS ACTIVOS: Solo con saldo pendiente > 0
-// =====================================================
+// ========== finanzas.js - VERSIÓN FINAL (CLASIFICA POR TIPO) ==========
+// 🔥 FLUJO NETO: 1602.65 + ingresos_mes - egresos_mes
+// 🔥 DESEMBOLSOS Y RETIROS SIEMPRE SE RESTAN (según tipo)
+// 🔥 EXCLUYE ajustes contables y condonaciones
+// 🔥 TOMA SOLO MOVIMIENTOS DEL MES ACTUAL (sin filtros)
 
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -574,6 +574,9 @@ async function actualizarDashboard() {
     }
 }
 
+// ============================================================
+// 🔥 FUNCIÓN CORREGIDA: Clasifica por TIPO, no por signo
+// ============================================================
 function calcularKPILocales(filtros = null) {
     const totalAhorros = appState.ahorros
         .filter(a => a.estado === 'active' || a.estado === 'activo')
@@ -610,23 +613,20 @@ function calcularKPILocales(filtros = null) {
     let movimientosFiltrados;
 
     if (!fechaInicio && !fechaFin) {
-        // Sin filtros: tomar desde el primer día del mes actual hasta hoy
         const hoy = new Date();
         const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
         const fechaInicioMes = primerDiaMes.toISOString().split('T')[0];
         const fechaFinHoy = hoy.toISOString().split('T')[0];
-        
+
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
-            if (m.fecha < fechaInicioMes) return false;
-            if (m.fecha > fechaFinHoy) return false;
+            if (m.fecha < fechaInicioMes || m.fecha > fechaFinHoy) return false;
             if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
             if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
             return true;
         });
     } else {
-        // Con filtros de fecha: comportamiento normal
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
@@ -639,27 +639,23 @@ function calcularKPILocales(filtros = null) {
     }
 
     movimientosFiltrados.forEach(m => {
-        const monto = parseFloat(m.monto) || 0;
-        const montoAbs = Math.abs(monto);
+        const montoAbs = Math.abs(parseFloat(m.monto) || 0);
         const tipo = m.tipo;
-        
-        if (tipo === 'deposito_ahorro') ingresosAhorros += montoAbs;
-        else if (tipo === 'pago_prestamo') ingresosPrestamos += montoAbs;
-        
-        if (monto > 0) {
-            ingresosPeriodo += monto;
-            if (tipo === 'interes') ingresosInteresesPeriodo += monto;
-        } else if (monto < 0) {
-            egresosPeriodo += Math.abs(monto);
+
+        if (tiposIngreso.includes(tipo)) {
+            ingresosPeriodo += montoAbs;
+            if (tipo === 'deposito_ahorro') ingresosAhorros += montoAbs;
+            else if (tipo === 'pago_prestamo') ingresosPrestamos += montoAbs;
+            if (tipo === 'interes') ingresosInteresesPeriodo += montoAbs;
+        } else if (tiposEgreso.includes(tipo)) {
+            egresosPeriodo += montoAbs;
         }
     });
 
     let flujoNeto;
     if (!fechaInicio && !fechaFin) {
-        // Sin filtros: saldo inicial + flujo del mes actual
         flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
     } else {
-        // Con filtros: flujo neto del período (ingresos - egresos)
         flujoNeto = ingresosPeriodo - egresosPeriodo;
     }
 
