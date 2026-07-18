@@ -1,8 +1,9 @@
-// ========== finanzas.js - VERSIÓN FINAL (CLASIFICA POR TIPO) ==========
-// 🔥 FLUJO NETO: 1602.65 + ingresos_mes - egresos_mes
-// 🔥 DESEMBOLSOS Y RETIROS SIEMPRE SE RESTAN (según tipo)
+// ========== finanzas.js - VERSIÓN COMPLETA ==========
+// 🔥 FLUJO NETO: Saldo inicial fijo + movimientos del mes actual
+// 🔥 CLASIFICA POR TIPO (desembolsos se restan, pagos se suman)
 // 🔥 EXCLUYE ajustes contables y condonaciones
-// 🔥 TOMA SOLO MOVIMIENTOS DEL MES ACTUAL (sin filtros)
+// 🔥 OCULTA AJUSTES CONTABLES EN LA TABLA DE MOVIMIENTOS
+// =====================================================
 
 const DEBUG_MODE = true;
 const FORZAR_MODO_LOCAL = false;
@@ -774,6 +775,9 @@ function cargarTablaMovimientos() {
     if (tipo) movimientos = movimientos.filter(m => m.tipo && m.tipo.toLowerCase().includes(tipo.toLowerCase()));
     if (estado) movimientos = movimientos.filter(m => m.estado && m.estado.toLowerCase().includes(estado.toLowerCase()));
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
+
+    // 🔥 Excluir movimientos de tipo ajuste contable
+    movimientos = movimientos.filter(m => m.tipo !== 'ajuste_contable');
 
     movimientos = movimientos.filter(m => {
         if (m.concepto && m.concepto.toLowerCase().includes('condonación')) return false;
