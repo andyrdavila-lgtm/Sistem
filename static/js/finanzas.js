@@ -1,5 +1,5 @@
 // ========== finanzas.js - VERSIÓN COMPLETA ==========
-// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 (no suma movimientos futuros)
+// 🔥 FLUJO NETO: Saldo inicial fijo de $1,602.65 + movimientos desde hoy (excluye ajustes contables)
 // 🔥 REGISTRO DE AHORRO: Verifica si el cliente ya tiene cuenta activa
 // 🔥 PRÉSTAMOS ACTIVOS: Solo con saldo pendiente > 0
 // =====================================================
@@ -593,7 +593,8 @@ function calcularKPILocales(filtros = null) {
 
     const tiposIngreso = ['pago_prestamo', 'deposito_ahorro', 'interes', 'cargo_adicional', 'otros_ingresos'];
     const tiposEgreso = ['desembolso_prestamo', 'retiro_ahorro', 'otros_egresos'];
-    const tiposIgnorar = ['perdon_interes'];
+    // 🔥 EXCLUIR AJUSTES CONTABLES Y CONDONACIONES
+    const tiposIgnorar = ['perdon_interes', 'ajuste_contable'];
 
     const fechaInicio = filtros?.fechaInicio || null;
     const fechaFin = filtros?.fechaFin || null;
