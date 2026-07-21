@@ -11,7 +11,6 @@ auth_bp = Blueprint('auth', __name__, template_folder='../../templates/auth')
 # En blueprints/auth/routes.py - función login
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
-    # Si el usuario ya está autenticado, redirigirlo
     if current_user.is_authenticated:
         if current_user.role == 'superadmin':
             return redirect(url_for('superadmin.superadmin'))
@@ -23,44 +22,34 @@ def login():
         password = request.form.get('password')
         remember_me = bool(request.form.get('remember'))
 
-        # Buscar usuario
         user = User.query.filter_by(username=username).first()
 
-        # Validar usuario y contraseña
         if user and check_password_hash(user.password_hash, password):
-            # 🔒 VERIFICAR SI EL USUARIO ESTÁ BLOQUEADO
             if user.is_blocked:
                 flash('Usuario bloqueado. Contacte al administrador.', 'error')
-                print(f"🚫 Intento de acceso de usuario BLOQUEADO: {username}")
                 return render_template('login.html')
-            
-            # 🔒 VERIFICAR SI EL USUARIO ESTÁ ACTIVO
             if not user.is_active:
                 flash('Usuario inactivo. Contacte al administrador.', 'error')
-                print(f"🚫 Intento de acceso de usuario INACTIVO: {username}")
                 return render_template('login.html')
-
-            # Verificar que tenga cliente asignado (excepto superadmin)
             if user.client_id is None and user.role != 'superadmin':
                 flash('Error: el usuario no tiene un cliente asignado.', 'error')
                 return render_template('login.html')
 
-            # Iniciar sesión
             login_user(user, remember=remember_me)
+            
+            # 🔥 NUEVA LÍNEA: Hacer la sesión permanente
+            session.permanent = True
 
-            # Guardar datos en sesión
             session['user_id'] = user.id
-            session['client_id'] = user.client_id  # Puede ser None si es superadmin
+            session['client_id'] = user.client_id
             session['user_role'] = user.role
 
-            # Actualizar último login
             user.last_login = datetime.utcnow()
             db.session.commit()
 
             flash('¡Inicio de sesión exitoso!', 'success')
-            print(f"✅ Login exitoso: {user.username} (Rol: {user.role}, Bloqueado: {user.is_blocked}, Activo: {user.is_active})")
+            print(f"✅ Login exitoso: {user.username}")
 
-            # Redirigir según el rol
             if user.role == 'superadmin':
                 return redirect(url_for('superadmin.superadmin'))
             else:
@@ -69,9 +58,7 @@ def login():
         else:
             flash('Usuario o contraseña incorrectos', 'error')
 
-    # Renderizar el formulario de login si es GET o hay error
     return render_template('login.html')
-
 # blueprints/auth.py - Agregar esta ruta
 @auth_bp.route('/no-modules')
 def no_modules():
