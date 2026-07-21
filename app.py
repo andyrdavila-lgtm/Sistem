@@ -149,7 +149,7 @@ SQLALCHEMY_DATABASE_URI = get_database_config()
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
 app.config['DEBUG'] = False
 
 print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
@@ -10780,30 +10780,29 @@ def get_client_id():
 # Si no tienes blueprint de auth, puedes agregar estas rutas básicas
 @app.route('/api/auth/login', methods=['POST'])
 def auth_login():
-    """Inicio de sesión básico"""
     try:
         from werkzeug.security import check_password_hash
-        
         data = request.get_json()
         email = data.get('email')
         password = data.get('password')
-        
+
         if not email or not password:
             return jsonify({'success': False, 'message': 'Email y contraseña requeridos'}), 400
-        
-        # Buscar usuario
+
         user = User.query.filter_by(email=email).first()
-        
+
         if not user or not check_password_hash(user.password_hash, password):
             return jsonify({'success': False, 'message': 'Credenciales inválidas'}), 401
-        
+
         if not user.is_active:
             return jsonify({'success': False, 'message': 'Usuario inactivo'}), 401
-        
-        # Iniciar sesión con Flask-Login
+
         from flask_login import login_user
         login_user(user, remember=data.get('remember', False))
         
+        # 🔥 NUEVA LÍNEA: Hacer la sesión permanente
+        session.permanent = True
+
         return jsonify({
             'success': True,
             'message': 'Login exitoso',
@@ -10815,11 +10814,10 @@ def auth_login():
                 'client_id': user.client_id
             }
         })
-        
+
     except Exception as e:
         print(f"❌ Error en login: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
-
 @app.route('/api/auth/logout', methods=['POST'])
 @login_required
 def auth_logout():
