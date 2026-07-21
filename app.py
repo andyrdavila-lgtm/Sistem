@@ -22068,34 +22068,49 @@ import random, time
 def finanzas_registrar_prestamo():
     try:
         data = request.get_json()
-        data.pop('loan_number', None)
-
-        print("📤 Datos recibidos para préstamo:", data)
-
         client_id = current_user.client_id
         user_id = current_user.id
 
+        # --- Validación de campos requeridos ---
         required_fields = ['customer_id', 'original_amount', 'interest_rate', 'term_months']
         for field in required_fields:
             if field not in data:
                 return jsonify({'success': False, 'message': f'El campo {field} es requerido'}), 400
 
+        # --- Verificar que el cliente existe y pertenece al usuario ---
         customer = FinanceCustomer.query.filter_by(
             id=data['customer_id'], client_id=client_id
         ).first()
         if not customer:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
 
-        loan_count = Loan.query.filter_by(client_id=client_id).count()
-        loan_number = f"P-{client_id:03d}-{loan_count + 1:04d}"
+        # --- Generar número de préstamo CORREGIDO (evita duplicados) ---
+        # Buscar el último préstamo del cliente por ID descendente
+        last_loan = Loan.query.filter_by(client_id=client_id).order_by(Loan.id.desc()).first()
+        if last_loan:
+            # Extraer la parte numérica del último número (ej: "P-007-0032" -> 32)
+            parts = last_loan.loan_number.split('-')
+            if len(parts) == 3:
+                try:
+                    last_num = int(parts[2])
+                    new_num = last_num + 1
+                except ValueError:
+                    new_num = 1
+            else:
+                new_num = 1
+        else:
+            new_num = 1
 
+        loan_number = f"P-{client_id:03d}-{new_num:04d}"
+
+        # --- Procesar fecha de desembolso ---
         try:
             disbursement_date = datetime.strptime(data['disbursement_date'], '%Y-%m-%d').date()
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             disbursement_date = datetime.utcnow().date()
 
+        # --- Configuración de frecuencia y próxima fecha de vencimiento ---
         payment_frequency = data.get('payment_frequency', 'mensual')
-        # Para frecuencia mensual, usamos suma de mes exacto
         if payment_frequency == 'mensual':
             next_due_date = sumar_meses_exactos(disbursement_date, 1)
         else:
@@ -22107,6 +22122,7 @@ def finanzas_registrar_prestamo():
             days_to_add = frequency_map.get(payment_frequency, 30)
             next_due_date = disbursement_date + timedelta(days=days_to_add)
 
+        # --- Cálculo de cuota (sistema francés) ---
         original_amount = float(data['original_amount'])
         interest_rate = float(data['interest_rate'])
         term_months = int(data['term_months'])
@@ -22120,11 +22136,12 @@ def finanzas_registrar_prestamo():
         total_amount = monthly_payment * term_months
         total_interest = total_amount - original_amount
 
-        # Tasa de mora (se guarda pero no se usará para cálculo, se usará la tasa derivada del interés)
-        tasa_mora = float(data.get('late_fee_rate', 0.04/30))
+        # --- Otros campos ---
+        tasa_mora = float(data.get('late_fee_rate', 0.04 / 30))
         frecuencia_mora = data.get('late_fee_frequency', 'diario')
         cargos_adicionales = float(data.get('additional_charges', 0))
 
+        # --- Crear el préstamo ---
         nuevo_prestamo = Loan(
             client_id=client_id,
             customer_id=data['customer_id'],
@@ -22149,8 +22166,9 @@ def finanzas_registrar_prestamo():
         )
 
         db.session.add(nuevo_prestamo)
-        db.session.flush()
+        db.session.flush()  # Para obtener el ID sin commit
 
+        # --- Registrar transacción de desembolso ---
         movimiento = Transaction(
             client_id=client_id,
             customer_id=nuevo_prestamo.customer_id,
@@ -22165,6 +22183,7 @@ def finanzas_registrar_prestamo():
             created_by=user_id
         )
         db.session.add(movimiento)
+
         db.session.commit()
 
         return jsonify({
