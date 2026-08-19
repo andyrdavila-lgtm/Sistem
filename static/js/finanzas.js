@@ -1,5 +1,5 @@
 // ========== finanzas.js - VERSIÓN COMPLETA ==========
-// 🔥 FLUJO NETO: Saldo inicial fijo + movimientos del mes actual
+// 🔥 FLUJO NETO: Saldo contable real desde el 1 de julio de 2026 (acumulado)
 // 🔥 CLASIFICA POR TIPO (desembolsos se restan, pagos se suman)
 // 🔥 EXCLUYE ajustes contables y condonaciones
 // 🔥 OCULTA AJUSTES CONTABLES EN LA TABLA DE MOVIMIENTOS
@@ -576,7 +576,7 @@ async function actualizarDashboard() {
 }
 
 // ============================================================
-// 🔥 FUNCIÓN CORREGIDA: Clasifica por TIPO, no por signo
+// 🔥 FUNCIÓN CORREGIDA: Saldo contable desde el 1 de julio de 2026
 // ============================================================
 function calcularKPILocales(filtros = null) {
     const totalAhorros = appState.ahorros
@@ -614,20 +614,21 @@ function calcularKPILocales(filtros = null) {
     let movimientosFiltrados;
 
     if (!fechaInicio && !fechaFin) {
+        // 🔥 Sin filtros: tomar movimientos desde el 1 de julio de 2026 hasta hoy
+        const fechaInicioFija = '2026-07-01';
         const hoy = new Date();
-        const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-        const fechaInicioMes = primerDiaMes.toISOString().split('T')[0];
         const fechaFinHoy = hoy.toISOString().split('T')[0];
 
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
-            if (m.fecha < fechaInicioMes || m.fecha > fechaFinHoy) return false;
+            if (m.fecha < fechaInicioFija || m.fecha > fechaFinHoy) return false;
             if (tipoFiltro && !m.tipo?.toLowerCase().includes(tipoFiltro.toLowerCase())) return false;
             if (estadoFiltro && !m.estado?.toLowerCase().includes(estadoFiltro.toLowerCase())) return false;
             return true;
         });
     } else {
+        // Con filtros de fecha: respetar los filtros (sin saldo inicial)
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
@@ -655,8 +656,10 @@ function calcularKPILocales(filtros = null) {
 
     let flujoNeto;
     if (!fechaInicio && !fechaFin) {
+        // 🔥 Sin filtros: saldo contable = SALDO_INICIAL + flujo desde julio 2026
         flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
     } else {
+        // Con filtros: flujo neto del período (sin saldo inicial)
         flujoNeto = ingresosPeriodo - egresosPeriodo;
     }
 
