@@ -3,6 +3,7 @@
 // 🔥 CLASIFICA POR TIPO (desembolsos se restan, pagos se suman)
 // 🔥 EXCLUYE ajustes contables y condonaciones
 // 🔥 OCULTA AJUSTES CONTABLES EN LA TABLA DE MOVIMIENTOS
+// 🔥 CORREGIDO: La columna "Saldo Pendiente" en préstamos muestra saldoPendiente (no totalPagar)
 // =====================================================
 
 const DEBUG_MODE = true;
@@ -614,7 +615,6 @@ function calcularKPILocales(filtros = null) {
     let movimientosFiltrados;
 
     if (!fechaInicio && !fechaFin) {
-        // 🔥 Sin filtros: tomar movimientos desde el 1 de julio de 2026 hasta hoy
         const fechaInicioFija = '2026-07-01';
         const hoy = new Date();
         const fechaFinHoy = hoy.toISOString().split('T')[0];
@@ -628,7 +628,6 @@ function calcularKPILocales(filtros = null) {
             return true;
         });
     } else {
-        // Con filtros de fecha: respetar los filtros (sin saldo inicial)
         movimientosFiltrados = appState.movimientos.filter(m => {
             if (tiposIgnorar.includes(m.tipo)) return false;
             if (!m.fecha) return false;
@@ -656,10 +655,8 @@ function calcularKPILocales(filtros = null) {
 
     let flujoNeto;
     if (!fechaInicio && !fechaFin) {
-        // 🔥 Sin filtros: saldo contable = SALDO_INICIAL + flujo desde julio 2026
         flujoNeto = SALDO_INICIAL + ingresosPeriodo - egresosPeriodo;
     } else {
-        // Con filtros: flujo neto del período (sin saldo inicial)
         flujoNeto = ingresosPeriodo - egresosPeriodo;
     }
 
@@ -779,7 +776,6 @@ function cargarTablaMovimientos() {
     if (estado) movimientos = movimientos.filter(m => m.estado && m.estado.toLowerCase().includes(estado.toLowerCase()));
     if (cliente) movimientos = movimientos.filter(m => m.cliente && m.cliente.toLowerCase().includes(cliente.toLowerCase()));
 
-    // 🔥 Excluir movimientos de tipo ajuste contable
     movimientos = movimientos.filter(m => m.tipo !== 'ajuste_contable');
 
     movimientos = movimientos.filter(m => {
@@ -913,7 +909,6 @@ function cargarTablaPrestamos() {
     }
 
     tbody.innerHTML = prestamosFiltrados.map(prestamo => {
-        const totalPagar = prestamo.totalPagar !== undefined ? prestamo.totalPagar : prestamo.saldoPendiente;
         const diasMora = calcularDiasMora(prestamo.proximoVencimiento);
         const tieneMora = diasMora > 0 && prestamo.estado !== 'Pagado';
 
@@ -938,7 +933,7 @@ function cargarTablaPrestamos() {
             <td>${formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso)}</td>
             <td>${formatearMoneda(prestamo.montoOriginal)}</td>
             <td>
-                <strong>${formatearMoneda(totalPagar)}</strong>
+                <strong>${formatearMoneda(prestamo.saldoPendiente)}</strong>
                 ${tieneMora ? `<div class="mora-detalle"><small class="text-danger"><i class="fas fa-exclamation-triangle"></i> Mora: ${diasMora} días</small></div>` : ''}
             </td>
             <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}</td>
