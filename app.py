@@ -1969,6 +1969,22 @@ def redirigir_segun_rol():
     except Exception as e:
         print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
+
+@app.route('/Samira/Cevallos')
+def usfq_page():
+    """
+    Ruta pública que renderiza usfq.html.
+    No requiere autenticación y es independiente de index.
+    URL final: /Samira/Cevallos
+    """
+    try:
+        print("🌐 Renderizando usfq.html en /Samira/Cevallos")
+        return render_template('usfq.html')
+    except Exception as e:
+        print(f"❌ Error renderizando usfq.html: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return f"Error cargando usfq.html: {str(e)}", 500
         
 @app.route('/api/debug/full-table-diagnosis')
 def full_table_diagnosis():
