@@ -164,8 +164,7 @@ from models import (
     Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
     FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
     DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
-    Contact, Conversation, Message, CRMCampaign, CampaignContact, ChannelConfig, CRMStats,
-    Contribution, Commitment
+    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats,Campaign, Contribution, Commitment, FinanceCustomer
 )
 
 # Inicializar extensiones
@@ -18452,11 +18451,6 @@ def crm_dashboard():
     except Exception as e:
         print(f"❌ Error cargando CRM: {str(e)}")
         return "Error cargando el módulo CRM", 500
-        
-@app.route('/Samira/Cevallos')
-def crm_dashboard():
-    """Ruta que apunta directamente a usfq.html sin requerir login"""
-    return render_template('usfq.html')
 
 # =============================================================================
 # RUTAS PARA EL MÓDULO CRM
@@ -26548,4 +26542,310 @@ def update_product_stock(product_id):
             'success': True,
             'message': 'Stock actualizado correctamente',
             'previous_stock': previous_stock,
-  
+            'new_stock': new_stock
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error actualizando stock: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error interno del servidor: {str(e)}'
+        }), 500
+
+@app.route('/api/finanzas/prestamos/perdonar-interes', methods=['POST'])
+@login_required_json
+def perdonar_interes():
+    """
+    Perdona total o parcialmente la deuda (intereses y/o capital) de un préstamo.
+    Sigue la lógica:
+      - Primero se calcula el total adeudado con la nueva fórmula.
+      - El monto perdonar se aplica primero a intereses (ordinario + mora), luego a capital.
+      - Opcionalmente se puede cobrar un monto adicional.
+    """
+    from decimal import Decimal, ROUND_HALF_UP
+
+    try:
+        data = request.get_json()
+        loan_id = data.get('loan_id')
+        monto_perdonar = Decimal(str(data.get('monto_perdonar', 0)))
+        monto_cobrar = data.get('monto_cobrar')
+        if monto_cobrar is not None:
+            monto_cobrar = Decimal(str(monto_cobrar))
+
+        if not loan_id:
+            return jsonify({'success': False, 'message': 'Se requiere loan_id'}), 400
+
+        client_id = current_user.client_id
+        loan = Loan.query.filter_by(id=loan_id, client_id=client_id).first()
+        if not loan:
+            return jsonify({'success': False, 'message': 'Préstamo no encontrado'}), 404
+
+        today = date.today()
+
+        # 1. Calcular el total adeudado según la nueva lógica
+        total_deuda = calcular_total_adeudado(loan, today)
+
+        # 2. Validar monto a perdonar
+        if monto_perdonar > total_deuda:
+            monto_perdonar = total_deuda
+        if monto_perdonar < 0:
+            return jsonify({'success': False, 'message': 'Monto a perdonar inválido'}), 400
+
+        # 3. Desglosar los componentes de la deuda para aplicar correctamente la condonación
+        # Necesitamos saber cuánto es capital y cuánto son intereses (ordinario + mora) en el total_deuda.
+        # Para ello, calculamos el capital actual y el monto al vencimiento (sin mora)
+        capital = Decimal(str(loan.outstanding_balance))
+        tasa_mensual = Decimal(str(loan.interest_rate)) / Decimal('100')
+        interes_ordinario_periodo = capital * tasa_mensual
+        monto_vencimiento = capital + interes_ordinario_periodo
+
+        # Si la fecha actual es posterior al vencimiento, calcular intereses de mora
+        if loan.next_due_date and today > loan.next_due_date:
+            dias_mora = (today - loan.next_due_date).days
+            tasa_mensual_float = float(tasa_mensual)
+            tasa_diaria = Decimal(str((1 + tasa_mensual_float) ** (1/30) - 1))
+            interes_mora = monto_vencimiento * ((1 + tasa_diaria) ** dias_mora - 1)
+            interes_mora = interes_mora.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        else:
+            interes_mora = Decimal('0')
+
+        total_intereses = interes_ordinario_periodo + interes_mora
+
+        # 4. Aplicar condonación: primero a intereses, luego a capital
+        monto_restante = monto_perdonar
+        intereses_perdonados = Decimal('0')
+        capital_perdonado = Decimal('0')
+
+        if monto_restante > 0 and total_intereses > 0:
+            intereses_perdonados = min(monto_restante, total_intereses)
+            monto_restante -= intereses_perdonados
+
+        if monto_restante > 0 and capital > 0:
+            capital_perdonado = min(monto_restante, capital)
+            monto_restante -= capital_perdonado
+
+        # Actualizar el saldo pendiente (solo capital)
+        loan.outstanding_balance -= capital_perdonado
+        if loan.outstanding_balance < 0:
+            loan.outstanding_balance = Decimal('0')
+
+        # Registrar la transacción de condonación (monto negativo)
+        transaccion = Transaction(
+            client_id=client_id,
+            customer_id=loan.customer_id,
+            transaction_type='perdon_interes',
+            concept=f'Condonación {"de intereses" if intereses_perdonados>0 else ""}{" y capital" if capital_perdonado>0 else ""} - Préstamo {loan.loan_number}',
+            amount=-monto_perdonar,
+            balance_after=loan.outstanding_balance,
+            transaction_date=today,
+            status='completed',
+            related_entity_id=loan.id,
+            related_entity_type='loan',
+            created_by=current_user.id
+        )
+        db.session.add(transaccion)
+
+        # 5. Si además se cobra un monto (pago voluntario)
+        if monto_cobrar and monto_cobrar > 0:
+            if monto_cobrar > loan.outstanding_balance:
+                monto_cobrar = loan.outstanding_balance
+
+            pago = Transaction(
+                client_id=client_id,
+                customer_id=loan.customer_id,
+                transaction_type='pago_prestamo',
+                concept=f'Pago con condonación - {loan.loan_number}',
+                amount=monto_cobrar,
+                balance_after=loan.outstanding_balance - monto_cobrar,
+                transaction_date=today,
+                status='completed',
+                related_entity_id=loan.id,
+                related_entity_type='loan',
+                created_by=current_user.id
+            )
+            db.session.add(pago)
+            loan.outstanding_balance -= monto_cobrar
+            if loan.outstanding_balance < 0:
+                loan.outstanding_balance = Decimal('0')
+
+            # Actualizar cuotas pagadas (si aplica cuota fija)
+            if loan.monthly_payment and loan.monthly_payment > 0:
+                total_pagado_capital = loan.original_amount - loan.outstanding_balance
+                loan.cuotas_pagadas = int(total_pagado_capital // loan.monthly_payment)
+
+        # 6. Actualizar estado del préstamo
+        if loan.outstanding_balance <= 0:
+            loan.status = 'Pagado'
+            loan.dias_mora = 0
+            loan.next_due_date = None
+        else:
+            # Recalcular días de mora según la nueva fecha de vencimiento (siguiente cuota)
+            if loan.next_due_date and today > loan.next_due_date:
+                dias_mora = (today - loan.next_due_date).days
+                loan.status = 'En mora'
+                loan.dias_mora = dias_mora
+            else:
+                loan.status = 'Al día'
+                loan.dias_mora = 0
+
+        # Limpiar campos de mora acumulada si existen
+        if hasattr(loan, 'interes_mora_acumulado'):
+            loan.interes_mora_acumulado = Decimal('0')
+
+        db.session.commit()
+
+        # 7. Mensaje de respuesta
+        partes = []
+        if intereses_perdonados > 0:
+            partes.append(f"${intereses_perdonados:,.2f} de intereses")
+        if capital_perdonado > 0:
+            partes.append(f"${capital_perdonado:,.2f} de capital")
+        mensaje = f"Se condonaron {' y '.join(partes)}. Nuevo saldo: ${loan.outstanding_balance:,.2f}"
+
+        return jsonify({
+            'success': True,
+            'message': mensaje,
+            'nuevo_saldo': float(loan.outstanding_balance)
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error en perdonar_interes: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'message': str(e)}), 500
+        
+@app.route('/api/contabilidad/sincronizar-cuentas-por-pagar', methods=['POST'])
+@login_required
+def sincronizar_cuentas_por_pagar():
+    """Sincronizar cuentas por pagar desde órdenes de compra"""
+    try:
+        from sqlalchemy import text
+        
+        print("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
+        
+        # Buscar órdenes recibidas pero no pagadas que no estén en cuentas por pagar
+        query_ordenes = text("""
+            SELECT oc.id, oc.numero_orden, oc.proveedor_id, oc.total, p.nombre as proveedor_nombre
+            FROM ordenes_compra oc
+            INNER JOIN proveedores p ON oc.proveedor_id = p.id
+            WHERE oc.client_id = :client_id 
+            AND oc.estado = 'recibido'
+            AND NOT EXISTS (
+                SELECT 1 FROM cuentas_por_pagar cp 
+                WHERE cp.orden_compra_id = oc.id AND cp.client_id = :client_id
+            )
+        """)
+        
+        ordenes_result = db.session.execute(query_ordenes, {'client_id': current_user.client_id}).fetchall()
+        
+        cuentas_creadas = 0
+        for orden in ordenes_result:
+            # Registrar en cuentas por pagar
+            insert_query = text("""
+                INSERT INTO cuentas_por_pagar 
+                (orden_compra_id, proveedor_id, monto, estado, fecha_vencimiento, descripcion, client_id)
+                VALUES 
+                (:orden_compra_id, :proveedor_id, :monto, 'pendiente', DATEADD(day, 30, NOW()), :descripcion, :client_id)
+            """)
+            
+            db.session.execute(insert_query, {
+                'orden_compra_id': orden[0],
+                'proveedor_id': orden[2],
+                'monto': float(orden[3]) if orden[3] else 0,
+                'descripcion': f'Orden de compra {orden[1]} - {orden[4]}',
+                'client_id': current_user.client_id
+            })
+            
+            cuentas_creadas += 1
+            print(f"✅ Creada cuenta por pagar para orden {orden[1]}")
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Se sincronizaron {cuentas_creadas} cuentas por pagar desde órdenes de compra',
+            'cuentas_creadas': cuentas_creadas
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
+        return jsonify({
+            'success': False,
+            'message': f'Error sincronizando cuentas por pagar: {str(e)}'
+        }), 500
+
+@app.route('/api/debug/check-materials-units', methods=['GET'])
+@login_required
+def check_materials_units():
+    client_id = current_user.client_id
+    materials = Product.query.filter_by(client_id=client_id, is_raw_material=True).all()
+    result = []
+    for m in materials:
+        unit = UnitOfMeasure.query.get(m.unit_id)
+        result.append({
+            'id': m.id,
+            'name': m.name,
+            'unit_id': m.unit_id,
+            'unit_name': unit.name if unit else '❌ NO DEFINIDA',
+            'unit_category': unit.category if unit else 'N/A'
+        })
+    return jsonify({'success': True, 'materials': result})
+
+@app.route('/api/debug/recipe/<int:recipe_id>', methods=['GET'])
+@login_required
+def debug_recipe(recipe_id):
+    recipe = Recipe.query.get(recipe_id)
+    if not recipe or recipe.client_id != current_user.client_id:
+        return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
+
+    ingredients = []
+    for ing in recipe.ingredients:
+        ingredients.append({
+            'id': ing.id,
+            'ingredient_id': ing.ingredient_id,
+            'ingredient_name': ing.ingredient.name if ing.ingredient else '?',
+            'quantity': float(ing.quantity),
+            'unit_id': ing.unit_id,
+            'unit_symbol': ing.unit.symbol if ing.unit else '?',
+            'unit_category': ing.unit.category if ing.unit else '?',
+            'notes': ing.notes
+        })
+
+    return jsonify({
+        'success': True,
+        'recipe': {
+            'id': recipe.id,
+            'name': recipe.name,
+            'product_id': recipe.product_id,
+            'client_id': recipe.client_id,
+            'ingredients': ingredients
+        }
+    })
+        
+# =============================================================================
+# INICIALIZACIÓN DE LA APLICACIÓN
+# =============================================================================
+
+def create_tables():
+    """Crear tablas automáticamente al iniciar"""
+    try:
+        with app.app_context():
+            db.create_all()
+            print("✅ Tablas verificadas/creadas")
+            
+            # Crear tablas de compras si no existen
+            crear_tablas_compras_automatico()
+            
+    except Exception as e:
+        print(f"❌ Error creando tablas: {str(e)}")
+
+if __name__ == '__main__':
+    # Crear tablas al iniciar
+    create_tables()
+    
+    # Ejecutar la aplicación
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=True)
