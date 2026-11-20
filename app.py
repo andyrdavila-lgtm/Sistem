@@ -164,7 +164,8 @@ from models import (
     Subclient, ClientModule, ProductCategory, Product, InventoryAdjustment,
     FinanceCustomer, SavingsAccount, Loan, Transaction, Payment,
     DigitalMenu, MenuSection, MenuItem, MenuView, MenuRating, Order, OrderItem,
-    Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats,Campaign, Contribution, Commitment, FinanceCustomer
+    Contact, Conversation, Message, CRMCampaign, CampaignContact, ChannelConfig, CRMStats,
+    Contribution, Commitment
 )
 
 # Inicializar extensiones
@@ -26547,10 +26548,4 @@ def update_product_stock(product_id):
             'success': True,
             'message': 'Stock actualizado correctamente',
             'previous_stock': previous_stock,
-            'new_stock': new_stock
-        })
-
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error actualizando stock: {str(e)}")
-        retu
+  
