@@ -14,7 +14,7 @@
 <!-- Etiqueta de Apertura Oficial -->
 <div class="inline-flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-surface-container-low mb-space-sm">
 <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-<span class="font-label-caps text-label-caps text-secondary font-semibold uppercase tracking-widest">Acreditación Oficial &amp; Preventa Activa</span>
+<span class="font-label-caps text-label-caps text-secondary font-semibold uppercase tracking-widest">Acreditación Oficial &amp; Venta Regular Activa</span>
 </div>
 <!-- Título Principal de la Sesión Solemne -->
 <h1 class="font-headline-md text-display-hero-mobile text-primary tracking-tight font-normal mb-4">
@@ -82,31 +82,19 @@
 </div>
 <!-- Grid / Timeline de Fases -->
 <div class="flex flex-col gap-space-xs w-full">
-<!-- FASE 1: PREVENTA (ACTIVA) -->
+<!-- FASE 2: VENTA REGULAR (ACTIVA) -->
 <div class="relative p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between shadow-md">
 <div class="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-xl"></div>
 <div class="flex flex-col pl-space-xs">
 <div class="flex items-center gap-2 mb-1">
-<span class="font-label-caps text-label-caps text-primary uppercase font-bold">Fase 1 · Preventa</span>
-<span class="px-2 py-0.5 rounded-full bg-primary/20 text-primary font-label-caps text-[10px] font-bold">Lanzamiento</span>
+<span class="font-label-caps text-label-caps text-primary uppercase font-bold">Fase 2 · Venta Regular</span>
+<span class="px-2 py-0.5 rounded-full bg-primary/20 text-primary font-label-caps text-[10px] font-bold">Activa</span>
 </div>
-<span class="font-title-md text-body-md text-on-surface font-medium">Viernes 20 al Miércoles 25</span>
-<span class="font-body-sm text-[12px] text-on-surface-variant">Cupos de apertura preferencial</span>
-</div>
-<div class="text-right">
-<span class="font-headline-md text-title-lg text-primary font-bold">$25</span>
-<span class="block font-body-sm text-[10px] text-on-surface-variant uppercase">por boleto</span>
-</div>
-</div>
-<!-- FASE 2: VENTA REGULAR -->
-<div class="relative p-space-sm rounded-xl bg-surface-container-lowest flex items-center justify-between">
-<div class="flex flex-col pl-space-xs">
-<span class="font-label-caps text-label-caps text-on-surface-variant uppercase font-semibold mb-1">Fase 2 · Venta Regular</span>
 <span class="font-title-md text-body-md text-on-surface font-medium">Miércoles 25 al Lunes 30</span>
 <span class="font-body-sm text-[12px] text-on-surface-variant">General Colegiado</span>
 </div>
 <div class="text-right">
-<span class="font-headline-md text-title-lg text-on-surface font-bold">$30</span>
+<span class="font-headline-md text-title-lg text-primary font-bold">$30</span>
 <span class="block font-body-sm text-[10px] text-on-surface-variant uppercase">por boleto</span>
 </div>
 </div>
@@ -156,13 +144,8 @@
           Seleccionar Etapa de Compra
         </label>
 <div class="grid grid-cols-2 gap-space-xs">
-<button class="tier-pill active p-space-xs rounded-lg text-left bg-surface-container-high transition-all flex flex-col" onclick="selectTier(25, this, 'Preventa (hasta 25 Nov)')" type="button">
-<span class="font-label-caps text-[10px] text-primary font-semibold">ETAPA 1</span>
-<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Preventa $25</span>
-<span class="font-body-sm text-[10px] text-on-surface-variant">Hasta 25 Nov</span>
-</button>
-<button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(30, this, 'Venta Regular (25-30 Nov)')" type="button">
-<span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">ETAPA 2</span>
+<button class="tier-pill active p-space-xs rounded-lg text-left bg-surface-container-high transition-all flex flex-col" onclick="selectTier(30, this, 'Venta Regular (25-30 Nov)')" type="button">
+<span class="font-label-caps text-[10px] text-primary font-semibold">ETAPA 2</span>
 <span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Regular $30</span>
 <span class="font-body-sm text-[10px] text-on-surface-variant">25 al 30 Nov</span>
 </button>
@@ -198,16 +181,16 @@
 <div class="p-space-sm rounded-xl bg-surface-container flex flex-col gap-1">
 <div class="flex items-center justify-between text-body-sm text-on-surface-variant">
 <span>Tarifa unitaria:</span>
-<span class="font-medium text-on-surface" id="unit-price-display">$25.00 USD</span>
+<span class="font-medium text-on-surface" id="unit-price-display">$30.00 USD</span>
 </div>
 <div class="flex items-center justify-between text-body-sm text-on-surface-variant">
 <span>Fase aplicada:</span>
-<span class="font-medium text-secondary truncate max-w-[190px]" id="tier-name-display">Preventa (hasta 25 Nov)</span>
+<span class="font-medium text-secondary truncate max-w-[190px]" id="tier-name-display">Venta Regular (25-30 Nov)</span>
 </div>
 <div class="w-full h-px bg-surface-variant my-1"></div>
 <div class="flex items-center justify-between">
 <span class="font-title-md text-body-md text-on-surface font-semibold">Total a Transferir:</span>
-<span class="font-headline-md text-headline-sm text-primary font-bold transition-all" id="total-price-display">$25.00</span>
+<span class="font-headline-md text-headline-sm text-primary font-bold transition-all" id="total-price-display">$30.00</span>
 </div>
 </div>
 <!-- Botón de Registro y Acción -->
@@ -480,9 +463,9 @@
 </div>
 <!-- SCRIPT FUNCIONAL: CALCULADORA, COPIADO Y SCROLL FLUIDO -->
 <script>
-  let currentPrice = 25;
+  let currentPrice = 30;
   let currentQuantity = 1;
-  let currentTierName = "Preventa (hasta 25 Nov)";
+  let currentTierName = "Venta Regular (25-30 Nov)";
 
   function updateTotal() {
     const total = currentPrice * currentQuantity;
