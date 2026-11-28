@@ -123,6 +123,32 @@
 </div>
 </div>
 </div>
+
+<!-- PROMOCIONES ESPECIALES -->
+<div class="flex flex-col gap-space-xs w-full mt-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-caps text-[11px] text-secondary uppercase font-semibold tracking-wide">Promociones Especiales</span>
+<span class="material-symbols-outlined text-primary text-[16px]">local_offer</span>
+</div>
+<div class="grid grid-cols-2 gap-space-xs">
+<!-- BLACK WEEKEND -->
+<div class="relative p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1 shadow-md overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-secondary rounded-l-xl"></div>
+<span class="font-label-caps text-[10px] text-secondary uppercase font-bold pl-space-xs">Promo</span>
+<span class="font-title-md text-body-md text-on-surface font-semibold pl-space-xs leading-tight">Black Weekend</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant pl-space-xs">Oferta por tiempo limitado</span>
+<span class="font-headline-md text-title-lg text-primary font-bold pl-space-xs">$20</span>
+</div>
+<!-- PRIMER SEMESTRE - NOVATADA -->
+<div class="relative p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1 shadow-md overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-secondary rounded-l-xl"></div>
+<span class="font-label-caps text-[10px] text-secondary uppercase font-bold pl-space-xs">Promo</span>
+<span class="font-title-md text-body-md text-on-surface font-semibold pl-space-xs leading-tight">Primer Semestre · Novatada</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant pl-space-xs">Exclusivo nuevos ingresos</span>
+<span class="font-headline-md text-title-lg text-primary font-bold pl-space-xs">$20</span>
+</div>
+</div>
+</div>
 </section>
 <!-- SECCIÓN: CALCULADORA DINÁMICA DE ENTRADAS -->
 <section class="w-full px-margin-mobile py-space-md" id="seccion-calculadora">
@@ -158,6 +184,16 @@
 <span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">ETAPA 4</span>
 <span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Puerta $40</span>
 <span class="font-body-sm text-[10px] text-on-surface-variant">06 de Diciembre</span>
+</button>
+<button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(20, this, 'Black Weekend')" type="button">
+<span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">PROMO</span>
+<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Black Weekend $20</span>
+<span class="font-body-sm text-[10px] text-on-surface-variant">Oferta especial</span>
+</button>
+<button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(20, this, 'Primer Semestre - Novatada')" type="button">
+<span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">PROMO</span>
+<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Primer Semestre - Novatada $20</span>
+<span class="font-body-sm text-[10px] text-on-surface-variant">Exclusivo nuevos ingresos</span>
 </button>
 </div>
 </div>
