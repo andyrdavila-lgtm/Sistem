@@ -82,22 +82,6 @@
 </div>
 <!-- Grid / Timeline de Fases -->
 <div class="flex flex-col gap-space-xs w-full">
-<!-- FASE 2: VENTA REGULAR (ACTIVA) -->
-<div class="relative p-space-sm rounded-xl bg-surface-container-low flex items-center justify-between shadow-md">
-<div class="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-l-xl"></div>
-<div class="flex flex-col pl-space-xs">
-<div class="flex items-center gap-2 mb-1">
-<span class="font-label-caps text-label-caps text-primary uppercase font-bold">Fase 2 · Venta Regular</span>
-<span class="px-2 py-0.5 rounded-full bg-primary/20 text-primary font-label-caps text-[10px] font-bold">Activa</span>
-</div>
-<span class="font-title-md text-body-md text-on-surface font-medium">Miércoles 25 al Lunes 30</span>
-<span class="font-body-sm text-[12px] text-on-surface-variant">General Colegiado</span>
-</div>
-<div class="text-right">
-<span class="font-headline-md text-title-lg text-primary font-bold">$30</span>
-<span class="block font-body-sm text-[10px] text-on-surface-variant uppercase">por boleto</span>
-</div>
-</div>
 <!-- FASE 3: ÚLTIMA LLAMADA -->
 <div class="relative p-space-sm rounded-xl bg-surface-container-lowest flex items-center justify-between">
 <div class="flex flex-col pl-space-xs">
@@ -106,7 +90,7 @@
 <span class="font-body-sm text-[12px] text-on-surface-variant">Asignación de últimos estrados</span>
 </div>
 <div class="text-right">
-<span class="font-headline-md text-title-lg text-on-surface font-bold">$35</span>
+<span class="font-headline-md text-title-lg text-on-surface font-bold">$25</span>
 <span class="block font-body-sm text-[10px] text-on-surface-variant uppercase">por boleto</span>
 </div>
 </div>
@@ -130,15 +114,7 @@
 <span class="font-label-caps text-[11px] text-secondary uppercase font-semibold tracking-wide">Promociones Especiales</span>
 <span class="material-symbols-outlined text-primary text-[16px]">local_offer</span>
 </div>
-<div class="grid grid-cols-2 gap-space-xs">
-<!-- BLACK WEEKEND -->
-<div class="relative p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1 shadow-md overflow-hidden">
-<div class="absolute left-0 top-0 bottom-0 w-1 bg-secondary rounded-l-xl"></div>
-<span class="font-label-caps text-[10px] text-secondary uppercase font-bold pl-space-xs">Promo</span>
-<span class="font-title-md text-body-md text-on-surface font-semibold pl-space-xs leading-tight">Black Weekend</span>
-<span class="font-body-sm text-[11px] text-on-surface-variant pl-space-xs">Oferta por tiempo limitado</span>
-<span class="font-headline-md text-title-lg text-primary font-bold pl-space-xs">$20</span>
-</div>
+<div class="grid grid-cols-1 gap-space-xs">
 <!-- PRIMER SEMESTRE - NOVATADA -->
 <div class="relative p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1 shadow-md overflow-hidden">
 <div class="absolute left-0 top-0 bottom-0 w-1 bg-secondary rounded-l-xl"></div>
@@ -170,25 +146,15 @@
           Seleccionar Etapa de Compra
         </label>
 <div class="grid grid-cols-2 gap-space-xs">
-<button class="tier-pill active p-space-xs rounded-lg text-left bg-surface-container-high transition-all flex flex-col" onclick="selectTier(30, this, 'Venta Regular (25-30 Nov)')" type="button">
-<span class="font-label-caps text-[10px] text-primary font-semibold">ETAPA 2</span>
-<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Regular $30</span>
-<span class="font-body-sm text-[10px] text-on-surface-variant">25 al 30 Nov</span>
-</button>
-<button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(35, this, 'Última Llamada (30 Nov - 5 Dic)')" type="button">
-<span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">ETAPA 3</span>
-<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Final $35</span>
+<button class="tier-pill active p-space-xs rounded-lg text-left bg-surface-container-high transition-all flex flex-col" onclick="selectTier(25, this, 'Última Llamada (30 Nov - 5 Dic)')" type="button">
+<span class="font-label-caps text-[10px] text-primary font-semibold">ETAPA 3</span>
+<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Final $25</span>
 <span class="font-body-sm text-[10px] text-on-surface-variant">30 Nov al 5 Dic</span>
 </button>
 <button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(40, this, 'Día del Evento (06 Dic)')" type="button">
 <span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">ETAPA 4</span>
 <span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Puerta $40</span>
 <span class="font-body-sm text-[10px] text-on-surface-variant">06 de Diciembre</span>
-</button>
-<button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(20, this, 'Black Weekend')" type="button">
-<span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">PROMO</span>
-<span class="font-title-md text-body-sm text-on-surface font-medium leading-tight">Black Weekend $20</span>
-<span class="font-body-sm text-[10px] text-on-surface-variant">Oferta especial</span>
 </button>
 <button class="tier-pill p-space-xs rounded-lg text-left bg-surface-container-lowest transition-all flex flex-col hover:bg-surface-container-high" onclick="selectTier(20, this, 'Primer Semestre - Novatada')" type="button">
 <span class="font-label-caps text-[10px] text-on-surface-variant font-semibold">PROMO</span>
@@ -217,16 +183,16 @@
 <div class="p-space-sm rounded-xl bg-surface-container flex flex-col gap-1">
 <div class="flex items-center justify-between text-body-sm text-on-surface-variant">
 <span>Tarifa unitaria:</span>
-<span class="font-medium text-on-surface" id="unit-price-display">$30.00 USD</span>
+<span class="font-medium text-on-surface" id="unit-price-display">$25.00 USD</span>
 </div>
 <div class="flex items-center justify-between text-body-sm text-on-surface-variant">
 <span>Fase aplicada:</span>
-<span class="font-medium text-secondary truncate max-w-[190px]" id="tier-name-display">Venta Regular (25-30 Nov)</span>
+<span class="font-medium text-secondary truncate max-w-[190px]" id="tier-name-display">Última Llamada (30 Nov - 5 Dic)</span>
 </div>
 <div class="w-full h-px bg-surface-variant my-1"></div>
 <div class="flex items-center justify-between">
 <span class="font-title-md text-body-md text-on-surface font-semibold">Total a Transferir:</span>
-<span class="font-headline-md text-headline-sm text-primary font-bold transition-all" id="total-price-display">$30.00</span>
+<span class="font-headline-md text-headline-sm text-primary font-bold transition-all" id="total-price-display">$25.00</span>
 </div>
 </div>
 <!-- Botón de Registro y Acción -->
@@ -499,9 +465,9 @@
 </div>
 <!-- SCRIPT FUNCIONAL: CALCULADORA, COPIADO Y SCROLL FLUIDO -->
 <script>
-  let currentPrice = 30;
+  let currentPrice = 25;
   let currentQuantity = 1;
-  let currentTierName = "Venta Regular (25-30 Nov)";
+  let currentTierName = "Última Llamada (30 Nov - 5 Dic)";
 
   function updateTotal() {
     const total = currentPrice * currentQuantity;
