@@ -280,6 +280,12 @@ class Torneo40:
             raise TorneoError(f"No existe el torneo {torneo_id}.")
         return t
 
+    def torneo_activo(self) -> Optional[dict]:
+        """Torneo más reciente (el que se usa cuando no se indica torneo_id)."""
+        with self._tx() as cur:
+            cur.execute("SELECT * FROM torneos ORDER BY id DESC LIMIT 1")
+            return cur.fetchone()
+
     # ---- inscripciones ----------------------------------------------------
 
     def inscribir_jugador(
