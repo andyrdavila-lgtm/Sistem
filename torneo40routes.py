@@ -6,49 +6,13 @@ En app.py sólo se agregan dos líneas:
 
     from torneo40routes import init_torneo40
     init_torneo40(app)
-
-Variables de entorno (Railway -> Variables):
-    TORNEO40_ADMIN_TOKEN   Clave para las rutas de administración (opcional si
-                           accedes con sesión Flask-Login de rol admin/superadmin).
-    TORNEO40_DATABASE_URL  (opcional) Otra base de datos. Por defecto usa la
-                           misma de tu app (SQLALCHEMY_DATABASE_URI).
-    TORNEO40_CORS_ORIGIN   (opcional) Origen permitido si el formulario está en
-                           otro dominio, p. ej. https://adcompanyglobal.com
-    TORNEO40_DOMINIO_EMAIL (opcional) Exige correo institucional, p. ej. dga.ec
-
-Rutas públicas (prefijo /api/torneo40):
-    GET  /areas              Áreas de práctica para el <select>
-    POST /inscripcion        Inscribir jugador (JSON o form-data)
-    GET  /estado             Estado, inscritos y pozo
-    GET  /inscritos          Listado público de inscritos con pareja sorteada
-    GET  /equipos            Listado de parejas sorteadas
-    GET  /mi-cruce           Consulta personal por ?email=... o ?jugador_id=...
-    GET  /llaves             Cruces y contrincantes
-    GET  /resultados         Campeón y subcampeón (cuando termine la final)
-
-Rutas de administración (sesión admin/superadmin o header X-Admin-Token):
-    POST /admin/torneo                       Crear torneo
-    GET  /admin/resumen                      Torneo, pozo, jugadores, equipos y partidos
-    GET  /admin/jugadores                    Lista de inscritos (con correos)
-    POST /admin/jugadores/<id>/pago          Confirmar pago  {"confirmado": true}
-    POST /admin/sorteo                       Sortear parejas
-    POST /admin/llaves                       Generar llaves y contrincantes
-    POST /admin/partidos/<id>/partida        Registrar partida {"puntos_a":40,"puntos_b":31}
-    POST /admin/reiniciar                    Reabrir inscripciones (si no hay partidas)
 """
 
-import hmac
 import os
 from datetime import date, datetime
 from decimal import Decimal
-from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, request
-
-try:
-    from flask_login import current_user
-except ImportError:
-    current_user = None
 
 from torneo40 import AREAS_PRACTICA, Torneo40, TorneoError
 
@@ -109,26 +73,6 @@ def _torneo_id() -> int:
     return t["id"]
 
 
-def admin_required(fn):
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        if current_user is not None and getattr(current_user, "is_authenticated", False):
-            if getattr(current_user, "role", None) in ("admin", "superadmin"):
-                return fn(*args, **kwargs)
-
-        esperado = os.environ.get("TORNEO40_ADMIN_TOKEN")
-        if not esperado:
-            return _fail(
-                "Administración desactivada: define TORNEO40_ADMIN_TOKEN en Railway o inicia sesión como admin.",
-                503,
-            )
-        recibido = request.headers.get("X-Admin-Token", "")
-        if not hmac.compare_digest(recibido, esperado):
-            return _fail("Token de administrador incorrecto o faltante.", 401)
-        return fn(*args, **kwargs)
-    return wrapper
-
-
 @torneo_bp.errorhandler(TorneoError)
 def _error_negocio(e):
     return _fail(str(e), 400)
@@ -145,7 +89,7 @@ def _cors(resp):
     origen = os.environ.get("TORNEO40_CORS_ORIGIN")
     if origen:
         resp.headers["Access-Control-Allow-Origin"] = origen
-        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Admin-Token"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp
 
@@ -244,11 +188,10 @@ def resultados():
 
 
 # --------------------------------------------------------------------------
-# Rutas de administración
+# Rutas de administración (acceso directo sin token)
 # --------------------------------------------------------------------------
 
 @torneo_bp.post("/admin/torneo")
-@admin_required
 def admin_crear_torneo():
     d = _json_body()
     if not d.get("nombre"):
@@ -264,7 +207,6 @@ def admin_crear_torneo():
 
 
 @torneo_bp.get("/admin/resumen")
-@admin_required
 def admin_resumen():
     tid = _torneo_id()
     return _ok({
@@ -277,13 +219,11 @@ def admin_resumen():
 
 
 @torneo_bp.get("/admin/jugadores")
-@admin_required
 def admin_jugadores():
     return _ok(_t40().listar_jugadores(_torneo_id()))
 
 
 @torneo_bp.post("/admin/jugadores/<int:jugador_id>/pago")
-@admin_required
 def admin_pago(jugador_id):
     d = _json_body()
     _t40().confirmar_pago(jugador_id, _to_bool(d.get("confirmado", True), default=True))
@@ -291,7 +231,6 @@ def admin_pago(jugador_id):
 
 
 @torneo_bp.post("/admin/sorteo")
-@admin_required
 def admin_sorteo():
     d = _json_body()
     equipos_sorteados = _t40().sortear_parejas(
@@ -303,13 +242,11 @@ def admin_sorteo():
 
 
 @torneo_bp.post("/admin/llaves")
-@admin_required
 def admin_llaves():
     return _ok(_t40().generar_llaves(_torneo_id()))
 
 
 @torneo_bp.post("/admin/partidos/<int:partido_id>/partida")
-@admin_required
 def admin_partida(partido_id):
     d = _json_body()
     try:
@@ -320,7 +257,6 @@ def admin_partida(partido_id):
 
 
 @torneo_bp.post("/admin/reiniciar")
-@admin_required
 def admin_reiniciar():
     _t40().reiniciar_sorteo(_torneo_id())
     return _ok({"mensaje": "Sorteo reiniciado; inscripciones reabiertas."})
@@ -335,7 +271,6 @@ def init_torneo40(app, dsn: str = None, crear_tablas: bool = True) -> None:
     dsn = (dsn
            or os.environ.get("TORNEO40_DATABASE_URL")
            or app.config["SQLALCHEMY_DATABASE_URI"])
-    # psycopg2 no entiende "postgresql+psycopg2://" ni "postgres://"
     dsn = dsn.replace("postgresql+psycopg2://", "postgresql://") \
              .replace("postgres://", "postgresql://")
 
@@ -347,7 +282,7 @@ def init_torneo40(app, dsn: str = None, crear_tablas: bool = True) -> None:
             t40.init_db()
             t40.asegurar_torneo_activo()
             print("✅ Torneo40: tablas y torneo inicial verificados")
-        except Exception as e:  # no tumbar la app si falla
+        except Exception as e:
             print(f"⚠️ Torneo40: no se pudieron crear las tablas: {e}")
 
     app.register_blueprint(torneo_bp)
