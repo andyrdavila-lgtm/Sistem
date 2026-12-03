@@ -43,11 +43,9 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <input id="admin-token" type="password" placeholder="TORNEO40_ADMIN_TOKEN"
-          class="rounded-full bg-white/10 border border-white/20 text-white placeholder-azul-niebla/70 px-4 py-1.5 text-sm focus:border-azul-neon-suave focus:ring-0">
-        <button id="btn-conectar" type="button"
+        <button id="btn-refrescar" type="button"
           class="px-4 py-1.5 rounded-full bg-azul-neon-suave text-azul-medianoche font-display font-semibold text-sm">
-          Conectar
+          Actualizar datos
         </button>
         <a href="/40/DGA" class="px-4 py-1.5 rounded-full border border-azul-niebla/40 text-sm hover:bg-white/10">
           Ver página pública
@@ -64,8 +62,8 @@
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <p class="text-xs uppercase tracking-widest font-semibold text-azul-enlace">Control del torneo</p>
-          <h2 id="titulo-torneo" class="font-display text-2xl font-semibold mt-1">Conecta tu token para administrar</h2>
-          <p id="subtitulo-estado" class="text-sm text-slate-600 mt-1">Estado: —</p>
+          <h2 id="titulo-torneo" class="font-display text-2xl font-semibold mt-1">Torneo Interno de 40 DGA</h2>
+          <p id="subtitulo-estado" class="text-sm text-slate-600 mt-1">Estado: cargando...</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <label class="inline-flex items-center gap-2 text-sm text-slate-700">
@@ -102,7 +100,7 @@
           <h3 class="font-display text-lg font-semibold">Parejas asignadas</h3>
         </div>
         <div id="adm-equipos" class="p-4 flex flex-col gap-2 text-sm">
-          <p class="text-slate-500">Sin parejas sorteadas todavía.</p>
+          <p class="text-slate-500">Cargando parejas...</p>
         </div>
       </section>
 
@@ -111,14 +109,14 @@
           <h3 class="font-display text-lg font-semibold">Contrincantes / Partidos (mejor de 2 de 3 a 40 pts)</h3>
         </div>
         <div id="adm-partidos" class="p-4 flex flex-col gap-3 text-sm">
-          <p class="text-slate-500">Sin cruces generados todavía.</p>
+          <p class="text-slate-500">Cargando cruces...</p>
         </div>
       </section>
     </div>
 
-    <!-- Listado completo de jugadores (con email y confirmación de pago) -->
+    <!-- Listado completo de jugadores -->
     <section class="bg-white rounded-2xl border border-border-subtle overflow-hidden">
-      <div class="p-4 border-b border-border-subtle flex items-center justify-between">
+      <div class="p-4 border-b border-border-subtle">
         <h3 class="font-display text-lg font-semibold">Jugadores inscritos en PostgreSQL</h3>
       </div>
       <div class="overflow-x-auto">
@@ -135,7 +133,7 @@
             </tr>
           </thead>
           <tbody id="adm-jugadores" class="divide-y divide-border-subtle">
-            <tr><td colspan="7" class="p-4 text-center text-slate-500">Conecta el token para cargar los registros.</td></tr>
+            <tr><td colspan="7" class="p-4 text-center text-slate-500">Cargando registros desde PostgreSQL...</td></tr>
           </tbody>
         </table>
       </div>
@@ -143,9 +141,6 @@
   </main>
 
   <script>
-    const tokenInput = document.getElementById('admin-token');
-    tokenInput.value = sessionStorage.getItem('torneo40_admin_token') || '';
-
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -161,19 +156,19 @@
     }
 
     async function apiAdmin(path, method = 'GET', body = null) {
-      const token = tokenInput.value.trim();
-      if (!token) throw new Error('Ingresa el TORNEO40_ADMIN_TOKEN primero.');
-      sessionStorage.setItem('torneo40_admin_token', token);
       const res = await fetch('/api/torneo40' + path, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Admin-Token': token
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : null
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || 'Error en la operación');
+      const raw = await res.text();
+      let json;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        throw new Error(`El servidor respondió HTTP ${res.status}. Verifica que torneo40routes.py esté actualizado en Railway.`);
+      }
+      if (!res.ok || !json.ok) throw new Error(json.error || `Error HTTP ${res.status}`);
       return json.data;
     }
 
@@ -191,18 +186,14 @@
         document.getElementById('btn-sortear').disabled = t.estado !== 'inscripcion';
         document.getElementById('btn-llaves').disabled = t.estado !== 'parejas_asignadas';
 
-        // Equipos
-        const eqEl = document.getElementById('adm-equipos');
-        eqEl.innerHTML = d.equipos.length
+        document.getElementById('adm-equipos').innerHTML = d.equipos.length
           ? d.equipos.map(e => `
               <div class="p-3 rounded-lg bg-surface-soft border border-border-subtle">
                 <strong>Equipo #${esc(e.numero)}</strong>: ${esc(e.integrantes)}
               </div>`).join('')
           : '<p class="text-slate-500">Sin parejas sorteadas todavía.</p>';
 
-        // Partidos
-        const partEl = document.getElementById('adm-partidos');
-        partEl.innerHTML = d.partidos.length
+        document.getElementById('adm-partidos').innerHTML = d.partidos.length
           ? d.partidos.map(p => `
               <div class="p-3 rounded-lg border border-border-subtle bg-surface-soft/50 flex flex-col gap-2">
                 <div class="flex justify-between text-xs text-slate-600">
@@ -224,9 +215,7 @@
               </div>`).join('')
           : '<p class="text-slate-500">Sin cruces generados todavía.</p>';
 
-        // Jugadores
-        const tbody = document.getElementById('adm-jugadores');
-        tbody.innerHTML = d.jugadores.length
+        document.getElementById('adm-jugadores').innerHTML = d.jugadores.length
           ? d.jugadores.map(j => `
               <tr>
                 <td class="p-3">${esc(j.id)}</td>
@@ -242,7 +231,7 @@
                   </button>
                 </td>
               </tr>`).join('')
-          : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No hay jugadores inscritos todavía.</td></tr>';
+          : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No hay jugadores inscritos todavía en PostgreSQL.</td></tr>';
       } catch (err) {
         mostrarAlerta(err.message, 'error');
       }
@@ -273,7 +262,7 @@
       }
     }
 
-    document.getElementById('btn-conectar').addEventListener('click', cargarResumen);
+    document.getElementById('btn-refrescar').addEventListener('click', cargarResumen);
 
     document.getElementById('btn-sortear').addEventListener('click', async () => {
       try {
@@ -307,7 +296,7 @@
       }
     });
 
-    if (tokenInput.value) cargarResumen();
+    cargarResumen();
   </script>
 </body>
 </html>
