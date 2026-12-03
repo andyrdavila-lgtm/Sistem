@@ -1985,7 +1985,23 @@ def usfq_page():
         import traceback
         traceback.print_exc()
         return f"Error cargando usfq.html: {str(e)}", 500
-        
+
+@app.route('/40/DGA')
+def cuarenta_page():
+    """
+    Ruta pública que renderiza cuarenta.html.
+    No requiere autenticación y es independiente de index.
+    URL final: /Samira/Cevallos
+    """
+    try:
+        print("🌐 Renderizando cuarenta.html en /Samira/Cevallos")
+        return render_template('cuarenta.html')
+    except Exception as e:
+        print(f"❌ Error renderizando usfq.html: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return f"Error cargando usfq.html: {str(e)}", 500
+
 @app.route('/api/debug/full-table-diagnosis')
 def full_table_diagnosis():
     """Diagnóstico completo de la base de datos - VERSIÓN CORREGIDA"""
