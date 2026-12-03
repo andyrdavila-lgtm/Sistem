@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Sorteo y Llaves · Torneo de 40 DGA</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'azul-medianoche': '#002237',
+            'azul-neon-suave': '#50FAFA',
+            'azul-niebla': '#C0D6EA',
+            'azul-enlace': '#0044AF',
+            'surface-soft': '#F0F5FA',
+            'surface-tint': '#E1EAF3',
+            'border-subtle': '#DCE1E8',
+            'success': '#0F766E',
+            'error': '#BA1A1A'
+          },
+          fontFamily: {
+            'display': ['"Familjen Grotesk"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface-soft text-azul-medianoche font-body min-h-screen flex flex-col">
+
+  <header class="bg-azul-medianoche text-white border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 md:px-8 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="w-9 h-9 rounded bg-azul-neon-suave text-azul-medianoche font-display font-bold text-xl flex items-center justify-center">D</span>
+        <div>
+          <h1 class="font-display text-xl font-semibold">Administración · Torneo de 40 DGA</h1>
+          <p class="text-xs text-azul-niebla">Activación de sorteo de parejas, contrincantes y control de pagos</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="admin-token" type="password" placeholder="TORNEO40_ADMIN_TOKEN"
+          class="rounded-full bg-white/10 border border-white/20 text-white placeholder-azul-niebla/70 px-4 py-1.5 text-sm focus:border-azul-neon-suave focus:ring-0">
+        <button id="btn-conectar" type="button"
+          class="px-4 py-1.5 rounded-full bg-azul-neon-suave text-azul-medianoche font-display font-semibold text-sm">
+          Conectar
+        </button>
+        <a href="/40/DGA" class="px-4 py-1.5 rounded-full border border-azul-niebla/40 text-sm hover:bg-white/10">
+          Ver página pública
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 md:px-8 py-8 flex-1 flex flex-col gap-6">
+    <div id="alerta-admin" class="hidden rounded-xl p-4 text-sm font-medium"></div>
+
+    <!-- Controles de activación -->
+    <section class="bg-white rounded-2xl border border-border-subtle p-6 flex flex-col gap-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <p class="text-xs uppercase tracking-widest font-semibold text-azul-enlace">Control del torneo</p>
+          <h2 id="titulo-torneo" class="font-display text-2xl font-semibold mt-1">Conecta tu token para administrar</h2>
+          <p id="subtitulo-estado" class="text-sm text-slate-600 mt-1">Estado: —</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input id="chk-evitar-area" type="checkbox" checked class="rounded border-slate-300 text-azul-enlace">
+            Evitar parejas de la misma área
+          </label>
+          <button id="btn-sortear" type="button"
+            class="px-5 py-2.5 rounded-full bg-azul-neon-suave text-azul-medianoche font-display font-semibold text-sm hover:opacity-90 disabled:opacity-40">
+            1. Activar Sorteo de Parejas
+          </button>
+          <button id="btn-llaves" type="button"
+            class="px-5 py-2.5 rounded-full bg-azul-medianoche text-white font-display font-semibold text-sm hover:opacity-90 disabled:opacity-40">
+            2. Asignar Contrincantes (Llaves)
+          </button>
+          <button id="btn-reiniciar" type="button"
+            class="px-4 py-2.5 rounded-full border border-error text-error font-display font-semibold text-sm hover:bg-error/5">
+            Reiniciar sorteo
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-border-subtle text-sm">
+        <div><span class="text-slate-500">Inscritos:</span> <strong id="adm-inscritos">0</strong></div>
+        <div><span class="text-slate-500">Pagos confirmados:</span> <strong id="adm-confirmados">0</strong></div>
+        <div><span class="text-slate-500">Pozo total:</span> <strong id="adm-pozo">$0.00</strong></div>
+        <div><span class="text-slate-500">Semilla sorteo:</span> <strong id="adm-semilla">—</strong></div>
+      </div>
+    </section>
+
+    <!-- Parejas sorteadas y Cruces -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-border-subtle overflow-hidden">
+        <div class="p-4 border-b border-border-subtle">
+          <h3 class="font-display text-lg font-semibold">Parejas asignadas</h3>
+        </div>
+        <div id="adm-equipos" class="p-4 flex flex-col gap-2 text-sm">
+          <p class="text-slate-500">Sin parejas sorteadas todavía.</p>
+        </div>
+      </section>
+
+      <section class="lg:col-span-7 bg-white rounded-2xl border border-border-subtle overflow-hidden">
+        <div class="p-4 border-b border-border-subtle">
+          <h3 class="font-display text-lg font-semibold">Contrincantes / Partidos (mejor de 2 de 3 a 40 pts)</h3>
+        </div>
+        <div id="adm-partidos" class="p-4 flex flex-col gap-3 text-sm">
+          <p class="text-slate-500">Sin cruces generados todavía.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Listado completo de jugadores (con email y confirmación de pago) -->
+    <section class="bg-white rounded-2xl border border-border-subtle overflow-hidden">
+      <div class="p-4 border-b border-border-subtle flex items-center justify-between">
+        <h3 class="font-display text-lg font-semibold">Jugadores inscritos en PostgreSQL</h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-surface-soft border-b border-border-subtle text-slate-600">
+              <th class="p-3">ID</th>
+              <th class="p-3">Nombre</th>
+              <th class="p-3">Área</th>
+              <th class="p-3">Correo</th>
+              <th class="p-3">Forma pago</th>
+              <th class="p-3">Equipo</th>
+              <th class="p-3">Pago</th>
+            </tr>
+          </thead>
+          <tbody id="adm-jugadores" class="divide-y divide-border-subtle">
+            <tr><td colspan="7" class="p-4 text-center text-slate-500">Conecta el token para cargar los registros.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tokenInput = document.getElementById('admin-token');
+    tokenInput.value = sessionStorage.getItem('torneo40_admin_token') || '';
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function mostrarAlerta(msg, tipo = 'ok') {
+      const el = document.getElementById('alerta-admin');
+      el.className = 'rounded-xl p-4 text-sm font-medium ' +
+        (tipo === 'ok' ? 'bg-success/10 text-success border border-success/30' : 'bg-error/10 text-error border border-error/30');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    async function apiAdmin(path, method = 'GET', body = null) {
+      const token = tokenInput.value.trim();
+      if (!token) throw new Error('Ingresa el TORNEO40_ADMIN_TOKEN primero.');
+      sessionStorage.setItem('torneo40_admin_token', token);
+      const res = await fetch('/api/torneo40' + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': token
+        },
+        body: body ? JSON.stringify(body) : null
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Error en la operación');
+      return json.data;
+    }
+
+    async function cargarResumen() {
+      try {
+        const d = await apiAdmin('/admin/resumen');
+        const t = d.torneo;
+        document.getElementById('titulo-torneo').textContent = t.nombre;
+        document.getElementById('subtitulo-estado').textContent = `Estado actual: ${t.estado}`;
+        document.getElementById('adm-inscritos').textContent = d.pozo.inscritos;
+        document.getElementById('adm-confirmados').textContent = d.pozo.pagos_confirmados;
+        document.getElementById('adm-pozo').textContent = `$${Number(d.pozo.total_pozo).toFixed(2)}`;
+        document.getElementById('adm-semilla').textContent = t.sorteo_semilla || '—';
+
+        document.getElementById('btn-sortear').disabled = t.estado !== 'inscripcion';
+        document.getElementById('btn-llaves').disabled = t.estado !== 'parejas_asignadas';
+
+        // Equipos
+        const eqEl = document.getElementById('adm-equipos');
+        eqEl.innerHTML = d.equipos.length
+          ? d.equipos.map(e => `
+              <div class="p-3 rounded-lg bg-surface-soft border border-border-subtle">
+                <strong>Equipo #${esc(e.numero)}</strong>: ${esc(e.integrantes)}
+              </div>`).join('')
+          : '<p class="text-slate-500">Sin parejas sorteadas todavía.</p>';
+
+        // Partidos
+        const partEl = document.getElementById('adm-partidos');
+        partEl.innerHTML = d.partidos.length
+          ? d.partidos.map(p => `
+              <div class="p-3 rounded-lg border border-border-subtle bg-surface-soft/50 flex flex-col gap-2">
+                <div class="flex justify-between text-xs text-slate-600">
+                  <span>Ronda ${esc(p.ronda)} · Cruce #${esc(p.posicion)}</span>
+                  <span class="font-semibold uppercase text-azul-enlace">${esc(p.estado)}</span>
+                </div>
+                <div class="font-medium">
+                  ${p.equipo_a ? `Eq.#${esc(p.equipo_a_numero)} (${esc(p.equipo_a)})` : 'Por definir'}
+                  <span class="mx-2 text-slate-400">vs</span>
+                  ${p.es_bye ? 'BYE' : (p.equipo_b ? `Eq.#${esc(p.equipo_b_numero)} (${esc(p.equipo_b)})` : 'Por definir')}
+                </div>
+                <div class="text-xs text-slate-600">Marcador series: ${esc(p.victorias_a)} - ${esc(p.victorias_b)}</div>
+                ${p.estado === 'listo' ? `
+                  <form class="flex flex-wrap items-center gap-2 pt-1" onsubmit="registrarPartida(event, ${p.id})">
+                    <input type="number" name="pa" min="0" placeholder="Pts Eq.A" required class="w-24 rounded border-slate-300 text-xs py-1">
+                    <input type="number" name="pb" min="0" placeholder="Pts Eq.B" required class="w-24 rounded border-slate-300 text-xs py-1">
+                    <button type="submit" class="px-3 py-1 rounded-full bg-azul-medianoche text-white text-xs font-semibold">Guardar partida</button>
+                  </form>` : ''}
+              </div>`).join('')
+          : '<p class="text-slate-500">Sin cruces generados todavía.</p>';
+
+        // Jugadores
+        const tbody = document.getElementById('adm-jugadores');
+        tbody.innerHTML = d.jugadores.length
+          ? d.jugadores.map(j => `
+              <tr>
+                <td class="p-3">${esc(j.id)}</td>
+                <td class="p-3 font-medium">${esc(j.nombre_completo)}</td>
+                <td class="p-3">${esc(j.area_practica)}</td>
+                <td class="p-3">${esc(j.email)}</td>
+                <td class="p-3">${esc(j.forma_pago)}</td>
+                <td class="p-3">${j.equipo_numero ? `Eq. #${esc(j.equipo_numero)}` : '—'}</td>
+                <td class="p-3">
+                  <button type="button" onclick="togglePago(${j.id}, ${!j.pago_confirmado})"
+                    class="px-3 py-1 rounded-full text-xs font-semibold ${j.pago_confirmado ? 'bg-success/10 text-success' : 'bg-surface-tint text-azul-medianoche'}">
+                    ${j.pago_confirmado ? 'Confirmado' : 'Confirmar pago'}
+                  </button>
+                </td>
+              </tr>`).join('')
+          : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No hay jugadores inscritos todavía.</td></tr>';
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    }
+
+    async function togglePago(id, confirmado) {
+      try {
+        await apiAdmin(`/admin/jugadores/${id}/pago`, 'POST', { confirmado });
+        mostrarAlerta('Estado de pago actualizado.');
+        await cargarResumen();
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    }
+
+    async function registrarPartida(e, partidoId) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await apiAdmin(`/admin/partidos/${partidoId}/partida`, 'POST', {
+          puntos_a: Number(fd.get('pa')),
+          puntos_b: Number(fd.get('pb'))
+        });
+        mostrarAlerta('Partida registrada en PostgreSQL.');
+        await cargarResumen();
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    }
+
+    document.getElementById('btn-conectar').addEventListener('click', cargarResumen);
+
+    document.getElementById('btn-sortear').addEventListener('click', async () => {
+      try {
+        const evitar = document.getElementById('chk-evitar-area').checked;
+        await apiAdmin('/admin/sorteo', 'POST', { evitar_misma_area: evitar });
+        mostrarAlerta('Parejas sorteadas correctamente.');
+        await cargarResumen();
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    });
+
+    document.getElementById('btn-llaves').addEventListener('click', async () => {
+      try {
+        await apiAdmin('/admin/llaves', 'POST', {});
+        mostrarAlerta('Contrincantes y llaves generados correctamente.');
+        await cargarResumen();
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    });
+
+    document.getElementById('btn-reiniciar').addEventListener('click', async () => {
+      if (!confirm('¿Reiniciar parejas y llaves? Se reabrirán las inscripciones.')) return;
+      try {
+        await apiAdmin('/admin/reiniciar', 'POST', {});
+        mostrarAlerta('Sorteo reiniciado e inscripciones reabiertas.');
+        await cargarResumen();
+      } catch (err) {
+        mostrarAlerta(err.message, 'error');
+      }
+    });
+
+    if (tokenInput.value) cargarResumen();
+  </script>
+</body>
+</html>
