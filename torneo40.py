@@ -5,28 +5,17 @@ Módulo para el Torneo Interno de 40 DGA (Durini & Guerrero Abogados).
 
 Cubre:
   1. Inscripción individual ($5, descuento por rol de pagos opcional).
-  2. Sorteo aleatorio y auditable de parejas.
-  3. Generación de llaves de eliminación directa y asignación de contrincantes.
-  4. Registro de partidas (mejor de 2 de 3, a 40 puntos) y avance automático.
-  5. Cálculo del pozo (70% primer lugar / 30% segundo lugar).
+  2. Listado público de inscritos, consulta de pareja sorteada y contrincante.
+  3. Sorteo aleatorio y auditable de parejas.
+  4. Generación de llaves de eliminación directa y asignación de contrincantes.
+  5. Registro de partidas (mejor de 2 de 3, a 40 puntos) y avance automático.
+  6. Cálculo del pozo (70% primer lugar / 30% segundo lugar).
 
 Todo se guarda en PostgreSQL.
 
 Requisitos:  pip install psycopg2-binary
 Conexión:    variable de entorno DATABASE_URL, por ejemplo
              postgresql://usuario:clave@localhost:5432/torneo40
-
-Uso rápido:
-    from torneo40 import Torneo40
-    db = Torneo40()                      # lee DATABASE_URL
-    db.init_db()                         # crea las tablas (idempotente)
-    tid = db.crear_torneo("Torneo de 40 DGA 2026", fecha="2026-12-10")
-    db.inscribir_jugador(tid, "Ana Pérez", "Derecho Laboral", "ana@dga.com",
-                         forma_pago="rol_pagos", acepta_reglas=True)
-    db.sortear_parejas(tid)
-    db.generar_llaves(tid)
-    for p in db.listar_partidos(tid): print(p)
-    db.registrar_partida(partido_id, 40, 31)
 """
 
 from __future__ import annotations
@@ -38,7 +27,7 @@ import re
 import secrets
 from contextlib import contextmanager
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Iterable, Optional
+from typing import Optional
 
 import psycopg2
 from psycopg2 import errors as pg_errors
@@ -225,9 +214,14 @@ def _money(x: Decimal) -> Decimal:
 
 class Torneo40:
     def __init__(self, dsn: Optional[str] = None):
-        self.dsn = dsn or os.environ.get("DATABASE_URL")
-        if not self.dsn:
+        raw_dsn = dsn or os.environ.get("DATABASE_URL")
+        if not raw_dsn:
             raise RuntimeError("Define DATABASE_URL o pasa el dsn al constructor.")
+        self.dsn = (
+            raw_dsn
+            .replace("postgresql+psycopg2://", "postgresql://")
+            .replace("postgres://", "postgresql://")
+        )
 
     # ---- conexión / transacciones -----------------------------------------
 
@@ -286,6 +280,24 @@ class Torneo40:
             cur.execute("SELECT * FROM torneos ORDER BY id DESC LIMIT 1")
             return cur.fetchone()
 
+    def asegurar_torneo_activo(
+        self,
+        nombre_default: str = "Torneo Interno de 40 DGA",
+    ) -> dict:
+        """Devuelve el torneo activo o crea uno inicial automáticamente si no existe."""
+        with self._tx() as cur:
+            cur.execute("SELECT * FROM torneos ORDER BY id DESC LIMIT 1")
+            t = cur.fetchone()
+            if not t:
+                cur.execute(
+                    """INSERT INTO torneos (nombre, valor_inscripcion, pct_primero,
+                                            pct_segundo, puntos_partida, partidas_para_ganar)
+                       VALUES (%s, 5.00, 70, 30, 40, 2) RETURNING *""",
+                    (nombre_default,),
+                )
+                t = cur.fetchone()
+            return t
+
     # ---- inscripciones ----------------------------------------------------
 
     def inscribir_jugador(
@@ -305,10 +317,19 @@ class Torneo40:
         """
         nombre_completo = (nombre_completo or "").strip()
         email = (email or "").strip().lower()
+        forma_pago = (forma_pago or "efectivo").strip().lower()
+
         if len(nombre_completo) < 3:
             raise TorneoError("El nombre completo es obligatorio.")
-        if area_practica not in AREAS_PRACTICA:
+
+        area_limpia = (area_practica or "").strip()
+        mapa_areas = {a.lower(): a for a in AREAS_PRACTICA}
+        mapa_areas["propiedad intelectual"] = "Área de Propiedad Intelectual"
+        area_normalizada = mapa_areas.get(area_limpia.lower())
+        if not area_normalizada:
             raise TorneoError("Área de práctica no válida.")
+        area_practica = area_normalizada
+
         if not _EMAIL_RE.match(email):
             raise TorneoError("Correo electrónico no válido.")
         if dominio_email and not email.endswith("@" + dominio_email.lower().lstrip("@")):
@@ -361,6 +382,67 @@ class Torneo40:
                 """SELECT j.*, e.numero AS equipo_numero
                    FROM jugadores j LEFT JOIN equipos e ON e.id = j.equipo_id
                    WHERE j.torneo_id=%s ORDER BY j.creado_en""",
+                (torneo_id,),
+            )
+            return cur.fetchall()
+
+    def listar_jugadores_publico(self, torneo_id: int) -> list[dict]:
+        """Listado público de inscritos con su equipo y pareja (sin exponer correos)."""
+        with self._tx() as cur:
+            cur.execute(
+                """SELECT j.id, j.nombre_completo, j.area_practica, j.forma_pago,
+                          j.pago_confirmado, j.equipo_id, e.numero AS equipo_numero,
+                          j.creado_en
+                   FROM jugadores j
+                   LEFT JOIN equipos e ON e.id = j.equipo_id
+                   WHERE j.torneo_id = %s
+                   ORDER BY j.creado_en ASC, j.id ASC""",
+                (torneo_id,),
+            )
+            filas = cur.fetchall()
+
+        por_equipo: dict[int, list[dict]] = {}
+        for f in filas:
+            if f["equipo_id"]:
+                por_equipo.setdefault(f["equipo_id"], []).append(f)
+
+        resultado = []
+        for f in filas:
+            item = dict(f)
+            eq_id = f["equipo_id"]
+            if eq_id and eq_id in por_equipo:
+                item["pareja"] = [
+                    m["nombre_completo"]
+                    for m in por_equipo[eq_id]
+                    if m["id"] != f["id"]
+                ]
+            else:
+                item["pareja"] = []
+            resultado.append(item)
+        return resultado
+
+    def listar_equipos(self, torneo_id: int) -> list[dict]:
+        """Lista de parejas sorteadas con sus integrantes."""
+        with self._tx() as cur:
+            cur.execute(
+                """SELECT e.id, e.numero, ve.integrantes,
+                          COALESCE(
+                              json_agg(
+                                  json_build_object(
+                                      'id', j.id,
+                                      'nombre_completo', j.nombre_completo,
+                                      'area_practica', j.area_practica,
+                                      'pago_confirmado', j.pago_confirmado
+                                  ) ORDER BY j.nombre_completo
+                              ) FILTER (WHERE j.id IS NOT NULL),
+                              '[]'::json
+                          ) AS jugadores
+                   FROM equipos e
+                   LEFT JOIN jugadores j ON j.equipo_id = e.id
+                   LEFT JOIN v_equipos ve ON ve.id = e.id
+                   WHERE e.torneo_id = %s
+                   GROUP BY e.id, e.numero, ve.integrantes
+                   ORDER BY e.numero ASC""",
                 (torneo_id,),
             )
             return cur.fetchall()
@@ -551,6 +633,75 @@ class Torneo40:
                 {"e": j["equipo_id"]},
             )
             return cur.fetchone()
+
+    def mi_asignacion(
+        self,
+        torneo_id: int,
+        email: Optional[str] = None,
+        jugador_id: Optional[int] = None,
+    ) -> dict:
+        """Devuelve la inscripción de un jugador, su pareja sorteada y sus cruces."""
+        with self._tx() as cur:
+            if jugador_id is not None:
+                cur.execute(
+                    """SELECT j.id, j.nombre_completo, j.area_practica, j.forma_pago,
+                              j.pago_confirmado, j.equipo_id, e.numero AS equipo_numero
+                       FROM jugadores j
+                       LEFT JOIN equipos e ON e.id = j.equipo_id
+                       WHERE j.torneo_id = %s AND j.id = %s""",
+                    (torneo_id, jugador_id),
+                )
+            elif email:
+                cur.execute(
+                    """SELECT j.id, j.nombre_completo, j.area_practica, j.forma_pago,
+                              j.pago_confirmado, j.equipo_id, e.numero AS equipo_numero
+                       FROM jugadores j
+                       LEFT JOIN equipos e ON e.id = j.equipo_id
+                       WHERE j.torneo_id = %s AND lower(j.email) = lower(%s)""",
+                    (torneo_id, email.strip()),
+                )
+            else:
+                raise TorneoError("Ingresa tu correo o selecciona tu inscripción.")
+
+            jugador = cur.fetchone()
+            if not jugador:
+                raise TorneoError("No encontramos una inscripción con ese correo en este torneo.")
+
+            pareja = []
+            historial_cruces = []
+            if jugador["equipo_id"]:
+                cur.execute(
+                    """SELECT id, nombre_completo, area_practica
+                       FROM jugadores
+                       WHERE equipo_id = %s AND id <> %s
+                       ORDER BY nombre_completo""",
+                    (jugador["equipo_id"], jugador["id"]),
+                )
+                pareja = cur.fetchall()
+
+                cur.execute(
+                    """SELECT p.id AS partido_id, p.ronda, p.posicion, p.estado, p.es_bye,
+                              p.equipo_a_id, ea.numero AS equipo_a_numero, ea.integrantes AS equipo_a,
+                              p.equipo_b_id, eb.numero AS equipo_b_numero, eb.integrantes AS equipo_b,
+                              p.ganador_id,
+                              (SELECT count(*) FROM partidas x WHERE x.partido_id = p.id AND x.ganador_id = p.equipo_a_id) AS victorias_a,
+                              (SELECT count(*) FROM partidas x WHERE x.partido_id = p.id AND x.ganador_id = p.equipo_b_id) AS victorias_b
+                       FROM partidos p
+                       LEFT JOIN v_equipos ea ON ea.id = p.equipo_a_id
+                       LEFT JOIN v_equipos eb ON eb.id = p.equipo_b_id
+                       WHERE p.torneo_id = %s AND (p.equipo_a_id = %s OR p.equipo_b_id = %s)
+                       ORDER BY p.ronda ASC, p.posicion ASC""",
+                    (torneo_id, jugador["equipo_id"], jugador["equipo_id"]),
+                )
+                historial_cruces = cur.fetchall()
+
+        proximo = self.contrincante_de(jugador["id"])
+        return {
+            "jugador": jugador,
+            "pareja": pareja,
+            "proximo_cruce": proximo,
+            "cruces": historial_cruces,
+        }
 
     # ---- resultados -------------------------------------------------------
 
