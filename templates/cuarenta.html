@@ -169,7 +169,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="max-w-7xl mx-auto px-sm md:px-lg grid grid-cols-1 lg:grid-cols-12 gap-lg items-center">
         <div class="lg:col-span-7 flex flex-col gap-md">
           <p class="font-label text-label-sm uppercase text-azul-niebla" data-design-text-token="label-sm">
-            Piso 6 · Área Laboral · 15h00 a 18h00
+            Piso 6 · Área Central · 15h00 a 18h00
           </p>
           <h1 class="font-display text-display-lg-mobile md:text-display-lg text-dark-on-surface text-balance" data-design-text-token="display-lg">
             Torneo Interno de 40 DGA
@@ -244,7 +244,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface border border-border-subtle rounded-lg p-md flex flex-col gap-sm transition-transform duration-card-hover ease-card-hover hover:-translate-y-1 hover:border-azul-voltio">
             <header class="flex flex-col gap-xs">
               <span class="inline-flex items-center self-start px-sm py-xs rounded-full bg-surface-tint text-azul-enlace font-label text-label-sm uppercase" data-design-text-token="label-sm">Lugar y horario</span>
-              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Piso 6 · Área Laboral</h3>
+              <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Piso 6 · Área Central</h3>
             </header>
             <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
               De 3:00 p.m. a 6:00 p.m. Inscripción $5 por persona (descuento por rol de pagos opcional).
@@ -307,13 +307,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
           <!-- COMPONENT: tabs-horizontal -->
           <div role="tablist" aria-label="Bases y cronograma del torneo" class="inline-flex flex-wrap gap-xs p-xs rounded-full bg-surface-soft border border-light-outline-variant self-start">
-            <button type="button" role="tab" id="tab-reglas" aria-selected="true" aria-controls="panel-reglas" tabindex="0" data-tab-target="panel-reglas" class="dga-tab px-md py-xs rounded-full bg-azul-medianoche text-light-on-primary font-label text-label-lg transition-colors duration-state-change">
+            <button type="button" role="tab" id="tab-reglas" aria-selected="true" aria-controls="panel-reglas" tabindex="0" data-tab-target="panel-reglas" class="dga-tab px-md py-xs rounded-full bg-azul-medianoche text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Reglamento</span>
             </button>
-            <button type="button" role="tab" id="tab-formato" aria-selected="false" aria-controls="panel-formato" tabindex="-1" data-tab-target="panel-formato" class="dga-tab px-md py-xs rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <button type="button" role="tab" id="tab-formato" aria-selected="false" aria-controls="panel-formato" tabindex="-1" data-tab-target="panel-formato" class="dga-tab px-md py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-lg transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Llaves</span>
             </button>
-            <button type="button" role="tab" id="tab-cronograma" aria-selected="false" aria-controls="panel-cronograma" tabindex="-1" data-tab-target="panel-cronograma" class="dga-tab px-md py-xs rounded-full bg-transparent text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <button type="button" role="tab" id="tab-cronograma" aria-selected="false" aria-controls="panel-cronograma" tabindex="-1" data-tab-target="panel-cronograma" class="dga-tab px-md py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-lg transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Cronograma</span>
             </button>
           </div>
@@ -322,29 +322,32 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Panel 1: Reglamento -->
         <div role="tabpanel" id="panel-reglas" aria-labelledby="tab-reglas" tabindex="0" class="grid grid-cols-1 md:grid-cols-3 gap-md">
           <div class="p-md rounded-lg bg-surface-soft border border-light-outline-variant flex flex-col gap-xs">
-            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">1. Baraja, sorteo y reparto</h3>
+            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">1. Baraja, reparto y faltas</h3>
             <ul class="font-body text-body-sm text-light-on-surface-variant flex flex-col gap-xs list-disc pl-sm">
-              <li>De la baraja de 52 cartas se separan 8, 9 y 10 como «perros» y se juega con 40.</li>
-              <li>Cada jugador saca una carta; la más alta baraja, hace partir al de su izquierda y reparte 5 cartas por su derecha.</li>
-              <li>Si se equivoca al repartir, se canta «dos por shunsho» y se anota un perro de 2 puntos al rival.</li>
+              <li>De la baraja de 52 cartas se apartan 8, 9 y 10 como «perros» y se juega con 40.</li>
+              <li>La carta más alta baraja, hace partir al de su izquierda y reparte 5 cartas por su derecha. Si no hace partir al de su izquierda, también es 2 puntos.</li>
+              <li>Si reparte mal, pasa la mano con 10 puntos.</li>
+              <li><strong>Ronda (3 cartas iguales):</strong> vale 2 puntos. Si le cae a la ronda, suma 2 puntos.</li>
+              <li><strong>4 cartas iguales en la misma mano:</strong> vale 40 puntos (gana la partida).</li>
             </ul>
           </div>
 
           <div class="p-md rounded-lg bg-surface-soft border border-light-outline-variant flex flex-col gap-xs">
             <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">2. Caídas, sumas y limpias</h3>
             <ul class="font-body text-body-sm text-light-on-surface-variant flex flex-col gap-xs list-disc pl-sm">
-              <li>Inicia el jugador a la derecha del repartidor. Si el siguiente tiene la misma carta, le «cae» (+2 puntos) o lanza otra.</li>
-              <li>Con el mismo número se levantan cartas consecutivas (ej. 3 sobre 3 se lleva 4 y 5) o sumas (ej. 5 se lleva 2+3 o 4+As).</li>
-              <li>Si deja la mesa sin cartas («limpia»), suma 2 puntos adicionales.</li>
+              <li>Caída vale 2 puntos; limpia vale 2 puntos. Si hay caída y limpia al mismo instante, vale 2 puntos en total (no suma 4).</li>
+              <li><strong>4 caídas seguidas:</strong> la pareja gana automáticamente la partida.</li>
+              <li>Con el mismo número se levantan cartas consecutivas (ej. 3 sobre 3 se lleva 4 y 5).</li>
+              <li>Para sumar cartas y llevárselas, se puede sumar un <strong>máximo de 3 cartas</strong> (ej. 5 se lleva hasta 3 cartas que sumen 5).</li>
             </ul>
           </div>
 
           <div class="p-md rounded-lg bg-surface-soft border border-light-outline-variant flex flex-col gap-xs">
-            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">3. Conteo y «38 que no juega»</h3>
+            <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">3. Conteo, 30 y «38 que no juega»</h3>
             <ul class="font-body text-body-sm text-light-on-surface-variant flex flex-col gap-xs list-disc pl-sm">
-              <li>Al cerrar las rondas, si tienen más de 20 cartas se cuentan desde la 19.ª como 6, 7, 8 sucesivamente (impar sube al siguiente).</li>
-              <li>Al llegar a 38 puntos se anuncia «38 que no juega»: solo se puede llegar a 40 por caída.</li>
-              <li>Gana quien llegue a 40 puntos en 2 de 3 partidas.</li>
+              <li>Si tienen más de 20 cartas, se cuenta desde la 19.ª (6, 7, 8...); si es impar sube al siguiente.</li>
+              <li><strong>Después de 30 puntos</strong> ya no suma cartón: solo suman caídas o limpias hasta el 38.</li>
+              <li><strong>38 que no juega:</strong> luego del 38 (y si ya tienen 38), no suman limpias ni cartón; ganan únicamente con caída hasta llegar a 40.</li>
             </ul>
           </div>
         </div>
@@ -377,7 +380,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="font-label text-label-sm uppercase text-azul-enlace" data-design-text-token="label-sm">15h00 – 15h20 · Piso 6</span>
             <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Acreditación y sorteo</h3>
             <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
-              Encuentro en el Piso 6 (Área Laboral), sorteo aleatorio de parejas y definición de los primeros cruces.
+              Encuentro en el Piso 6 (Área Central), sorteo aleatorio de parejas y definición de los primeros cruces.
             </p>
           </div>
           <div class="p-md rounded-lg bg-surface-soft border border-light-outline-variant flex flex-col gap-xs">
@@ -391,7 +394,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="font-label text-label-sm uppercase text-azul-enlace" data-design-text-token="label-sm">17h15 – 18h00 · Piso 6</span>
             <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Final y entrega del pozo</h3>
             <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
-              Gran final en el Área Laboral y entrega del 70% al primer lugar y 30% al segundo lugar.
+              Gran final en el Área Central y entrega del 70% al primer lugar y 30% al segundo lugar.
             </p>
           </div>
         </div>
@@ -404,9 +407,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Filtra para ver qué cartas quedan en juego (40) y cuáles se apartan como «perros» (8, 9 y 10).</p>
             </div>
             <div role="tablist" aria-label="Filtro de baraja" class="inline-flex flex-wrap gap-xs p-xs rounded-full bg-surface-soft border border-light-outline-variant self-start">
-              <button type="button" role="tab" aria-selected="true" data-deck-filter="all" class="deck-tab px-sm py-xs rounded-full bg-azul-medianoche text-light-on-primary font-label text-label-sm">Todas (52)</button>
-              <button type="button" role="tab" aria-selected="false" data-deck-filter="play" class="deck-tab px-sm py-xs rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm">En juego (40)</button>
-              <button type="button" role="tab" aria-selected="false" data-deck-filter="perros" class="deck-tab px-sm py-xs rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm">Perros (8, 9, 10)</button>
+              <button type="button" role="tab" aria-selected="true" data-deck-filter="all" class="deck-tab px-sm py-xs rounded-full bg-azul-medianoche text-dark-on-surface font-label text-label-sm transition-colors duration-state-change">Todas (52)</button>
+              <button type="button" role="tab" aria-selected="false" data-deck-filter="play" class="deck-tab px-sm py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-sm transition-colors duration-state-change">En juego (40)</button>
+              <button type="button" role="tab" aria-selected="false" data-deck-filter="perros" class="deck-tab px-sm py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-sm transition-colors duration-state-change">Perros (8, 9, 10)</button>
             </div>
           </div>
 
@@ -491,7 +494,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               ¿Cuántos puntos suma tu pareja al contar las cartas?
             </h3>
             <p class="font-body text-body-sm text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">
-              Con más de 20 cartas se cuenta desde la 19.ª (6, 7, 8...); si el total es impar, sube al siguiente número.
+              Con más de 20 cartas se cuenta desde la 19.ª (6, 7, 8...); si el total es impar, sube al siguiente número. Recuerda que después de 30 puntos ya no suma cartón.
             </p>
             <div class="flex flex-col gap-xs pt-xs">
               <div class="flex items-center justify-between gap-sm">
@@ -538,7 +541,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </span>
             </div>
             <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
-              <strong>Piso 6 · Área Laboral.</strong> Actualmente hay <strong id="inscritos-count" class="text-light-on-surface tabular-nums">12</strong> personas inscritas para el sorteo.
+              <strong>Piso 6 · Área Central.</strong> Inscripción individual de $5 con opción de descuento por rol de pagos.
             </p>
           </div>
         </div>
@@ -556,20 +559,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Área de práctica *</span>
                 <select id="jugador-area" name="jugadorArea" required class="w-full min-h-[52px] px-sm rounded-md border border-border-input bg-light-surface text-light-on-surface font-body text-body-sm focus:outline-none focus:border-azul-voltio focus:ring-4 focus:ring-azul-voltio/20">
                   <option value>Selecciona tu área</option>
-                  <option value="Corporativo">Datos Personales</option>
-                  <option value="Litigios">Derecho Tributario y Planificación Fiscal</option>
-                  <option value="Tributario">Derecho Laboral</option>
-                  <option value="Laboral">Derecho Inmobiliario</option>
-                  <option value="Administrativo">Derecho Corporativo</option>
-                  <option value="Administración">Derecho Administrativo</option>
-                  <option value="Administración">Área de Propiedad Intelectual</option>
-                  <option value="Administración">Contratación Pública</option>
-                  <option value="Administración">Derecho de Familia</option>
-                  <option value="Administración">Cobranza y Cartera</option>
-                  <option value="Administración">Derecho Ambiental</option>
-                  <option value="Administración">Derecho Bancario</option>
-                  <option value="Administración">Resolución de Conflictos</option>
-                  <option value="Administración">Derecho Constitucional</option>         
+                  <option value="Corporativo">Derecho Corporativo</option>
+                  <option value="Litigios">Resolución de Conflictos</option>
+                  <option value="Tributario">Derecho Tributario</option>
+                  <option value="Laboral">Derecho Laboral</option>
+                  <option value="Administrativo">Derecho Administrativo</option>
+                  <option value="Administración">Administración y Operaciones</option>
                 </select>
               </label>
 
@@ -588,6 +583,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <input id="descuento-rol" name="descuentoRol" type="checkbox" class="rounded-sm border-border-input text-azul-enlace focus:ring-azul-voltio">
                   <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
                     Autorizo el descuento de $5 por rol de pagos (opcional; si prefieres cancelar en efectivo, deja esta casilla sin marcar).
+                  </span>
+                </label>
+              </div>
+
+              <div class="md:col-span-2 p-sm rounded-md bg-surface-soft border border-light-outline-variant flex flex-col gap-xs">
+                <label class="flex items-center gap-xs cursor-pointer">
+                  <input id="acepta-reglas" name="aceptaReglas" type="checkbox" required class="rounded-sm border-border-input text-azul-enlace focus:ring-azul-voltio">
+                  <span class="font-body text-body-sm text-light-on-surface font-medium" data-design-text-token="body-sm">
+                    Aceptas jugar bajo las reglas aquí establecidas. *
                   </span>
                 </label>
               </div>
@@ -623,7 +627,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <div class="max-w-7xl mx-auto px-sm md:px-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-md">
       <div class="flex flex-col gap-xs">
         <p class="font-label text-label-sm uppercase text-dark-on-surface" data-design-text-token="label-sm">Durini &amp; Guerrero Abogados</p>
-        <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Torneo Interno de 40 · Piso 6, Área Laboral · 15h00 a 18h00</p>
+        <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Torneo Interno de 40 · Piso 6, Área Central · 15h00 a 18h00</p>
       </div>
       <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">
         Organización interna DGA · Consultas a bienestar@dga.ec
@@ -644,13 +648,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             const isSelected = b === btn;
             b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
             b.setAttribute('tabindex', isSelected ? '0' : '-1');
-            if (isSelected) {
-              b.classList.add('bg-azul-medianoche', 'text-light-on-primary');
-              b.classList.remove('bg-transparent', 'text-light-on-surface-variant');
-            } else {
-              b.classList.remove('bg-azul-medianoche', 'text-light-on-primary');
-              b.classList.add('bg-transparent', 'text-light-on-surface-variant');
-            }
+            b.className = isSelected
+              ? 'dga-tab px-md py-xs rounded-full bg-azul-medianoche text-dark-on-surface font-label text-label-lg transition-colors duration-state-change'
+              : 'dga-tab px-md py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-lg transition-colors duration-state-change';
           });
 
           tabPanels.forEach(function (panel) {
@@ -692,7 +692,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             (isPerro
               ? 'bg-dark-surface text-dark-on-surface border-dark-outline-variant'
               : 'bg-light-surface text-light-on-surface border-border-subtle') +
-            (dimmed ? ' opacity-25' : ' opacity-100');
+            (dimmed ? ' opacity-45' : ' opacity-100');
 
           const rankEl = document.createElement('span');
           rankEl.className = 'font-display text-title-md ' + (isPerro ? 'text-azul-neon-suave' : 'text-light-on-surface');
@@ -715,13 +715,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           deckTabs.forEach(function (t) {
             const active = t === tab;
             t.setAttribute('aria-selected', active ? 'true' : 'false');
-            if (active) {
-              t.classList.add('bg-azul-medianoche', 'text-light-on-primary');
-              t.classList.remove('bg-transparent', 'text-light-on-surface-variant');
-            } else {
-              t.classList.remove('bg-azul-medianoche', 'text-light-on-primary');
-              t.classList.add('bg-transparent', 'text-light-on-surface-variant');
-            }
+            t.className = active
+              ? 'deck-tab px-sm py-xs rounded-full bg-azul-medianoche text-dark-on-surface font-label text-label-sm transition-colors duration-state-change'
+              : 'deck-tab px-sm py-xs rounded-full bg-light-surface text-light-on-surface hover:bg-surface-tint font-label text-label-sm transition-colors duration-state-change';
           });
           renderDeck(filter);
         });
@@ -736,40 +732,40 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           table: ['5♠', 'Q♦'],
           hand: '5♥',
           ruleHeading: 'Caída (+2 puntos)',
-          ruleDesc: 'El jugador anterior lanzó un 5♠. Como tienes otro 5 en tu mano, al lanzarlo le «caes», recoges ambas cartas y sumas 2 puntos inmediatamente.',
+          ruleDesc: 'El jugador anterior lanzó un 5♠. Como tienes un 5♥, le «caes», recoges ambas cartas y sumas 2 puntos. (4 caídas seguidas gana la partida).',
           resultText: '¡Caída! Recoges 5♠ + 5♥ y sumas +2 puntos. La Q♦ permanece en la mesa.',
           afterTable: ['Q♦']
         },
         escalera: {
-          title: 'Escenario 2: Cartas consecutivas',
+          title: 'Escenario 2: Caída y limpia simultánea',
           scoreBefore: 'Nosotros: 18 pts · Rivales: 18 pts',
-          scoreAfter: 'Nosotros: 20 pts (+2 caída +2 limpia) · Rivales: 18 pts',
+          scoreAfter: 'Nosotros: 20 pts (+2 total) · Rivales: 18 pts',
           table: ['3♦', '4♣', '5♠'],
           hand: '3♥',
-          ruleHeading: 'Levantando en secuencia',
-          ruleDesc: 'Al lanzar un 3 sobre el 3 de la mesa, puedes levantar también las cartas consecutivas disponibles: 4♣ y 5♠.',
-          resultText: '¡Jugada limpia! Lanzaste 3♥, caíste al 3♦ y levantaste 4♣ y 5♠. Como dejaste la mesa vacía, sumas +2 por caída y +2 por limpia.',
+          ruleHeading: 'Caída y limpia = 2 puntos',
+          ruleDesc: 'Al lanzar 3♥ sobre 3♦ levantas también 4♣ y 5♠ consecutivas, limpiando la mesa. Si hay caída y limpia al mismo instante, vale 2 puntos en total.',
+          resultText: '¡Caída y limpia simultánea! Recoges toda la mesa y sumas 2 puntos en total.',
           afterTable: []
         },
         suma: {
-          title: 'Escenario 3: Suma en la mesa',
+          title: 'Escenario 3: Suma (máximo 3 cartas)',
           scoreBefore: 'Nosotros: 22 pts · Rivales: 20 pts',
           scoreAfter: 'Nosotros: 24 pts (+2 limpia) · Rivales: 20 pts',
-          table: ['2♣', '3♥'],
+          table: ['2♣', '2♥', 'A♠'],
           hand: '5♠',
-          ruleHeading: 'Suma de cartas (+ Limpia)',
-          ruleDesc: 'Puedes sumar cartas de la mesa (2 + 3 = 5) y llevártelas lanzando el 5♠. Al dejar la mesa vacía, sumas 2 puntos por limpia.',
-          resultText: '¡Limpia! Con el 5♠ te llevas 2♣ + 3♥ y sumas +2 puntos por limpiar la mesa.',
+          ruleHeading: 'Suma de hasta 3 cartas',
+          ruleDesc: 'Puedes sumar máximo 3 cartas de la mesa (2 + 2 + As = 5) y llevártelas lanzando el 5♠. Al dejar la mesa vacía sumas 2 puntos por limpia.',
+          resultText: '¡Limpia! Con el 5♠ sumas 3 cartas (2♣ + 2♥ + A♠) y obtienes +2 puntos por limpiar la mesa.',
           afterTable: []
         },
         treintaiocho: {
           title: 'Escenario 4: «38 que no juega»',
-          scoreBefore: 'Nosotros: 38 pts · Rivales: 30 pts',
-          scoreAfter: 'Nosotros: 40 pts (¡Partida!) · Rivales: 30 pts',
+          scoreBefore: 'Nosotros: 38 pts · Rivales: 32 pts',
+          scoreAfter: 'Nosotros: 40 pts (¡Partida!) · Rivales: 32 pts',
           table: ['7♠', 'A♦'],
           hand: '7♥',
-          ruleHeading: '38 que no juega',
-          ruleDesc: 'Al llegar a 38 puntos anuncias «38 que no juega»: no puedes llegar a 40 sumando cartas ni por limpia. ¡Solo ganas con una caída!',
+          ruleHeading: '38 que no juega (solo caída)',
+          ruleDesc: 'Luego de 30 no suma cartón, y si ya tienes 38 puntos no suman limpias ni cartón: ganas únicamente con caída hasta llegar a 40.',
           resultText: '¡Caída ganadora con 7♥ sobre 7♠! Llegas a 40 puntos y ganas la partida.',
           afterTable: ['A♦']
         }
@@ -824,7 +820,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             if (b === btn) {
               b.className = 'sim-btn px-md py-xs rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-colors duration-state-change';
             } else {
-              b.className = 'sim-btn px-md py-xs rounded-full bg-dark-surface-variant text-dark-on-surface border border-dark-outline-variant font-label text-label-lg transition-colors duration-state-change';
+              b.className = 'sim-btn px-md py-xs rounded-full bg-dark-surface-variant text-dark-on-surface border border-dark-outline-variant hover:border-azul-neon-suave font-label text-label-lg transition-colors duration-state-change';
             }
           });
           renderScenario(key);
@@ -867,7 +863,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (n <= 20) {
           imparTag.textContent = '20 o menos cartas';
           ptsEl.textContent = '0';
-          detEl.textContent = 'Solo se suman puntos de cartón cuando la pareja supera las 20 cartas ganadas.';
+          detEl.textContent = 'Solo se suman puntos de cartón cuando la pareja supera las 20 cartas ganadas (y antes de llegar a 30 puntos).';
           return;
         }
         const effective = (n % 2 === 1) ? n + 1 : n;
@@ -876,7 +872,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           ? 'Impar (' + n + ') → sube a ' + effective
           : 'Par (' + n + ') → conteo directo';
         ptsEl.textContent = String(points);
-        detEl.textContent = 'Contando desde la carta 19 (6, 7, 8...): obtienes ' + points + ' puntos.';
+        detEl.textContent = 'Contando desde la carta 19 (6, 7, 8...): obtienes ' + points + ' puntos (si tienes menos de 30 puntos).';
       }
       slider.addEventListener('input', updateCarton);
       updateCarton();
@@ -884,8 +880,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       // 5. Formulario de inscripción individual
       const form = document.getElementById('inscripcion-form');
       const feedback = document.getElementById('form-feedback');
-      const countEl = document.getElementById('inscritos-count');
-      let registeredCount = 12;
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -894,6 +888,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const area = document.getElementById('jugador-area').value;
         const correo = document.getElementById('correo-dga').value.trim();
         const rolPagos = document.getElementById('descuento-rol').checked;
+        const aceptaReglas = document.getElementById('acepta-reglas').checked;
 
         if (!nombre || !area || !correo || !correo.includes('@')) {
           feedback.className = 'p-sm rounded-md border border-error bg-error/10 text-error font-body text-body-sm';
@@ -902,15 +897,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           return;
         }
 
-        registeredCount += 1;
-        countEl.textContent = String(registeredCount);
+        if (!aceptaReglas) {
+          feedback.className = 'p-sm rounded-md border border-error bg-error/10 text-error font-body text-body-sm';
+          feedback.textContent = 'Debes aceptar jugar bajo las reglas aquí establecidas para confirmar tu inscripción.';
+          feedback.classList.remove('hidden');
+          return;
+        }
 
         const pagoTexto = rolPagos
           ? 'con descuento de $5 por rol de pagos'
           : 'con pago de $5 en efectivo';
 
         feedback.className = 'p-sm rounded-md border border-success bg-success/10 text-success font-body text-body-sm';
-        feedback.textContent = '¡Inscripción confirmada para ' + nombre + ' (' + area + '), ' + pagoTexto + '! Tu pareja aleatoria se sorteará en el Piso 6 (Área Laboral) antes de las 15h00.';
+        feedback.textContent = '¡Inscripción confirmada para ' + nombre + ' (' + area + '), ' + pagoTexto + '! Tu pareja aleatoria se sorteará en el Piso 6 (Área Central) antes de las 15h00.';
         feedback.classList.remove('hidden');
         form.reset();
       });
