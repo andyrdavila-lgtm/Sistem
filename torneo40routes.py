@@ -8,8 +8,8 @@ En app.py sólo se agregan dos líneas:
     init_torneo40(app)
 
 Variables de entorno (Railway -> Variables):
-    TORNEO40_ADMIN_TOKEN   Clave para las rutas de administración (OBLIGATORIA
-                           si quieres usar /admin/*; sin ella quedan desactivadas).
+    TORNEO40_ADMIN_TOKEN   Clave para las rutas de administración (opcional si
+                           accedes con sesión Flask-Login de rol admin/superadmin).
     TORNEO40_DATABASE_URL  (opcional) Otra base de datos. Por defecto usa la
                            misma de tu app (SQLALCHEMY_DATABASE_URI).
     TORNEO40_CORS_ORIGIN   (opcional) Origen permitido si el formulario está en
@@ -18,7 +18,7 @@ Variables de entorno (Railway -> Variables):
 
 Rutas públicas (prefijo /api/torneo40):
     GET  /areas              Áreas de práctica para el <select>
-    POST /inscripcion        Inscribir jugador (JSON)
+    POST /inscripcion        Inscribir jugador (JSON o form-data)
     GET  /estado             Estado, inscritos y pozo
     GET  /inscritos          Listado público de inscritos con pareja sorteada
     GET  /equipos            Listado de parejas sorteadas
@@ -26,7 +26,7 @@ Rutas públicas (prefijo /api/torneo40):
     GET  /llaves             Cruces y contrincantes
     GET  /resultados         Campeón y subcampeón (cuando termine la final)
 
-Rutas de administración (header  X-Admin-Token: <TORNEO40_ADMIN_TOKEN>):
+Rutas de administración (sesión admin/superadmin o header X-Admin-Token):
     POST /admin/torneo                       Crear torneo
     GET  /admin/resumen                      Torneo, pozo, jugadores, equipos y partidos
     GET  /admin/jugadores                    Lista de inscritos (con correos)
@@ -44,6 +44,11 @@ from decimal import Decimal
 from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, request
+
+try:
+    from flask_login import current_user
+except ImportError:
+    current_user = None
 
 from torneo40 import AREAS_PRACTICA, Torneo40, TorneoError
 
@@ -107,12 +112,19 @@ def _torneo_id() -> int:
 def admin_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
+        if current_user is not None and getattr(current_user, "is_authenticated", False):
+            if getattr(current_user, "role", None) in ("admin", "superadmin"):
+                return fn(*args, **kwargs)
+
         esperado = os.environ.get("TORNEO40_ADMIN_TOKEN")
         if not esperado:
-            return _fail("Administración desactivada: define TORNEO40_ADMIN_TOKEN.", 503)
+            return _fail(
+                "Administración desactivada: define TORNEO40_ADMIN_TOKEN en Railway o inicia sesión como admin.",
+                503,
+            )
         recibido = request.headers.get("X-Admin-Token", "")
         if not hmac.compare_digest(recibido, esperado):
-            return _fail("No autorizado.", 401)
+            return _fail("Token de administrador incorrecto o faltante.", 401)
         return fn(*args, **kwargs)
     return wrapper
 
@@ -154,7 +166,7 @@ def areas():
 
 @torneo_bp.post("/inscripcion")
 def inscripcion():
-    d = _json_body()
+    d = _json_body() or request.form.to_dict()
 
     descuento_rol = _to_bool(d.get("descuento_rol_pagos"), default=False)
     raw_pago = str(d.get("forma_pago") or d.get("metodo_pago") or "").strip().lower()
