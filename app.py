@@ -2005,6 +2005,11 @@ def cuarenta_page():
         traceback.print_exc()
         return f"Error cargando usfq.html: {str(e)}", 500
 
+@app.route('/40/DGA/admin')
+def cuarenta_admin_page():
+    """Panel de administración para sortear parejas y generar cruces."""
+    return render_template('cuarenta_admin.html')
+
 @app.route('/api/debug/full-table-diagnosis')
 def full_table_diagnosis():
     """Diagnóstico completo de la base de datos - VERSIÓN CORREGIDA"""
