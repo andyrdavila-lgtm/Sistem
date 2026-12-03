@@ -1,14 +1,3 @@
-Aquí tienes **`templates/cuarenta.html` completo y actualizado** con:
-
-1. **Bloque unificado de pestañas (`Reglamento` / `Llaves` / `Cronograma`)**:
-   - **Reglamento**: incluye exactamente los 3 apartados oficiales que enviaste (**1. Baraja, reparto y faltas**, **2. Caídas, sumas y limpias** y **3. Conteo, 30 y «38 que no juega»**).
-   - **Llaves**: muestra el cuadro de cruces por ronda en tiempo real desde PostgreSQL (`/api/torneo40/llaves`).
-   - **Cronograma**: agenda de la jornada (**15h00 a 18h00 · Piso 6 · Área Central**).
-   - Los enlaces del menú superior (**Reglamento**, **Llaves**, **Cronograma**) abren automáticamente la pestaña correspondiente.
-2. **Simulador de 40 ajustado a tus reglas reales**: caída + limpia simultánea suma **2** (no 4), 4 iguales = **40**, mal reparto = **10**, después de **30** bloquea cartón, en **38 («38 que no juega»)** solo permite ganar con caída, y **4 caídas seguidas** gana la partida automáticamente.
-3. **Inscripción + listado en vivo**: `<select>` exacto con tus **16 áreas** y la sección de inscritos, pareja sorteada y contrincante.
-
-```html
 <!DOCTYPE html><html lang="es" class="scroll-smooth"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -98,11 +87,6 @@ globalThis.tailwind.config = {
         'card-hover': '350ms',
         'reveal': '600ms',
       },
-      transitionDelay: {
-        'state-change': '0ms',
-        'card-hover': '0ms',
-        'reveal': '0ms',
-      },
       transitionTimingFunction: {
         'state-change': 'ease-out',
         'card-hover': 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -142,11 +126,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
   </style>
 </head>
-<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+<body class="bg-light-surface text-light-on-surface font-body antialiased min-h-screen flex flex-col">
 
   <!-- Cabecera institucional DGA -->
   <header class="sticky top-0 z-50 bg-light-surface/95 backdrop-blur border-b border-light-outline-variant shadow-sm">
-    <div class="max-w-7xl mx-auto px-sm md:px-lg min-h-20 flex items-center justify-between gap-md">
+    <div class="max-w-7xl mx-auto px-sm md:px-lg min-h-[80px] flex items-center justify-between gap-md">
       <a href="#inicio" class="flex items-center gap-sm shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-voltio rounded-sm">
         <div class="flex items-center gap-xs">
           <span class="w-[36px] h-[36px] rounded-sm bg-azul-medianoche text-azul-neon-suave font-display text-title-md flex items-center justify-center">D</span>
@@ -168,8 +152,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </nav>
 
       <div class="flex items-center gap-sm shrink-0">
-        <a href="#inscripcion" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-xs min-h-[40px] px-md rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-voltio focus-visible:outline-offset-2">
-          <span data-design-text-token="label-lg">Inscribirme</span>
+        <a href="#inscripcion" class="inline-flex items-center justify-center gap-xs min-h-[40px] px-md rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-voltio focus-visible:outline-offset-2">
+          <span>Inscribirme</span>
         </a>
       </div>
     </div>
@@ -181,23 +165,23 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <section class="bg-dark-surface text-dark-on-surface py-xl md:py-2xl">
       <div class="max-w-7xl mx-auto px-sm md:px-lg grid grid-cols-1 lg:grid-cols-12 gap-lg items-center">
         <div class="lg:col-span-7 flex flex-col gap-md">
-          <p class="font-label text-label-sm uppercase text-azul-niebla" data-design-text-token="label-sm">
+          <p class="font-label text-label-sm uppercase text-azul-niebla">
             Piso 6 · Área Central · 15h00 a 18h00
           </p>
-          <h1 class="font-display text-display-lg-mobile md:text-display-lg text-dark-on-surface text-balance" data-design-text-token="display-lg">
+          <h1 class="font-display text-display-lg-mobile md:text-display-lg text-dark-on-surface text-balance">
             Torneo Interno de 40 DGA
           </h1>
-          <p class="font-lead text-lead-lg text-dark-on-surface-variant max-w-2xl text-pretty" data-design-text-token="lead-lg">
+          <p class="font-lead text-lead-lg text-dark-on-surface-variant max-w-2xl text-pretty">
             Inscríbete de forma individual por $5, recibe tu pareja asignada por sorteo aleatorio y compite por el 70% al primer lugar y 30% del pozo al segundo lugar.
           </p>
           <div class="flex flex-wrap items-center gap-sm pt-xs">
-            <a href="#inscripcion" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
-              <span data-design-text-token="label-lg">Inscribirme ($5)</span>
+            <a href="#inscripcion" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change ease-state-change hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
+              <span>Inscribirme ($5)</span>
               <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
             </a>
 
-            <a href="#reglamento" data-open-tab="reglamento" data-component-id="button-secondary-dark" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-transparent text-dark-on-surface border border-azul-neon-suave font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-azul-neon-suave hover:text-on-neon focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
-              <span data-design-text-token="label-lg">Reglamento, llaves y cronograma</span>
+            <a href="#reglamento" data-open-tab="reglamento" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-transparent text-dark-on-surface border border-azul-neon-suave font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-azul-neon-suave hover:text-on-neon focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
+              <span>Reglamento, llaves y cronograma</span>
             </a>
           </div>
         </div>
@@ -235,7 +219,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     </section>
 
     <!-- Cinta informativa -->
-    <div class="bg-azul-neon-suave text-on-neon py-xs overflow-hidden border-y border-azul-medianoche/10">
+    <div class="bg-azul-neon-suave text-on-neon py-xs overflow-hidden border-y border-azul-medianoche/10" aria-hidden="true">
       <div class="dga-marquee-track font-label text-body-sm uppercase tracking-widest">
         <span class="mx-md">• TORNEO INTERNO DE 40 DGA</span>
         <span class="mx-md">• PISO 6 · ÁREA CENTRAL</span>
@@ -303,15 +287,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
           <!-- Pestañas -->
           <div role="tablist" aria-label="Secciones del torneo" class="inline-flex flex-wrap gap-xs bg-light-surface p-1 rounded-full border border-border-subtle self-start md:self-auto">
-            <button type="button" role="tab" aria-selected="true" data-tab-btn="reglamento"
+            <button type="button" role="tab" id="tabbtn-reglamento" aria-controls="tab-reglamento" aria-selected="true" tabindex="0" data-tab-btn="reglamento"
               class="tab-btn px-md py-xs rounded-full font-label text-body-sm bg-azul-medianoche text-azul-neon-suave transition-colors">
               Reglamento
             </button>
-            <button type="button" role="tab" aria-selected="false" data-tab-btn="llaves"
+            <button type="button" role="tab" id="tabbtn-llaves" aria-controls="tab-llaves" aria-selected="false" tabindex="-1" data-tab-btn="llaves"
               class="tab-btn px-md py-xs rounded-full font-label text-body-sm text-light-on-surface hover:bg-surface-soft transition-colors">
               Llaves
             </button>
-            <button type="button" role="tab" aria-selected="false" data-tab-btn="cronograma"
+            <button type="button" role="tab" id="tabbtn-cronograma" aria-controls="tab-cronograma" aria-selected="false" tabindex="-1" data-tab-btn="cronograma"
               class="tab-btn px-md py-xs rounded-full font-label text-body-sm text-light-on-surface hover:bg-surface-soft transition-colors">
               Cronograma
             </button>
@@ -319,7 +303,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
 
         <!-- PANEL 1: Reglamento oficial -->
-        <div id="tab-reglamento" role="tabpanel" class="grid grid-cols-1 lg:grid-cols-3 gap-md">
+        <div id="tab-reglamento" role="tabpanel" aria-labelledby="tabbtn-reglamento" tabindex="0" class="grid grid-cols-1 lg:grid-cols-3 gap-md">
           <article class="bg-light-surface rounded-md border border-border-subtle p-md flex flex-col gap-sm">
             <div class="flex items-center gap-xs text-azul-enlace">
               <span class="material-symbols-outlined text-[24px]" aria-hidden="true">style</span>
@@ -361,7 +345,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
 
         <!-- PANEL 2: Llaves en vivo -->
-        <div id="tab-llaves" role="tabpanel" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg flex flex-col gap-md">
+        <div id="tab-llaves" role="tabpanel" aria-labelledby="tabbtn-llaves" tabindex="0" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg flex flex-col gap-md">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-sm border-b border-border-subtle pb-sm">
             <div>
               <h3 class="font-display text-title-md text-light-on-surface">Cuadro de llaves y contrincantes</h3>
@@ -378,7 +362,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
 
         <!-- PANEL 3: Cronograma -->
-        <div id="tab-cronograma" role="tabpanel" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg">
+        <div id="tab-cronograma" role="tabpanel" aria-labelledby="tabbtn-cronograma" tabindex="0" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg">
           <div class="mb-md">
             <h3 class="font-display text-title-md text-light-on-surface">Cronograma del Torneo · Piso 6 · Área Central</h3>
             <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Horario oficial de 15h00 a 18h00 (los tiempos entre rondas se ajustan según el total de parejas inscritas).</p>
@@ -468,11 +452,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span id="sim-pts-a" class="font-stat text-headline-lg text-azul-neon-suave">0</span>
               </div>
               <div class="flex flex-wrap gap-xs mt-sm">
-                <button type="button" data-team="a" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Caída / Caída+Limpia</button>
-                <button type="button" data-team="a" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Limpia / Ronda</button>
-                <button type="button" data-team="a" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+6 Cartón (≤30)</button>
-                <button type="button" data-team="a" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+10 Mal reparto rival</button>
-                <button type="button" data-team="a" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-35">4 iguales (40)</button>
+                <button type="button" data-team="a" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+2 Caída / Caída+Limpia</button>
+                <button type="button" data-team="a" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+2 Limpia / Ronda</button>
+                <button type="button" data-team="a" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+6 Cartón (≤30)</button>
+                <button type="button" data-team="a" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+10 Mal reparto rival</button>
+                <button type="button" data-team="a" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-40 disabled:cursor-not-allowed">4 iguales (40)</button>
               </div>
             </div>
 
@@ -485,15 +469,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span id="sim-pts-b" class="font-stat text-headline-lg text-white">0</span>
               </div>
               <div class="flex flex-wrap gap-xs mt-sm">
-                <button type="button" data-team="b" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Caída / Caída+Limpia</button>
-                <button type="button" data-team="b" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Limpia / Ronda</button>
-                <button type="button" data-team="b" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+6 Cartón (≤30)</button>
-                <button type="button" data-team="b" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+10 Mal reparto rival</button>
-                <button type="button" data-team="b" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-35">4 iguales (40)</button>
+                <button type="button" data-team="b" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+2 Caída / Caída+Limpia</button>
+                <button type="button" data-team="b" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+2 Limpia / Ronda</button>
+                <button type="button" data-team="b" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+6 Cartón (≤30)</button>
+                <button type="button" data-team="b" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-40 disabled:cursor-not-allowed">+10 Mal reparto rival</button>
+                <button type="button" data-team="b" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-40 disabled:cursor-not-allowed">4 iguales (40)</button>
               </div>
             </div>
           </div>
-          <p id="sim-estado" class="font-body text-body-sm text-azul-neon-suave mt-sm"></p>
+          <p id="sim-estado" class="font-body text-body-sm text-azul-neon-suave mt-sm" role="status" aria-live="polite"></p>
         </div>
       </div>
     </section>
@@ -511,12 +495,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </p>
         </div>
 
-        <div id="inscripcion-alerta" class="hidden mb-md rounded-md p-sm text-body-sm font-medium"></div>
+        <div id="inscripcion-alerta" class="hidden mb-md rounded-md p-sm text-body-sm font-medium" role="status" aria-live="polite"></div>
 
-        <form id="form-inscripcion-40" class="bg-surface-soft rounded-lg border border-border-subtle p-md md:p-lg flex flex-col gap-md">
+        <form id="form-inscripcion-40" class="bg-surface-soft rounded-lg border border-border-subtle p-md md:p-lg flex flex-col gap-md" novalidate>
           <div>
             <label for="nombre_completo" class="block font-label text-body-sm text-light-on-surface mb-1">Nombre completo *</label>
-            <input id="nombre_completo" name="nombre_completo" type="text" required minlength="3" placeholder="Ej. Ana Pérez"
+            <input id="nombre_completo" name="nombre_completo" type="text" required minlength="3" autocomplete="name" placeholder="Ej. Ana Pérez"
               class="w-full rounded-sm border border-border-input bg-light-surface px-sm py-xs text-body-md focus:border-azul-enlace focus:ring-0">
           </div>
 
@@ -547,7 +531,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
             <div>
               <label for="email" class="block font-label text-body-sm text-light-on-surface mb-1">Correo electrónico *</label>
-              <input id="email" name="email" type="email" required placeholder="nombre@dga.com"
+              <input id="email" name="email" type="email" required autocomplete="email" placeholder="nombre@dga.com"
                 class="w-full rounded-sm border border-border-input bg-light-surface px-sm py-xs text-body-md focus:border-azul-enlace focus:ring-0">
             </div>
           </div>
@@ -580,7 +564,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </label>
 
           <button id="btn-enviar-inscripcion" type="submit"
-            class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change hover:-translate-y-0.5">
+            class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg transition-transform duration-state-change hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:translate-y-0">
             <span>Confirmar inscripción</span>
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">check_circle</span>
           </button>
@@ -642,7 +626,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </p>
             </div>
             <form id="form-buscar-cruce" class="flex flex-col sm:flex-row gap-xs w-full lg:w-auto">
-              <input id="buscar-email" type="email" required placeholder="tu.correo@dga.com"
+              <label for="buscar-email" class="sr-only">Correo electrónico registrado</label>
+              <input id="buscar-email" type="email" required autocomplete="email" placeholder="tu.correo@dga.com"
                 class="min-w-[260px] rounded-full bg-dark-surface-variant border border-dark-outline text-dark-on-surface placeholder-azul-niebla/70 px-sm py-xs text-body-md focus:border-azul-neon-suave focus:ring-0">
               <button type="submit" class="inline-flex items-center justify-center gap-xs min-h-[44px] px-md rounded-full bg-azul-neon-suave text-on-neon font-label text-label-lg hover:-translate-y-0.5 transition-transform">
                 <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
@@ -651,7 +636,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </form>
           </div>
 
-          <div id="resultado-mi-cruce" class="mt-md hidden"></div>
+          <div id="resultado-mi-cruce" class="mt-md hidden" aria-live="polite"></div>
         </div>
 
         <!-- Grid: Listado de inscritos + Llaves / Contrincantes -->
@@ -662,18 +647,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <h3 class="font-display text-title-md text-light-on-surface">Listado oficial de inscritos</h3>
                 <p class="font-body text-body-sm text-light-on-surface-variant">Datos guardados en PostgreSQL</p>
               </div>
+              <label for="filtro-inscritos" class="sr-only">Filtrar inscritos</label>
               <input id="filtro-inscritos" type="search" placeholder="Filtrar por nombre o área..."
                 class="rounded-full border border-border-input px-sm py-xs text-body-sm focus:border-azul-enlace focus:ring-0">
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
+                <caption class="sr-only">Listado oficial de jugadores inscritos en el Torneo de 40 DGA</caption>
                 <thead>
                   <tr class="bg-surface-soft border-b border-border-subtle font-label text-body-sm text-light-on-surface-variant">
-                    <th class="py-xs px-sm">#</th>
-                    <th class="py-xs px-sm">Jugador</th>
-                    <th class="py-xs px-sm">Área</th>
-                    <th class="py-xs px-sm">Pareja sorteada</th>
-                    <th class="py-xs px-sm">Pago</th>
+                    <th scope="col" class="py-xs px-sm">#</th>
+                    <th scope="col" class="py-xs px-sm">Jugador</th>
+                    <th scope="col" class="py-xs px-sm">Área</th>
+                    <th scope="col" class="py-xs px-sm">Pareja sorteada</th>
+                    <th scope="col" class="py-xs px-sm">Pago</th>
                   </tr>
                 </thead>
                 <tbody id="tbody-inscritos" class="divide-y divide-border-subtle font-body text-body-sm">
@@ -707,6 +694,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
 <script>
 (function () {
+  'use strict';
+
   const ESTADOS_LABEL = {
     inscripcion: 'Inscripciones abiertas',
     parejas_asignadas: 'Parejas sorteadas',
@@ -714,52 +703,106 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     finalizado: 'Torneo finalizado'
   };
 
+  const TABS = ['reglamento', 'llaves', 'cronograma'];
+
+  /* ---------- Utilidades ---------- */
+
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, s => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[s]));
   }
 
-  // Pestañas Reglamento / Llaves / Cronograma
+  function $(id) { return document.getElementById(id); }
+
+  function dinero(valor) {
+    const n = Number(valor);
+    return `$${(Number.isFinite(n) ? n : 0).toFixed(2)}`;
+  }
+
+  // localStorage puede lanzar en modo privado / iframes restringidos
+  function leerStorage(clave) {
+    try { return window.localStorage.getItem(clave); } catch (e) { return null; }
+  }
+  function guardarStorage(clave, valor) {
+    try { window.localStorage.setItem(clave, valor); } catch (e) { /* ignorar */ }
+  }
+
+  // La API puede devolver pareja como ["Nombre A", "Nombre B"] o como [{nombre_completo}]
+  function parejaTexto(pareja) {
+    if (!Array.isArray(pareja) || !pareja.length) return '';
+    return pareja
+      .map(p => (typeof p === 'string' ? p : (p && (p.nombre_completo || p.nombre)) || ''))
+      .filter(Boolean)
+      .join(' / ');
+  }
+
+  /* ---------- Pestañas Reglamento / Llaves / Cronograma ---------- */
+
+  const tabBtns = Array.prototype.slice.call(document.querySelectorAll('.tab-btn'));
+
   function activarTab(nombre) {
-    document.querySelectorAll('.tab-btn').forEach(btn => {
+    if (TABS.indexOf(nombre) === -1) return;
+
+    tabBtns.forEach(btn => {
       const activo = btn.dataset.tabBtn === nombre;
       btn.setAttribute('aria-selected', activo ? 'true' : 'false');
+      btn.setAttribute('tabindex', activo ? '0' : '-1');
       btn.className = 'tab-btn px-md py-xs rounded-full font-label text-body-sm transition-colors ' +
         (activo
           ? 'bg-azul-medianoche text-azul-neon-suave'
           : 'text-light-on-surface hover:bg-surface-soft');
     });
-    ['reglamento', 'llaves', 'cronograma'].forEach(panel => {
-      const el = document.getElementById('tab-' + panel);
+
+    TABS.forEach(panel => {
+      const el = $('tab-' + panel);
       if (el) el.hidden = panel !== nombre;
     });
   }
 
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  tabBtns.forEach(btn => {
     btn.addEventListener('click', () => activarTab(btn.dataset.tabBtn));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      const i = tabBtns.indexOf(btn);
+      let destino;
+      if (e.key === 'Home') destino = tabBtns[0];
+      else if (e.key === 'End') destino = tabBtns[tabBtns.length - 1];
+      else {
+        const paso = e.key === 'ArrowRight' ? 1 : tabBtns.length - 1;
+        destino = tabBtns[(i + paso) % tabBtns.length];
+      }
+      activarTab(destino.dataset.tabBtn);
+      destino.focus();
+    });
   });
+
   document.querySelectorAll('[data-open-tab]').forEach(link => {
     link.addEventListener('click', () => activarTab(link.dataset.openTab));
   });
 
-  function mostrarAlertaInscripcion(msg, tipo = 'ok') {
-    const el = document.getElementById('inscripcion-alerta');
+  /* ---------- Alertas de inscripción ---------- */
+
+  function mostrarAlertaInscripcion(msg, tipo) {
+    const el = $('inscripcion-alerta');
+    if (!el) return;
     el.className = 'mb-md rounded-md p-sm text-body-sm font-medium ' +
       (tipo === 'ok'
         ? 'bg-success/10 text-success border border-success/30'
         : 'bg-error/10 text-error border border-error/30');
     el.textContent = msg;
-    el.classList.remove('hidden');
   }
+
+  /* ---------- Estado del torneo ---------- */
 
   let cacheInscritos = [];
 
   async function cargarTodo() {
     await Promise.all([cargarEstado(), cargarInscritos(), cargarLlaves()]);
-    const ultimoEmail = localStorage.getItem('torneo40_email');
+    const ultimoEmail = leerStorage('torneo40_email');
     if (ultimoEmail) {
-      const input = document.getElementById('buscar-email');
+      const input = $('buscar-email');
       if (input && !input.value) input.value = ultimoEmail;
       consultarMiCruce(ultimoEmail, true);
     }
@@ -767,56 +810,80 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   async function cargarEstado() {
     try {
-      const res = await fetch('/api/torneo40/estado');
+      const res = await fetch('/api/torneo40/estado', { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      if (!json.ok) return;
+      if (!json || !json.ok || !json.data) return;
       const d = json.data;
-      document.getElementById('stat-inscritos').textContent = d.inscritos;
-      document.getElementById('stat-pozo').textContent = `$${Number(d.pozo).toFixed(2)}`;
-      document.getElementById('stat-premio-1').textContent = `$${Number(d.premio_primer_lugar).toFixed(2)}`;
-      document.getElementById('stat-premio-2').textContent = `$${Number(d.premio_segundo_lugar).toFixed(2)}`;
-      document.getElementById('badge-estado-torneo').textContent =
-        ESTADOS_LABEL[d.torneo.estado] || d.torneo.estado;
+
+      $('stat-inscritos').textContent = d.inscritos ?? 0;
+      $('stat-pozo').textContent = dinero(d.pozo);
+      $('stat-premio-1').textContent = dinero(d.premio_primer_lugar);
+      $('stat-premio-2').textContent = dinero(d.premio_segundo_lugar);
+
+      const estado = (d.torneo && d.torneo.estado) || 'inscripcion';
+      $('badge-estado-torneo').textContent = ESTADOS_LABEL[estado] || estado;
     } catch (err) {
       console.error('Error cargando estado:', err);
+      const badge = $('badge-estado-torneo');
+      if (badge) badge.textContent = 'Sin conexión';
     }
   }
 
+  /* ---------- Inscritos ---------- */
+
   async function cargarInscritos() {
-    const tbody = document.getElementById('tbody-inscritos');
+    const tbody = $('tbody-inscritos');
+    if (!tbody) return;
     try {
-      const res = await fetch('/api/torneo40/inscritos');
+      const res = await fetch('/api/torneo40/inscritos', { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      if (!json.ok) throw new Error(json.error || 'Error al cargar inscritos');
-      cacheInscritos = json.data || [];
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Error al cargar inscritos');
+      cacheInscritos = Array.isArray(json.data) ? json.data : [];
       renderInscritos();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="5" class="py-md px-sm text-center text-error">${esc(err.message)}</td></tr>`;
+      cacheInscritos = [];
+      tbody.innerHTML = `<tr><td colspan="5" class="py-md px-sm text-center text-error">No se pudo cargar el listado: ${esc(err.message)}</td></tr>`;
     }
   }
 
   function renderInscritos() {
-    const tbody = document.getElementById('tbody-inscritos');
-    const q = (document.getElementById('filtro-inscritos').value || '').trim().toLowerCase();
-    const filtrados = cacheInscritos.filter(j =>
-      !q ||
-      (j.nombre_completo || '').toLowerCase().includes(q) ||
-      (j.area_practica || '').toLowerCase().includes(q)
-    );
+    const tbody = $('tbody-inscritos');
+    if (!tbody) return;
+    const filtroEl = $('filtro-inscritos');
+    const q = (filtroEl ? filtroEl.value : '').trim().toLowerCase();
+
+    const filtrados = cacheInscritos
+      .map((j, i) => ({ j, orden: i + 1 }))
+      .filter(({ j }) =>
+        !q ||
+        String(j.nombre_completo || '').toLowerCase().includes(q) ||
+        String(j.area_practica || '').toLowerCase().includes(q)
+      );
+
     if (!filtrados.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="py-md px-sm text-center text-light-on-surface-variant">No hay inscritos todavía.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="py-md px-sm text-center text-light-on-surface-variant">No hay inscritos que coincidan.</td></tr>`;
       return;
     }
-    tbody.innerHTML = filtrados.map((j, idx) => {
-      const parejaTxt = j.pareja && j.pareja.length
-        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-tint text-azul-medianoche font-medium">Eq. #${esc(j.equipo_numero)} · ${esc(j.pareja.join(' / '))}</span>`
+
+    tbody.innerHTML = filtrados.map(({ j, orden }) => {
+      const companeros = parejaTexto(j.pareja);
+      const parejaTxt = companeros
+        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-tint text-azul-medianoche font-medium">${
+            j.equipo_numero != null ? 'Eq. #' + esc(j.equipo_numero) + ' · ' : ''
+          }${esc(companeros)}</span>`
         : `<span class="text-light-on-surface-variant">Pendiente de sorteo</span>`;
+
       const pagoBadge = j.pago_confirmado
         ? `<span class="px-2 py-0.5 rounded-full bg-success/10 text-success font-medium">Confirmado</span>`
-        : `<span class="px-2 py-0.5 rounded-full bg-surface-tint text-light-on-surface-variant">${j.forma_pago === 'rol_pagos' ? 'Rol de pagos' : 'Efectivo (pend.)'}</span>`;
+        : `<span class="px-2 py-0.5 rounded-full bg-surface-tint text-light-on-surface-variant">${
+            j.forma_pago === 'rol_pagos' ? 'Rol de pagos' : 'Efectivo (pend.)'
+          }</span>`;
+
       return `
         <tr class="hover:bg-surface-soft/60">
-          <td class="py-xs px-sm text-light-on-surface-variant">${idx + 1}</td>
+          <td class="py-xs px-sm text-light-on-surface-variant">${orden}</td>
           <td class="py-xs px-sm font-medium text-light-on-surface">${esc(j.nombre_completo)}</td>
           <td class="py-xs px-sm text-light-on-surface-variant">${esc(j.area_practica)}</td>
           <td class="py-xs px-sm">${parejaTxt}</td>
@@ -825,9 +892,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }).join('');
   }
 
+  /* ---------- Llaves ---------- */
+
   function cardPartidoHtml(p) {
-    const eqA = p.equipo_a ? `Eq. #${esc(p.equipo_a_numero)}: ${esc(p.equipo_a)}` : 'Por definir';
-    const eqB = p.es_bye ? 'BYE (pasa directo)' : (p.equipo_b ? `Eq. #${esc(p.equipo_b_numero)}: ${esc(p.equipo_b)}` : 'Por definir');
+    const eqA = p.equipo_a ? `Eq. #${esc(p.equipo_a_numero ?? '?')}: ${esc(p.equipo_a)}` : 'Por definir';
+    const eqB = p.es_bye
+      ? 'BYE (pasa directo)'
+      : (p.equipo_b ? `Eq. #${esc(p.equipo_b_numero ?? '?')}: ${esc(p.equipo_b)}` : 'Por definir');
+
     return `
       <div class="rounded-md border border-border-subtle p-sm bg-surface-soft/50">
         <div class="flex items-center justify-between text-xs font-label text-light-on-surface-variant mb-1">
@@ -836,27 +908,32 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
         <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2">
           <span>${eqA}</span>
-          <span class="font-bold">${esc(p.victorias_a)}</span>
+          <span class="font-bold">${esc(p.victorias_a ?? 0)}</span>
         </div>
         <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2 mt-1">
           <span>${eqB}</span>
-          <span class="font-bold">${p.es_bye ? '—' : esc(p.victorias_b)}</span>
+          <span class="font-bold">${p.es_bye ? '—' : esc(p.victorias_b ?? 0)}</span>
         </div>
       </div>`;
   }
 
   async function cargarLlaves() {
-    const cont = document.getElementById('contenedor-llaves');
-    const tabCont = document.getElementById('llaves-por-ronda');
+    const cont = $('contenedor-llaves');
+    const tabCont = $('llaves-por-ronda');
+    if (!cont || !tabCont) return;
+
     try {
-      const res = await fetch('/api/torneo40/llaves');
+      const res = await fetch('/api/torneo40/llaves', { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const json = await res.json();
-      if (!json.ok) throw new Error(json.error || 'Error');
-      const partidos = json.data || [];
+      if (!json || !json.ok) throw new Error((json && json.error) || 'Error al cargar llaves');
+
+      const partidos = Array.isArray(json.data) ? json.data : [];
+
       if (!partidos.length) {
-        const msgVacio = `<p class="font-body text-body-sm text-light-on-surface-variant">Aún no se han generado las llaves de contrincantes.</p>`;
-        cont.innerHTML = msgVacio;
-        tabCont.innerHTML = msgVacio;
+        const vacio = `<p class="font-body text-body-sm text-light-on-surface-variant">Aún no se han generado las llaves de contrincantes.</p>`;
+        cont.innerHTML = vacio;
+        tabCont.innerHTML = vacio;
         return;
       }
 
@@ -864,13 +941,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       const porRonda = {};
       partidos.forEach(p => {
-        (porRonda[p.ronda] = porRonda[p.ronda] || []).push(p);
+        const r = String(p.ronda);
+        (porRonda[r] = porRonda[r] || []).push(p);
       });
+
       const rondas = Object.keys(porRonda).sort((a, b) => Number(a) - Number(b));
-      const maxRonda = Math.max(...rondas.map(Number));
+      if (!rondas.length) {
+        tabCont.innerHTML = `<p class="font-body text-body-sm text-light-on-surface-variant">Sin rondas registradas.</p>`;
+        return;
+      }
+      const maxRonda = Math.max.apply(null, rondas.map(Number));
+
       tabCont.innerHTML = rondas.map(r => {
         const num = Number(r);
-        const titulo = num === maxRonda && maxRonda > 1 ? `Ronda ${r} (Final)` : `Ronda ${r}`;
+        const titulo = (num === maxRonda && maxRonda > 1) ? `Ronda ${r} (Final)` : `Ronda ${r}`;
         return `
           <div class="flex flex-col gap-sm">
             <h4 class="font-display text-label-lg text-azul-medianoche border-b border-border-subtle pb-1">${esc(titulo)}</h4>
@@ -878,39 +962,59 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>`;
       }).join('');
     } catch (err) {
-      const errHtml = `<p class="font-body text-body-sm text-error">${esc(err.message)}</p>`;
+      const errHtml = `<p class="font-body text-body-sm text-error">No se pudieron cargar las llaves: ${esc(err.message)}</p>`;
       cont.innerHTML = errHtml;
       tabCont.innerHTML = errHtml;
     }
   }
 
-  async function consultarMiCruce(email, silencioso = false) {
-    const box = document.getElementById('resultado-mi-cruce');
+  /* ---------- Consulta personal: mi pareja y mi contrincante ---------- */
+
+  async function consultarMiCruce(email, silencioso) {
+    const box = $('resultado-mi-cruce');
+    if (!box) return;
+
     try {
-      const res = await fetch(`/api/torneo40/mi-cruce?email=${encodeURIComponent(email)}`);
+      const res = await fetch(`/api/torneo40/mi-cruce?email=${encodeURIComponent(email)}`,
+        { headers: { 'Accept': 'application/json' } });
       const json = await res.json();
-      if (!json.ok) {
+
+      if (!res.ok || !json || !json.ok) {
         if (!silencioso) {
           box.classList.remove('hidden');
-          box.innerHTML = `<div class="rounded-md bg-error/20 border border-error text-white p-sm text-body-sm">${esc(json.error)}</div>`;
+          box.innerHTML = `<div class="rounded-md bg-error/20 border border-error text-white p-sm text-body-sm">${esc((json && json.error) || 'No encontramos tu inscripción.')}</div>`;
         }
         return;
       }
-      localStorage.setItem('torneo40_email', email);
-      const { jugador, pareja, proximo_cruce, cruces } = json.data;
-      const parejaHtml = pareja && pareja.length
-        ? `Equipo #${esc(jugador.equipo_numero)} con <strong>${esc(pareja.map(p => `${p.nombre_completo} (${p.area_practica})`).join(', '))}</strong>`
+
+      guardarStorage('torneo40_email', email);
+
+      const data = json.data || {};
+      const jugador = data.jugador || {};
+      const pareja = Array.isArray(data.pareja) ? data.pareja : [];
+      const cruces = Array.isArray(data.cruces) ? data.cruces : [];
+      const proximo = data.proximo_cruce || null;
+
+      const parejaHtml = pareja.length
+        ? `Equipo #${esc(jugador.equipo_numero ?? '?')} con <strong>${esc(
+            pareja.map(p => {
+              const nombre = (typeof p === 'string') ? p : (p && p.nombre_completo) || '';
+              const area = (typeof p === 'string') ? '' : (p && p.area_practica) || '';
+              return area ? `${nombre} (${area})` : nombre;
+            }).filter(Boolean).join(', ')
+          )}</strong>`
         : 'Aún no se realiza el sorteo de parejas.';
 
       let rivalHtml = 'Aún no se asignan contrincantes.';
-      if (proximo_cruce) {
-        rivalHtml = proximo_cruce.rival
-          ? `Ronda ${esc(proximo_cruce.ronda)} contra <strong>${esc(proximo_cruce.rival)}</strong> (${esc(proximo_cruce.estado)})`
-          : `Ronda ${esc(proximo_cruce.ronda)}: rival pendiente de cruce previo.`;
-      } else if (cruces && cruces.length) {
+      if (proximo) {
+        rivalHtml = proximo.rival
+          ? `Ronda ${esc(proximo.ronda)} contra <strong>${esc(proximo.rival)}</strong> (${esc(proximo.estado)})`
+          : `Ronda ${esc(proximo.ronda)}: rival pendiente de cruce previo.`;
+      } else if (cruces.length) {
         const ultimo = cruces[cruces.length - 1];
-        const gano = ultimo.ganador_id === jugador.equipo_id;
-        rivalHtml = gano ? '¡Ganaste tu último cruce registrado!' : 'Participación finalizada en el cuadro.';
+        rivalHtml = (ultimo && ultimo.ganador_id === jugador.equipo_id)
+          ? '¡Ganaste tu último cruce registrado!'
+          : 'Participación finalizada en el cuadro.';
       }
 
       box.classList.remove('hidden');
@@ -918,8 +1022,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="grid grid-cols-1 md:grid-cols-3 gap-sm bg-dark-surface-variant rounded-md p-md border border-dark-outline">
           <div>
             <p class="text-xs uppercase font-label text-azul-niebla">Tu inscripción</p>
-            <p class="text-body-md font-semibold text-white mt-1">${esc(jugador.nombre_completo)}</p>
-            <p class="text-body-sm text-azul-niebla">${esc(jugador.area_practica)}</p>
+            <p class="text-body-md font-semibold text-white mt-1">${esc(jugador.nombre_completo || email)}</p>
+            <p class="text-body-sm text-azul-niebla">${esc(jugador.area_practica || '')}</p>
           </div>
           <div>
             <p class="text-xs uppercase font-label text-azul-niebla">Tu pareja sorteada</p>
@@ -938,48 +1042,67 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
   }
 
-  // Envío real del formulario a PostgreSQL
-  document.getElementById('form-inscripcion-40').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    const btn = document.getElementById('btn-enviar-inscripcion');
-    btn.disabled = true;
+  /* ---------- Formulario de inscripción ---------- */
 
-    const fd = new FormData(this);
-    const payload = {
-      nombre_completo: (fd.get('nombre_completo') || '').trim(),
-      area_practica: fd.get('area_practica') || '',
-      email: (fd.get('email') || '').trim(),
-      forma_pago: fd.get('forma_pago') || 'efectivo',
-      descuento_rol_pagos: fd.get('forma_pago') === 'rol_pagos',
-      acepta_reglas: document.getElementById('acepta_reglas').checked,
-      comentarios: (fd.get('comentarios') || '').trim()
-    };
+  const formInscripcion = $('form-inscripcion-40');
+  if (formInscripcion) {
+    formInscripcion.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const form = this;
 
-    try {
-      const res = await fetch('/api/torneo40/inscripcion', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        mostrarAlertaInscripcion(json.error || 'No se pudo completar la inscripción.', 'error');
+      if (!form.checkValidity()) {
+        form.reportValidity();
         return;
       }
-      mostrarAlertaInscripcion(json.data.mensaje || '¡Inscripción registrada en PostgreSQL!', 'ok');
-      localStorage.setItem('torneo40_email', payload.email);
-      document.getElementById('buscar-email').value = payload.email;
-      this.reset();
-      await cargarTodo();
-      document.getElementById('inscritos-sorteo').scrollIntoView({ behavior: 'smooth' });
-    } catch (err) {
-      mostrarAlertaInscripcion('Error de conexión con el servidor.', 'error');
-    } finally {
-      btn.disabled = false;
-    }
-  });
 
-  // Simulador con reglas oficiales DGA (límite 30 cartón, 38 que no juega, 4 caídas seguidas)
+      const btn = $('btn-enviar-inscripcion');
+      if (btn) btn.disabled = true;
+
+      const fd = new FormData(form);
+      const payload = {
+        nombre_completo: String(fd.get('nombre_completo') || '').trim(),
+        area_practica: fd.get('area_practica') || '',
+        email: String(fd.get('email') || '').trim(),
+        forma_pago: fd.get('forma_pago') || 'efectivo',
+        descuento_rol_pagos: fd.get('forma_pago') === 'rol_pagos',
+        acepta_reglas: Boolean($('acepta_reglas') && $('acepta_reglas').checked),
+        comentarios: String(fd.get('comentarios') || '').trim()
+      };
+
+      try {
+        const res = await fetch('/api/torneo40/inscripcion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+
+        if (!res.ok || !json || !json.ok) {
+          mostrarAlertaInscripcion((json && json.error) || 'No se pudo completar la inscripción.', 'error');
+          return;
+        }
+
+        mostrarAlertaInscripcion((json.data && json.data.mensaje) || '¡Inscripción registrada en PostgreSQL!', 'ok');
+        guardarStorage('torneo40_email', payload.email);
+
+        const buscar = $('buscar-email');
+        if (buscar) buscar.value = payload.email;
+
+        form.reset();
+        await cargarTodo();
+
+        const destino = $('inscritos-sorteo');
+        if (destino) destino.scrollIntoView({ behavior: 'smooth' });
+      } catch (err) {
+        mostrarAlertaInscripcion('Error de conexión con el servidor.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  /* ---------- Simulador con reglas oficiales DGA ---------- */
+
   const sim = {
     a: { pts: 0, caidas: 0 },
     b: { pts: 0, caidas: 0 },
@@ -987,35 +1110,44 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     motivo: ''
   };
 
+  function reglaTexto(st) {
+    if (st.pts >= 38) return '«38 que no juega»: solo gana con caída';
+    if (st.pts > 30) return 'Después de 30: no suma cartón';
+    return 'Todo suma';
+  }
+
   function actualizarSimulador() {
     ['a', 'b'].forEach(t => {
       const st = sim[t];
-      document.getElementById('sim-pts-' + t).textContent = st.pts;
-      let regla = 'Todo suma';
-      if (st.pts >= 38) regla = '«38 que no juega»: solo gana con caída';
-      else if (st.pts > 30) regla = 'Después de 30: no suma cartón';
-      document.getElementById('sim-meta-' + t).textContent = `Caídas seguidas: ${st.caidas} · ${regla}`;
+      const ptsEl = $('sim-pts-' + t);
+      const metaEl = $('sim-meta-' + t);
+      if (ptsEl) ptsEl.textContent = st.pts;
+      if (metaEl) metaEl.textContent = `Caídas seguidas: ${st.caidas} · ${reglaTexto(st)}`;
 
-      document.querySelectorAll(`.sim-btn[data-team="${t}"]`).forEach(btn => {
+      document.querySelectorAll('.sim-btn[data-team="' + t + '"]').forEach(btn => {
         const tipo = btn.dataset.tipo;
-        let disabled = Boolean(sim.ganador);
-        if (!disabled && tipo === 'carton' && st.pts > 30) disabled = true;
-        if (!disabled && (tipo === 'limpia' || tipo === 'carton') && st.pts >= 38) disabled = true;
-        btn.disabled = disabled;
+        let bloqueado = Boolean(sim.ganador);
+        if (!bloqueado && tipo === 'carton' && st.pts > 30) bloqueado = true;
+        if (!bloqueado && (tipo === 'limpia' || tipo === 'carton') && st.pts >= 38) bloqueado = true;
+        btn.disabled = bloqueado;
+        btn.setAttribute('aria-disabled', bloqueado ? 'true' : 'false');
       });
     });
 
-    const estado = document.getElementById('sim-estado');
-    estado.textContent = sim.ganador
-      ? `¡Pareja ${sim.ganador.toUpperCase()} gana la partida! (${sim.motivo})`
-      : '';
+    const estado = $('sim-estado');
+    if (estado) {
+      estado.textContent = sim.ganador
+        ? `¡Pareja ${sim.ganador.toUpperCase()} gana la partida! (${sim.motivo})`
+        : '';
+    }
   }
 
   document.querySelectorAll('.sim-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      if (sim.ganador) return;
+      if (sim.ganador || btn.disabled) return;
+
       const t = btn.dataset.team;
-      const otro = t === 'a' ? 'b' : 'a';
+      const otro = (t === 'a') ? 'b' : 'a';
       const tipo = btn.dataset.tipo;
       const pts = Number(btn.dataset.pts || 0);
       const st = sim[t];
@@ -1051,22 +1183,39 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     });
   });
 
-  document.getElementById('sim-reset').addEventListener('click', () => {
-    sim.a = { pts: 0, caidas: 0 };
-    sim.b = { pts: 0, caidas: 0 };
-    sim.ganador = null;
-    sim.motivo = '';
-    actualizarSimulador();
-  });
+  const btnReset = $('sim-reset');
+  if (btnReset) {
+    btnReset.addEventListener('click', () => {
+      sim.a = { pts: 0, caidas: 0 };
+      sim.b = { pts: 0, caidas: 0 };
+      sim.ganador = null;
+      sim.motivo = '';
+      actualizarSimulador();
+    });
+  }
 
-  document.getElementById('filtro-inscritos').addEventListener('input', renderInscritos);
-  document.getElementById('btn-refrescar-torneo').addEventListener('click', cargarTodo);
-  document.getElementById('btn-refrescar-llaves-tab').addEventListener('click', cargarLlaves);
-  document.getElementById('form-buscar-cruce').addEventListener('submit', function (e) {
-    e.preventDefault();
-    const email = document.getElementById('buscar-email').value.trim();
-    if (email) consultarMiCruce(email, false);
-  });
+  /* ---------- Listeners globales ---------- */
+
+  const filtro = $('filtro-inscritos');
+  if (filtro) filtro.addEventListener('input', renderInscritos);
+
+  const btnRefrescarTorneo = $('btn-refrescar-torneo');
+  if (btnRefrescarTorneo) btnRefrescarTorneo.addEventListener('click', cargarTodo);
+
+  const btnRefrescarLlaves = $('btn-refrescar-llaves-tab');
+  if (btnRefrescarLlaves) btnRefrescarLlaves.addEventListener('click', cargarLlaves);
+
+  const formBuscar = $('form-buscar-cruce');
+  if (formBuscar) {
+    formBuscar.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const input = $('buscar-email');
+      const email = input ? input.value.trim() : '';
+      if (email) consultarMiCruce(email, false);
+    });
+  }
+
+  /* ---------- Arranque ---------- */
 
   actualizarSimulador();
   cargarTodo();
@@ -1074,4 +1223,3 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </script>
 </body>
 </html>
-```
