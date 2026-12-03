@@ -38,6 +38,7 @@ from psycopg2.extras import RealDictCursor
 # --------------------------------------------------------------------------
 
 AREAS_PRACTICA = [
+    "Datos Personales",
     "Derecho Tributario y Planificación Fiscal",
     "Derecho Laboral",
     "Derecho Inmobiliario",
@@ -51,11 +52,60 @@ AREAS_PRACTICA = [
     "Derecho Bancario",
     "Resolución de Conflictos",
     "Derecho Constitucional",
+    "Administración",
+    "Multiserv",
 ]
+
+# Equivalencias entre los value cortos del <select> y el nombre completo
+AREA_ALIASES = {
+    "datos personales": "Datos Personales",
+    "tributario": "Derecho Tributario y Planificación Fiscal",
+    "laboral": "Derecho Laboral",
+    "inmobiliario": "Derecho Inmobiliario",
+    "corporativo": "Derecho Corporativo",
+    "administrativo": "Derecho Administrativo",
+    "propiedad intelectual": "Área de Propiedad Intelectual",
+    "contratacion publica": "Contratación Pública",
+    "familia": "Derecho de Familia",
+    "cobranza y cartera": "Cobranza y Cartera",
+    "ambiental": "Derecho Ambiental",
+    "bancario": "Derecho Bancario",
+    "resolucion de conflictos": "Resolución de Conflictos",
+    "constitucional": "Derecho Constitucional",
+    "administracion": "Administración",
+    "multiserv": "Multiserv",
+}
 
 FORMAS_PAGO = ("rol_pagos", "efectivo")
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _sin_tildes(texto: str) -> str:
+    return (
+        (texto or "")
+        .strip()
+        .lower()
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("í", "i")
+        .replace("ó", "o")
+        .replace("ú", "u")
+    )
+
+
+_MAPA_AREAS = {
+    **{_sin_tildes(a): a for a in AREAS_PRACTICA},
+    **{_sin_tildes(k): v for k, v in AREA_ALIASES.items()},
+}
+
+
+def normalizar_area(area: str) -> Optional[str]:
+    """Convierte el value corto o nombre completo al nombre oficial del área."""
+    clave = _sin_tildes(area)
+    if not clave:
+        return None
+    return _MAPA_AREAS.get(clave)
 
 
 class TorneoError(Exception):
@@ -322,10 +372,7 @@ class Torneo40:
         if len(nombre_completo) < 3:
             raise TorneoError("El nombre completo es obligatorio.")
 
-        area_limpia = (area_practica or "").strip()
-        mapa_areas = {a.lower(): a for a in AREAS_PRACTICA}
-        mapa_areas["propiedad intelectual"] = "Área de Propiedad Intelectual"
-        area_normalizada = mapa_areas.get(area_limpia.lower())
+        area_normalizada = normalizar_area(area_practica)
         if not area_normalizada:
             raise TorneoError("Área de práctica no válida.")
         area_practica = area_normalizada
