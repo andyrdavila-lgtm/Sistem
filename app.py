@@ -179,7 +179,7 @@ login_manager.session_protection = "strong"
 
 app.register_blueprint(dashboard_bp)
 
-from torneo40_routes import init_torneo40
+from torneo40routes import init_torneo40
 init_torneo40(app)
 
 print("✅ APIs del dashboard registradas correctamente")
