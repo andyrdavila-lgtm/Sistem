@@ -1,3 +1,14 @@
+Aquí tienes **`templates/cuarenta.html` completo y actualizado** con:
+
+1. **Bloque unificado de pestañas (`Reglamento` / `Llaves` / `Cronograma`)**:
+   - **Reglamento**: incluye exactamente los 3 apartados oficiales que enviaste (**1. Baraja, reparto y faltas**, **2. Caídas, sumas y limpias** y **3. Conteo, 30 y «38 que no juega»**).
+   - **Llaves**: muestra el cuadro de cruces por ronda en tiempo real desde PostgreSQL (`/api/torneo40/llaves`).
+   - **Cronograma**: agenda de la jornada (**15h00 a 18h00 · Piso 6 · Área Central**).
+   - Los enlaces del menú superior (**Reglamento**, **Llaves**, **Cronograma**) abren automáticamente la pestaña correspondiente.
+2. **Simulador de 40 ajustado a tus reglas reales**: caída + limpia simultánea suma **2** (no 4), 4 iguales = **40**, mal reparto = **10**, después de **30** bloquea cartón, en **38 («38 que no juega»)** solo permite ganar con caída, y **4 caídas seguidas** gana la partida automáticamente.
+3. **Inscripción + listado en vivo**: `<select>` exacto con tus **16 áreas** y la sección de inscritos, pareja sorteada y contrincante.
+
+```html
 <!DOCTYPE html><html lang="es" class="scroll-smooth"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -146,12 +157,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
       </a>
 
-      <nav aria-label="Navegación principal" class="hidden md:flex items-center gap-lg">
+      <nav aria-label="Navegación principal" class="hidden lg:flex items-center gap-md">
         <a href="#informacion" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Información</a>
-        <a href="#reglamento" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Reglamento</a>
+        <a href="#reglamento" data-open-tab="reglamento" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Reglamento</a>
+        <a href="#reglamento" data-open-tab="llaves" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Llaves</a>
+        <a href="#reglamento" data-open-tab="cronograma" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Cronograma</a>
         <a href="#simulador" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Tutorial</a>
         <a href="#inscripcion" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Inscripción</a>
-        <a href="#inscritos-sorteo" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Inscritos y Sorteo</a>
+        <a href="#inscritos-sorteo" class="font-label text-label-lg text-light-on-surface hover:text-azul-enlace transition-colors duration-state-change">Inscritos</a>
       </nav>
 
       <div class="flex items-center gap-sm shrink-0">
@@ -183,13 +196,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
             </a>
 
-            <a href="#inscritos-sorteo" data-component-id="button-secondary-dark" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-transparent text-dark-on-surface border border-azul-neon-suave font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-azul-neon-suave hover:text-on-neon focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
-              <span data-design-text-token="label-lg">Ver inscritos y sorteo</span>
+            <a href="#reglamento" data-open-tab="reglamento" data-component-id="button-secondary-dark" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-xs min-h-[52px] px-lg rounded-full bg-transparent text-dark-on-surface border border-azul-neon-suave font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-azul-neon-suave hover:text-on-neon focus-visible:outline focus-visible:outline-2 focus-visible:outline-azul-neon-suave focus-visible:outline-offset-2">
+              <span data-design-text-token="label-lg">Reglamento, llaves y cronograma</span>
             </a>
           </div>
         </div>
 
-        <!-- Tarjeta visual del hero (puedes reemplazar por tu <img> original si lo deseas) -->
         <div class="lg:col-span-5">
           <div class="rounded-lg overflow-hidden border border-dark-outline-variant bg-dark-surface-variant p-lg flex flex-col gap-md">
             <div class="flex items-center justify-between">
@@ -215,7 +227,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </div>
             </div>
             <p class="font-body text-body-sm text-azul-niebla">
-              Mejor de 2 de 3 partidas · Parejas asignadas por sorteo aleatorio antes de iniciar la primera ronda.
+              Mejor de 2 de 3 partidas · Parejas y contrincantes asignados por sorteo aleatorio.
             </p>
           </div>
         </div>
@@ -229,13 +241,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <span class="mx-md">• PISO 6 · ÁREA CENTRAL</span>
         <span class="mx-md">• 15H00 A 18H00</span>
         <span class="mx-md">• INSCRIPCIÓN INDIVIDUAL $5</span>
-        <span class="mx-md">• PAREJAS POR SORTEO ALEATORIO</span>
+        <span class="mx-md">• 38 QUE NO JUEGA</span>
         <span class="mx-md">• 70% PRIMER LUGAR · 30% SEGUNDO LUGAR</span>
         <span class="mx-md">• TORNEO INTERNO DE 40 DGA</span>
         <span class="mx-md">• PISO 6 · ÁREA CENTRAL</span>
         <span class="mx-md">• 15H00 A 18H00</span>
         <span class="mx-md">• INSCRIPCIÓN INDIVIDUAL $5</span>
-        <span class="mx-md">• PAREJAS POR SORTEO ALEATORIO</span>
+        <span class="mx-md">• 38 QUE NO JUEGA</span>
         <span class="mx-md">• 70% PRIMER LUGAR · 30% SEGUNDO LUGAR</span>
       </div>
     </div>
@@ -263,7 +275,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-[28px] text-azul-enlace" aria-hidden="true">shuffle</span>
             <h3 class="font-display text-title-md text-light-on-surface">2. Sorteo de parejas y llaves</h3>
             <p class="font-body text-body-md text-light-on-surface-variant">
-              El sistema asigna parejas aleatorias (priorizando mezclar áreas de práctica) y genera los cruces directos automáticamente.
+              El sistema asigna parejas aleatorias (priorizando mezclar áreas de práctica) y genera las llaves de contrincantes.
             </p>
           </article>
 
@@ -278,52 +290,167 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </div>
     </section>
 
-    <!-- Sección Reglamento -->
+    <!-- Sección Reglamento · Llaves · Cronograma -->
     <section id="reglamento" class="py-xl bg-surface-soft border-y border-light-outline-variant">
-      <div class="max-w-7xl mx-auto px-sm md:px-lg">
-        <div class="max-w-2xl mb-lg">
-          <p class="font-label text-label-sm uppercase text-azul-enlace">Normativa oficial</p>
-          <h2 class="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface mt-xs">
-            Reglamento del Torneo de 40
-          </h2>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
-          <div class="bg-light-surface rounded-md border border-border-subtle p-md">
-            <h3 class="font-display text-title-md text-light-on-surface mb-xs">Formato de juego</h3>
-            <ul class="space-y-xs font-body text-body-md text-light-on-surface-variant list-disc pl-5">
-              <li>Baraja española o inglesa sin 8, 9 ni 10 (40 cartas). Se reparten 5 cartas por jugador en cada mano.</li>
-              <li>Cada partida se gana al alcanzar <strong>40 puntos</strong> (2 de cartón equivalen a 2 puntos; caída y limpia suman 2 puntos cada una).</li>
-              <li>Los cruces son a eliminación directa al mejor de <strong>2 de 3 partidas</strong>.</li>
-              <li>En caso de número impar de inscritos, se conformará un equipo de 3 integrantes (trío rotativo) o <em>bye</em> de primera ronda.</li>
-            </ul>
+      <div class="max-w-7xl mx-auto px-sm md:px-lg flex flex-col gap-md">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-md">
+          <div>
+            <p class="font-label text-label-sm uppercase text-azul-enlace">Normativa, cuadro y horarios</p>
+            <h2 class="font-display text-headline-lg-mobile md:text-headline-lg text-light-on-surface mt-xs">
+              Reglamento, Llaves y Cronograma
+            </h2>
           </div>
 
-          <div class="bg-light-surface rounded-md border border-border-subtle p-md">
-            <h3 class="font-display text-title-md text-light-on-surface mb-xs">Puntaje y convivencia</h3>
+          <!-- Pestañas -->
+          <div role="tablist" aria-label="Secciones del torneo" class="inline-flex flex-wrap gap-xs bg-light-surface p-1 rounded-full border border-border-subtle self-start md:self-auto">
+            <button type="button" role="tab" aria-selected="true" data-tab-btn="reglamento"
+              class="tab-btn px-md py-xs rounded-full font-label text-body-sm bg-azul-medianoche text-azul-neon-suave transition-colors">
+              Reglamento
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab-btn="llaves"
+              class="tab-btn px-md py-xs rounded-full font-label text-body-sm text-light-on-surface hover:bg-surface-soft transition-colors">
+              Llaves
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-tab-btn="cronograma"
+              class="tab-btn px-md py-xs rounded-full font-label text-body-sm text-light-on-surface hover:bg-surface-soft transition-colors">
+              Cronograma
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL 1: Reglamento oficial -->
+        <div id="tab-reglamento" role="tabpanel" class="grid grid-cols-1 lg:grid-cols-3 gap-md">
+          <article class="bg-light-surface rounded-md border border-border-subtle p-md flex flex-col gap-sm">
+            <div class="flex items-center gap-xs text-azul-enlace">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">style</span>
+              <h3 class="font-display text-title-md text-light-on-surface">1. Baraja, reparto y faltas</h3>
+            </div>
             <ul class="space-y-xs font-body text-body-md text-light-on-surface-variant list-disc pl-5">
-              <li><strong>Caída:</strong> 2 puntos inmediatos al levantar la carta recién jugada por el rival.</li>
-              <li><strong>Limpia:</strong> 2 puntos al barrer todas las cartas de la mesa. (Caída + limpia = 4 puntos).</li>
-              <li><strong>Ronda:</strong> 3 cartas iguales = 2 puntos; 4 iguales (doble ronda) = 4 puntos al cantar al inicio.</li>
-              <li><strong>Dos por cuatro / Zapatero:</strong> si una pareja supera los 30 puntos sin que el rival alcance 10, aplica regla de mesa acordada por organización.</li>
+              <li>De la baraja de 52 cartas se apartan 8, 9 y 10 como <strong>«perros»</strong> y se juega con <strong>40</strong>.</li>
+              <li>La carta más alta baraja, hace partir al de su izquierda y reparte 5 cartas por su derecha. Si no hace partir al de su izquierda, también es <strong>2 puntos</strong>.</li>
+              <li>Si reparte mal, pasa la mano con <strong>10 puntos</strong>.</li>
+              <li><strong>Ronda</strong> (3 cartas iguales): vale <strong>2 puntos</strong>. Si le cae a la ronda, suma <strong>2 puntos</strong>.</li>
+              <li><strong>4 cartas iguales</strong> en la misma mano: vale <strong>40 puntos</strong> (gana la partida).</li>
             </ul>
+          </article>
+
+          <article class="bg-light-surface rounded-md border border-border-subtle p-md flex flex-col gap-sm">
+            <div class="flex items-center gap-xs text-azul-enlace">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">bolt</span>
+              <h3 class="font-display text-title-md text-light-on-surface">2. Caídas, sumas y limpias</h3>
+            </div>
+            <ul class="space-y-xs font-body text-body-md text-light-on-surface-variant list-disc pl-5">
+              <li><strong>Caída</strong> vale 2 puntos; <strong>limpia</strong> vale 2 puntos. Si hay caída y limpia al mismo instante, vale <strong>2 puntos en total</strong> (no suma 4).</li>
+              <li><strong>4 caídas seguidas:</strong> la pareja gana automáticamente la partida.</li>
+              <li>Con el mismo número se levantan cartas consecutivas (ej. 3 sobre 3 se lleva 4 y 5).</li>
+              <li>Para sumar cartas y llevárselas, se puede sumar un <strong>máximo de 3 cartas</strong> (ej. 5 se lleva hasta 3 cartas que sumen 5).</li>
+            </ul>
+          </article>
+
+          <article class="bg-light-surface rounded-md border border-border-subtle p-md flex flex-col gap-sm">
+            <div class="flex items-center gap-xs text-azul-enlace">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">scoreboard</span>
+              <h3 class="font-display text-title-md text-light-on-surface">3. Conteo, 30 y «38 que no juega»</h3>
+            </div>
+            <ul class="space-y-xs font-body text-body-md text-light-on-surface-variant list-disc pl-5">
+              <li>Si tienen más de 20 cartas, se cuenta desde la <strong>19.ª</strong> (6, 7, 8...); si es impar sube al siguiente.</li>
+              <li>Después de <strong>30 puntos</strong> ya no suma cartón: solo suman caídas o limpias hasta el 38.</li>
+              <li><strong>38 que no juega:</strong> luego del 38 (y si ya tienen 38), no suman limpias ni cartón; ganan únicamente con <strong>caída</strong> hasta llegar a 40.</li>
+            </ul>
+          </article>
+        </div>
+
+        <!-- PANEL 2: Llaves en vivo -->
+        <div id="tab-llaves" role="tabpanel" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg flex flex-col gap-md">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-sm border-b border-border-subtle pb-sm">
+            <div>
+              <h3 class="font-display text-title-md text-light-on-surface">Cuadro de llaves y contrincantes</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Eliminación directa al mejor de 2 de 3 partidas (a 40 puntos).</p>
+            </div>
+            <button type="button" id="btn-refrescar-llaves-tab" class="inline-flex items-center gap-xs px-sm py-xs rounded-full border border-border-input text-body-sm font-label hover:border-azul-enlace self-start">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+              Actualizar llaves
+            </button>
+          </div>
+          <div id="llaves-por-ronda" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-md">
+            <p class="font-body text-body-sm text-light-on-surface-variant">Cargando cuadro de llaves...</p>
+          </div>
+        </div>
+
+        <!-- PANEL 3: Cronograma -->
+        <div id="tab-cronograma" role="tabpanel" hidden class="bg-light-surface rounded-md border border-border-subtle p-md md:p-lg">
+          <div class="mb-md">
+            <h3 class="font-display text-title-md text-light-on-surface">Cronograma del Torneo · Piso 6 · Área Central</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Horario oficial de 15h00 a 18h00 (los tiempos entre rondas se ajustan según el total de parejas inscritas).</p>
+          </div>
+
+          <div class="divide-y divide-border-subtle">
+            <div class="py-sm flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+              <div class="flex items-center gap-sm">
+                <span class="px-sm py-1 rounded-full bg-azul-medianoche text-azul-neon-suave font-label text-body-sm shrink-0">15h00 – 15h15</span>
+                <div>
+                  <p class="font-label text-body-md text-light-on-surface">Registro y verificación de aportes</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Confirmación de asistencia, recepción de aportes en efectivo ($5) y cierre del bombo.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="py-sm flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+              <div class="flex items-center gap-sm">
+                <span class="px-sm py-1 rounded-full bg-surface-tint text-azul-medianoche font-label text-body-sm shrink-0">15h15 – 15h30</span>
+                <div>
+                  <p class="font-label text-body-md text-light-on-surface">Sorteo de parejas y llaves</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Activación del sorteo aleatorio en vivo, publicación de equipos y asignación de mesas.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="py-sm flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+              <div class="flex items-center gap-sm">
+                <span class="px-sm py-1 rounded-full bg-surface-tint text-azul-medianoche font-label text-body-sm shrink-0">15h30 – 16h30</span>
+                <div>
+                  <p class="font-label text-body-md text-light-on-surface">Rondas clasificatorias y cuartos</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Cruces de eliminación directa al mejor de 2 de 3 partidas a 40 puntos.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="py-sm flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+              <div class="flex items-center gap-sm">
+                <span class="px-sm py-1 rounded-full bg-surface-tint text-azul-medianoche font-label text-body-sm shrink-0">16h30 – 17h15</span>
+                <div>
+                  <p class="font-label text-body-md text-light-on-surface">Semifinales</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Las 4 mejores parejas disputan el pase a la gran final.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="py-sm flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+              <div class="flex items-center gap-sm">
+                <span class="px-sm py-1 rounded-full bg-azul-neon-suave text-on-neon font-label text-body-sm shrink-0">17h15 – 18h00</span>
+                <div>
+                  <p class="font-label text-body-md text-light-on-surface">Gran Final y Premiación</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">Definición del campeón (70% del pozo) y subcampeón (30% del pozo).</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Sección Simulador / Tutorial -->
+    <!-- Sección Simulador / Tutorial con reglas reales de 40 -->
     <section id="simulador" class="py-xl bg-light-surface">
       <div class="max-w-7xl mx-auto px-sm md:px-lg">
         <div class="bg-azul-medianoche text-dark-on-surface rounded-lg p-md md:p-lg border border-dark-outline-variant">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-md mb-md">
             <div>
-              <p class="font-label text-label-sm uppercase text-azul-neon-suave">Tutorial interactivo</p>
+              <p class="font-label text-label-sm uppercase text-azul-neon-suave">Tutorial interactivo con reglas DGA</p>
               <h2 class="font-display text-headline-sm md:text-headline-lg text-white mt-xs">
-                Contador rápido de 40 puntos
+                Marcador práctico a 40 puntos
               </h2>
               <p class="font-body text-body-sm text-azul-niebla mt-xs">
-                Practica cómo se suman los puntos en una partida antes de sentarte a la mesa.
+                Incluye caída + limpia = 2 pts, mal reparto (+10), límite de 30 para cartón y regla «38 que no juega».
               </p>
             </div>
             <button type="button" id="sim-reset" class="inline-flex items-center gap-xs px-md py-xs rounded-full border border-azul-neon-suave text-azul-neon-suave font-label text-body-sm hover:bg-azul-neon-suave hover:text-on-neon">
@@ -334,25 +461,35 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
             <div class="rounded-md bg-dark-surface-variant border border-dark-outline p-md">
               <div class="flex items-center justify-between">
-                <span class="font-label text-label-lg text-azul-niebla">Pareja A</span>
+                <div>
+                  <span class="font-label text-label-lg text-azul-niebla">Pareja A</span>
+                  <p id="sim-meta-a" class="text-xs text-azul-niebla/80 mt-0.5">Caídas seguidas: 0 · Todo suma</p>
+                </div>
                 <span id="sim-pts-a" class="font-stat text-headline-lg text-azul-neon-suave">0</span>
               </div>
               <div class="flex flex-wrap gap-xs mt-sm">
-                <button type="button" data-team="a" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+2 Caída / Limpia</button>
-                <button type="button" data-team="a" data-pts="4" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+4 Caída y Limpia</button>
-                <button type="button" data-team="a" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+6 Cartón</button>
+                <button type="button" data-team="a" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Caída / Caída+Limpia</button>
+                <button type="button" data-team="a" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Limpia / Ronda</button>
+                <button type="button" data-team="a" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+6 Cartón (≤30)</button>
+                <button type="button" data-team="a" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+10 Mal reparto rival</button>
+                <button type="button" data-team="a" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-35">4 iguales (40)</button>
               </div>
             </div>
 
             <div class="rounded-md bg-dark-surface-variant border border-dark-outline p-md">
               <div class="flex items-center justify-between">
-                <span class="font-label text-label-lg text-azul-niebla">Pareja B</span>
+                <div>
+                  <span class="font-label text-label-lg text-azul-niebla">Pareja B</span>
+                  <p id="sim-meta-b" class="text-xs text-azul-niebla/80 mt-0.5">Caídas seguidas: 0 · Todo suma</p>
+                </div>
                 <span id="sim-pts-b" class="font-stat text-headline-lg text-white">0</span>
               </div>
               <div class="flex flex-wrap gap-xs mt-sm">
-                <button type="button" data-team="b" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+2 Caída / Limpia</button>
-                <button type="button" data-team="b" data-pts="4" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+4 Caída y Limpia</button>
-                <button type="button" data-team="b" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave">+6 Cartón</button>
+                <button type="button" data-team="b" data-tipo="caida" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Caída / Caída+Limpia</button>
+                <button type="button" data-team="b" data-tipo="limpia" data-pts="2" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+2 Limpia / Ronda</button>
+                <button type="button" data-team="b" data-tipo="carton" data-pts="6" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+6 Cartón (≤30)</button>
+                <button type="button" data-team="b" data-tipo="falta" data-pts="10" class="sim-btn px-sm py-xs rounded-full bg-azul-medianoche border border-dark-outline text-body-sm hover:border-azul-neon-suave disabled:opacity-35">+10 Mal reparto rival</button>
+                <button type="button" data-team="b" data-tipo="cuatro" data-pts="40" class="sim-btn px-sm py-xs rounded-full bg-azul-neon-suave/20 border border-azul-neon-suave/50 text-azul-neon-suave text-body-sm disabled:opacity-35">4 iguales (40)</button>
               </div>
             </div>
           </div>
@@ -388,7 +525,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <label for="area_practica" class="block font-label text-body-sm text-light-on-surface mb-1">Área de práctica *</label>
               <select id="area_practica" name="area_practica" required
                 class="w-full rounded-sm border border-border-input bg-light-surface px-sm py-xs text-body-md focus:border-azul-enlace focus:ring-0">
-                <option value="">Selecciona tu área...</option>
                 <option value="" selected disabled>Selecciona tu área</option>
                 <option value="Datos Personales">Datos Personales</option>
                 <option value="Tributario">Derecho Tributario y Planificación Fiscal</option>
@@ -520,7 +656,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
         <!-- Grid: Listado de inscritos + Llaves / Contrincantes -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-md">
-          <!-- Listado de inscritos -->
           <div class="lg:col-span-7 bg-light-surface rounded-lg border border-border-subtle overflow-hidden">
             <div class="p-md border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
               <div>
@@ -548,7 +683,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
           </div>
 
-          <!-- Cruces y contrincantes -->
           <div class="lg:col-span-5 bg-light-surface rounded-lg border border-border-subtle overflow-hidden flex flex-col">
             <div class="p-md border-b border-border-subtle">
               <h3 class="font-display text-title-md text-light-on-surface">Cruces y contrincantes</h3>
@@ -585,6 +719,29 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[s]));
   }
+
+  // Pestañas Reglamento / Llaves / Cronograma
+  function activarTab(nombre) {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const activo = btn.dataset.tabBtn === nombre;
+      btn.setAttribute('aria-selected', activo ? 'true' : 'false');
+      btn.className = 'tab-btn px-md py-xs rounded-full font-label text-body-sm transition-colors ' +
+        (activo
+          ? 'bg-azul-medianoche text-azul-neon-suave'
+          : 'text-light-on-surface hover:bg-surface-soft');
+    });
+    ['reglamento', 'llaves', 'cronograma'].forEach(panel => {
+      const el = document.getElementById('tab-' + panel);
+      if (el) el.hidden = panel !== nombre;
+    });
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => activarTab(btn.dataset.tabBtn));
+  });
+  document.querySelectorAll('[data-open-tab]').forEach(link => {
+    link.addEventListener('click', () => activarTab(link.dataset.openTab));
+  });
 
   function mostrarAlertaInscripcion(msg, tipo = 'ok') {
     const el = document.getElementById('inscripcion-alerta');
@@ -668,38 +825,62 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }).join('');
   }
 
+  function cardPartidoHtml(p) {
+    const eqA = p.equipo_a ? `Eq. #${esc(p.equipo_a_numero)}: ${esc(p.equipo_a)}` : 'Por definir';
+    const eqB = p.es_bye ? 'BYE (pasa directo)' : (p.equipo_b ? `Eq. #${esc(p.equipo_b_numero)}: ${esc(p.equipo_b)}` : 'Por definir');
+    return `
+      <div class="rounded-md border border-border-subtle p-sm bg-surface-soft/50">
+        <div class="flex items-center justify-between text-xs font-label text-light-on-surface-variant mb-1">
+          <span>Ronda ${esc(p.ronda)} · Cruce #${esc(p.posicion)}</span>
+          <span class="uppercase font-semibold text-azul-enlace">${esc(p.estado)}</span>
+        </div>
+        <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2">
+          <span>${eqA}</span>
+          <span class="font-bold">${esc(p.victorias_a)}</span>
+        </div>
+        <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2 mt-1">
+          <span>${eqB}</span>
+          <span class="font-bold">${p.es_bye ? '—' : esc(p.victorias_b)}</span>
+        </div>
+      </div>`;
+  }
+
   async function cargarLlaves() {
     const cont = document.getElementById('contenedor-llaves');
+    const tabCont = document.getElementById('llaves-por-ronda');
     try {
       const res = await fetch('/api/torneo40/llaves');
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'Error');
       const partidos = json.data || [];
       if (!partidos.length) {
-        cont.innerHTML = `<p class="font-body text-body-sm text-light-on-surface-variant">Aún no se han generado las llaves de contrincantes.</p>`;
+        const msgVacio = `<p class="font-body text-body-sm text-light-on-surface-variant">Aún no se han generado las llaves de contrincantes.</p>`;
+        cont.innerHTML = msgVacio;
+        tabCont.innerHTML = msgVacio;
         return;
       }
-      cont.innerHTML = partidos.map(p => {
-        const eqA = p.equipo_a ? `Eq. #${esc(p.equipo_a_numero)}: ${esc(p.equipo_a)}` : 'Por definir';
-        const eqB = p.es_bye ? 'BYE (pasa directo)' : (p.equipo_b ? `Eq. #${esc(p.equipo_b_numero)}: ${esc(p.equipo_b)}` : 'Por definir');
+
+      cont.innerHTML = partidos.map(cardPartidoHtml).join('');
+
+      const porRonda = {};
+      partidos.forEach(p => {
+        (porRonda[p.ronda] = porRonda[p.ronda] || []).push(p);
+      });
+      const rondas = Object.keys(porRonda).sort((a, b) => Number(a) - Number(b));
+      const maxRonda = Math.max(...rondas.map(Number));
+      tabCont.innerHTML = rondas.map(r => {
+        const num = Number(r);
+        const titulo = num === maxRonda && maxRonda > 1 ? `Ronda ${r} (Final)` : `Ronda ${r}`;
         return `
-          <div class="rounded-md border border-border-subtle p-sm bg-surface-soft/50">
-            <div class="flex items-center justify-between text-xs font-label text-light-on-surface-variant mb-1">
-              <span>Ronda ${esc(p.ronda)} · Cruce #${esc(p.posicion)}</span>
-              <span class="uppercase font-semibold text-azul-enlace">${esc(p.estado)}</span>
-            </div>
-            <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2">
-              <span>${eqA}</span>
-              <span class="font-bold">${esc(p.victorias_a)}</span>
-            </div>
-            <div class="text-body-sm font-medium text-light-on-surface flex justify-between gap-2 mt-1">
-              <span>${eqB}</span>
-              <span class="font-bold">${p.es_bye ? '—' : esc(p.victorias_b)}</span>
-            </div>
+          <div class="flex flex-col gap-sm">
+            <h4 class="font-display text-label-lg text-azul-medianoche border-b border-border-subtle pb-1">${esc(titulo)}</h4>
+            ${porRonda[r].map(cardPartidoHtml).join('')}
           </div>`;
       }).join('');
     } catch (err) {
-      cont.innerHTML = `<p class="font-body text-body-sm text-error">${esc(err.message)}</p>`;
+      const errHtml = `<p class="font-body text-body-sm text-error">${esc(err.message)}</p>`;
+      cont.innerHTML = errHtml;
+      tabCont.innerHTML = errHtml;
     }
   }
 
@@ -798,38 +979,99 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
   });
 
-  // Simulador rápido de puntos
-  let simA = 0, simB = 0;
+  // Simulador con reglas oficiales DGA (límite 30 cartón, 38 que no juega, 4 caídas seguidas)
+  const sim = {
+    a: { pts: 0, caidas: 0 },
+    b: { pts: 0, caidas: 0 },
+    ganador: null,
+    motivo: ''
+  };
+
   function actualizarSimulador() {
-    document.getElementById('sim-pts-a').textContent = simA;
-    document.getElementById('sim-pts-b').textContent = simB;
+    ['a', 'b'].forEach(t => {
+      const st = sim[t];
+      document.getElementById('sim-pts-' + t).textContent = st.pts;
+      let regla = 'Todo suma';
+      if (st.pts >= 38) regla = '«38 que no juega»: solo gana con caída';
+      else if (st.pts > 30) regla = 'Después de 30: no suma cartón';
+      document.getElementById('sim-meta-' + t).textContent = `Caídas seguidas: ${st.caidas} · ${regla}`;
+
+      document.querySelectorAll(`.sim-btn[data-team="${t}"]`).forEach(btn => {
+        const tipo = btn.dataset.tipo;
+        let disabled = Boolean(sim.ganador);
+        if (!disabled && tipo === 'carton' && st.pts > 30) disabled = true;
+        if (!disabled && (tipo === 'limpia' || tipo === 'carton') && st.pts >= 38) disabled = true;
+        btn.disabled = disabled;
+      });
+    });
+
     const estado = document.getElementById('sim-estado');
-    if (simA >= 40) estado.textContent = '¡Pareja A alcanza 40 puntos y gana la partida!';
-    else if (simB >= 40) estado.textContent = '¡Pareja B alcanza 40 puntos y gana la partida!';
-    else estado.textContent = '';
+    estado.textContent = sim.ganador
+      ? `¡Pareja ${sim.ganador.toUpperCase()} gana la partida! (${sim.motivo})`
+      : '';
   }
+
   document.querySelectorAll('.sim-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (sim.ganador) return;
+      const t = btn.dataset.team;
+      const otro = t === 'a' ? 'b' : 'a';
+      const tipo = btn.dataset.tipo;
       const pts = Number(btn.dataset.pts || 0);
-      if (btn.dataset.team === 'a') simA = Math.min(40, simA + pts);
-      else simB = Math.min(40, simB + pts);
+      const st = sim[t];
+
+      if (tipo === 'cuatro') {
+        st.pts = 40;
+        sim.ganador = t;
+        sim.motivo = '4 cartas iguales en la misma mano';
+        actualizarSimulador();
+        return;
+      }
+
+      if (tipo === 'caida') {
+        st.caidas += 1;
+        sim[otro].caidas = 0;
+        st.pts = Math.min(40, st.pts + 2);
+        if (st.caidas >= 4) {
+          sim.ganador = t;
+          sim.motivo = '4 caídas seguidas';
+        }
+      } else {
+        st.caidas = 0;
+        if (tipo === 'carton' && st.pts > 30) return;
+        if ((tipo === 'limpia' || tipo === 'carton') && st.pts >= 38) return;
+        st.pts = Math.min(40, st.pts + pts);
+      }
+
+      if (!sim.ganador && st.pts >= 40) {
+        sim.ganador = t;
+        sim.motivo = 'Alcanzó 40 puntos';
+      }
       actualizarSimulador();
     });
   });
+
   document.getElementById('sim-reset').addEventListener('click', () => {
-    simA = 0; simB = 0; actualizarSimulador();
+    sim.a = { pts: 0, caidas: 0 };
+    sim.b = { pts: 0, caidas: 0 };
+    sim.ganador = null;
+    sim.motivo = '';
+    actualizarSimulador();
   });
 
   document.getElementById('filtro-inscritos').addEventListener('input', renderInscritos);
   document.getElementById('btn-refrescar-torneo').addEventListener('click', cargarTodo);
+  document.getElementById('btn-refrescar-llaves-tab').addEventListener('click', cargarLlaves);
   document.getElementById('form-buscar-cruce').addEventListener('submit', function (e) {
     e.preventDefault();
     const email = document.getElementById('buscar-email').value.trim();
     if (email) consultarMiCruce(email, false);
   });
 
+  actualizarSimulador();
   cargarTodo();
 })();
 </script>
 </body>
 </html>
+```
