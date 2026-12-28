@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 
 from flask import current_app, jsonify, redirect, request, url_for
 from flask_login import current_user
+from itsdangerous import BadData, URLSafeSerializer
 from lxml import etree
 from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -33,10 +34,9 @@ from werkzeug.security import generate_password_hash
 PUBLIC_ENDPOINTS = {
     'static',
     'index',
-    'usfq_page',
     'cuarenta_page',
+    'menu_publico',
     'health_check',
-    'health_status',
     'redirect_to_auth_login',
     'no_access',
     'auth_login',
@@ -126,6 +126,22 @@ def password_error(password):
 def hash_password(password: str) -> str:
     """PBKDF2: el scrypt por defecto (162 caracteres) no cabe en users.password_hash (128)."""
     return generate_password_hash(password, method='pbkdf2:sha256')
+
+
+def _menu_signer():
+    return URLSafeSerializer(current_app.config['SECRET_KEY'], salt='menu-publico')
+
+
+def menu_token(client_id: int) -> str:
+    return _menu_signer().dumps(client_id)
+
+
+def read_menu_token(token: str):
+    """ID de la empresa, o None si el enlace no es auténtico."""
+    try:
+        return int(_menu_signer().loads(token))
+    except (BadData, TypeError, ValueError):
+        return None
 
 
 def safe_xml_parser(**kwargs):
@@ -306,7 +322,9 @@ def _scrub(value):
 
 
 def _secure_response(resp):
-    if resp.status_code >= 400 and resp.is_json:
+    # Algunas rutas informan del fallo con código 200 y success=false
+    if resp.is_json and (resp.status_code >= 400 or b'"success":false' in resp.get_data()[-40:].replace(b' ', b'')
+                         or b'"success":false' in resp.get_data()[:40].replace(b' ', b'')):
         body = resp.get_json(silent=True)
         clean = _scrub(body)
         if clean != body:

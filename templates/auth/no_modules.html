@@ -1,12 +1,17 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <title>Acceso denegado</title>
+    {% include '_head.html' %}
+    <title>Aún no tienes módulos asignados | {{ brand }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
 </head>
-<body>
-  <h1>403 - Acceso denegado</h1>
-  <p>No tienes permisos para ver esta página.</p>
-  <a href="{{ url_for('index') }}">Volver</a>
+<body class="amr acceso">
+    <main class="acceso-caja">
+        <img src="{{ url_for('static', filename='img/marca.png') }}" alt="{{ brand_full }}" width="120" height="60">
+        <h1>Aún no tienes módulos asignados</h1>
+        <p>Pide al administrador de tu empresa que active los módulos que vas a usar.</p>
+        <p><a class="btn btn-primary" style="color:#fff" href="{{ url_for('auth.logout') if current_user.is_authenticated else url_for('auth.login') }}">{{ 'Cerrar sesión' if current_user.is_authenticated else 'Iniciar sesión' }}</a></p>
+    </main>
 </body>
 </html>

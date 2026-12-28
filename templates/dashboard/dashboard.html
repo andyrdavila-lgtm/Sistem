@@ -1,22 +1,43 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Administración</title>
+    {% include '_head.html' %}
+    <title>Administración | {{ brand }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <script src="{{ url_for('static', filename='js/security.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </head>
-<body>
-    <!-- Overlay para móviles -->
-    <div class="sidebar-overlay"></div>
-    
-    <!-- Botón toggle para móviles -->
-    <button class="sidebar-toggle-mobile" aria-label="Abrir menú">
-        <i class="fas fa-bars"></i>
-    </button>
-
+<body class="amr">
+    <nav class="menu" id="menu" aria-label="Secciones">
+        <a class="menu-marca" href="{{ url_for('index') }}">
+            <img src="{{ url_for('static', filename='img/marca-blanca.png') }}" alt="{{ brand }}" width="44" height="22">
+            <b>{{ g.tenant.business_name if g.tenant else brand_full }}</b>
+        </a>
+        <div class="menu-lista">
+            <button type="button" class="menu-item tab active" onclick="showSection('dashboard')"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Panel</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('users')"><i class="fas fa-users" aria-hidden="true"></i><span>Usuarios</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('clients')"><i class="fas fa-building" aria-hidden="true"></i><span>Clientes</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('modules')"><i class="fas fa-cubes" aria-hidden="true"></i><span>Módulos</span></button>
+        </div>
+        <div class="menu-pie">
+            <a class="menu-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Cerrar sesión</span></a>
+        </div>
+    </nav>
+    <header class="barra">
+        <div class="barra-titulo" id="tituloSeccion">Administración</div>
+        <button type="button" class="barra-boton barra-resumen" id="abrirResumen" hidden><i class="fas fa-list-check" aria-hidden="true"></i><span>Resumen y acciones</span></button>
+        <a class="barra-avatar" href="{{ url_for('auth.profile') }}" title="Mi perfil" aria-label="Mi perfil">{{ (current_user.full_name or current_user.username or '?')[:1] | upper }}</a>
+    </header>
+    <div class="velo" hidden></div>
+    <nav class="inferior" aria-label="Accesos rápidos">
+        <button type="button" data-seccion="dashboard"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Panel</span></button>
+        <button type="button" data-seccion="users"><i class="fas fa-users" aria-hidden="true"></i><span>Usuarios</span></button>
+        <button type="button" data-seccion="clients"><i class="fas fa-building" aria-hidden="true"></i><span>Clientes</span></button>
+        <button type="button" data-seccion="modules"><i class="fas fa-cubes" aria-hidden="true"></i><span>Módulos</span></button>
+        <button type="button" id="abrirMenu"><i class="fas fa-grip" aria-hidden="true"></i><span>Más</span></button>
+    </nav>
+    <main class="main-content">
     <div class="dashboard-container">
         <!-- Sidebar izquierdo -->
         <aside class="dashboard-sidebar">
@@ -32,19 +53,19 @@
                 <h3>Resumen del Sistema</h3>
                 <div class="stats-grid-mobile">
                     <div class="stats-card">
-                        <div class="stats-number" id="total-users">24</div>
+                        <div class="stats-number" id="total-users">0</div>
                         <div class="stats-label">Usuarios Totales</div>
                     </div>
                     <div class="stats-card">
-                        <div class="stats-number" id="active-users">18</div>
+                        <div class="stats-number" id="active-users">0</div>
                         <div class="stats-label">Usuarios Activos</div>
                     </div>
                     <div class="stats-card">
-                        <div class="stats-number" id="total-clients">7</div>
+                        <div class="stats-number" id="total-clients">0</div>
                         <div class="stats-label">Clientes</div>
                     </div>
                     <div class="stats-card">
-                        <div class="stats-number" id="pending-payments">3</div>
+                        <div class="stats-number" id="pending-payments">0</div>
                         <div class="stats-label">Pagos Pendientes</div>
                     </div>
                 </div>
@@ -62,26 +83,10 @@
                     <div class="reminder-text">Configuración de Módulos</div>
                 </div>
             </div>
-            
-            <div class="sidebar-section">
-                <h3>Alertas del Sistema</h3>
-                <div class="reminder-item alert">
-                    <div class="reminder-date">Hoy</div>
-                    <div class="reminder-text">2 usuarios bloqueados por intentos fallidos</div>
-                </div>
-                <div class="reminder-item warning">
-                    <div class="reminder-date">Esta semana</div>
-                    <div class="reminder-text">1 cliente con licencia próxima a vencer</div>
-                </div>
-                <div class="reminder-item">
-                    <div class="reminder-date">Hoy</div>
-                    <div class="reminder-text">3 nuevos usuarios registrados</div>
-                </div>
-            </div>
         </aside>
         
         <!-- Contenido principal -->
-        <main class="dashboard-main">
+        <div class="dashboard-main">
             <!-- Top Bar -->
             <header class="dashboard-topbar">
                 <div class="topbar-left">
@@ -91,36 +96,9 @@
                     </div>
                 </div>
                 
-                <nav class="dashboard-tabs">
-                    <button class="tab active" onclick="showSection('dashboard')">
-                        <i class="fas fa-tachometer-alt"></i>
-                        <span>Dashboard</span>
-                    </button>
-                    <button class="tab" onclick="showSection('users')">
-                        <i class="fas fa-users"></i>
-                        <span>Usuarios</span>
-                    </button>
-                    <button class="tab" onclick="showSection('clients')">
-                        <i class="fas fa-building"></i>
-                        <span>Clientes</span>
-                    </button>
-                    <button class="tab" onclick="showSection('modules')">
-                        <i class="fas fa-cubes"></i>
-                        <span>Módulos</span>
-                    </button>
-                </nav>
                 
-                <div class="topbar-actions">
-                    <button class="notification-bell">
-                        <i class="fas fa-bell"></i>
-                        <span class="notification-badge">5</span>
-                    </button>
-                    <button class="logout-btn" onclick="logout()">
-                        <i class="fas fa-sign-out-alt"></i> 
-                        <span class="logout-text">Cerrar Sesión</span>
-                    </button>
-                </div>
-            </header>
+                
+                </header>
             
             <!-- Contenido del Administrador -->
             <div class="dashboard-content">
@@ -131,57 +109,10 @@
                     </div>
                     
                     <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-icon">
-                                <i class="fas fa-users"></i>
-                            </div>
-                            <div class="stat-info">
-                                <div class="stat-number" id="stat-total-users">24</div>
-                                <div class="stat-label">Usuarios Totales</div>
-                            </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 8%
-                            </div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="stat-icon">
-                                <i class="fas fa-building"></i>
-                            </div>
-                            <div class="stat-info">
-                                <div class="stat-number" id="stat-total-clients">7</div>
-                                <div class="stat-label">Clientes Activos</div>
-                            </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 2%
-                            </div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="stat-icon">
-                                <i class="fas fa-server"></i>
-                            </div>
-                            <div class="stat-info">
-                                <div class="stat-number" id="stat-server-uptime">99.8%</div>
-                                <div class="stat-label">Tiempo Activo del Servidor</div>
-                            </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 0.2%
-                            </div>
-                        </div>
-                        
-                        <div class="stat-card">
-                            <div class="stat-icon">
-                                <i class="fas fa-exclamation-triangle"></i>
-                            </div>
-                            <div class="stat-info">
-                                <div class="stat-number" id="stat-pending-issues">5</div>
-                                <div class="stat-label">Problemas Pendientes</div>
-                            </div>
-                            <div class="stat-trend negative">
-                                <i class="fas fa-arrow-up"></i> 2%
-                            </div>
-                        </div>
+                        <div class="stat-card"><div class="stat-icon"><i class="fas fa-users"></i></div><div class="stat-info"><div class="stat-number" id="stat-total-users">0</div><div class="stat-label">Usuarios</div></div></div>
+                        <div class="stat-card"><div class="stat-icon"><i class="fas fa-user-check"></i></div><div class="stat-info"><div class="stat-number" id="stat-activos">0</div><div class="stat-label">Usuarios activos</div></div></div>
+                        <div class="stat-card"><div class="stat-icon"><i class="fas fa-user-lock"></i></div><div class="stat-info"><div class="stat-number" id="stat-bloqueados">0</div><div class="stat-label">Usuarios bloqueados</div></div></div>
+                        <div class="stat-card"><div class="stat-icon"><i class="fas fa-id-card"></i></div><div class="stat-info"><div class="stat-number" id="stat-plan">—</div><div class="stat-label">Plan contratado</div></div></div>
                     </div>
                     
                     <div class="dashboard-grid">
@@ -190,99 +121,13 @@
                                 <h3>Actividad Reciente</h3>
                             </div>
                             <div class="card-content">
-                                <div class="activity-list">
-                                    <div class="activity-item">
-                                        <div class="activity-icon success">
-                                            <i class="fas fa-user-plus"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Nuevo usuario registrado</div>
-                                            <div class="activity-details">María González se registró en el sistema</div>
-                                            <div class="activity-time">Hace 2 horas</div>
-                                        </div>
-                                    </div>
-                                    <div class="activity-item">
-                                        <div class="activity-icon warning">
-                                            <i class="fas fa-exclamation-circle"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Intento de acceso fallido</div>
-                                            <div class="activity-details">Usuario: jperez - IP: 192.168.1.45</div>
-                                            <div class="activity-time">Hace 4 horas</div>
-                                        </div>
-                                    </div>
-                                    <div class="activity-item">
-                                        <div class="activity-icon primary">
-                                            <i class="fas fa-cog"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Configuración modificada</div>
-                                            <div class="activity-details">Política de contraseñas actualizada</div>
-                                            <div class="activity-time">Ayer, 14:30</div>
-                                        </div>
-                                    </div>
-                                    <div class="activity-item">
-                                        <div class="activity-icon success">
-                                            <i class="fas fa-database"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Respaldo completado</div>
-                                            <div class="activity-details">Base de datos respaldada exitosamente</div>
-                                            <div class="activity-time">Ayer, 03:00</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="dashboard-card">
-                            <div class="card-header">
-                                <h3>Estado del Sistema</h3>
-                            </div>
-                            <div class="card-content">
-                                <div class="system-status">
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Servidor Principal</div>
-                                            <div class="status-details">Funcionando correctamente</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Base de Datos</div>
-                                            <div class="status-details">Sincronizada y operativa</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item warning">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Servicio de Email</div>
-                                            <div class="status-details">Lentitud en envíos</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">API Externa</div>
-                                            <div class="status-details">Conexión estable</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Servidor de Archivos</div>
-                                            <div class="status-details">Espacio disponible: 78%</div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <div class="activity-list" id="actividad-real"><p class="text-muted">Cargando actividad…</p></div>
                             </div>
                         </div>
                     </div>
                 </div>
                 
-                <!-- Gestión de Usuarios -->
+                <!-- Usuarios -->
                 <div id="users-section" class="content-section">
                     <div class="section-header">
                         <h2><i class="fas fa-users-cog"></i> Gestión de Usuarios</h2>
@@ -441,9 +286,9 @@
                             <div id="selected-user-info" class="mt-3" style="display: none;">
                                 <div class="card">
                                     <div class="card-body">
-                                        <h6 id="user-name" class="card-title"></h6>
-                                        <p id="user-email" class="card-text text-muted small mb-1"></p>
-                                        <p id="user-role" class="card-text small"></p>
+                                        <h6 id="selected-user-name" class="card-title"></h6>
+                                        <p id="selected-user-email" class="card-text text-muted small mb-1"></p>
+                                        <p id="selected-user-role" class="card-text small"></p>
                                     </div>
                                 </div>
                             </div>
@@ -458,10 +303,11 @@
                     </div>
                 </div>
             </div>
-        </main>
+        </div>
     </div>
 
     <!-- Modal para Usuario -->
+    </main>
     <div class="modal-overlay" id="userModal">
         <div class="modal">
             <div class="modal-header">
@@ -611,91 +457,24 @@
         window.clientId = "{{ current_user.client_id }}";
     </script>
     
-    <!-- SCRIPT RESPONSIVE PARA EL DASHBOARD -->
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const sidebar = document.querySelector('.dashboard-sidebar');
-            const sidebarToggle = document.querySelector('.sidebar-toggle-mobile');
-            const sidebarClose = document.querySelector('.sidebar-close');
-            const sidebarOverlay = document.querySelector('.sidebar-overlay');
-            const sidebarLinks = document.querySelectorAll('.reminder-item');
-            
-            // Función para abrir/cerrar sidebar en móviles
-            function toggleSidebar() {
-                const isOpening = !sidebar.classList.contains('mobile-open');
-                sidebar.classList.toggle('mobile-open');
-                sidebarOverlay.classList.toggle('active');
-                document.body.style.overflow = isOpening ? 'hidden' : '';
-                
-                // Cambiar icono del botón
-                if (sidebarToggle) {
-                    const icon = sidebarToggle.querySelector('i');
-                    icon.className = isOpening ? 'fas fa-times' : 'fas fa-bars';
-                }
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (typeof initDashboard === 'function') initDashboard();
+            const leer = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+            const [resumen, actividad] = await Promise.all([leer('/api/client-admin/stats'), leer('/api/client-admin/recent-activity')]);
+            if (resumen && resumen.success) {
+                const d = resumen.stats, poner = (id, v) => { document.getElementById(id).textContent = v; };
+                poner('stat-total-users', d.total_users); poner('stat-activos', d.active_users);
+                poner('stat-bloqueados', d.blocked_users);
+                poner('stat-plan', { basic: 'Básico', premium: 'Premium', enterprise: 'Empresarial' }[d.subscription_plan] || d.subscription_plan || '—');
             }
-            
-            // Event listeners
-            if (sidebarToggle) {
-                sidebarToggle.addEventListener('click', toggleSidebar);
-            }
-            
-            if (sidebarClose) {
-                sidebarClose.addEventListener('click', toggleSidebar);
-            }
-            
-            if (sidebarOverlay) {
-                sidebarOverlay.addEventListener('click', toggleSidebar);
-            }
-            
-            // Cerrar sidebar al hacer clic en un enlace (en móviles)
-            sidebarLinks.forEach(link => {
-                link.addEventListener('click', () => {
-                    if (window.innerWidth <= 768) {
-                        toggleSidebar();
-                    }
-                });
-            });
-            
-            // Auto-ocultar alerts después de 5 segundos
-            setTimeout(() => {
-                document.querySelectorAll('.alert').forEach(alert => {
-                    alert.style.opacity = '0';
-                    setTimeout(() => alert.remove(), 300);
-                });
-            }, 5000);
-            
-            // Ajustar sidebar en resize
-            function handleResize() {
-                if (window.innerWidth > 768) {
-                    sidebar.classList.remove('mobile-open');
-                    sidebarOverlay.classList.remove('active');
-                    document.body.style.overflow = '';
-                    if (sidebarToggle) {
-                        sidebarToggle.querySelector('i').className = 'fas fa-bars';
-                    }
-                }
-            }
-            
-            window.addEventListener('resize', handleResize);
-            
-            // Cerrar sidebar con tecla Escape
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && window.innerWidth <= 768) {
-                    sidebar.classList.remove('mobile-open');
-                    sidebarOverlay.classList.remove('active');
-                    document.body.style.overflow = '';
-                    if (sidebarToggle) {
-                        sidebarToggle.querySelector('i').className = 'fas fa-bars';
-                    }
-                }
-            });
-
-            // Inicializar funcionalidades específicas del dashboard
-            if (typeof initDashboard === 'function') {
-                initDashboard();
-            }
+            const lista = (actividad && actividad.activities) || [];
+            document.getElementById('actividad-real').innerHTML = lista.map(a => `
+                <div class="activity-item"><div class="activity-icon ${secHtml(a.icon_class)}"><i class="fas fa-${secHtml(a.icon)}"></i></div>
+                <div class="activity-content"><div class="activity-title">${secHtml(a.title)}</div><div class="activity-details">${secHtml(a.details)}</div><div class="activity-time">${secHtml(a.time_formatted)}</div></div></div>`).join('')
+                || '<p class="text-muted">Todavía no hay movimientos. Aquí verás altas y bloqueos de usuarios.</p>';
         });
     </script>
-    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 </body>
 </html>

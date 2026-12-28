@@ -1648,7 +1648,7 @@ async function exportProducts() {
         
         const ws_data = [];
 
-        ws_data.push(['REPORTE DE PRODUCTOS - SISTEMACOM']);
+        ws_data.push(['REPORTE DE PRODUCTOS - AMR']);
         ws_data.push(['Fecha de generación:', `${fecha} ${hora}`]);
         ws_data.push(['Cliente:', currentClient ? currentClient.business_name || currentClient.name : 'No identificado']);
         ws_data.push(['Usuario:', currentUser ? currentUser.username || 'Administrador' : 'Administrador']);
@@ -1826,7 +1826,7 @@ async function exportProductsCSV() {
         const fecha = new Date().toLocaleDateString('es-ES');
         const hora = new Date().toLocaleTimeString('es-ES');
         
-        let csvContent = `"REPORTE DE PRODUCTOS - SISTEMACOM"\n`;
+        let csvContent = `"REPORTE DE PRODUCTOS - AMR"\n`;
         csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
         csvContent += `"Cliente: ${currentClient ? currentClient.business_name || currentClient.name : 'No identificado'}"\n`;
         csvContent += `"Usuario: ${currentUser ? currentUser.username || 'Administrador' : 'Administrador'}"\n`;
@@ -2586,7 +2586,7 @@ async function exportInventory() {
         
         const fecha = new Date().toLocaleDateString('es-ES');
         
-        let csvContent = `"REPORTE DE INVENTARIO - SISTEMACOM"\n`;
+        let csvContent = `"REPORTE DE INVENTARIO - AMR"\n`;
         csvContent += `"Fecha de generación: ${fecha}"\n\n`;
         
         csvContent += `"ESTADÍSTICAS DE INVENTARIO"\n`;

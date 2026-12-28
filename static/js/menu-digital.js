@@ -265,7 +265,7 @@ function createProductCard(product) {
     card.innerHTML = `
         <div class="product-image">
             <img src="${secHtml(imageUrl)}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
-            ${secHtml(badges.join(''))}
+            ${badges.join('')}
         </div>
         <div class="product-info">
             <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -1084,12 +1084,19 @@ window.closeCategoryModal = function() {
     }
 };
 
+async function obtenerEnlaceMenu() {
+    const respuesta = await fetch('/api/menu/enlace');
+    const datos = await respuesta.json();
+    if (!datos.success) throw new Error(datos.message || 'No se pudo obtener el enlace del menú');
+    return datos.url;
+}
+
 window.generateQRCode = function() {
     showLoadingState('Generando código QR...');
     
-    setTimeout(() => {
+    setTimeout(async () => {
         try {
-            const menuUrl = window.location.origin + '/menu-publico';
+            const menuUrl = await obtenerEnlaceMenu();
             const qrContainer = document.createElement('div');
             qrContainer.id = 'qr-code-container';
             qrContainer.style.cssText = `

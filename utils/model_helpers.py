@@ -2,6 +2,9 @@
 from models.base import db
 from datetime import datetime
 from sqlalchemy import text
+import logging
+
+log = logging.getLogger('amr')
 
 def create_client_module_assignment(client_id, module_id):
     """Asignar un módulo a un cliente - VERSIÓN SIMPLIFICADA"""
@@ -13,7 +16,7 @@ def create_client_module_assignment(client_id, module_id):
         ).fetchone()
         
         if existing:
-            print(f"⚠️ Asignación ya existe: Cliente {client_id}, Módulo {module_id}")
+            log.warning(f"⚠️ Asignación ya existe: Cliente {client_id}, Módulo {module_id}")
             return existing
         
         # Crear nueva asignación - SOLO columnas que existen
@@ -30,12 +33,12 @@ def create_client_module_assignment(client_id, module_id):
         )
         db.session.commit()
         
-        print(f"✅ Asignación creada: Cliente {client_id}, Módulo {module_id}")
+        log.debug(f"✅ Asignación creada: Cliente {client_id}, Módulo {module_id}")
         return result
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando asignación: {str(e)}")
+        log.error(f"❌ Error creando asignación: {str(e)}")
         return None
 
 def delete_client_module_assignment(client_id, module_id):
@@ -48,15 +51,15 @@ def delete_client_module_assignment(client_id, module_id):
         db.session.commit()
         
         if result.rowcount > 0:
-            print(f"✅ Asignación eliminada: Cliente {client_id}, Módulo {module_id}")
+            log.debug(f"✅ Asignación eliminada: Cliente {client_id}, Módulo {module_id}")
             return True
         else:
-            print(f"⚠️ No se encontró asignación para eliminar: Cliente {client_id}, Módulo {module_id}")
+            log.warning(f"⚠️ No se encontró asignación para eliminar: Cliente {client_id}, Módulo {module_id}")
             return False
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error eliminando asignación: {str(e)}")
+        log.error(f"❌ Error eliminando asignación: {str(e)}")
         return False
 
 def update_client_module_status(client_id, module_id, is_active):
@@ -65,14 +68,14 @@ def update_client_module_status(client_id, module_id, is_active):
         # Convertir boolean a bit para SQL Server
         is_active_bit = 1 if is_active else 0
         
-        print(f"🔄 EJECUTANDO UPDATE: client_id={client_id}, module_id={module_id}, is_active={is_active_bit}")
+        log.debug(f"🔄 EJECUTANDO UPDATE: client_id={client_id}, module_id={module_id}, is_active={is_active_bit}")
         
         # Verificar el estado ANTES del update
         before = db.session.execute(
             text("SELECT is_active FROM client_modules WHERE client_id = :client_id AND module_id = :module_id"),
             {'client_id': client_id, 'module_id': module_id}
         ).fetchone()
-        print(f"📊 ESTADO ANTES: {before}")
+        log.debug(f"📊 ESTADO ANTES: {before}")
         
         result = db.session.execute(
             text("""
@@ -88,26 +91,26 @@ def update_client_module_status(client_id, module_id, is_active):
         )
         db.session.commit()
         
-        print(f"📊 FILAS AFECTADAS: {result.rowcount}")
+        log.debug(f"📊 FILAS AFECTADAS: {result.rowcount}")
         
         # Verificar el estado DESPUÉS del update
         after = db.session.execute(
             text("SELECT is_active FROM client_modules WHERE client_id = :client_id AND module_id = :module_id"),
             {'client_id': client_id, 'module_id': module_id}
         ).fetchone()
-        print(f"📊 ESTADO DESPUÉS: {after}")
+        log.debug(f"📊 ESTADO DESPUÉS: {after}")
         
         if result.rowcount > 0:
             status = "activado" if is_active else "desactivado"
-            print(f"✅ Módulo {status}: Cliente {client_id}, Módulo {module_id}")
+            log.debug(f"✅ Módulo {status}: Cliente {client_id}, Módulo {module_id}")
             return True
         else:
-            print(f"⚠️ No se encontró asignación para actualizar: Cliente {client_id}, Módulo {module_id}")
+            log.warning(f"⚠️ No se encontró asignación para actualizar: Cliente {client_id}, Módulo {module_id}")
             return False
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando estado del módulo: {str(e)}")
+        log.error(f"❌ Error actualizando estado del módulo: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
@@ -124,12 +127,12 @@ def get_client_module_assignment(client_id, module_id):
             {'client_id': client_id, 'module_id': module_id}
         ).fetchone()
         
-        print(f"🔍 get_client_module_assignment: client_id={client_id}, module_id={module_id}, result={result}")
+        log.debug(f"🔍 get_client_module_assignment: client_id={client_id}, module_id={module_id}, result={result}")
         
         return result
         
     except Exception as e:
-        print(f"❌ Error en get_client_module_assignment: {str(e)}")
+        log.error(f"❌ Error en get_client_module_assignment: {str(e)}")
         return None
 
 # utils/model_helpers.py
@@ -156,7 +159,7 @@ def update_user_module_status(user_id, module_id, is_active):
         return result.rowcount > 0
         
     except Exception as e:
-        print(f"❌ Error actualizando user module status: {str(e)}")
+        log.error(f"❌ Error actualizando user module status: {str(e)}")
         db.session.rollback()
         return False
     
@@ -209,11 +212,11 @@ def get_client_modules(client_id):
             }
             modules.append(module_dict)
         
-        print(f"✅ Módulos cargados CORRECTAMENTE desde BD: {len(modules)}")
+        log.debug(f"✅ Módulos cargados CORRECTAMENTE desde BD: {len(modules)}")
         return modules
         
     except Exception as e:
-        print(f"❌ Error en get_client_modules: {str(e)}")
+        log.error(f"❌ Error en get_client_modules: {str(e)}")
         return []
 def has_digital_menu_access(user_id, client_id=None):
     """Verificar si el usuario tiene acceso al módulo de menú digital - VERSIÓN CORREGIDA"""
@@ -235,12 +238,12 @@ def has_digital_menu_access(user_id, client_id=None):
         ).fetchone()
         
         access_granted = result is not None
-        print(f"🔐 Verificación acceso menú digital - Usuario {user_id}: {'✅ ACCESO CONCEDIDO' if access_granted else '❌ SIN ACCESO'}")
+        log.error(f"🔐 Verificación acceso menú digital - Usuario {user_id}: {'✅ ACCESO CONCEDIDO' if access_granted else '❌ SIN ACCESO'}")
         
         return access_granted
         
     except Exception as e:
-        print(f"❌ Error verificando acceso a menú digital: {str(e)}")
+        log.error(f"❌ Error verificando acceso a menú digital: {str(e)}")
         import traceback
         traceback.print_exc()
         # En caso de error, conceder acceso temporalmente para desarrollo
@@ -251,22 +254,22 @@ def get_user_modules(user_id, client_id):
         from models.base import Module
         from sqlalchemy import text, inspect
         
-        print(f"🔍 Buscando módulos para usuario {user_id}, cliente {client_id}")
+        log.debug(f"🔍 Buscando módulos para usuario {user_id}, cliente {client_id}")
         
         # Verificar si las tablas existen y tienen las columnas correctas
         inspector = inspect(db.engine)
         
         # Si no existen las tablas, devolver módulos core
         if 'client_modules' not in inspector.get_table_names() or 'user_modules' not in inspector.get_table_names():
-            print("⚠️ Tablas de asignación no existen, devolviendo módulos core")
+            log.warning("⚠️ Tablas de asignación no existen, devolviendo módulos core")
             return get_core_modules_fallback()
         
         # Verificar estructura de client_modules
         client_modules_columns = [col['name'] for col in inspector.get_columns('client_modules')]
         user_modules_columns = [col['name'] for col in inspector.get_columns('user_modules')]
         
-        print(f"📋 client_modules columns: {client_modules_columns}")
-        print(f"📋 user_modules columns: {user_modules_columns}")
+        log.debug(f"📋 client_modules columns: {client_modules_columns}")
+        log.debug(f"📋 user_modules columns: {user_modules_columns}")
         
         # Determinar los nombres de columnas reales
         module_id_column = 'module_id'
@@ -282,7 +285,7 @@ def get_user_modules(user_id, client_id):
             elif 'moduleId' in client_modules_columns:
                 module_id_column = 'moduleId'
             else:
-                print("❌ No se encontró columna module_id en client_modules")
+                log.error("❌ No se encontró columna module_id en client_modules")
                 return get_core_modules_fallback()
         
         if 'client_id' not in client_modules_columns:
@@ -307,7 +310,7 @@ def get_user_modules(user_id, client_id):
             AND um.{is_active_column} = 1
         """)
         
-        print(f"🔍 Ejecutando consulta: {query}")
+        log.debug(f"🔍 Ejecutando consulta: {query}")
         
         modules = db.session.execute(query, {
             'user_id': user_id,
@@ -331,11 +334,11 @@ def get_user_modules(user_id, client_id):
             }
             modules_list.append(module_dict)
         
-        print(f"✅ Módulos encontrados: {len(modules_list)}")
+        log.debug(f"✅ Módulos encontrados: {len(modules_list)}")
         return modules_list
         
     except Exception as e:
-        print(f"❌ Error en get_user_modules: {e}")
+        log.error(f"❌ Error en get_user_modules: {e}")
         import traceback
         traceback.print_exc()
         return get_core_modules_fallback()
@@ -359,8 +362,8 @@ def get_core_modules_fallback():
                 'price_tier': module.price_tier,
                 'category': module.category
             })
-        print(f"✅ Fallback: {len(modules_list)} módulos core")
+        log.debug(f"✅ Fallback: {len(modules_list)} módulos core")
         return modules_list
     except Exception as e:
-        print(f"❌ Error en fallback: {e}")
+        log.error(f"❌ Error en fallback: {e}")
         return []

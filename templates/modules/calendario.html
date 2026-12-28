@@ -1,93 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}Calendario - A&D{% endblock %}
+{% block title %}Calendario{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/calendario.css') }}">
 <style>
-    /* Ocultar el sidebar de base.html cuando estamos en calendario */
-    .sidebar {
-        display: none !important;
-    }
-    .main-content {
-        margin-left: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-    }
-    
-    /* Botón toggle para sidebar en móviles */
-    .sidebar-toggle-mobile {
-        display: none;
-        position: fixed;
-        bottom: 20px;
-        left: 20px;
-        z-index: 1000;
-        background: var(--color-primary-medium);
-        color: var(--color-white);
-        border: none;
-        border-radius: 50%;
-        width: 50px;
-        height: 50px;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-        cursor: pointer;
-        font-size: 1.2rem;
-    }
-    
-    /* Overlay para móviles */
-    .sidebar-overlay {
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0,0,0,0.5);
-        z-index: 998;
-    }
-    
-    .sidebar-overlay.active {
-        display: block;
-    }
-    
-    /* Botón cerrar en sidebar móvil */
-    .sidebar-close {
-        display: none;
-        background: none;
-        border: none;
-        color: var(--color-white);
-        font-size: 1.2rem;
-        cursor: pointer;
-        position: absolute;
-        top: 20px;
-        right: 15px;
-    }
-    
-    /* Estado responsive del sidebar */
-    @media (max-width: 1024px) {
-        .dashboard-sidebar {
-            transform: translateX(-100%);
-            transition: transform 0.3s ease;
-            z-index: 999;
-        }
-        
-        .dashboard-sidebar.mobile-open {
-            transform: translateX(0);
-        }
-        
-        .sidebar-toggle-mobile {
-            display: flex;
-        }
-        
-        .sidebar-close {
-            display: block;
-        }
-        
-        .dashboard-main {
-            margin-left: 0 !important;
-        }
-    }
 </style>
 {% endblock %}
 
@@ -437,7 +354,7 @@ function showNotification(message, type = 'info') {
 
 // Inicializar calendario cuando el DOM esté listo
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('Calendario A&D cargado');
+    console.log('Calendario AMR cargado');
     
     // El calendario.js se inicializa automáticamente
     // Podemos agregar aquí cualquier inicialización adicional

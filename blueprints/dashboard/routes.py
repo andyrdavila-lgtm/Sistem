@@ -6,6 +6,9 @@ from sqlalchemy import text, func
 from security import hash_password as generate_password_hash
 from datetime import datetime, timedelta
 import traceback
+import logging
+
+log = logging.getLogger('amr')
 
 # CORRECCIÓN: Definir el blueprint con ruta de templates correcta
 dashboard_bp = Blueprint('dashboard', __name__, template_folder='templates')
@@ -16,7 +19,7 @@ def restrict_dashboard_to_admins():
     try:
         # Solo aplicar esta verificación a rutas del dashboard
         if current_user.is_authenticated and current_user.role not in ['superadmin', 'admin']:
-            print(f"🚫 ACCESO DENEGADO: Usuario {current_user.username} (rol: {current_user.role}) intentó acceder al dashboard")
+            log.debug(f"🚫 ACCESO DENEGADO: Usuario {current_user.username} (rol: {current_user.role}) intentó acceder al dashboard")
             
             # Redirigir al primer módulo disponible del usuario - CORREGIDO
             try:
@@ -37,24 +40,24 @@ def restrict_dashboard_to_admins():
                         # Asegurar que la ruta comience con /
                         if not module_route.startswith('/'):
                             module_route = '/' + module_route
-                        print(f"✅ Redirigiendo a módulo por ruta: {module_route}")
+                        log.debug(f"✅ Redirigiendo a módulo por ruta: {module_route}")
                         return redirect(module_route)
                     elif module_name:
                         # Usar el nombre como fallback
                         route_from_name = f'/{module_name.replace("_", "-")}'
-                        print(f"🔄 Redirigiendo a módulo por nombre: {route_from_name}")
+                        log.debug(f"🔄 Redirigiendo a módulo por nombre: {route_from_name}")
                         return redirect(route_from_name)
                 
                 # Si no hay módulos, redirigir a página de no acceso
-                print("❌ Usuario no tiene módulos disponibles en g.modules")
+                log.error("❌ Usuario no tiene módulos disponibles en g.modules")
                 return redirect(url_for('auth.no_access'))
                 
             except Exception as redirect_error:
-                print(f"❌ Error en redirección: {redirect_error}")
+                log.error(f"❌ Error en redirección: {redirect_error}")
                 return redirect(url_for('auth.no_access'))
                 
     except Exception as e:
-        print(f"❌ Error en before_request del dashboard: {e}")
+        log.error(f"❌ Error en before_request del dashboard: {e}")
         # Ante un error se deniega el acceso; auth.no_access es pública, no hay bucle
         return redirect(url_for('auth.no_access'))
 
@@ -66,7 +69,7 @@ def dashboard():
     try:
         # Verificar nuevamente el acceso
         if current_user.role not in ['superadmin', 'admin']:
-            print(f"🔒 Usuario {current_user.username} no tiene acceso al dashboard")
+            log.debug(f"🔒 Usuario {current_user.username} no tiene acceso al dashboard")
             return redirect(url_for('auth.no_access'))
         
         # Obtener estadísticas básicas según el rol del usuario
@@ -94,7 +97,7 @@ def dashboard():
                         Client.created_at >= thirty_days_ago
                     ).count()
                 except Exception as recent_error:
-                    print(f"⚠️ Error obteniendo clientes recientes: {recent_error}")
+                    log.warning(f"⚠️ Error obteniendo clientes recientes: {recent_error}")
                     stats['recent_clients'] = 0
                     
             else:
@@ -117,7 +120,7 @@ def dashboard():
                                 is_active=True
                             ).count()
                         except Exception as user_error:
-                            print(f"⚠️ Error obteniendo usuarios activos: {user_error}")
+                            log.warning(f"⚠️ Error obteniendo usuarios activos: {user_error}")
                             stats['active_users'] = 0
                     else:
                         stats['client_name'] = 'Mi Empresa'
@@ -137,12 +140,12 @@ def dashboard():
                 if stat not in stats:
                     stats[stat] = 0 if stat != 'client_name' else 'Mi Empresa'
                     
-            print(f"📊 Dashboard cargado para {current_user.username} - Stats: {stats}")
+            log.debug(f"📊 Dashboard cargado para {current_user.username} - Stats: {stats}")
             
             return render_template('dashboard/dashboard.html', stats=stats)
             
         except Exception as query_error:
-            print(f"❌ Error en consultas del dashboard: {query_error}")
+            log.error(f"❌ Error en consultas del dashboard: {query_error}")
             # Estadísticas de emergencia
             emergency_stats = {
                 'user_role': user_role,
@@ -154,7 +157,7 @@ def dashboard():
             return render_template('dashboard/dashboard.html', stats=emergency_stats)
     
     except Exception as e:
-        print(f"❌ Error crítico en dashboard: {e}")
+        log.error(f"❌ Error crítico en dashboard: {e}")
         traceback.print_exc()
         # Página de error mínima
         return render_template('dashboard/dashboard.html', 
@@ -203,12 +206,12 @@ def api_stats():
         except Exception as stats_error:
             stats['success'] = False
             stats['error'] = f'Error obteniendo estadísticas: {str(stats_error)}'
-            print(f"❌ Error en api_stats: {stats_error}")
+            log.error(f"❌ Error en api_stats: {stats_error}")
         
         return jsonify(stats)
     
     except Exception as e:
-        print(f"❌ Error crítico en api_stats: {e}")
+        log.error(f"❌ Error crítico en api_stats: {e}")
         return jsonify({
             'success': False,
             'error': f'Error interno del servidor: {str(e)}',
@@ -246,7 +249,7 @@ def api_health():
         })
         
     except Exception as e:
-        print(f"❌ Error en health check: {e}")
+        log.error(f"❌ Error en health check: {e}")
         return jsonify({
             'success': False,
             'status': 'database_error',

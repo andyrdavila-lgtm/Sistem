@@ -1,17 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}Productos - A&D{% endblock %}
+{% block title %}Productos{% endblock %}
 
 {% block extra_css %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/productos.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
 {% block content %}
     <div class="dashboard-container">
         <aside class="dashboard-sidebar" aria-label="Menú principal">
             <div class="sidebar-header">
-                <h2><i class="fas fa-boxes" aria-hidden="true"></i> A&D Productos</h2>
+                <h2><i class="fas fa-boxes" aria-hidden="true"></i> AMR Productos</h2>
             </div>
             
             <div class="sidebar-section">
@@ -311,7 +310,7 @@
         <!-- Sidebar Móvil -->
         <div id="mobileSidebar">
             <div class="mobile-sidebar-header">
-                <h2><i class="fas fa-boxes"></i> A&D Productos</h2>
+                <h2><i class="fas fa-boxes"></i> AMR Productos</h2>
                 <button class="close-sidebar" onclick="closeMobileSidebar()">
                     <i class="fas fa-times"></i>
                 </button>

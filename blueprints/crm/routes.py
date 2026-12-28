@@ -4,6 +4,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import or_, and_, func
 from models.crm import Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats
 import json
+import logging
+
+log = logging.getLogger('amr')
 
 
 crm_bp = Blueprint('crm', __name__, url_prefix='/api/crm')
@@ -80,7 +83,7 @@ def get_dashboard_stats():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo estadísticas del dashboard: {str(e)}")
+        log.error(f"❌ Error obteniendo estadísticas del dashboard: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo estadísticas'
@@ -107,7 +110,7 @@ def get_channel_activity():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo actividad por canal: {str(e)}")
+        log.error(f"❌ Error obteniendo actividad por canal: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo actividad por canal'
@@ -143,7 +146,7 @@ def get_recent_conversations():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo conversaciones recientes: {str(e)}")
+        log.error(f"❌ Error obteniendo conversaciones recientes: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo conversaciones recientes'
@@ -215,7 +218,7 @@ def get_contacts():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo contactos: {str(e)}")
+        log.error(f"❌ Error obteniendo contactos: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo contactos'
@@ -280,7 +283,7 @@ def create_contact():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando contacto: {str(e)}")
+        log.error(f"❌ Error creando contacto: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error creando contacto'
@@ -323,7 +326,7 @@ def get_contact(contact_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo contacto: {str(e)}")
+        log.error(f"❌ Error obteniendo contacto: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo contacto'
@@ -365,7 +368,7 @@ def update_contact(contact_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando contacto: {str(e)}")
+        log.error(f"❌ Error actualizando contacto: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error actualizando contacto'
@@ -399,7 +402,7 @@ def delete_contact(contact_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error eliminando contacto: {str(e)}")
+        log.error(f"❌ Error eliminando contacto: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error eliminando contacto'
@@ -448,7 +451,7 @@ def get_conversations():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo conversaciones: {str(e)}")
+        log.error(f"❌ Error obteniendo conversaciones: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo conversaciones'
@@ -507,7 +510,7 @@ def get_conversation(conversation_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo conversación: {str(e)}")
+        log.error(f"❌ Error obteniendo conversación: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo conversación'
@@ -563,7 +566,7 @@ def send_message(conversation_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error enviando mensaje: {str(e)}")
+        log.error(f"❌ Error enviando mensaje: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error enviando mensaje'
@@ -628,7 +631,7 @@ def start_conversation():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error iniciando conversación: {str(e)}")
+        log.error(f"❌ Error iniciando conversación: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error iniciando conversación'
@@ -681,7 +684,7 @@ def get_campaigns():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo campañas: {str(e)}")
+        log.error(f"❌ Error obteniendo campañas: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo campañas'
@@ -726,7 +729,7 @@ def create_campaign():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando campaña: {str(e)}")
+        log.error(f"❌ Error creando campaña: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error creando campaña'
@@ -788,7 +791,7 @@ def launch_campaign(campaign_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error lanzando campaña: {str(e)}")
+        log.error(f"❌ Error lanzando campaña: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error lanzando campaña'
@@ -828,7 +831,7 @@ def get_whatsapp_config():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo configuración de WhatsApp: {str(e)}")
+        log.error(f"❌ Error obteniendo configuración de WhatsApp: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo configuración de WhatsApp'
@@ -869,7 +872,7 @@ def save_whatsapp_config():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error guardando configuración de WhatsApp: {str(e)}")
+        log.error(f"❌ Error guardando configuración de WhatsApp: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error guardando configuración de WhatsApp'
@@ -910,7 +913,7 @@ def send_broadcast():
         })
         
     except Exception as e:
-        print(f"❌ Error enviando mensaje masivo: {str(e)}")
+        log.error(f"❌ Error enviando mensaje masivo: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error enviando mensaje masivo'
@@ -948,7 +951,7 @@ def get_reports_overview():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo reportes: {str(e)}")
+        log.error(f"❌ Error obteniendo reportes: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error obteniendo reportes'
@@ -1026,7 +1029,7 @@ def global_search():
         })
         
     except Exception as e:
-        print(f"❌ Error en búsqueda global: {str(e)}")
+        log.error(f"❌ Error en búsqueda global: {str(e)}")
         return jsonify({
             'success': False,
             'message': 'Error en búsqueda global'

@@ -1948,7 +1948,8 @@ function formatTimeAgo(timestamp) {
     if (!timestamp) return 'Reciente';
     
     const now = new Date();
-    const date = new Date(timestamp);
+    // El servidor guarda en UTC sin indicar la zona
+    const date = new Date(/Z|[+-]\d\d:\d\d$/.test(timestamp) ? timestamp : timestamp + 'Z');
     const diffMs = now - date;
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMins / 60);

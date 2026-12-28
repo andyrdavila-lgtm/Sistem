@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Menú Digital - AMR{% endblock %}
+{% block title %}Menú Digital{% endblock %}
 
 {% block extra_css %}
 <!-- CSS específico del menú digital -->
@@ -8,7 +8,6 @@
 <!-- CSS para el generador de PDF -->
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pdf-generator.css') }}">
 <!-- Font Awesome -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <!-- Bootstrap 5 CSS -->
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 
@@ -1384,7 +1383,7 @@
     function generateQRCode() {
         showLoadingPreview();
         
-        setTimeout(() => {
+        setTimeout(async () => {
             const qrSection = document.getElementById('qrSection');
             const qrcodeElement = document.getElementById('qrcode');
             
@@ -1398,7 +1397,14 @@
             qrcodeElement.innerHTML = '';
             
             // Generar URL del menú público
-            const menuUrl = window.location.origin + '/menu-digital';
+            let menuUrl;
+            try {
+                menuUrl = await obtenerEnlaceMenu();
+            } catch (error) {
+                hideLoadingPreview();
+                showNotification(error.message, 'error');
+                return;
+            }
             
             // Generar QR
             try {

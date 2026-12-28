@@ -365,7 +365,7 @@ function updateStatsDisplay() {
     const moduleElements = {
         'total-orders': stats.totalOrders || 0,
         'total-revenue': stats.totalRevenue ? `$${stats.totalRevenue.toFixed(2)}` : '$0.00',
-        'avg-prep-time': stats.avgOrderValue ? `${Math.round(stats.avgOrderValue)} min` : '0 min',
+        'avg-prep-time': `$${Number(stats.avgOrderValue || 0).toFixed(2)}`,
         'satisfaction-rate': '94%',
         'pending-orders': stats.pendingOrders || 0,
         'preparing-orders': stats.preparingOrders || 0,
@@ -414,7 +414,7 @@ function renderCategories() {
     // Opción "Todas"
     const allCard = document.createElement('div');
     allCard.className = `category-card ${currentSalesState.selectedCategory === null ? 'active' : ''}`;
-    allCard.innerHTML = `<div class="category-header"><h3 class="category-name">Todas las Categorías</h3><span class="product-count">${currentSalesState.products.length}</span></div><p class="category-description">Ver todos los productos</p>`;
+    allCard.innerHTML = `<div class="category-header"><h3 class="category-name">Todo</h3><span class="product-count">${currentSalesState.products.length}</span></div>`;
     allCard.addEventListener('click', () => selectCategory(null));
     categoriesGrid.appendChild(allCard);
     
@@ -423,7 +423,7 @@ function renderCategories() {
         const productCount = currentSalesState.products.filter(p => p.category === category.name).length;
         const card = document.createElement('div');
         card.className = `category-card ${currentSalesState.selectedCategory === category.id ? 'active' : ''}`;
-        card.innerHTML = `<div class="category-header"><h3 class="category-name">${escapeHtml(category.name)}</h3><span class="product-count">${secHtml(productCount)}</span></div><p class="category-description">${escapeHtml(category.description || 'Sin descripción')}</p>`;
+        card.innerHTML = `<div class="category-header"><h3 class="category-name">${escapeHtml(category.name)}</h3><span class="product-count">${secHtml(productCount)}</span></div>`;
         card.addEventListener('click', () => selectCategory(category.id));
         categoriesGrid.appendChild(card);
     });
@@ -465,7 +465,7 @@ function renderProducts(categoryId = null) {
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
-                <p class="product-description">${escapeHtml(product.description || 'Sin descripción')}</p>
+                ${product.description ? `<p class="product-description">${escapeHtml(product.description)}</p>` : ''}
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>
@@ -749,11 +749,11 @@ async function getAuthenticatedClientId(forceRefresh = false) {
 // =============================================
 function getProductImage(product) {
     if (product.image_url) return product.image_url;
-    return 'https://placehold.co/200x120/CCCCCC/FFFFFF?text=Producto';
+    return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><path fill="#E6F1FB" d="M0 0h200v120H0z"/><path fill="#9FC3E8" d="M78 42h44l6 14v26a4 4 0 0 1-4 4H76a4 4 0 0 1-4-4V56zm3 5-4 9h46l-4-9z"/></svg>');
 }
 
 function getPlaceholderImage() {
-    return 'https://placehold.co/200x120/CCCCCC/FFFFFF?text=Producto';
+    return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><path fill="#E6F1FB" d="M0 0h200v120H0z"/><path fill="#9FC3E8" d="M78 42h44l6 14v26a4 4 0 0 1-4 4H76a4 4 0 0 1-4-4V56zm3 5-4 9h46l-4-9z"/></svg>');
 }
 
 function getStockBadgeClass(stock) {
@@ -828,7 +828,7 @@ function renderFilteredProducts(products) {
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
-                <p class="product-description">${escapeHtml(product.description || 'Sin descripción')}</p>
+                ${product.description ? `<p class="product-description">${escapeHtml(product.description)}</p>` : ''}
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>

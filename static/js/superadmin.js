@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Verificar que los elementos principales existan antes de cargar
     if (document.getElementById('dashboard-section')) {
         loadDashboardStats();
+        loadRecentActivity();
+        loadSystemStatus();
     }
     
     setupEventListeners();
@@ -443,16 +445,14 @@ function showStaticActivity() {
     const container = document.querySelector('.activity-list');
     if (!container) return;
     
-    // Mantener el HTML original como fallback
-    console.log("ℹ️ Mostrando actividad estática (fallback)");
+    container.innerHTML = '<p class="text-muted">Todavía no hay actividad reciente.</p>';
 }
 
 function showStaticSystemStatus() {
     const container = document.querySelector('.system-status');
     if (!container) return;
     
-    // Mantener el HTML original como fallback
-    console.log("ℹ️ Mostrando estado del sistema estático (fallback)");
+    container.innerHTML = '<p class="text-muted">No se pudo comprobar el estado. Vuelve a cargar la página.</p>';
 }
 
 async function loadSystemStatus() {

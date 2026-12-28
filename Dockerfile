@@ -30,4 +30,4 @@ USER app
 EXPOSE 8080
 
 # Comando para ejecutar
-CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080", "--timeout", "120"]
+CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080", "--threads", "8", "--timeout", "120"]

@@ -1,3 +1,4 @@
+import traceback
 import sys
 import os
 import urllib.parse
@@ -22,6 +23,7 @@ import xml.etree.ElementTree as ET
 from dateutil.relativedelta import relativedelta
 from lxml import etree
 from flask import Flask, render_template, session, g, redirect, url_for, request, jsonify, make_response
+from flask_compress import Compress
 from flask_migrate import Migrate
 from flask_login import LoginManager, login_required, current_user
 from cryptography.hazmat.primitives import hashes, serialization
@@ -38,12 +40,18 @@ import random
 from dashboard_routes import dashboard_bp
 from security import (
     CLIENT_ADMIN_ROLES, belongs_to_client, init_security, is_superadmin,
-    login_limiter, parse_untrusted_xml, password_error, safe_xml_parser,
+    login_limiter, menu_token, parse_untrusted_xml, password_error,
+    read_menu_token, safe_xml_parser,
 )
 from flask_login import current_user
 import re
+import pytz
 from html import escape as html_escape
 from werkzeug.utils import secure_filename
+import logging
+
+logging.basicConfig(level=os.environ.get('LOG_LEVEL', 'INFO').upper())
+log = logging.getLogger('amr')
 
 # Agregar después de las importaciones existentes
 try:
@@ -54,7 +62,7 @@ try:
     ZEEP_AVAILABLE = True
 except ImportError:
     ZEEP_AVAILABLE = False
-    print("⚠️ Zeep no está instalado. La comunicación REAL con el SRI no funcionará.")
+    log.warning("⚠️ Zeep no está instalado. La comunicación REAL con el SRI no funcionará.")
 
 # En app.py, después de las importaciones pero antes de las rutas
 try:
@@ -68,10 +76,10 @@ try:
         return get_user_modules_fixed(user_id, client_id)
     
     model_helpers.get_user_modules = patched_get_user_modules
-    print("✅ Función get_user_modules parcheada correctamente")
+    log.debug("✅ Función get_user_modules parcheada correctamente")
     
 except ImportError as e:
-    print(f"⚠️ No se pudo parchear get_user_modules: {e}")
+    log.warning(f"⚠️ No se pudo parchear get_user_modules: {e}")
 
 # =============================================================================
 # CONFIGURACIÓN DE RAILWAY
@@ -88,9 +96,9 @@ TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 IS_RAILWAY = 'RAILWAY_ENVIRONMENT' in os.environ or 'RAILWAY_STATIC_URL' in os.environ
 
 if IS_RAILWAY:
-    print("🚀 Ejecutando en entorno Railway")
-    print(f"📁 Template dir: {TEMPLATE_DIR}")
-    print(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
+    log.debug("🚀 Ejecutando en entorno Railway")
+    log.debug(f"📁 Template dir: {TEMPLATE_DIR}")
+    log.debug(f"🔍 Template exists: {os.path.exists(TEMPLATE_DIR)}")
 
 # ✅ CREAR LA APLICACIÓN FLASK PRIMERO
 if IS_RAILWAY:
@@ -120,8 +128,8 @@ def get_database_config():
     database_url = next((source for source in potential_sources if source), None)
     
     if not database_url:
-        print("❌ No se pudo encontrar DATABASE_URL en ninguna variable de entorno")
-        print("🔍 Variables disponibles:", [k for k in os.environ.keys() if 'DATABASE' in k or 'POSTGRES' in k])
+        log.error("❌ No se pudo encontrar DATABASE_URL en ninguna variable de entorno")
+        log.debug('%s %s', "🔍 Variables disponibles:", [k for k in os.environ.keys() if 'DATABASE' in k or 'POSTGRES' in k])
         raise RuntimeError("""
 🚨 CONFIGURACIÓN DE BASE DE DATOS FALTANTE
 
@@ -140,7 +148,7 @@ Variables buscadas:
     if database_url.startswith('postgres://'):
         database_url = database_url.replace('postgres://', 'postgresql://')
     
-    print(f"✅ Base de datos configurada: {database_url.split('@')[-1] if '@' in database_url else 'Oculto'}")
+    log.debug(f"✅ Base de datos configurada: {database_url.split('@')[-1] if '@' in database_url else 'Oculto'}")
     return database_url
 
 # Obtener configuración
@@ -154,7 +162,7 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'hide_parameters': True}
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
 app.config['DEBUG'] = False
 
-print("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
+log.debug("🚀 Aplicación Flask configurada exitosamente con PostgreSQL")
 
 # =============================================================================
 # INICIALIZAR EXTENSIONES PRIMERO
@@ -169,8 +177,28 @@ from models import (
     Contact, Conversation, Message, Campaign, CampaignContact, ChannelConfig, CRMStats,Campaign, Contribution, Commitment, FinanceCustomer
 )
 
+app.config['SQLALCHEMY_ENGINE_OPTIONS'].update(pool_pre_ping=True, pool_recycle=280)
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = timedelta(days=365)
+
+@app.url_defaults
+def version_static(endpoint, values):
+    """?v=<fecha> en los estáticos: caché de un año que se renueva al desplegar."""
+    if endpoint == 'static' and values.get('filename') and 'v' not in values:
+        try:
+            values['v'] = int(os.stat(os.path.join(app.static_folder, values['filename'])).st_mtime)
+        except OSError:
+            pass
+
+@app.context_processor
+def brand_context():
+    """Marca en un único lugar para todas las plantillas."""
+    return {'brand': 'AMR', 'brand_full': 'AMR Company Global',
+            'brand_phone': '593983880761', 'brand_email': 'gestion@adcompanyglobal.com',
+            'current_year': datetime.now().year}
+
 # Inicializar extensiones
 db.init_app(app)
+Compress(app)
 migrate = Migrate(app, db)
 
 # Configurar Flask-Login
@@ -188,7 +216,7 @@ app.register_blueprint(dashboard_bp)
 from torneo40routes import init_torneo40
 init_torneo40(app)
 
-print("✅ APIs del dashboard registradas correctamente")
+log.debug("✅ APIs del dashboard registradas correctamente")
 
 # =============================================================================
 # AHORA SÍ VALIDAR LA BASE DE DATOS (después de inicializar db)
@@ -197,9 +225,9 @@ print("✅ APIs del dashboard registradas correctamente")
 with app.app_context():
     success = validate_and_repair_database()
     if success:
-        print("✅ Base de datos validada y reparada exitosamente")
+        log.debug("✅ Base de datos validada y reparada exitosamente")
     else:
-        print("⚠️  Hubo problemas al validar la base de datos")
+        log.warning("⚠️  Hubo problemas al validar la base de datos")
 
 class Recipe(db.Model):
     __tablename__ = 'recipes'
@@ -426,7 +454,7 @@ class GeneradorClaveAcceso:
                 return digito_verificador
                 
         except Exception as e:
-            print(f"❌ Error calculando dígito verificador: {str(e)}")
+            log.error(f"❌ Error calculando dígito verificador: {str(e)}")
             return 1
 
     def generar_clave_acceso_corregida(self, fecha_emision, tipo_comprobante, ruc_emisor, 
@@ -464,7 +492,7 @@ class GeneradorClaveAcceso:
             return clave_acceso
             
         except Exception as e:
-            print(f"❌ Error generando clave de acceso: {str(e)}")
+            log.error(f"❌ Error generando clave de acceso: {str(e)}")
             # Generar clave de emergencia con algoritmo verificado
             return self._generar_clave_emergencia()
 
@@ -505,20 +533,20 @@ class GeneradorClaveAcceso:
                 return digito_verificador
                 
         except Exception as e:
-            print(f"❌ Error en cálculo corregido: {str(e)}")
+            log.error(f"❌ Error en cálculo corregido: {str(e)}")
             return 1
 
     def probar_algoritmo(self):
         """Probar el algoritmo con ejemplos conocidos"""
-        print("🧪 PROBANDO ALGORITMO DE CLAVE DE ACCESO...")
+        log.debug("🧪 PROBANDO ALGORITMO DE CLAVE DE ACCESO...")
         
         # Ejemplo de prueba
         clave_48_prueba = "171120250117544182160012001001000356815137852461"
         
         digito_calculado = self._calcular_digito_verificador_corregido(clave_48_prueba)
-        print(f"🔢 Clave 48: {clave_48_prueba}")
-        print(f"🔢 Dígito calculado: {digito_calculado}")
-        print(f"🔢 Clave completa: {clave_48_prueba + str(digito_calculado)}")
+        log.debug(f"🔢 Clave 48: {clave_48_prueba}")
+        log.debug(f"🔢 Dígito calculado: {digito_calculado}")
+        log.debug(f"🔢 Clave completa: {clave_48_prueba + str(digito_calculado)}")
         
         return digito_calculado
 
@@ -536,7 +564,7 @@ def capitalizar_texto(texto):
 class ServicioSRIReal:
     def __init__(self, ambiente='produccion'):
         """Constructor corregido - Maneja explícitamente el parámetro ambiente"""
-        print(f"🔧 Inicializando ServicioSRIReal para {ambiente.upper()}")
+        log.debug(f"🔧 Inicializando ServicioSRIReal para {ambiente.upper()}")
         
         self.ambiente = ambiente
         
@@ -544,18 +572,18 @@ class ServicioSRIReal:
         self.wsdl_autorizacion = 'https://cel.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline?wsdl'
         self.wsdl_recepcion = 'https://cel.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline?wsdl'
         
-        print(f"✅ ServicioSRIReal inicializado - AMBIENTE: {self.ambiente}")
-        print(f"🌐 WSDL Autorización: {self.wsdl_autorizacion}")
-        print(f"🌐 WSDL Recepción: {self.wsdl_recepcion}")
+        log.debug(f"✅ ServicioSRIReal inicializado - AMBIENTE: {self.ambiente}")
+        log.debug(f"🌐 WSDL Autorización: {self.wsdl_autorizacion}")
+        log.debug(f"🌐 WSDL Recepción: {self.wsdl_recepcion}")
 
     def autorizacion_comprobante(self, clave_acceso):
         """Método CORREGIDO - Solo recibe clave_acceso"""
         try:
-            print(f"🔍 Consultando autorización REAL para: {clave_acceso}")
-            print(f"🌐 Ambiente: {self.ambiente}")
+            log.debug(f"🔍 Consultando autorización REAL para: {clave_acceso}")
+            log.debug(f"🌐 Ambiente: {self.ambiente}")
             
             # ✅ SOLO PRODUCCIÓN - ELIMINAR MODO PRUEBAS
-            print("🚀 INICIANDO COMUNICACIÓN REAL CON SRI PRODUCCIÓN")
+            log.debug("🚀 INICIANDO COMUNICACIÓN REAL CON SRI PRODUCCIÓN")
             
             if not ZEEP_AVAILABLE:
                 raise Exception("Zeep no está instalado. No se puede realizar comunicación real con el SRI.")
@@ -571,7 +599,7 @@ class ServicioSRIReal:
             # Realizar la consulta real al SRI
             respuesta = client.service.autorizacionComprobante(clave_acceso)
             
-            print(f"✅ Respuesta REAL del SRI: {respuesta}")
+            log.debug(f"✅ Respuesta REAL del SRI: {respuesta}")
             
             # Procesar respuesta real del SRI
             estado = getattr(respuesta, 'estado', 'NO_RECIBIDO')
@@ -589,7 +617,7 @@ class ServicioSRIReal:
             }
                 
         except Exception as e:
-            print(f"❌ Error en autorización REAL: {str(e)}")
+            log.error(f"❌ Error en autorización REAL: {str(e)}")
             # En producción, es mejor fallar que simular éxito
             return {
                 'success': False,
@@ -601,11 +629,11 @@ class ServicioSRIReal:
     def enviar_comprobante_sri_produccion(self, xml_content):
         """Método para enviar comprobante a recepción SRI"""
         try:
-            print("📤 ENVIANDO COMPROBANTE A RECEPCIÓN SRI REAL...")
-            print(f"🌐 Ambiente: {self.ambiente}")
+            log.debug("📤 ENVIANDO COMPROBANTE A RECEPCIÓN SRI REAL...")
+            log.debug(f"🌐 Ambiente: {self.ambiente}")
             
             # ✅ SOLO PRODUCCIÓN - ELIMINAR MODO PRUEBAS
-            print("🚀 ENVIANDO COMPROBANTE REAL A SRI PRODUCCIÓN")
+            log.debug("🚀 ENVIANDO COMPROBANTE REAL A SRI PRODUCCIÓN")
             
             if not ZEEP_AVAILABLE:
                 raise Exception("Zeep no está instalado. No se puede enviar al SRI real.")
@@ -622,7 +650,7 @@ class ServicioSRIReal:
             # Enviar comprobante al SRI real
             respuesta = client.service.validarComprobante(xml_base64)
             
-            print(f"✅ Respuesta REAL de recepción SRI: {respuesta}")
+            log.debug(f"✅ Respuesta REAL de recepción SRI: {respuesta}")
             
             estado = getattr(respuesta, 'estado', 'ERROR')
             mensajes = getattr(respuesta, 'mensajes', ['Sin mensaje del SRI'])
@@ -636,7 +664,7 @@ class ServicioSRIReal:
             }
                 
         except Exception as e:
-            print(f"❌ Error en envío a recepción REAL: {str(e)}")
+            log.error(f"❌ Error en envío a recepción REAL: {str(e)}")
             return {
                 'success': False,
                 'estado': 'ERROR_COMUNICACION',
@@ -648,7 +676,7 @@ class SRICompleto:
         # Manejar explícitamente el parámetro 'ambiente'
         self.ambiente = ambiente
         
-        print(f"🔧 Inicializando SRICompleto - AMBIENTE: {self.ambiente}")
+        log.debug(f"🔧 Inicializando SRICompleto - AMBIENTE: {self.ambiente}")
         
         # ✅ CORRECCIÓN: Pasar el ambiente al servicio SRI correctamente
         self.sri_service = ServicioSRIReal(ambiente=ambiente)
@@ -657,7 +685,7 @@ class SRICompleto:
         self.url_recepcion = 'https://cel.sri.gob.ec/comprobantes-electronicos-ws/RecepcionComprobantesOffline'
         self.url_autorizacion = 'https://cel.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline'
         
-        print(f"✅ SRICompleto inicializado correctamente - SOLO PRODUCCIÓN")
+        log.debug(f"✅ SRICompleto inicializado correctamente - SOLO PRODUCCIÓN")
 class FirmaXadesSRI:
     """Clase para firma XAdES completa para SRI Ecuador"""
     
@@ -680,11 +708,11 @@ class FirmaXadesSRI:
             self.certificate = certificate
             self.cert_der = certificate.public_bytes(serialization.Encoding.DER)
             
-            print("✅ Certificado y clave privada cargados correctamente")
-            print(f"📜 Certificado: {certificate.subject.rfc4514_string()}")
+            log.debug("✅ Certificado y clave privada cargados correctamente")
+            log.debug(f"📜 Certificado: {certificate.subject.rfc4514_string()}")
             
         except Exception as e:
-            print(f"❌ Error cargando el archivo p12: {str(e)}")
+            log.error(f"❌ Error cargando el archivo p12: {str(e)}")
             raise e
 
     def firmar_xades_ecuador(self, xml_path, output_path=None):
@@ -700,7 +728,7 @@ class FirmaXadesSRI:
             with open(xml_path, 'rb') as f:
                 xml_original = f.read()
             
-            print("📁 Procesando XML para firma XAdES Ecuador...")
+            log.debug("📁 Procesando XML para firma XAdES Ecuador...")
             
             # Parsear XML manteniendo formato
             parser = safe_xml_parser(remove_blank_text=False, strip_cdata=False)
@@ -744,7 +772,7 @@ class FirmaXadesSRI:
             digest_comprobante = base64.b64encode(hashlib.sha256(comprobante_c14n).digest()).decode()
             etree.SubElement(reference1, f"{{{NS_DS}}}DigestValue").text = digest_comprobante
             
-            print(f"🔐 Digest comprobante: {digest_comprobante}")
+            log.debug(f"🔐 Digest comprobante: {digest_comprobante}")
             
             # Reference 2: KeyInfo
             key_info_id = f"KeyInfo-{signature_id}"
@@ -763,7 +791,7 @@ class FirmaXadesSRI:
             digest_key_info = base64.b64encode(hashlib.sha256(key_info_c14n).digest()).decode()
             etree.SubElement(reference2, f"{{{NS_DS}}}DigestValue").text = digest_key_info
             
-            print(f"🔐 Digest KeyInfo: {digest_key_info}")
+            log.debug(f"🔐 Digest KeyInfo: {digest_key_info}")
             
             # Reference 3: SignedProperties (XAdES)
             signed_props_id = f"{signature_id}-signedprops"
@@ -876,7 +904,7 @@ class FirmaXadesSRI:
             else:
                 etree.SubElement(reference3, f"{{{NS_DS}}}DigestValue").text = digest_signed_props
             
-            print(f"🔐 Digest SignedProperties: {digest_signed_props}")
+            log.debug(f"🔐 Digest SignedProperties: {digest_signed_props}")
             
             # Recalcular la firma porque cambió el SignedInfo
             signed_info_final = etree.tostring(signed_info, method="c14n", with_comments=False)
@@ -914,7 +942,7 @@ class FirmaXadesSRI:
                 
                 with open(output_path, 'w', encoding='utf-8') as f:
                     f.write(xml_final)
-                print(f"✅ XML firmado guardado: {output_path}")
+                log.debug(f"✅ XML firmado guardado: {output_path}")
             
             return xml_final
             
@@ -1016,7 +1044,7 @@ def crear_tablas_compras_automatico():
     try:
         from sqlalchemy import text
         
-        print("🔧 Verificando y creando tablas de compras...")
+        log.debug("🔧 Verificando y creando tablas de compras...")
         
         # Tabla de proveedores
         crear_proveedores = """
@@ -1038,7 +1066,7 @@ def crear_tablas_compras_automatico():
         )
         """
         db.session.execute(text(crear_proveedores))
-        print("✅ Tabla proveedores verificada/creada")
+        log.debug("✅ Tabla proveedores verificada/creada")
         
         # Tabla de órdenes de compra
         crear_ordenes = """
@@ -1059,7 +1087,7 @@ def crear_tablas_compras_automatico():
         )
         """
         db.session.execute(text(crear_ordenes))
-        print("✅ Tabla ordenes_compra verificada/creada")
+        log.debug("✅ Tabla ordenes_compra verificada/creada")
         
         # Tabla de detalles de órdenes
         crear_detalles = """
@@ -1075,14 +1103,14 @@ def crear_tablas_compras_automatico():
         )
         """
         db.session.execute(text(crear_detalles))
-        print("✅ Tabla orden_compra_detalles verificada/creada")
+        log.debug("✅ Tabla orden_compra_detalles verificada/creada")
         
         db.session.commit()
-        print("✅ Todas las tablas de compras verificadas/creadas exitosamente")
+        log.debug("✅ Todas las tablas de compras verificadas/creadas exitosamente")
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando tablas de compras: {str(e)}")
+        log.error(f"❌ Error creando tablas de compras: {str(e)}")
 def get_user_department(user_id):
     """Obtener el departamento del usuario desde la base de datos"""
     try:
@@ -1092,7 +1120,7 @@ def get_user_department(user_id):
             return user.department or 'user'  # Asegúrate de que este campo existe
         return 'user'
     except Exception as e:
-        print(f"❌ Error obteniendo departamento del usuario: {str(e)}")
+        log.error(f"❌ Error obteniendo departamento del usuario: {str(e)}")
         return 'user'
 
 # Función para verificar si el usuario es admin
@@ -1107,10 +1135,10 @@ def verificar_firma_xades(xml_content):
     """Verificar firma XAdES (simulada)"""
     try:
         # Simular verificación
-        print("🔍 Verificando firma XAdES (simulado)...")
+        log.debug("🔍 Verificando firma XAdES (simulado)...")
         return True
     except Exception as e:
-        print(f"❌ Error verificando firma: {str(e)}")
+        log.error(f"❌ Error verificando firma: {str(e)}")
         return False
 
 def autorizar_comprobante_corregido(xml_firmado_path, ambiente):
@@ -1158,7 +1186,7 @@ def corregir_problema_actual():
         return clave_corregida
         
     except Exception as e:
-        print(f"❌ Error corrigiendo problema: {str(e)}")
+        log.error(f"❌ Error corrigiendo problema: {str(e)}")
         return "2025110901175441821600120010017626664817992438010"
 
 # FUNCIONES CORREGIDAS PARA LA ESTRUCTURA REAL DE client_modules (usando module_name)
@@ -1168,7 +1196,7 @@ def get_client_modules_fixed(client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 [POSTGRES-FIXED] Buscando módulos para cliente {client_id}")
+        log.debug(f"🔍 [POSTGRES-FIXED] Buscando módulos para cliente {client_id}")
         
         # CONSULTA CORREGIDA PARA POSTGRESQL - usar TRUE/FALSE en lugar de 1/0
         query = text("""
@@ -1213,17 +1241,17 @@ def get_client_modules_fixed(client_id):
                     'is_assigned': bool(row[10])
                 }
                 modules.append(module_data)
-                print(f"  ✅ Módulo {module_data['name']} - asignado: {module_data['is_assigned']}")
+                log.debug(f"  ✅ Módulo {module_data['name']} - asignado: {module_data['is_assigned']}")
                 
             except Exception as row_error:
-                print(f"❌ Error procesando fila: {row_error}")
+                log.error(f"❌ Error procesando fila: {row_error}")
                 continue
         
-        print(f"✅ [POSTGRES-FIXED] {len(modules)} módulos procesados, {sum(1 for m in modules if m['is_assigned'])} asignados")
+        log.debug(f"✅ [POSTGRES-FIXED] {len(modules)} módulos procesados, {sum(1 for m in modules if m['is_assigned'])} asignados")
         return modules
         
     except Exception as e:
-        print(f"❌ [POSTGRES-FIXED] Error en get_client_modules: {e}")
+        log.error(f"❌ [POSTGRES-FIXED] Error en get_client_modules: {e}")
         return []
 
 def create_client_module_assignment_fixed(client_id, module_id):
@@ -1231,7 +1259,7 @@ def create_client_module_assignment_fixed(client_id, module_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔧 Asignando módulo {module_id} al cliente {client_id}")
+        log.debug(f"🔧 Asignando módulo {module_id} al cliente {client_id}")
         
         # Verificar que el cliente existe
         client_check = db.session.execute(
@@ -1240,7 +1268,7 @@ def create_client_module_assignment_fixed(client_id, module_id):
         ).fetchone()
         
         if not client_check:
-            print(f"❌ Cliente {client_id} no encontrado")
+            log.error(f"❌ Cliente {client_id} no encontrado")
             return False
         
         # Obtener nombre del módulo
@@ -1250,13 +1278,13 @@ def create_client_module_assignment_fixed(client_id, module_id):
         ).fetchone()
         
         if not module_result:
-            print(f"❌ Módulo con ID {module_id} no encontrado")
+            log.error(f"❌ Módulo con ID {module_id} no encontrado")
             return False
         
         module_name = module_result[0]
         is_core = module_result[1]
         
-        print(f"🔍 Módulo: {module_name}, Core: {is_core}")
+        log.debug(f"🔍 Módulo: {module_name}, Core: {is_core}")
         
         # Verificar si ya existe la asignación
         existing = db.session.execute(
@@ -1265,7 +1293,7 @@ def create_client_module_assignment_fixed(client_id, module_id):
         ).fetchone()
         
         if existing:
-            print(f"⚠️ El módulo {module_name} ya está asignado al cliente {client_id}")
+            log.warning(f"⚠️ El módulo {module_name} ya está asignado al cliente {client_id}")
             # Si existe pero está inactivo, activarlo
             if not existing[1]:
                 db.session.execute(
@@ -1273,7 +1301,7 @@ def create_client_module_assignment_fixed(client_id, module_id):
                     {'id': existing[0]}
                 )
                 db.session.commit()
-                print(f"✅ Módulo {module_name} reactivado para cliente {client_id}")
+                log.debug(f"✅ Módulo {module_name} reactivado para cliente {client_id}")
             return True
         
         # Crear nueva asignación
@@ -1282,12 +1310,12 @@ def create_client_module_assignment_fixed(client_id, module_id):
             {'client_id': client_id, 'module_name': module_name}
         )
         db.session.commit()
-        print(f"✅ Módulo {module_name} asignado al cliente {client_id}")
+        log.debug(f"✅ Módulo {module_name} asignado al cliente {client_id}")
         return True
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error asignando módulo {module_id} al cliente {client_id}: {str(e)}")
+        log.error(f"❌ Error asignando módulo {module_id} al cliente {client_id}: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
@@ -1304,7 +1332,7 @@ def delete_client_module_assignment_fixed(client_id, module_id):
         ).fetchone()
         
         if not module_result:
-            print(f"❌ Módulo con ID {module_id} no encontrado")
+            log.error(f"❌ Módulo con ID {module_id} no encontrado")
             return False
         
         module_name = module_result[0]
@@ -1335,15 +1363,15 @@ def delete_client_module_assignment_fixed(client_id, module_id):
         db.session.commit()
         
         if result.rowcount > 0:
-            print(f"✅ Módulo {module_name} {action} del cliente {client_id}")
+            log.debug(f"✅ Módulo {module_name} {action} del cliente {client_id}")
             return True
         else:
-            print(f"⚠️ No se encontró la asignación para {action}")
+            log.warning(f"⚠️ No se encontró la asignación para {action}")
             return False
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error desasignando módulo {module_id} del cliente {client_id}: {str(e)}")
+        log.error(f"❌ Error desasignando módulo {module_id} del cliente {client_id}: {str(e)}")
         return False
         
 def get_client_module_assignment_fixed(client_id, module_id):
@@ -1379,7 +1407,7 @@ def get_client_module_assignment_fixed(client_id, module_id):
         return None
         
     except Exception as e:
-        print(f"❌ Error en get_client_module_assignment_fixed: {str(e)}")
+        log.error(f"❌ Error en get_client_module_assignment_fixed: {str(e)}")
         return None
 
 def update_client_module_status_fixed(client_id, module_id, is_active):
@@ -1409,7 +1437,7 @@ def update_client_module_status_fixed(client_id, module_id, is_active):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando estado del módulo: {str(e)}")
+        log.error(f"❌ Error actualizando estado del módulo: {str(e)}")
         return False
 
 # Agregar el directorio actual al path de Python
@@ -1418,57 +1446,57 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # === FUNCIONES DE MANEJO DE INVENTARIO ===
 def deduct_inventory_for_order(order_id):
     """Descontar inventario para una orden usando conversión de unidades."""
-    print(f"🔧 [INVENTORY] Iniciando descuento para orden {order_id}")
+    log.debug(f"🔧 [INVENTORY] Iniciando descuento para orden {order_id}")
     try:
         order = Order.query.get(order_id)
         if not order:
-            print(f"❌ [INVENTORY] Orden {order_id} no encontrada")
+            log.error(f"❌ [INVENTORY] Orden {order_id} no encontrada")
             return
 
         for item in order.items:
             product = item.product
-            print(f"📦 [INVENTORY] Procesando producto: {product.name} (ID: {product.id}), is_raw_material={product.is_raw_material}")
+            log.debug(f"📦 [INVENTORY] Procesando producto: {product.name} (ID: {product.id}), is_raw_material={product.is_raw_material}")
 
             if product.is_raw_material:
                 # Producto simple, descontar directamente
                 base_qty = item.quantity
-                print(f"   ➖ Descontando {base_qty} de {product.name} (stock antes: {product.stock})")
+                log.debug(f"   ➖ Descontando {base_qty} de {product.name} (stock antes: {product.stock})")
                 # Actualización directa
                 result = db.session.execute(
                     text("UPDATE products SET stock = stock - :base_qty WHERE id = :product_id"),
                     {'base_qty': base_qty, 'product_id': product.id}
                 )
-                print(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
+                log.debug(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
                 # Obtener nuevo stock para log
                 new_stock = db.session.execute(
                     text("SELECT stock FROM products WHERE id = :product_id"),
                     {'product_id': product.id}
                 ).scalar()
-                print(f"   ✅ Nuevo stock: {new_stock}")
+                log.debug(f"   ✅ Nuevo stock: {new_stock}")
             else:
                 recipe = Recipe.query.filter_by(product_id=product.id).first()
                 if not recipe:
-                    print(f"⚠️ [INVENTORY] No se encontró receta para producto {product.id} ({product.name})")
+                    log.warning(f"⚠️ [INVENTORY] No se encontró receta para producto {product.id} ({product.name})")
                     continue
-                print(f"📋 [INVENTORY] Receta encontrada para {product.name}, tiene {recipe.ingredients.count()} ingredientes")
+                log.debug(f"📋 [INVENTORY] Receta encontrada para {product.name}, tiene {recipe.ingredients.count()} ingredientes")
                 for ing in recipe.ingredients:
                     ingredient = ing.ingredient
                     if not ingredient:
-                        print(f"⚠️ [INVENTORY] Ingrediente sin producto asociado (ID: {ing.ingredient_id})")
+                        log.warning(f"⚠️ [INVENTORY] Ingrediente sin producto asociado (ID: {ing.ingredient_id})")
                         continue
                     needed = ing.quantity * item.quantity
-                    print(f"   🧾 Ingrediente: {ingredient.name}, necesita {ing.quantity} (receta) x {item.quantity} = {needed}")
+                    log.debug(f"   🧾 Ingrediente: {ingredient.name}, necesita {ing.quantity} (receta) x {item.quantity} = {needed}")
                     try:
                         from_unit = UnitOfMeasure.query.get(ing.unit_id)
                         to_unit = UnitOfMeasure.query.get(ingredient.unit_id)
                         if not from_unit or not to_unit:
-                            print(f"   ❌ Unidad no encontrada: from_unit_id={ing.unit_id}, to_unit_id={ingredient.unit_id}")
+                            log.error(f"   ❌ Unidad no encontrada: from_unit_id={ing.unit_id}, to_unit_id={ingredient.unit_id}")
                             continue
-                        print(f"   📏 Unidades: {from_unit.name} ({from_unit.symbol}) -> {to_unit.name} ({to_unit.symbol})")
-                        print(f"   🔄 Factor conversión from={from_unit.conversion_factor}, to={to_unit.conversion_factor}")
+                        log.debug(f"   📏 Unidades: {from_unit.name} ({from_unit.symbol}) -> {to_unit.name} ({to_unit.symbol})")
+                        log.debug(f"   🔄 Factor conversión from={from_unit.conversion_factor}, to={to_unit.conversion_factor}")
 
                         base_needed = convert_units(needed, ing.unit_id, ingredient.unit_id)
-                        print(f"   📐 Cantidad convertida a unidad base: {base_needed} {to_unit.symbol}")
+                        log.debug(f"   📐 Cantidad convertida a unidad base: {base_needed} {to_unit.symbol}")
 
                         previous_stock = ingredient.stock or 0
                         # Actualización directa del stock
@@ -1476,12 +1504,12 @@ def deduct_inventory_for_order(order_id):
                             text("UPDATE products SET stock = stock - :base_needed WHERE id = :product_id"),
                             {'base_needed': base_needed, 'product_id': ingredient.id}
                         )
-                        print(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
+                        log.debug(f"   🔍 Filas afectadas en UPDATE: {result.rowcount}")
                         new_stock_verify = db.session.execute(
                             text("SELECT stock FROM products WHERE id = :product_id"),
                             {'product_id': ingredient.id}
                         ).scalar()
-                        print(f"   ✅ Stock después de UPDATE (verificado): {new_stock_verify}")
+                        log.debug(f"   ✅ Stock después de UPDATE (verificado): {new_stock_verify}")
 
                         trans = InventoryTransaction(
                             product_id=ingredient.id,
@@ -1496,13 +1524,13 @@ def deduct_inventory_for_order(order_id):
                         )
                         db.session.add(trans)
                     except Exception as e:
-                        print(f"❌ Error en conversión para {ingredient.name}: {str(e)}")
+                        log.error(f"❌ Error en conversión para {ingredient.name}: {str(e)}")
                         continue
         db.session.commit()
-        print(f"✅ [INVENTORY] Descuento completado para orden {order_id}")
+        log.debug(f"✅ [INVENTORY] Descuento completado para orden {order_id}")
     except Exception as e:
         db.session.rollback()
-        print(f"❌ [INVENTORY] Error fatal en deduct_inventory_for_order: {str(e)}")
+        log.error(f"❌ [INVENTORY] Error fatal en deduct_inventory_for_order: {str(e)}")
         import traceback
         traceback.print_exc()        
 def return_inventory_for_order(order_id):
@@ -1571,17 +1599,17 @@ def get_user_modules_fixed(user_id, client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 [POSTGRES-USER-MODULES] Buscando módulos para usuario {user_id}, cliente {client_id}")
+        log.debug(f"🔍 [POSTGRES-USER-MODULES] Buscando módulos para usuario {user_id}, cliente {client_id}")
 
         # Obtener información del usuario
         user = db.session.get(User, user_id)
         if not user:
-            print("❌ Usuario no encontrado")
+            log.error("❌ Usuario no encontrado")
             return get_core_modules_fallback()
 
         # Si el usuario es ADMIN del cliente, solo devolver módulos de gestión
         if user.role == 'admin' and user.client_id == client_id:
-            print(f"🔧 Usuario es admin del cliente, devolviendo módulos de gestión")
+            log.debug(f"🔧 Usuario es admin del cliente, devolviendo módulos de gestión")
             query = text("""
                 SELECT m.*
                 FROM modules m
@@ -1602,7 +1630,7 @@ def get_user_modules_fixed(user_id, client_id):
                 ORDER BY m.is_core DESC, m.id
             """)
             
-            print(f"🔍 [POSTGRES-USER-MODULES] Ejecutando consulta para usuario normal")
+            log.debug(f"🔍 [POSTGRES-USER-MODULES] Ejecutando consulta para usuario normal")
             modules = db.session.execute(query, {
                 'user_id': user_id,
                 'client_id': client_id
@@ -1630,20 +1658,20 @@ def get_user_modules_fixed(user_id, client_id):
                 'category': getattr(module, 'category', 'general')
             }
             modules_list.append(module_dict)
-            print(f"  📍 Módulo: {module_dict['name']} - Ruta: {module_dict['route']} - Activo: {module_dict['is_active']}")
+            log.debug(f"  📍 Módulo: {module_dict['name']} - Ruta: {module_dict['route']} - Activo: {module_dict['is_active']}")
         
-        print(f"✅ [POSTGRES-USER-MODULES] {len(modules_list)} módulos procesados")
+        log.debug(f"✅ [POSTGRES-USER-MODULES] {len(modules_list)} módulos procesados")
         return modules_list
         
     except Exception as e:
-        print(f"❌ [POSTGRES-USER-MODULES] Error: {e}")
+        log.error(f"❌ [POSTGRES-USER-MODULES] Error: {e}")
         import traceback
         traceback.print_exc()
         # Fallback a módulos core con manejo de transacción
         try:
             return get_core_modules_fallback()
         except Exception as fallback_error:
-            print(f"❌ Error en fallback también: {fallback_error}")
+            log.error(f"❌ Error en fallback también: {fallback_error}")
             # Último recurso - datos mínimos de emergencia
             return [
                 {
@@ -1689,13 +1717,13 @@ def get_core_modules_fallback():
                     'price_tier': module.price_tier,
                     'category': module.category
                 })
-            print(f"✅ Fallback: {len(modules_list)} módulos core")
+            log.debug(f"✅ Fallback: {len(modules_list)} módulos core")
             return modules_list
         finally:
             temp_session.close()
             
     except Exception as e:
-        print(f"❌ Error en fallback: {e}")
+        log.error(f"❌ Error en fallback: {e}")
         # Datos de emergencia mínimos
         return [
             {
@@ -1722,58 +1750,58 @@ def index():
     try:
         # Si el usuario ya está autenticado, redirigir según su rol
         if current_user.is_authenticated:
-            print(f"🔀 Usuario autenticado detectado: {current_user.username}, redirigiendo según rol...")
+            log.debug(f"🔀 Usuario autenticado detectado: {current_user.username}, redirigiendo según rol...")
             return redirigir_segun_rol()
         
         # Si no está autenticado, mostrar la página de inicio pública
-        print("🌐 Mostrando página de inicio pública")
+        log.debug("🌐 Mostrando página de inicio pública")
         return render_template('index.html')
             
     except Exception as e:
-        print(f"❌ Error en página de inicio: {str(e)}")
+        log.error(f"❌ Error en página de inicio: {str(e)}")
         import traceback
         traceback.print_exc()
         return render_template('index.html')  # Fallback seguro
 def redirigir_segun_rol():
     """Función auxiliar para redirigir usuarios autenticados según su rol"""
     try:
-        print(f"🔀 Redirigiendo usuario autenticado: {current_user.username}, rol: {current_user.role}, client_id: {current_user.client_id}")
+        log.debug(f"🔀 Redirigiendo usuario autenticado: {current_user.username}, rol: {current_user.role}, client_id: {current_user.client_id}")
         
         # 1. SI ES SUPERADMIN
         if current_user.role == 'superadmin':
-            print("🎯 Superadmin - Redirigiendo a superadmin dashboard")
+            log.debug("🎯 Superadmin - Redirigiendo a superadmin dashboard")
             return redirect(url_for('superadmin.dashboard'))
         
         # 2. SI ES ADMIN
         elif current_user.role == 'admin':
-            print("🎯 Admin - Redirigiendo a dashboard principal")
+            log.debug("🎯 Admin - Redirigiendo a dashboard principal")
             return redirect(url_for('dashboard.dashboard'))
         
         # 3. SI ES USER
         elif current_user.role == 'user':
-            print("🎯 User - Buscando módulos activos para redirección")
+            log.debug("🎯 User - Buscando módulos activos para redirección")
             
             user_id = current_user.id
             client_id = current_user.client_id
             
             if not client_id:
-                print("❌ User no tiene client_id asignado")
+                log.error("❌ User no tiene client_id asignado")
                 return redirect(url_for('dashboard.dashboard'))
             
             # Obtener módulos del usuario
             user_modules = get_user_modules_fixed(user_id, client_id)
-            print(f"📦 Módulos encontrados para user {user_id}: {len(user_modules)}")
+            log.debug(f"📦 Módulos encontrados para user {user_id}: {len(user_modules)}")
             
             if not user_modules:
-                print("❌ User no tiene módulos asignados")
+                log.error("❌ User no tiene módulos asignados")
                 return redirect(url_for('dashboard.dashboard'))
             
             # Filtrar módulos activos
             active_modules = [m for m in user_modules if m.get('is_active', False)]
-            print(f"🔍 Módulos activos: {len(active_modules)}")
+            log.debug(f"🔍 Módulos activos: {len(active_modules)}")
             
             if not active_modules:
-                print("⚠️ User no tiene módulos activos, redirigiendo al dashboard")
+                log.warning("⚠️ User no tiene módulos activos, redirigiendo al dashboard")
                 return redirect(url_for('dashboard.dashboard'))
             
             # **CORRECCIÓN: Ordenar para priorizar inicio/dashboard**
@@ -1783,7 +1811,7 @@ def redirigir_segun_rol():
                 if module_name in ['dashboard', 'inicio', 'home']:
                     module_route = module.get('route', '')
                     if module_route:
-                        print(f"✅ Priorizando módulo de inicio: {module['name']}")
+                        log.debug(f"✅ Priorizando módulo de inicio: {module['name']}")
                         if not module_route.startswith('/'):
                             module_route = '/' + module_route
                         return redirect(module_route)
@@ -1794,7 +1822,7 @@ def redirigir_segun_rol():
                 if module_category in ['core', 'general', 'principal']:
                     module_route = module.get('route', '')
                     if module_route:
-                        print(f"✅ Priorizando módulo core: {module['name']}")
+                        log.debug(f"✅ Priorizando módulo core: {module['name']}")
                         if not module_route.startswith('/'):
                             module_route = '/' + module_route
                         return redirect(module_route)
@@ -1806,59 +1834,56 @@ def redirigir_segun_rol():
             for module in active_modules:
                 module_route = module.get('route', '')
                 if module_route:
-                    print(f"✅ Redirigiendo user al módulo: {module['name']} - {module_route}")
+                    log.debug(f"✅ Redirigiendo user al módulo: {module['name']} - {module_route}")
                     
                     if not module_route.startswith('/'):
                         module_route = '/' + module_route
                     
                     return redirect(module_route)
                 else:
-                    print(f"⚠️ Módulo {module['name']} no tiene ruta definida")
+                    log.warning(f"⚠️ Módulo {module['name']} no tiene ruta definida")
             
             # Fallback al dashboard
-            print("🔀 Fallback: redirigiendo al dashboard")
+            log.debug("🔀 Fallback: redirigiendo al dashboard")
             return redirect(url_for('dashboard.dashboard'))
         
         # 4. ROL NO RECONOCIDO
         else:
-            print(f"❌ Rol no reconocido: {current_user.role}")
+            log.error(f"❌ Rol no reconocido: {current_user.role}")
             return redirect(url_for('auth.login'))
             
     except Exception as e:
-        print(f"❌ Error en redirección de usuario autenticado: {str(e)}")
+        log.error(f"❌ Error en redirección de usuario autenticado: {str(e)}")
         return redirect(url_for('dashboard.dashboard'))
-
-@app.route('/Samira/Cevallos')
-def usfq_page():
-    """
-    Ruta pública que renderiza usfq.html.
-    No requiere autenticación y es independiente de index.
-    URL final: /Samira/Cevallos
-    """
-    try:
-        print("🌐 Renderizando usfq.html en /Samira/Cevallos")
-        return render_template('usfq.html')
-    except Exception as e:
-        print(f"❌ Error renderizando usfq.html: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return f"Error cargando usfq.html: {str(e)}", 500
 
 @app.route('/40/DGA')
 def cuarenta_page():
-    """
-    Ruta pública que renderiza cuarenta.html.
-    No requiere autenticación y es independiente de index.
-    URL final: /Samira/Cevallos
-    """
-    try:
-        print("🌐 Renderizando cuarenta.html en /Samira/Cevallos")
-        return render_template('cuarenta.html')
-    except Exception as e:
-        print(f"❌ Error renderizando usfq.html: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return f"Error cargando usfq.html: {str(e)}", 500
+    """Página pública del torneo."""
+    return render_template('cuarenta.html')
+
+@app.route('/menu/<token>')
+def menu_publico(token):
+    """Menú público de una empresa. El token firmado evita recorrer empresas por ID."""
+    client_id = read_menu_token(token)
+    client = db.session.get(Client, client_id) if client_id else None
+    if client is None or not client.is_active:
+        return render_template('modules/menu-publico.html', client=None, categorias={}), 404
+    productos = Product.query.filter_by(client_id=client.id, is_active=True).filter(
+        db.or_(Product.is_raw_material.is_(False), Product.is_raw_material.is_(None))
+    ).order_by(Product.category, Product.name).all()
+    categorias = {}
+    for producto in productos:
+        categorias.setdefault(producto.category or 'Otros', []).append(producto)
+    return render_template('modules/menu-publico.html', client=client, categorias=categorias)
+
+@app.route('/api/menu/enlace', methods=['GET'])
+@login_required
+def menu_enlace():
+    """Enlace público del menú de la empresa (para el código QR)."""
+    if not current_user.client_id:
+        return jsonify({'success': False, 'message': 'Usuario sin empresa asignada'}), 400
+    url = url_for('menu_publico', token=menu_token(current_user.client_id), _external=True)
+    return jsonify({'success': True, 'url': url})
 
 @app.route('/40/DGA/admin')
 def cuarenta_admin_page():
@@ -1964,7 +1989,7 @@ def enviar_recepcion_sri():
         data = request.get_json()
         xml_content = data.get('xml')
         
-        print("📤 Enviando comprobante a RECEPCIÓN SRI PRODUCCIÓN...")
+        log.debug("📤 Enviando comprobante a RECEPCIÓN SRI PRODUCCIÓN...")
         
         # ✅ CORRECCIÓN: Crear instancia sin parámetros
         sri_service = ServicioSRIReal()  # ← SIN PARÁMETROS
@@ -1973,7 +1998,7 @@ def enviar_recepcion_sri():
         return jsonify(resultado)
         
     except Exception as e:
-        print(f"❌ Error en recepción SRI: {str(e)}")
+        log.error(f"❌ Error en recepción SRI: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error en recepción: {str(e)}'
@@ -1984,7 +2009,7 @@ def enviar_recepcion_sri():
 def verificar_correccion_inicializacion():
     """Verificar que la corrección de inicialización funciona"""
     try:
-        print("🔍 Verificando corrección de inicialización...")
+        log.debug("🔍 Verificando corrección de inicialización...")
         
         # Probar inicialización sin parámetros
         servicio_sri = ServicioSRIReal()
@@ -2052,7 +2077,7 @@ def obtener_configuracion_emisor_emergencia():
     try:
         client_id = current_user.client_id
         
-        print(f"🚨 USANDO MODO EMERGENCIA para cliente: {client_id}")
+        log.debug(f"🚨 USANDO MODO EMERGENCIA para cliente: {client_id}")
         
         # Datos de emisor por defecto
         datos_emisor = {
@@ -2107,14 +2132,14 @@ def obtener_configuracion_emisor():
     try:
         client_id = current_user.client_id
         
-        print(f"📋 Obteniendo configuración del emisor para cliente: {client_id}")
+        log.debug(f"📋 Obteniendo configuración del emisor para cliente: {client_id}")
         
         from sqlalchemy import text
         
         # PRIMERO: Verificar si la tabla clients existe
         inspector = inspect(db.engine)
         if 'clients' not in inspector.get_table_names():
-            print("❌ Tabla 'clients' no existe en la base de datos")
+            log.error("❌ Tabla 'clients' no existe en la base de datos")
             return obtener_configuracion_emisor_emergencia()
         
         # SEGUNDO: Verificar columnas mínimas requeridas
@@ -2122,7 +2147,7 @@ def obtener_configuracion_emisor():
         columnas_minimas = ['ruc', 'business_name', 'direccion_matriz']
         
         if not all(col in columns for col in columnas_minimas):
-            print(f"❌ Faltan columnas mínimas en 'clients': {columnas_minimas}")
+            log.error(f"❌ Faltan columnas mínimas en 'clients': {columnas_minimas}")
             return obtener_configuracion_emisor_emergencia()
         
         query = text("""
@@ -2138,7 +2163,7 @@ def obtener_configuracion_emisor():
         result = db.session.execute(query, {'client_id': client_id}).fetchone()
         
         if not result:
-            print(f"❌ No se encontró cliente con ID: {client_id}")
+            log.error(f"❌ No se encontró cliente con ID: {client_id}")
             return obtener_configuracion_emisor_emergencia()
         
         # Mapear nombres de columnas a los esperados por el frontend
@@ -2159,7 +2184,7 @@ def obtener_configuracion_emisor():
             'email': result[13] or ''
         }
         
-        print(f"✅ Configuración recuperada: {datos_emisor['razon_social']}")
+        log.debug(f"✅ Configuración recuperada: {datos_emisor['razon_social']}")
         
         return jsonify({
             'success': True,
@@ -2169,7 +2194,7 @@ def obtener_configuracion_emisor():
         })
         
     except Exception as e:
-        print(f"❌ Error crítico obteniendo configuración del emisor: {str(e)}")
+        log.error(f"❌ Error crítico obteniendo configuración del emisor: {str(e)}")
         return obtener_configuracion_emisor_emergencia()
     
 @app.route('/api/facturacion/reparar-tabla-clients', methods=['POST'])
@@ -2179,7 +2204,7 @@ def reparar_tabla_clients():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 Reparando tabla clients...")
+        log.debug("🔧 Reparando tabla clients...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -2254,8 +2279,8 @@ def guardar_configuracion_emisor():
         data = request.get_json()
         client_id = current_user.client_id
         
-        print(f"💾 Guardando configuración del emisor para cliente: {client_id}")
-        print(f"📦 Datos recibidos: {data}")
+        log.debug(f"💾 Guardando configuración del emisor para cliente: {client_id}")
+        log.debug(f"📦 Datos recibidos: {data}")
         
         if not data:
             return jsonify({
@@ -2302,9 +2327,9 @@ def guardar_configuracion_emisor():
                 )
                 """
                 db.session.execute(text(crear_tabla))
-                print("✅ Tabla clients creada")
+                log.debug("✅ Tabla clients creada")
         except Exception as e:
-            print(f"⚠️ Error verificando tabla: {e}")
+            log.warning(f"⚠️ Error verificando tabla: {e}")
 
         # Verificar si el cliente existe
         cliente = db.session.execute(
@@ -2314,7 +2339,7 @@ def guardar_configuracion_emisor():
         
         if not cliente:
             # Si el cliente no existe, crearlo
-            print(f"📝 Cliente no existe, creando nuevo cliente con ID: {client_id}")
+            log.debug(f"📝 Cliente no existe, creando nuevo cliente con ID: {client_id}")
             insert_query = text("""
                 INSERT INTO clients (
                     id, ruc, business_name, direccion_matriz, nombre_comercial,
@@ -2351,7 +2376,7 @@ def guardar_configuracion_emisor():
             
         else:
             # Actualizar datos del emisor existente
-            print(f"✏️ Actualizando cliente existente: {client_id}")
+            log.debug(f"✏️ Actualizando cliente existente: {client_id}")
             update_query = text("""
                 UPDATE clients 
                 SET 
@@ -2395,7 +2420,7 @@ def guardar_configuracion_emisor():
         
         db.session.commit()
         
-        print(f"✅ Configuración del emisor {action} para cliente {client_id}")
+        log.debug(f"✅ Configuración del emisor {action} para cliente {client_id}")
         
         return jsonify({
             'success': True,
@@ -2406,7 +2431,7 @@ def guardar_configuracion_emisor():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error guardando configuración del emisor: {str(e)}")
+        log.error(f"❌ Error guardando configuración del emisor: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -2437,7 +2462,7 @@ def reparar_estructura_clients_si_es_necesario():
                 columnas_faltantes.append(columna)
         
         if columnas_faltantes:
-            print(f"🔧 Reparando columnas faltantes en clients: {columnas_faltantes}")
+            log.debug(f"🔧 Reparando columnas faltantes en clients: {columnas_faltantes}")
             
             # Agregar columnas faltantes
             for columna in columnas_faltantes:
@@ -2465,10 +2490,10 @@ def reparar_estructura_clients_si_es_necesario():
                     elif columna == 'tipo_emision':
                         db.session.execute(text("ALTER TABLE clients ADD tipo_emision NVARCHAR(1) DEFAULT '1'"))
                     
-                    print(f"✅ Columna {columna} agregada")
+                    log.debug(f"✅ Columna {columna} agregada")
                     
                 except Exception as e:
-                    print(f"⚠️ Error agregando {columna}: {str(e)}")
+                    log.warning(f"⚠️ Error agregando {columna}: {str(e)}")
                     continue
             
             db.session.commit()
@@ -2478,7 +2503,7 @@ def reparar_estructura_clients_si_es_necesario():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en reparación automática: {str(e)}")
+        log.error(f"❌ Error en reparación automática: {str(e)}")
         return False
 
 @app.route('/api/facturacion/reparar-bd-completa', methods=['POST'])
@@ -2488,7 +2513,7 @@ def reparar_bd_completa():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 INICIANDO REPARACIÓN COMPLETA DE BD...")
+        log.debug("🔧 INICIANDO REPARACIÓN COMPLETA DE BD...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -2583,7 +2608,7 @@ def reparar_bd_completa():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en reparación completa: {str(e)}")
+        log.error(f"❌ Error en reparación completa: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en reparación: {str(e)}'
@@ -2597,7 +2622,7 @@ def guardar_factura_completa():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"💾 GUARDANDO FACTURA COMPLETA para cliente: {client_id}")
+        log.debug(f"💾 GUARDANDO FACTURA COMPLETA para cliente: {client_id}")
         
         # Validaciones básicas
         required_fields = ['clave_acceso', 'emisor', 'cliente', 'totales', 'detalles']
@@ -2615,13 +2640,13 @@ def guardar_factura_completa():
         detalles = data['detalles']
         xml_firmado = data.get('xml_firmado', '')
         
-        print(f"📦 Datos recibidos:")
-        print(f"   - Clave: {clave_acceso}")
-        print(f"   - Emisor: {emisor.get('razon_social')}")
-        print(f"   - Cliente: {cliente.get('razon_social')}")
-        print(f"   - Total: {totales.get('total')}")
-        print(f"   - Detalles: {len(detalles)} items")
-        print(f"   - XML Length: {len(xml_firmado)}")
+        log.debug(f"📦 Datos recibidos:")
+        log.debug(f"   - Clave: {clave_acceso}")
+        log.debug(f"   - Emisor: {emisor.get('razon_social')}")
+        log.debug(f"   - Cliente: {cliente.get('razon_social')}")
+        log.debug(f"   - Total: {totales.get('total')}")
+        log.debug(f"   - Detalles: {len(detalles)} items")
+        log.debug(f"   - XML Length: {len(xml_firmado)}")
 
         from sqlalchemy import text
         
@@ -2693,7 +2718,7 @@ def guardar_factura_completa():
 
         factura_id = new_factura[0] if new_factura else None
 
-        print(f"✅ FACTURA GUARDADA COMPLETAMENTE - ID: {factura_id}, N°: {numero_factura}")
+        log.debug(f"✅ FACTURA GUARDADA COMPLETAMENTE - ID: {factura_id}, N°: {numero_factura}")
 
         # GUARDAR DETALLES si existen
         if detalles and factura_id:
@@ -2720,7 +2745,7 @@ def guardar_factura_completa():
                     )
                     """
                     db.session.execute(text(crear_detalles))
-                    print("✅ Tabla factura_detalles creada")
+                    log.debug("✅ Tabla factura_detalles creada")
                 
                 # Insertar detalles
                 for detalle in detalles:
@@ -2749,10 +2774,10 @@ def guardar_factura_completa():
                     })
                 
                 db.session.commit()
-                print(f"✅ {len(detalles)} detalles guardados")
+                log.debug(f"✅ {len(detalles)} detalles guardados")
                 
             except Exception as detalle_error:
-                print(f"⚠️ Error guardando detalles: {detalle_error}")
+                log.warning(f"⚠️ Error guardando detalles: {detalle_error}")
                 db.session.rollback()
                 # No hacemos rollback de la factura principal
 
@@ -2767,7 +2792,7 @@ def guardar_factura_completa():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error guardando factura completa: {str(e)}")
+        log.error(f"❌ Error guardando factura completa: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -2814,9 +2839,9 @@ def diagnosticar_problema_guardado():
             
             # Todas las facturas (para comparar)
             query_todas = text("""
-                SELECT LIMIT 10 id, clave_acceso, numero_factura, client_id, created_at 
+                SELECT id, clave_acceso, numero_factura, client_id, created_at 
                 FROM facturas 
-                ORDER BY created_at DESC
+                ORDER BY created_at DESC LIMIT 10
             """)
             todas_facturas = db.session.execute(query_todas).fetchall()
             
@@ -2847,7 +2872,7 @@ def corregir_estructura_facturas():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 CORRIGIENDO ESTRUCTURA FACTURAS - ELIMINANDO FK PROBLEMÁTICA...")
+        log.debug("🔧 CORRIGIENDO ESTRUCTURA FACTURAS - ELIMINANDO FK PROBLEMÁTICA...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -2869,11 +2894,11 @@ def corregir_estructura_facturas():
                 drop_fk_query = text(f"ALTER TABLE facturas DROP CONSTRAINT {fk_name}")
                 db.session.execute(drop_fk_query)
                 reparaciones.append(f"✅ FOREIGN KEY eliminada: {fk_name}")
-                print(f"✅ FOREIGN KEY eliminada: {fk_name}")
+                log.debug(f"✅ FOREIGN KEY eliminada: {fk_name}")
                 
         except Exception as e:
             reparaciones.append(f"⚠️ Error eliminando FOREIGN KEY: {str(e)}")
-            print(f"⚠️ Error eliminando FOREIGN KEY: {str(e)}")
+            log.warning(f"⚠️ Error eliminando FOREIGN KEY: {str(e)}")
         
         # 2. Verificar que la columna client_id exista y sea correcta
         columns = [col['name'] for col in inspector.get_columns('facturas')]
@@ -2912,7 +2937,7 @@ def guardar_factura_temporal():
         data = request.get_json()
         client_id = current_user.id  # ✅ USAR user_id EN LUGAR DE client_id
 
-        print(f"💾 GUARDANDO FACTURA TEMPORAL para usuario: {client_id}")
+        log.debug(f"💾 GUARDANDO FACTURA TEMPORAL para usuario: {client_id}")
         
         if not data.get('clave_acceso'):
             return jsonify({
@@ -2950,7 +2975,7 @@ def guardar_factura_temporal():
 
             factura_id = new_factura[0] if new_factura else None
 
-            print(f"✅ FACTURA GUARDADA (temporal) - ID: {factura_id}")
+            log.debug(f"✅ FACTURA GUARDADA (temporal) - ID: {factura_id}")
 
             return jsonify({
                 'success': True,
@@ -2961,12 +2986,12 @@ def guardar_factura_temporal():
             })
             
         except Exception as insert_error:
-            print(f"❌ Error en inserción temporal: {str(insert_error)}")
+            log.error(f"❌ Error en inserción temporal: {str(insert_error)}")
             db.session.rollback()
             raise insert_error
                 
     except Exception as e:
-        print(f"❌ Error guardando factura temporal: {str(e)}")
+        log.error(f"❌ Error guardando factura temporal: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error guardando factura: {str(e)}'
@@ -3045,7 +3070,7 @@ def verificar_estado_bd_real():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔍 VERIFICACIÓN REAL DE BASE DE DATOS...")
+        log.debug("🔍 VERIFICACIÓN REAL DE BASE DE DATOS...")
         
         inspector = inspect(db.engine)
         diagnostic = {
@@ -3120,7 +3145,7 @@ def guardar_factura_ultra_robusta():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"💾 GUARDANDO FACTURA ULTRA ROBUSTA para cliente: {client_id}")
+        log.debug(f"💾 GUARDANDO FACTURA ULTRA ROBUSTA para cliente: {client_id}")
         
         # Validaciones básicas
         if not data.get('clave_acceso'):
@@ -3132,7 +3157,7 @@ def guardar_factura_ultra_robusta():
         clave_acceso = data['clave_acceso']
         xml_firmado = data.get('xml_firmado', '')
         
-        print(f"📦 Datos - Clave: {clave_acceso}, XML Length: {len(xml_firmado)}")
+        log.debug(f"📦 Datos - Clave: {clave_acceso}, XML Length: {len(xml_firmado)}")
 
         from sqlalchemy import text
         
@@ -3140,7 +3165,7 @@ def guardar_factura_ultra_robusta():
         try:
             # INTENTO 1: Inserción mínima sin XML
             try:
-                print("🔄 Intento 1: Inserción mínima sin XML...")
+                log.debug("🔄 Intento 1: Inserción mínima sin XML...")
                 insert_minima = text("""
                     INSERT INTO facturas (clave_acceso, estado_sri, client_id, created_at)
                     VALUES (:clave_acceso, 'PENDIENTE', :client_id, NOW())
@@ -3160,7 +3185,7 @@ def guardar_factura_ultra_robusta():
                 
                 factura_id = new_factura[0] if new_factura else None
                 
-                print(f"✅ FACTURA GUARDADA (mínima) - ID: {factura_id}")
+                log.debug(f"✅ FACTURA GUARDADA (mínima) - ID: {factura_id}")
                 
                 # Si tenemos XML, intentar actualizar en segundo paso
                 if xml_firmado and factura_id:
@@ -3176,9 +3201,9 @@ def guardar_factura_ultra_robusta():
                             'factura_id': factura_id
                         })
                         db.session.commit()
-                        print("✅ XML actualizado posteriormente")
+                        log.debug("✅ XML actualizado posteriormente")
                     except Exception as xml_error:
-                        print(f"⚠️ XML no pudo guardarse: {xml_error}")
+                        log.warning(f"⚠️ XML no pudo guardarse: {xml_error}")
                         # No hacemos rollback, la factura ya está guardada
                 
                 return jsonify({
@@ -3191,12 +3216,12 @@ def guardar_factura_ultra_robusta():
                 })
                 
             except Exception as intento1_error:
-                print(f"❌ Intento 1 falló: {str(intento1_error)}")
+                log.error(f"❌ Intento 1 falló: {str(intento1_error)}")
                 db.session.rollback()
                 
                 # INTENTO 2: Verificar si ya existe
                 try:
-                    print("🔄 Intento 2: Verificar si ya existe...")
+                    log.debug("🔄 Intento 2: Verificar si ya existe...")
                     existing = db.session.execute(
                         text("SELECT id FROM facturas WHERE clave_acceso = :clave_acceso"),
                         {'clave_acceso': clave_acceso}
@@ -3212,11 +3237,11 @@ def guardar_factura_ultra_robusta():
                         raise Exception("No existe pero el intento 1 falló")
                         
                 except Exception as intento2_error:
-                    print(f"❌ Intento 2 falló: {str(intento2_error)}")
+                    log.error(f"❌ Intento 2 falló: {str(intento2_error)}")
                     
                     # INTENTO 3: Crear tabla si no existe y volver a intentar
                     try:
-                        print("🔄 Intento 3: Reparar tabla y reintentar...")
+                        log.debug("🔄 Intento 3: Reparar tabla y reintentar...")
                         
                         # Ejecutar reparación inmediata
                         resultado_reparacion = reparacion_inmediata()
@@ -3237,7 +3262,7 @@ def guardar_factura_ultra_robusta():
                         
                         factura_id = new_factura[0] if new_factura else None
                         
-                        print(f"✅ FACTURA GUARDADA (después de reparación) - ID: {factura_id}")
+                        log.debug(f"✅ FACTURA GUARDADA (después de reparación) - ID: {factura_id}")
                         
                         return jsonify({
                             'success': True,
@@ -3248,11 +3273,11 @@ def guardar_factura_ultra_robusta():
                         })
                         
                     except Exception as intento3_error:
-                        print(f"❌ Intento 3 falló: {str(intento3_error)}")
+                        log.error(f"❌ Intento 3 falló: {str(intento3_error)}")
                         raise intento3_error
                         
         except Exception as error_final:
-            print(f"❌ Todos los intentos fallaron: {str(error_final)}")
+            log.error(f"❌ Todos los intentos fallaron: {str(error_final)}")
             
             # ÚLTIMO RECURSO: Guardar en archivo local
             try:
@@ -3286,14 +3311,14 @@ def guardar_factura_ultra_robusta():
                 })
                 
             except Exception as file_error:
-                print(f"❌ Error crítico: No se pudo guardar en ningún lugar: {file_error}")
+                log.error(f"❌ Error crítico: No se pudo guardar en ningún lugar: {file_error}")
                 return jsonify({
                     'success': False,
                     'message': 'Error crítico: No se pudo guardar la factura en ningún lugar'
                 }), 500
                 
     except Exception as e:
-        print(f"❌ Error crítico en guardado ultra robusto: {str(e)}")
+        log.error(f"❌ Error crítico en guardado ultra robusto: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -3305,7 +3330,7 @@ def reparar_tabla_facturas_completa():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 REPARACIÓN COMPLETA DE TABLA FACTURAS...")
+        log.debug("🔧 REPARACIÓN COMPLETA DE TABLA FACTURAS...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -3404,7 +3429,7 @@ def reparar_campo_numero_factura():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 REPARANDO CAMPO numero_factura...")
+        log.debug("🔧 REPARANDO CAMPO numero_factura...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -3471,7 +3496,7 @@ def verificar_estado_bd_corregido():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔍 VERIFICACIÓN BD CORREGIDA...")
+        log.debug("🔍 VERIFICACIÓN BD CORREGIDA...")
         
         inspector = inspect(db.engine)
         diagnostic = {
@@ -3552,7 +3577,7 @@ def guardar_factura_super_simple():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"💾 GUARDANDO FACTURA SUPER SIMPLE para cliente: {client_id}")
+        log.debug(f"💾 GUARDANDO FACTURA SUPER SIMPLE para cliente: {client_id}")
         
         # Validaciones básicas
         if not data.get('clave_acceso'):
@@ -3564,7 +3589,7 @@ def guardar_factura_super_simple():
         clave_acceso = data['clave_acceso']
         xml_firmado = data.get('xml_firmado', '')
         
-        print(f"📦 Datos - Clave: {clave_acceso}, XML Length: {len(xml_firmado)}")
+        log.debug(f"📦 Datos - Clave: {clave_acceso}, XML Length: {len(xml_firmado)}")
 
         from sqlalchemy import text
         
@@ -3590,7 +3615,7 @@ def guardar_factura_super_simple():
 
             factura_id = new_factura[0] if new_factura else None
 
-            print(f"✅ FACTURA GUARDADA (super simple) - ID: {factura_id}")
+            log.debug(f"✅ FACTURA GUARDADA (super simple) - ID: {factura_id}")
 
             return jsonify({
                 'success': True,
@@ -3600,12 +3625,12 @@ def guardar_factura_super_simple():
             })
             
         except Exception as insert_error:
-            print(f"❌ Error en inserción simple: {str(insert_error)}")
+            log.error(f"❌ Error en inserción simple: {str(insert_error)}")
             db.session.rollback()
             raise insert_error
                 
     except Exception as e:
-        print(f"❌ Error guardando factura simple: {str(e)}")
+        log.error(f"❌ Error guardando factura simple: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error guardando factura: {str(e)}'
@@ -3642,10 +3667,10 @@ def verificar_estado_bd():
             # Obtener últimas facturas del cliente
             ultimas = db.session.execute(
                 text("""
-                    SELECT LIMIT 5 id, clave_acceso, numero_factura, estado_sri, created_at 
+                    SELECT id, clave_acceso, numero_factura, estado_sri, created_at 
                     FROM facturas 
                     WHERE client_id = :client_id 
-                    ORDER BY created_at DESC
+                    ORDER BY created_at DESC LIMIT 5
                 """),
                 {'client_id': current_user.client_id}
             ).fetchall()
@@ -3684,7 +3709,7 @@ def reparacion_rapida_tabla():
     try:
         from sqlalchemy import text
         
-        print("🔧 EJECUTANDO REPARACIÓN RÁPIDA...")
+        log.debug("🔧 EJECUTANDO REPARACIÓN RÁPIDA...")
         
         reparaciones = []
         
@@ -3844,14 +3869,14 @@ def reparacion_inmediata():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 EJECUTANDO REPARACIÓN INMEDIATA...")
+        log.debug("🔧 EJECUTANDO REPARACIÓN INMEDIATA...")
         
         inspector = inspect(db.engine)
         reparaciones = []
         
         # Si la tabla no existe, crearla
         if 'facturas' not in inspector.get_table_names():
-            print("📋 Creando tabla facturas...")
+            log.debug("📋 Creando tabla facturas...")
             crear_tabla = """
             CREATE TABLE facturas (
                 id INT PRIMARY KEY IDENTITY(1,1),
@@ -3880,7 +3905,7 @@ def reparacion_inmediata():
             db.session.execute(text(crear_tabla))
             reparaciones.append("✅ Tabla facturas creada")
         else:
-            print("📋 Tabla facturas existe, verificando columnas...")
+            log.debug("📋 Tabla facturas existe, verificando columnas...")
             # Verificar y agregar columnas faltantes
             columns = [col['name'] for col in inspector.get_columns('facturas')]
             
@@ -3898,10 +3923,10 @@ def reparacion_inmediata():
                     try:
                         db.session.execute(text(comando))
                         reparaciones.append(f"✅ Columna {columna} agregada")
-                        print(f"✅ Columna {columna} agregada")
+                        log.debug(f"✅ Columna {columna} agregada")
                     except Exception as e:
                         reparaciones.append(f"⚠️ Error en {columna}: {str(e)}")
-                        print(f"⚠️ Error en {columna}: {str(e)}")
+                        log.warning(f"⚠️ Error en {columna}: {str(e)}")
         
         db.session.commit()
         
@@ -3913,7 +3938,7 @@ def reparacion_inmediata():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en reparación: {str(e)}")
+        log.error(f"❌ Error en reparación: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error en reparación: {str(e)}'
@@ -4036,7 +4061,7 @@ def guardar_configuracion_firma_digital():
         data = request.get_json()
         client_id = current_user.client_id
         
-        print(f"🔐 Guardando configuración de firma digital para cliente: {client_id}")
+        log.debug(f"🔐 Guardando configuración de firma digital para cliente: {client_id}")
         
         # En un sistema real, aquí encriptarías y guardarías el certificado
         # Por ahora, simulamos el guardado
@@ -4048,7 +4073,7 @@ def guardar_configuracion_firma_digital():
         })
         
     except Exception as e:
-        print(f"❌ Error guardando configuración de firma: {str(e)}")
+        log.error(f"❌ Error guardando configuración de firma: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error guardando configuración: {str(e)}'
@@ -4075,7 +4100,7 @@ def obtener_configuracion_firma_digital():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo configuración de firma: {str(e)}")
+        log.error(f"❌ Error obteniendo configuración de firma: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error obteniendo configuración: {str(e)}'
@@ -4095,7 +4120,7 @@ def debug_proceso_completo():
         xml_content = data.get('xml_content')
         clave_acceso = data.get('clave_acceso')
         
-        print("🔧 INICIANDO DIAGNÓSTICO DETALLADO...")
+        log.debug("🔧 INICIANDO DIAGNÓSTICO DETALLADO...")
         
         diagnostico = {
             'paso_1_verificacion_xml': {},
@@ -4211,7 +4236,7 @@ def reparar_tabla_facturas():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 REPARANDO TABLA FACTURAS...")
+        log.debug("🔧 REPARANDO TABLA FACTURAS...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -4307,7 +4332,7 @@ def crear_factura_segura():
     """Crear factura evitando conflictos de ID - VERSIÓN SEGURA"""
     try:
         data = request.get_json()
-        print("🛡️ Creando factura segura...")
+        log.debug("🛡️ Creando factura segura...")
         
         # Extraer datos críticos
         clave_acceso = data.get('clave_acceso')
@@ -4414,7 +4439,7 @@ def crear_factura_segura():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando factura segura: {str(e)}")
+        log.error(f"❌ Error creando factura segura: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando factura: {str(e)}'
@@ -4425,7 +4450,7 @@ def crear_factura_segura():
 def forzar_correccion_constructores():
     """Forzar la corrección de constructores"""
     try:
-        print("🔧 FORZANDO CORRECCIÓN DE CONSTRUCTORES...")
+        log.debug("🔧 FORZANDO CORRECCIÓN DE CONSTRUCTORES...")
         
         # Crear instancias corregidas
         servicio_produccion = ServicioSRIReal(ambiente='produccion')
@@ -4460,7 +4485,7 @@ def proceso_completo_produccion_corregido():
         clave_acceso = data.get('clave_acceso')
         sri_service = SRICompleto(ambiente='2')
         
-        print("🚀 INICIANDO PROCESO COMPLETO MEJORADO...")
+        log.debug("🚀 INICIANDO PROCESO COMPLETO MEJORADO...")
         
         if not xml_content or not clave_acceso:
             return jsonify({
@@ -4531,7 +4556,7 @@ def proceso_completo_produccion_corregido():
         return jsonify(resultado_final)
         
     except Exception as e:
-        print(f"❌ Error en proceso completo mejorado: {str(e)}")
+        log.error(f"❌ Error en proceso completo mejorado: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -4550,19 +4575,19 @@ def guardar_factura_con_reintentos(datos_factura, max_reintentos=3):
     for intento in range(max_reintentos):
         for estrategia in estrategias:
             try:
-                print(f"🔄 Intento {intento + 1}, Estrategia: {estrategia.__name__}")
+                log.debug(f"🔄 Intento {intento + 1}, Estrategia: {estrategia.__name__}")
                 resultado = estrategia(datos_factura)
                 
                 if resultado['success']:
-                    print(f"✅ Éxito con {estrategia.__name__}")
+                    log.debug(f"✅ Éxito con {estrategia.__name__}")
                     return resultado
                     
             except Exception as e:
-                print(f"❌ Falló {estrategia.__name__}: {str(e)}")
+                log.error(f"❌ Falló {estrategia.__name__}: {str(e)}")
                 continue
         
         if intento < max_reintentos - 1:
-            print(f"⏳ Reintentando en 2 segundos...")
+            log.debug(f"⏳ Reintentando en 2 segundos...")
             import time
             time.sleep(2)
     
@@ -4738,7 +4763,7 @@ def crear_factura_robusta():
     """Crear factura con manejo robusto de errores - VERSIÓN CORREGIDA"""
     try:
         data = request.get_json()
-        print("🛡️ Creando factura con método robusto CORREGIDO...")
+        log.debug("🛡️ Creando factura con método robusto CORREGIDO...")
         
         # Validar datos críticos
         required_fields = ['clave_acceso', 'xml']
@@ -4752,7 +4777,7 @@ def crear_factura_robusta():
         clave_acceso = data['clave_acceso']
         xml_content = data['xml']
         
-        print(f"📦 Datos recibidos - Clave: {clave_acceso}, Longitud XML: {len(xml_content)}")
+        log.debug(f"📦 Datos recibidos - Clave: {clave_acceso}, Longitud XML: {len(xml_content)}")
         
         # ESTRATEGIA MEJORADA: Verificar y reparar estructura primero
         try:
@@ -4760,7 +4785,7 @@ def crear_factura_robusta():
             inspector = inspect(db.engine)
             
             if 'facturas' not in inspector.get_table_names():
-                print("⚠️ Tabla facturas no existe, reparando estructura...")
+                log.warning("⚠️ Tabla facturas no existe, reparando estructura...")
                 resultado_reparacion = reparar_estructura_facturas_inmediata()
                 if not resultado_reparacion['success']:
                     return jsonify({
@@ -4768,7 +4793,7 @@ def crear_factura_robusta():
                         'message': 'No se pudo crear la tabla facturas'
                     }), 500
         except Exception as e:
-            print(f"⚠️ Error verificando tabla: {e}")
+            log.warning(f"⚠️ Error verificando tabla: {e}")
 
         # ESTRATEGIA 1: Inserción mínima garantizada
         try:
@@ -4818,7 +4843,7 @@ def crear_factura_robusta():
                 
                 factura_id = new_factura[0] if new_factura else None
                 
-                print(f"✅ Factura guardada exitosamente (ID: {factura_id})")
+                log.debug(f"✅ Factura guardada exitosamente (ID: {factura_id})")
                 
                 return jsonify({
                     'success': True,
@@ -4830,7 +4855,7 @@ def crear_factura_robusta():
                 })
                 
             except Exception as insert_error:
-                print(f"⚠️ Error en inserción completa: {insert_error}")
+                log.warning(f"⚠️ Error en inserción completa: {insert_error}")
                 db.session.rollback()
                 
                 # INTENTO 2: Inserción mínima sin XML
@@ -4854,7 +4879,7 @@ def crear_factura_robusta():
                     
                     factura_id = new_factura[0] if new_factura else None
                     
-                    print(f"✅ Factura guardada (mínima) ID: {factura_id}")
+                    log.debug(f"✅ Factura guardada (mínima) ID: {factura_id}")
                     
                     return jsonify({
                         'success': True,
@@ -4866,18 +4891,18 @@ def crear_factura_robusta():
                     })
                     
                 except Exception as min_error:
-                    print(f"⚠️ Error en inserción mínima: {min_error}")
+                    log.warning(f"⚠️ Error en inserción mínima: {min_error}")
                     db.session.rollback()
                     raise min_error
                     
         except Exception as db_error:
-            print(f"❌ Error en estrategia principal: {db_error}")
+            log.error(f"❌ Error en estrategia principal: {db_error}")
             
             # ESTRATEGIA 3: Tabla temporal de emergencia
             return crear_factura_temporal_corregida(data)
             
     except Exception as e:
-        print(f"❌ Error crítico en creación robusta: {str(e)}")
+        log.error(f"❌ Error crítico en creación robusta: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando factura: {str(e)}'
@@ -4888,13 +4913,13 @@ def reparar_estructura_facturas_inmediata():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 REPARACIÓN INMEDIATA de tabla facturas...")
+        log.debug("🔧 REPARACIÓN INMEDIATA de tabla facturas...")
         
         inspector = inspect(db.engine)
         
         # Verificar si la tabla existe
         if 'facturas' not in inspector.get_table_names():
-            print("📋 Creando tabla facturas...")
+            log.debug("📋 Creando tabla facturas...")
             crear_tabla = """
             CREATE TABLE facturas (
                 id INT PRIMARY KEY IDENTITY(1,1),
@@ -4944,9 +4969,9 @@ def reparar_estructura_facturas_inmediata():
             for query in alter_queries:
                 try:
                     db.session.execute(text(query))
-                    print(f"✅ Ejecutado: {query}")
+                    log.debug(f"✅ Ejecutado: {query}")
                 except Exception as e:
-                    print(f"⚠️ Error en {query}: {str(e)}")
+                    log.warning(f"⚠️ Error en {query}: {str(e)}")
             
             if alter_queries:
                 db.session.commit()
@@ -4962,7 +4987,7 @@ def crear_factura_temporal_corregida(data):
     try:
         from sqlalchemy import text
         
-        print("📋 Usando tabla temporal de emergencia...")
+        log.debug("📋 Usando tabla temporal de emergencia...")
         
         # Crear tabla temporal simplificada
         crear_tabla_temp = """
@@ -5008,7 +5033,7 @@ def crear_factura_temporal_corregida(data):
         })
         
     except Exception as temp_error:
-        print(f"❌ Error incluso en tabla temporal: {temp_error}")
+        log.error(f"❌ Error incluso en tabla temporal: {temp_error}")
         
         # ÚLTIMO RECURSO: Guardar en archivo local
         try:
@@ -5041,7 +5066,7 @@ def crear_factura_temporal_corregida(data):
             })
             
         except Exception as file_error:
-            print(f"❌ Error crítico: No se pudo guardar en ningún lugar: {file_error}")
+            log.error(f"❌ Error crítico: No se pudo guardar en ningún lugar: {file_error}")
             return jsonify({
                 'success': False,
                 'message': 'Error crítico: No se pudo guardar la factura en ningún lugar'
@@ -5178,7 +5203,7 @@ def diagnosticar_bd():
         # Verificar datos de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT LIMIT 1 id, clave_acceso FROM facturas ORDER BY id DESC")
+                text("SELECT id, clave_acceso FROM facturas ORDER BY id DESC LIMIT 1")
             ).fetchone()
             diagnostic['ultima_factura'] = dict(sample_data._mapping) if sample_data else None
         except Exception as e:
@@ -5203,7 +5228,7 @@ def diagnosticar_bd():
 def verificar_estado_factura(clave_acceso):
     """Verificar el estado de una factura específica"""
     try:
-        print(f"🔍 Verificando estado de factura: {clave_acceso}")
+        log.debug(f"🔍 Verificando estado de factura: {clave_acceso}")
         
         # Primero verificar en base de datos
         from sqlalchemy import text, inspect
@@ -5248,7 +5273,7 @@ def eliminar_fk_problematica():
     try:
         from sqlalchemy import text
         
-        print("🔧 ELIMINANDO FOREIGN KEY PROBLEMÁTICA...")
+        log.debug("🔧 ELIMINANDO FOREIGN KEY PROBLEMÁTICA...")
         
         # Buscar y eliminar la FOREIGN KEY problemática
         query_buscar_fk = text("""
@@ -5269,14 +5294,14 @@ def eliminar_fk_problematica():
                 query_eliminar_fk = text(f"ALTER TABLE facturas DROP CONSTRAINT {fk_name}")
                 db.session.execute(query_eliminar_fk)
                 eliminaciones.append(f"✅ FOREIGN KEY eliminada: {fk_name}")
-                print(f"✅ FOREIGN KEY eliminada: {fk_name}")
+                log.debug(f"✅ FOREIGN KEY eliminada: {fk_name}")
             except Exception as e:
                 eliminaciones.append(f"❌ Error eliminando {fk_name}: {str(e)}")
-                print(f"❌ Error eliminando {fk_name}: {str(e)}")
+                log.error(f"❌ Error eliminando {fk_name}: {str(e)}")
         
         # Si no se encontró la FK específica, intentar eliminar cualquier FK problemática en facturas
         if not eliminaciones:
-            print("🔍 Buscando todas las FOREIGN KEYS en facturas...")
+            log.debug("🔍 Buscando todas las FOREIGN KEYS en facturas...")
             query_todas_fk = text("""
                 SELECT name 
                 FROM sys.foreign_keys 
@@ -5291,10 +5316,10 @@ def eliminar_fk_problematica():
                     query_eliminar_fk = text(f"ALTER TABLE facturas DROP CONSTRAINT {fk_name}")
                     db.session.execute(query_eliminar_fk)
                     eliminaciones.append(f"✅ FOREIGN KEY eliminada: {fk_name}")
-                    print(f"✅ FOREIGN KEY eliminada: {fk_name}")
+                    log.debug(f"✅ FOREIGN KEY eliminada: {fk_name}")
                 except Exception as e:
                     eliminaciones.append(f"❌ Error eliminando {fk_name}: {str(e)}")
-                    print(f"❌ Error eliminando {fk_name}: {str(e)}")
+                    log.error(f"❌ Error eliminando {fk_name}: {str(e)}")
         
         db.session.commit()
         
@@ -5318,7 +5343,7 @@ def reparar_estructura_completa_definitiva():
     try:
         from sqlalchemy import text
         
-        print("🔧 REPARACIÓN DEFINITIVA INICIADA...")
+        log.debug("🔧 REPARACIÓN DEFINITIVA INICIADA...")
         
         reparaciones = []
         
@@ -5400,7 +5425,7 @@ def guardar_factura_sin_fk():
     try:
         data = request.get_json()
         
-        print("💾 GUARDANDO FACTURA (SIN FK PROBLEMÁTICA)...")
+        log.debug("💾 GUARDANDO FACTURA (SIN FK PROBLEMÁTICA)...")
         
         # Validaciones básicas
         if not data.get('clave_acceso'):
@@ -5416,10 +5441,10 @@ def guardar_factura_sin_fk():
         
         try:
             # PRIMERO: Ejecutar reparación completa
-            print("🔧 Ejecutando reparación preventiva...")
+            log.debug("🔧 Ejecutando reparación preventiva...")
             resultado_reparacion = reparar_estructura_completa_definitiva()
             if not resultado_reparacion.json['success']:
-                print("⚠️ Reparación preventiva tuvo problemas, pero continuamos...")
+                log.warning("⚠️ Reparación preventiva tuvo problemas, pero continuamos...")
             
             # LUEGO: Insertar la factura
             insert_query = text("""
@@ -5446,7 +5471,7 @@ def guardar_factura_sin_fk():
 
             factura_id = new_factura[0] if new_factura else None
 
-            print(f"✅ FACTURA GUARDADA (sin FK) - ID: {factura_id}")
+            log.debug(f"✅ FACTURA GUARDADA (sin FK) - ID: {factura_id}")
 
             # Si tenemos XML, actualizar posteriormente
             if xml_firmado and factura_id:
@@ -5462,9 +5487,9 @@ def guardar_factura_sin_fk():
                         'factura_id': factura_id
                     })
                     db.session.commit()
-                    print("✅ XML actualizado posteriormente")
+                    log.debug("✅ XML actualizado posteriormente")
                 except Exception as xml_error:
-                    print(f"⚠️ XML no pudo guardarse: {xml_error}")
+                    log.warning(f"⚠️ XML no pudo guardarse: {xml_error}")
                     # No hacemos rollback, la factura ya está guardada
 
             return jsonify({
@@ -5476,12 +5501,12 @@ def guardar_factura_sin_fk():
             })
             
         except Exception as insert_error:
-            print(f"❌ Error en inserción sin FK: {str(insert_error)}")
+            log.error(f"❌ Error en inserción sin FK: {str(insert_error)}")
             db.session.rollback()
             raise insert_error
                 
     except Exception as e:
-        print(f"❌ Error guardando factura sin FK: {str(e)}")
+        log.error(f"❌ Error guardando factura sin FK: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error guardando factura: {str(e)}'
@@ -5529,12 +5554,12 @@ def diagnosticar_historico():
             if cliente_count > 0:
                 ejemplo_datos = db.session.execute(
                     text("""
-                        SELECT LIMIT 5 
+                        SELECT 
                             id, clave_acceso, numero_factura, fecha_emision,
                             cliente_razon_social, total, estado_sri, created_at
                         FROM facturas 
                         WHERE client_id = :client_id 
-                        ORDER BY created_at DESC
+                        ORDER BY created_at DESC LIMIT 5
                     """),
                     {'client_id': client_id}
                 ).fetchall()
@@ -5579,13 +5604,13 @@ def debug_request_data():
     """Debug para ver exactamente qué datos llegan al servidor"""
     try:
         data = request.get_json()
-        print("📦 DATOS RECIBIDOS EN EL SERVIDOR:")
-        print(f"   Tipo de data: {type(data)}")
-        print(f"   Contenido: {data}")
+        log.debug("📦 DATOS RECIBIDOS EN EL SERVIDOR:")
+        log.debug(f"   Tipo de data: {type(data)}")
+        log.debug(f"   Contenido: {data}")
         
         if data:
             for key, value in data.items():
-                print(f"   {key}: {type(value)} = {value}")
+                log.debug(f"   {key}: {type(value)} = {value}")
         
         # Verificar estructura específica
         xml_content = data.get('xml_content') if data else None
@@ -5617,7 +5642,7 @@ def test_simple_facturacion():
     """Endpoint simple de prueba"""
     try:
         data = request.get_json()
-        print("🧪 TEST SIMPLE - Datos recibidos:", data)
+        log.debug('%s %s', "🧪 TEST SIMPLE - Datos recibidos:", data)
         
         return jsonify({
             'success': True,
@@ -5638,7 +5663,7 @@ def auto_reparar_estructura():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 Ejecutando reparación automática de estructura...")
+        log.debug("🔧 Ejecutando reparación automática de estructura...")
         
         inspector = inspect(db.engine)
         reparaciones = []
@@ -5786,7 +5811,7 @@ def generar_clave_acceso():
         })
         
     except Exception as e:
-        print(f"❌ Error generando clave acceso: {str(e)}")
+        log.error(f"❌ Error generando clave acceso: {str(e)}")
         return jsonify({
             'success': False, 
             'message': f'Error generando clave acceso: {str(e)}'
@@ -5910,7 +5935,7 @@ def corregir_fecha_factura(clave_acceso):
 def reparar_formato_fecha():
     """Reparación URGENTE del formato de fecha"""
     try:
-        print("🔧 REPARANDO FORMATO DE FECHA PARA SRI...")
+        log.debug("🔧 REPARANDO FORMATO DE FECHA PARA SRI...")
         
         # Verificar el problema específico
         diagnostico = {
@@ -5979,7 +6004,7 @@ def reparar_problema_fechas():
         data = request.get_json()
         clave_acceso = data.get('clave_acceso_problematica')
         
-        print(f"🔧 Reparando problema de fechas para: {clave_acceso}")
+        log.debug(f"🔧 Reparando problema de fechas para: {clave_acceso}")
         
         # Aquí implementarías la lógica para corregir las fechas
         # Por ejemplo, actualizar la fecha en la base de datos
@@ -6005,7 +6030,7 @@ def diagnosticar_problema_fecha():
         data = request.get_json()
         clave_acceso = data.get('clave_acceso')
         
-        print(f"🔍 Diagnosticando problema de fecha para: {clave_acceso}")
+        log.debug(f"🔍 Diagnosticando problema de fecha para: {clave_acceso}")
         
         # Extraer información de la clave de acceso
         if len(clave_acceso) == 49:
@@ -6157,7 +6182,7 @@ def firmar_comprobante_real():
                 'error': 'XML content y certificado p12 son requeridos'
             }), 400
 
-        print("🔏 FIRMA REAL: Iniciando proceso de firma XAdES...")
+        log.debug("🔏 FIRMA REAL: Iniciando proceso de firma XAdES...")
         
         import tempfile
         import os
@@ -6188,7 +6213,7 @@ def firmar_comprobante_real():
                 if not certificate:
                     raise Exception("No se pudo cargar el certificado")
                     
-                print(f"✅ Certificado válido: {certificate.subject.rfc4514_string()}")
+                log.debug(f"✅ Certificado válido: {certificate.subject.rfc4514_string()}")
                 
             except Exception as cert_error:
                 return jsonify({
@@ -6203,7 +6228,7 @@ def firmar_comprobante_real():
             with tempfile.NamedTemporaryFile(mode='w', suffix='_firmado.xml', delete=False, encoding='utf-8') as f:
                 temp_output_path = f.name
             
-            print("🔏 FIRMA REAL: Ejecutando firma XAdES...")
+            log.debug("🔏 FIRMA REAL: Ejecutando firma XAdES...")
             xml_firmado = firmador.firmar_xades_ecuador(temp_xml_path, temp_output_path)
             
             # Validar firma resultante
@@ -6218,7 +6243,7 @@ def firmar_comprobante_real():
             with open(temp_output_path, 'r', encoding='utf-8') as f:
                 xml_firmado_content = f.read()
             
-            print(f"✅ FIRMA REAL EXITOSA - Longitud XML: {len(xml_firmado_content)}")
+            log.debug(f"✅ FIRMA REAL EXITOSA - Longitud XML: {len(xml_firmado_content)}")
             
             return jsonify({
                 'success': True,
@@ -6236,10 +6261,10 @@ def firmar_comprobante_real():
                 if 'temp_output_path' in locals():
                     os.unlink(temp_output_path)
             except Exception as clean_error:
-                print(f"⚠️ Error limpiando archivos temporales: {clean_error}")
+                log.warning(f"⚠️ Error limpiando archivos temporales: {clean_error}")
                 
     except Exception as e:
-        print(f"❌ Error en firma real: {str(e)}")
+        log.error(f"❌ Error en firma real: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -6261,7 +6286,7 @@ def verificar_firma_xades_endpoint():
                 'message': 'Contenido XML no proporcionado'
             }), 400
         
-        print("🔍 Verificando estructura de firma XAdES...")
+        log.debug("🔍 Verificando estructura de firma XAdES...")
         
         es_valida = verificar_firma_xades(xml_content)
         
@@ -6295,7 +6320,7 @@ def proceso_completo_mejorado():
                 'message': 'Contenido XML no proporcionado'
             }), 400
         
-        print("🚀 INICIANDO PROCESO COMPLETO MEJORADO...")
+        log.debug("🚀 INICIANDO PROCESO COMPLETO MEJORADO...")
         
         import tempfile
         import os
@@ -6325,7 +6350,7 @@ def proceso_completo_mejorado():
                 xml_a_firmar = temp_xml_path
             
             # 3. Firmar el XML
-            print("🔏 Firmando comprobante...")
+            log.debug("🔏 Firmando comprobante...")
             firmador = FirmaXadesSRI(p12_path=p12_path, p12_password=p12_password)
             
             with tempfile.NamedTemporaryFile(mode='w', suffix='_firmado.xml', delete=False) as f_firmado:
@@ -6334,7 +6359,7 @@ def proceso_completo_mejorado():
             xml_firmado_content = firmador.firmar_xades_ecuador(xml_a_firmar, temp_firmado_path)
             
             # 4. Verificar firma
-            print("🔍 Verificando firma...")
+            log.debug("🔍 Verificando firma...")
             firma_valida = verificar_firma_xades(xml_firmado_content)
             
             if not firma_valida:
@@ -6344,7 +6369,7 @@ def proceso_completo_mejorado():
                 })
             
             # 5. Autorizar con SRI
-            print("📤 Autorizando con SRI...")
+            log.debug("📤 Autorizando con SRI...")
             resultado_autorizacion = autorizar_comprobante_corregido(temp_firmado_path, ambiente)
             
             # 6. Leer XML firmado para respuesta
@@ -6373,7 +6398,7 @@ def proceso_completo_mejorado():
                 pass
                 
     except Exception as e:
-        print(f"❌ Error en proceso completo mejorado: {str(e)}")
+        log.error(f"❌ Error en proceso completo mejorado: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -6390,18 +6415,18 @@ def consultar_sri_definitivo():
         clave_acceso = data.get('clave_acceso')
         ambiente = data.get('ambiente', 'produccion')  # 'pruebas' o 'produccion'
         
-        print(f"🎯 CONSULTA DEFINITIVA SRI: {clave_acceso} en {ambiente}")
+        log.debug(f"🎯 CONSULTA DEFINITIVA SRI: {clave_acceso} en {ambiente}")
         
         # ✅ CORRECCIÓN DEFINITIVA: Crear instancia correctamente
         sri_service = ServicioSRIReal(ambiente=ambiente)
         
-        print("✅ Servicio SRI inicializado correctamente")
-        print(f"🌐 WSDL: {sri_service.wsdl_autorizacion}")
+        log.debug("✅ Servicio SRI inicializado correctamente")
+        log.debug(f"🌐 WSDL: {sri_service.wsdl_autorizacion}")
         
         # Realizar consulta
         resultado = sri_service.autorizacion_comprobante(clave_acceso)
         
-        print(f"📦 Resultado SRI: {resultado}")
+        log.debug(f"📦 Resultado SRI: {resultado}")
         
         return jsonify({
             'success': resultado.get('success', False),
@@ -6420,7 +6445,7 @@ def consultar_sri_definitivo():
         })
         
     except Exception as e:
-        print(f"❌ Error en consulta definitiva: {str(e)}")
+        log.error(f"❌ Error en consulta definitiva: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -6434,7 +6459,7 @@ def consultar_sri_definitivo():
 def corregir_problema_clave():
     """Corregir problema específico de clave de acceso"""
     try:
-        print("🔧 Corrigiendo problema de clave de acceso...")
+        log.debug("🔧 Corrigiendo problema de clave de acceso...")
         
         clave_corregida = corregir_problema_actual()
         
@@ -6549,7 +6574,7 @@ def generar_clave_acceso_sri_simplificada(data_factura):
         return clave
         
     except Exception as e:
-        print(f"❌ Error generando clave simplificada: {str(e)}")
+        log.error(f"❌ Error generando clave simplificada: {str(e)}")
         # Fallback a método antiguo si es necesario
         return "0101202401123456789012345678901234567890123456789012"
 
@@ -6561,7 +6586,7 @@ def forzar_produccion():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"🚀 FORZANDO MODO PRODUCCIÓN para cliente: {client_id}")
+        log.debug(f"🚀 FORZANDO MODO PRODUCCIÓN para cliente: {client_id}")
 
         # Actualizar la configuración del cliente a producción
         from sqlalchemy import text
@@ -6583,7 +6608,7 @@ def forzar_produccion():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error forzando producción: {str(e)}")
+        log.error(f"❌ Error forzando producción: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error forzando producción: {str(e)}'
@@ -6594,7 +6619,7 @@ def forzar_produccion():
 def consultar_estado_factura_sri(clave_acceso):
     """Consultar estado de una factura específica en el SRI - VERSIÓN MEJORADA"""
     try:
-        print(f"🎯 Consultando estado SRI para: {clave_acceso}")
+        log.debug(f"🎯 Consultando estado SRI para: {clave_acceso}")
         
         # Usar el nuevo servicio SRI completo
         sri_service = SRICompleto(ambiente='2')  # 2 para producción
@@ -6620,7 +6645,7 @@ def consultar_estado_factura_sri(clave_acceso):
             })
             db.session.commit()
             
-            print(f"✅ Estado actualizado en BD: {estado}")
+            log.debug(f"✅ Estado actualizado en BD: {estado}")
         
         return jsonify({
             'success': resultado is not None,
@@ -6633,7 +6658,7 @@ def consultar_estado_factura_sri(clave_acceso):
         })
         
     except Exception as e:
-        print(f"❌ Error consultando estado SRI: {str(e)}")
+        log.error(f"❌ Error consultando estado SRI: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error interno: {str(e)}'
@@ -6654,7 +6679,7 @@ def proceso_completo_produccion():
                 'error': 'Faltan datos: xml_generado y clave_acceso son requeridos'
             }), 400
         
-        print("🚀 INICIANDO PROCESO COMPLETO EN PRODUCCIÓN (VERSIÓN CORREGIDA)...")
+        log.debug("🚀 INICIANDO PROCESO COMPLETO EN PRODUCCIÓN (VERSIÓN CORREGIDA)...")
         
         import tempfile
         import os
@@ -6678,7 +6703,7 @@ def proceso_completo_produccion():
                 })
             
             # 2. Enviar a Recepción SRI
-            print("📤 Paso 1: Enviando a RECEPCIÓN SRI...")
+            log.debug("📤 Paso 1: Enviando a RECEPCIÓN SRI...")
             resultado_recepcion = sri_service._enviar_recepcion(temp_xml_path)
             
             if not resultado_recepcion or resultado_recepcion.get('estado') != 'RECIBIDA':
@@ -6690,12 +6715,12 @@ def proceso_completo_produccion():
                 })
             
             # 3. Esperar procesamiento SRI
-            print("⏳ Paso 2: Esperando procesamiento SRI (3 segundos)...")
+            log.debug("⏳ Paso 2: Esperando procesamiento SRI (3 segundos)...")
             import time
             time.sleep(3)
             
             # 4. Consultar autorización con reintentos
-            print("🔍 Paso 3: Consultando autorización SRI...")
+            log.debug("🔍 Paso 3: Consultando autorización SRI...")
             resultado_autorizacion = sri_service._consultar_autorizacion_con_reintentos(clave_acceso)
             
             # 5. Guardar resultado en base de datos
@@ -6739,10 +6764,10 @@ def proceso_completo_produccion():
                 if os.path.exists(temp_xml_path):
                     os.unlink(temp_xml_path)
             except Exception as e:
-                print(f"⚠️ Error limpiando archivos temporales: {str(e)}")
+                log.warning(f"⚠️ Error limpiando archivos temporales: {str(e)}")
                 
     except Exception as e:
-        print(f"❌ Error en proceso completo producción: {str(e)}")
+        log.error(f"❌ Error en proceso completo producción: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -6755,7 +6780,7 @@ def proceso_completo_produccion():
 def consultar_autorizacion_sri(clave_acceso):
     """Consultar autorización de comprobante en el SRI - ENDPOINT FALTANTE"""
     try:
-        print(f"🔍 Consultando autorización SRI para: {clave_acceso}")
+        log.debug(f"🔍 Consultando autorización SRI para: {clave_acceso}")
         
         # Usar el servicio SRI completo
         sri_service = SRICompleto(ambiente='2')  # 2 para producción
@@ -6788,7 +6813,7 @@ def consultar_autorizacion_sri(clave_acceso):
                     'client_id': current_user.client_id
                 })
                 db.session.commit()
-                print(f"✅ Estado actualizado en BD: {estado}")
+                log.debug(f"✅ Estado actualizado en BD: {estado}")
         
         return jsonify({
             'success': resultado.get('success', False),
@@ -6801,7 +6826,7 @@ def consultar_autorizacion_sri(clave_acceso):
         })
         
     except Exception as e:
-        print(f"❌ Error consultando autorización: {str(e)}")
+        log.error(f"❌ Error consultando autorización: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error interno: {str(e)}'
@@ -6872,7 +6897,7 @@ def debug_recepcion_sri():
         xml_content = data.get('xml', '<?xml version="1.0"?><test>hola</test>')
         ambiente = data.get('ambiente', 'pruebas')
         
-        print("🔧 Debug: Probando recepción SRI...")
+        log.debug("🔧 Debug: Probando recepción SRI...")
         
         sri_service = SRICompleto(ambiente='1' if ambiente == 'pruebas' else '2')
         
@@ -6963,7 +6988,7 @@ def guardar_error_factura():
     try:
         data = request.get_json()
         
-        print("📝 Guardando error de facturación...")
+        log.debug("📝 Guardando error de facturación...")
         
         # Simular guardado
         return jsonify({
@@ -6999,7 +7024,7 @@ def consultar_estado_sri_real():
         return jsonify(resultado)
         
     except Exception as e:
-        print(f"❌ Error en consulta estado SRI real: {str(e)}")
+        log.error(f"❌ Error en consulta estado SRI real: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error en consulta: {str(e)}'
@@ -7015,7 +7040,7 @@ def enviar_sri_real():
         clave_acceso = data.get('clave_acceso')
         ambiente = data.get('ambiente', '2')
         
-        print(f"📤 Enviando comprobante REAL al SRI: {clave_acceso}")
+        log.debug(f"📤 Enviando comprobante REAL al SRI: {clave_acceso}")
         
         # Usar el servicio SRI real
         sri_service = ServicioSRIReal(ambiente='produccion' if ambiente == '2' else 'pruebas')
@@ -7032,7 +7057,7 @@ def enviar_sri_real():
         })
         
     except Exception as e:
-        print(f"❌ Error en envío real SRI: {str(e)}")
+        log.error(f"❌ Error en envío real SRI: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error enviando a SRI real: {str(e)}'
@@ -7046,7 +7071,7 @@ def test_sri_immediate():
         data = request.get_json()
         clave_acceso = data.get('clave_acceso', '0202202501179130883200120350100000797631234567817')
         
-        print(f"🧪 TEST INMEDIATO SRI para: {clave_acceso}")
+        log.debug(f"🧪 TEST INMEDIATO SRI para: {clave_acceso}")
         
         sri_service = SRICompleto(ambiente='1')  # Pruebas
         resultado = sri_service._consultar_autorizacion_con_reintentos(clave_acceso)
@@ -7166,7 +7191,7 @@ def diagnostico_completo_facturacion():
             # Verificar estructura de una factura de ejemplo
             if facturas_count > 0:
                 factura_ejemplo = db.session.execute(
-                    text("SELECT LIMIT 1 * FROM facturas WHERE client_id = :client_id"),
+                    text("SELECT * FROM facturas WHERE client_id = :client_id LIMIT 1"),
                     {'client_id': client_id}
                 ).fetchone()
                 if factura_ejemplo:
@@ -7215,7 +7240,7 @@ def verificar_comprobante_sri():
                 'message': 'Clave de acceso no proporcionada'
             }), 400
         
-        print(f"🔍 Verificando comprobante en SRI: {clave_acceso}")
+        log.debug(f"🔍 Verificando comprobante en SRI: {clave_acceso}")
         
         # Usar el servicio SRI real
         sri_service = ServicioSRIReal(ambiente='produccion')
@@ -7234,7 +7259,7 @@ def verificar_comprobante_sri():
         })
         
     except Exception as e:
-        print(f"❌ Error verificando comprobante: {str(e)}")
+        log.error(f"❌ Error verificando comprobante: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)
@@ -7247,7 +7272,7 @@ def reparar_estructura_facturas():
     try:
         from sqlalchemy import text
         
-        print("🔧 Reparando estructura de tabla facturas...")
+        log.debug("🔧 Reparando estructura de tabla facturas...")
         
         # Verificar si la tabla existe
         inspector = inspect(db.engine)
@@ -7259,7 +7284,7 @@ def reparar_estructura_facturas():
         
         # Obtener columnas actuales
         columns = [col['name'] for col in inspector.get_columns('facturas')]
-        print(f"📋 Columnas actuales: {columns}")
+        log.debug(f"📋 Columnas actuales: {columns}")
         
         # Agregar columnas faltantes
         alter_queries = []
@@ -7289,9 +7314,9 @@ def reparar_estructura_facturas():
         for query in alter_queries:
             try:
                 db.session.execute(text(query))
-                print(f"✅ Ejecutado: {query}")
+                log.debug(f"✅ Ejecutado: {query}")
             except Exception as e:
-                print(f"⚠️ Error en {query}: {str(e)}")
+                log.warning(f"⚠️ Error en {query}: {str(e)}")
         
         db.session.commit()
         
@@ -7303,7 +7328,7 @@ def reparar_estructura_facturas():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error reparando estructura: {str(e)}")
+        log.error(f"❌ Error reparando estructura: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error reparando estructura: {str(e)}'
@@ -7329,12 +7354,12 @@ def test_raw_request():
         headers = {
             'Content-Type': 'text/xml; charset=utf-8',
             'SOAPAction': 'autorizacionComprobante',  # ← AGREGAR ESTE HEADER
-            'User-Agent': 'SistemaCom-Facturacion/1.0'
+            'User-Agent': 'AMR-Facturacion/1.0'
         }
         
         url_pruebas = 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline'
         
-        print("🔍 Enviando petición RAW al SRI...")
+        log.debug("🔍 Enviando petición RAW al SRI...")
         response = requests.post(url_pruebas, data=soap_xml, headers=headers, timeout=30)
         
         resultado = {
@@ -7457,7 +7482,7 @@ def update_order_payment_status(order_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error actualizando estado de pago: {str(e)}")
+        log.debug(f"Error actualizando estado de pago: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/orders/<int:order_id>/delivery-status', methods=['PUT'])
@@ -7521,7 +7546,7 @@ def update_order_delivery_status(order_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error actualizando estado de entrega: {str(e)}")
+        log.debug(f"Error actualizando estado de entrega: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
         
 @app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT'])
@@ -7529,7 +7554,7 @@ def update_order_delivery_status(order_id):
 def order_detail_api(order_id):
     try:
         if request.method == 'GET':
-            print(f"📋 Solicitando detalles de orden: {order_id}")
+            log.debug(f"📋 Solicitando detalles de orden: {order_id}")
             
             # Consulta simplificada
             check_query = text("SELECT id FROM orders WHERE id = :order_id")
@@ -7587,7 +7612,7 @@ def order_detail_api(order_id):
                 'items': items
             }
 
-            print(f"✅ Detalles de orden {order_id} cargados exitosamente")
+            log.debug(f"✅ Detalles de orden {order_id} cargados exitosamente")
             
             return jsonify({
                 'success': True,
@@ -7596,7 +7621,7 @@ def order_detail_api(order_id):
 
         elif request.method == 'PUT':
             data = request.get_json()
-            print(f"🔄 Actualizando orden {order_id}: {data}")
+            log.debug(f"🔄 Actualizando orden {order_id}: {data}")
             
             # Verificar que la orden existe
             check_query = text("SELECT id FROM orders WHERE id = :order_id")
@@ -7646,7 +7671,7 @@ def order_detail_api(order_id):
             db.session.execute(update_query, params)
             db.session.commit()
             
-            print(f"✅ Orden {order_id} actualizada exitosamente")
+            log.debug(f"✅ Orden {order_id} actualizada exitosamente")
             
             return jsonify({
                 'success': True,
@@ -7656,7 +7681,7 @@ def order_detail_api(order_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en order_detail_api: {str(e)}")
+        log.error(f"❌ Error en order_detail_api: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -7668,7 +7693,7 @@ def order_detail_api(order_id):
 @login_required
 def delete_order_api(order_id):
     try:
-        print(f"🗑️ Eliminando orden: {order_id}")
+        log.debug(f"🗑️ Eliminando orden: {order_id}")
         
         # Verificar que la orden existe
         check_query = text("SELECT id FROM orders WHERE id = :order_id")
@@ -7690,7 +7715,7 @@ def delete_order_api(order_id):
         
         db.session.commit()
         
-        print(f"✅ Orden {order_id} eliminada exitosamente")
+        log.debug(f"✅ Orden {order_id} eliminada exitosamente")
         
         return jsonify({
             'success': True,
@@ -7699,84 +7724,12 @@ def delete_order_api(order_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error eliminando orden {order_id}: {str(e)}")
+        log.error(f"❌ Error eliminando orden {order_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al eliminar orden: {str(e)}'
         }), 500
 
-@app.route('/api/orders/<int:order_id>', methods=['PUT'])
-@login_required
-def update_order_api(order_id):
-    try:
-        data = request.get_json()
-        print(f"🔄 Actualizando orden {order_id}: {data}")
-        
-        # Verificar que la orden existe
-        check_query = text("SELECT id FROM orders WHERE id = :order_id")
-        order = db.session.execute(check_query, {'order_id': order_id}).fetchone()
-        
-        if not order:
-            return jsonify({
-                'success': False,
-                'message': 'Orden no encontrada'
-            }), 404
-        
-        # Construir consulta de actualización dinámicamente
-        update_fields = []
-        params = {'order_id': order_id}
-        
-        if 'status' in data:
-            update_fields.append("status = :status")
-            params['status'] = data['status']
-        
-        if 'customer_name' in data:
-            update_fields.append("customer_name = :customer_name")
-            params['customer_name'] = data['customer_name']
-            
-        if 'customer_phone' in data:
-            update_fields.append("customer_phone = :customer_phone")
-            params['customer_phone'] = data['customer_phone']
-            
-        if 'delivery_address' in data:
-            update_fields.append("delivery_address = :delivery_address")
-            params['delivery_address'] = data['delivery_address']
-        
-        # Siempre actualizar updated_at
-        update_fields.append("updated_at = NOW()")
-        
-        if not update_fields:
-            return jsonify({
-                'success': False,
-                'message': 'No hay campos para actualizar'
-            }), 400
-        
-        update_query = text(f"""
-            UPDATE orders 
-            SET {', '.join(update_fields)}
-            WHERE id = :order_id
-        """)
-        
-        db.session.execute(update_query, params)
-        db.session.commit()
-        
-        print(f"✅ Orden {order_id} actualizada exitosamente")
-        
-        return jsonify({
-            'success': True,
-            'message': 'Orden actualizada exitosamente',
-            'order_id': order_id
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error actualizando orden {order_id}: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
 
 
 @app.route('/api/orders', methods=['POST'])
@@ -7784,7 +7737,7 @@ def update_order_api(order_id):
 def create_order():
     try:
         data = request.get_json()
-        print(f"📥 Datos recibidos para nueva orden: {data}")
+        log.debug(f"📥 Datos recibidos para nueva orden: {data}")
         
         # Validar datos requeridos
         required_fields = ['customer_name', 'customer_phone', 'payment_method']
@@ -7842,7 +7795,7 @@ def create_order():
         )
         
         order_id = result.scalar()
-        print(f"✅ Orden creada con ID: {order_id}, client_id: {client_id}")
+        log.debug(f"✅ Orden creada con ID: {order_id}, client_id: {client_id}")
         
         # 2. Insertar items de la orden
         if data.get('items') and isinstance(data['items'], list):
@@ -7867,16 +7820,16 @@ def create_order():
                         }
                     )
                     items_created += 1
-                    print(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
+                    log.debug(f"  ✅ Item agregado: Producto {item.get('product_id')}, Cantidad {item.get('quantity')}")
                 except Exception as e:
-                    print(f"  ❌ Error agregando item: {str(e)}")
+                    log.error(f"  ❌ Error agregando item: {str(e)}")
                     continue
             
-            print(f"📦 Total de items creados: {items_created}")
+            log.debug(f"📦 Total de items creados: {items_created}")
         
         # 3. Descontar del inventario - ¡FUERA DEL BUCLE!
         deduct_inventory_for_order(order_id)
-        print(f"📦 Inventario descontado para orden {order_id}")
+        log.debug(f"📦 Inventario descontado para orden {order_id}")
         
         db.session.commit()
         
@@ -7889,7 +7842,7 @@ def create_order():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error crítico en orders_api: {str(e)}")
+        log.error(f"❌ Error crítico en orders_api: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -8052,7 +8005,7 @@ def update_order_status(order_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error actualizando estado de orden: {str(e)}")
+        log.debug(f"Error actualizando estado de orden: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/orders/ready', methods=['GET'])
@@ -8090,7 +8043,7 @@ def get_ready_orders():
         })
         
     except Exception as e:
-        print(f"Error obteniendo órdenes listas: {str(e)}")
+        log.debug(f"Error obteniendo órdenes listas: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/facturacion/debug-xml-sri', methods=['POST'])
@@ -8175,7 +8128,7 @@ def buscar_instancias_problematicas():
 def test_conectividad_directa():
     """Probar conectividad DIRECTA con el SRI (sin Zeep)"""
     try:
-        print("🔧 Probando conectividad DIRECTA con SRI (sin Zeep)...")
+        log.debug("🔧 Probando conectividad DIRECTA con SRI (sin Zeep)...")
         
         import requests
         
@@ -8214,7 +8167,7 @@ def test_conectividad_directa():
         })
         
     except Exception as e:
-        print(f"❌ Error en test de conectividad directa: {str(e)}")
+        log.error(f"❌ Error en test de conectividad directa: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en test de conectividad directa: {str(e)}'
@@ -8231,7 +8184,7 @@ def test_conectividad_directa():
 def generar_pdf_factura_principal(clave_acceso):  # ✅ NOMBRE ÚNICO
     """Generar PDF de factura - SIMULADO PARA PRUEBAS"""
     try:
-        print(f"📄 Generando PDF para factura: {clave_acceso}")
+        log.debug(f"📄 Generando PDF para factura: {clave_acceso}")
 
         # En un sistema real, aquí generaría el PDF con reportlab o weasyprint
         # Por ahora, simulamos la generación con un mensaje
@@ -8317,7 +8270,7 @@ def generar_pdf_factura_principal(clave_acceso):  # ✅ NOMBRE ÚNICO
             return response
 
     except Exception as e:
-        print(f"❌ Error generando PDF: {str(e)}")
+        log.error(f"❌ Error generando PDF: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error generando PDF: {str(e)}'
@@ -8336,7 +8289,7 @@ def registrar_descarga():
         clave_acceso = data.get('clave_acceso', 'N/A')
         tipo_archivo = data.get('tipo_archivo', 'N/A')
         
-        print(f"📥 Descarga registrada: {tipo_archivo} para {clave_acceso}")
+        log.debug(f"📥 Descarga registrada: {tipo_archivo} para {clave_acceso}")
         
         # Solo logueamos la acción, no necesitamos base de datos
         return jsonify({
@@ -8346,7 +8299,7 @@ def registrar_descarga():
         })
         
     except Exception as e:
-        print(f"⚠️ Error registrando descarga: {str(e)}")
+        log.warning(f"⚠️ Error registrando descarga: {str(e)}")
         # Aún así retornamos éxito para no interrumpir la descarga
         return jsonify({
             'success': True,
@@ -8358,7 +8311,7 @@ def registrar_descarga():
 @login_required
 def descargar_xml_alternativo(clave_acceso):
     """Redirigir al endpoint principal de XML"""
-    return descargar_xml_factura(clave_acceso)
+    return descargar_xml(clave_acceso)
 
 @app.route('/api/facturacion/factura/<string:clave_acceso>/pdf', methods=['GET'])
 @login_required
@@ -8377,7 +8330,7 @@ def obtener_detalle_factura(clave_acceso):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 Obteniendo detalle de factura: {clave_acceso}")
+        log.debug(f"🔍 Obteniendo detalle de factura: {clave_acceso}")
         
         # Buscar factura en la base de datos
         query = text("""
@@ -8464,7 +8417,7 @@ def obtener_detalle_factura(clave_acceso):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo detalle de factura: {str(e)}")
+        log.error(f"❌ Error obteniendo detalle de factura: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error al obtener factura: {str(e)}'
@@ -8478,7 +8431,7 @@ def exportar_facturas():
     try:
         client_id = current_user.client_id
         
-        print(f"📤 Exportando facturas para cliente: {client_id}")
+        log.debug(f"📤 Exportando facturas para cliente: {client_id}")
         
         # En un sistema real, aquí generaría el CSV
         # Por ahora, simulamos la exportación
@@ -8490,7 +8443,7 @@ def exportar_facturas():
         })
         
     except Exception as e:
-        print(f"❌ Error exportando facturas: {str(e)}")
+        log.error(f"❌ Error exportando facturas: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error exportando facturas: {str(e)}'
@@ -8530,49 +8483,23 @@ def redirect_to_auth_login():
 
 @app.before_request
 def before_request():
-    """Configuración antes de cada request - VERSIÓN MEJORADA CON REDIRECCIÓN"""
+    """Carga empresa y módulos solo cuando se va a dibujar una página."""
     g.user = None
     g.tenant = None
     g.modules = []
-    
-    if current_user.is_authenticated and 'user_id' in session:
-        try:
-            g.user = db.session.get(User, session['user_id'])
-            
-            if g.user:
-                print(f"👤 Usuario en sesión: {g.user.username}, rol: {g.user.role}")
-                
-                if g.user.role == 'superadmin':
-                    print("🔧 Usuario es superadmin - acceso completo")
-                    g.tenant = None
-                    g.modules = []
-                else:
-                    if 'client_id' in session:
-                        g.tenant = db.session.get(Client, session['client_id'])
-                        if g.tenant:
-                            print(f"🏢 Cliente: {g.tenant.business_name} (ID: {g.tenant.id})")
-                            
-                            # ✅ SOLUCIÓN 5: Usar directamente la función corregida
-                            try:
-                                g.modules = get_user_modules_fixed(session['user_id'], session['client_id'])
-                                
-                                if g.modules:
-                                    print(f"✅ Módulos cargados (FIXED): {len(g.modules)} módulos")
-                                else:
-                                    print("❌ Usuario NO tiene módulos asignados")
-                                    
-                            except Exception as e:
-                                print(f"⚠️ Error cargando módulos: {e}")
-                                g.modules = []
-                        else:
-                            print(f"❌ Cliente no encontrado para client_id: {session['client_id']}")
-                            session.clear()
-                            return redirect(url_for('auth.login'))
-        except Exception as e:
-            print(f"❌ Error en before_request: {e}")
-            # En caso de error, limpiar sesión
-            session.clear()
-            return redirect(url_for('auth.login'))
+    if request.endpoint == 'static' or not current_user.is_authenticated:
+        return None
+
+    g.user = current_user._get_current_object()
+    if g.user.role == 'superadmin' or request.path.startswith('/api/'):
+        return None
+
+    g.tenant = db.session.get(Client, g.user.client_id) if g.user.client_id else None
+    if g.tenant is None:
+        session.clear()
+        return redirect(url_for('auth.login'))
+    g.modules = get_user_modules_fixed(g.user.id, g.tenant.id)
+    return None
 
 @app.route('/api/system/fix-module-assignments', methods=['POST'])
 @login_required
@@ -8581,7 +8508,7 @@ def fix_module_assignments():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 Reparando asignaciones de módulos...")
+        log.debug("🔧 Reparando asignaciones de módulos...")
         
         inspector = inspect(db.engine)
         repairs = []
@@ -8652,7 +8579,7 @@ def fix_module_assignments():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en reparación: {str(e)}")
+        log.error(f"❌ Error en reparación: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en reparación: {str(e)}'
@@ -8669,9 +8596,9 @@ try:
     from blueprints.modules.routes import modules_bp
     from blueprints.crm.routes import crm_bp
     app.register_blueprint(crm_bp, url_prefix='/api/crm')
-    print("✅ Blueprint CRM cargado correctamente")
+    log.debug("✅ Blueprint CRM cargado correctamente")
 except ImportError as e:
-    print(f"❌ Error cargando blueprint CRM: {e}")
+    log.error(f"❌ Error cargando blueprint CRM: {e}")
 
 # Registrar blueprints
 app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -8682,7 +8609,7 @@ app.register_blueprint(reports_bp, url_prefix='/reports')
 app.register_blueprint(superadmin_bp, url_prefix='/superadmin')
 app.register_blueprint(modules_bp)
 
-print("✅ Blueprints cargados correctamente")
+log.debug("✅ Blueprints cargados correctamente")
 
 def reparar_secuencia_user_modules():
     """Ajustar la secuencia de user_modules al último id usado."""
@@ -8830,7 +8757,7 @@ def assign_modules_to_user(user_id):
                     {'user_id': user_id, 'module_name': module_name}
                 )
                 assigned_count += 1
-                print(f"✅ Módulo '{module_name}' asignado al usuario {user_id}")
+                log.debug(f"✅ Módulo '{module_name}' asignado al usuario {user_id}")
         
         db.session.commit()
         
@@ -8843,7 +8770,7 @@ def assign_modules_to_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error asignando módulos: {str(e)}")
+        log.error(f"❌ Error asignando módulos: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error: {str(e)}'
@@ -8903,7 +8830,7 @@ def assign_module_robust(user_id):
             module_id = result.scalar()
             db.session.commit()
             
-            print(f"✅ Módulo '{module_name}' asignado al usuario {user_id} con ID: {module_id}")
+            log.debug(f"✅ Módulo '{module_name}' asignado al usuario {user_id} con ID: {module_id}")
             
             return jsonify({
                 'success': True,
@@ -8914,7 +8841,7 @@ def assign_module_robust(user_id):
         except Exception as insert_error:
             # Si hay error de duplicado, reparar secuencia y reintentar
             if "duplicate key" in str(insert_error).lower():
-                print("🔄 Error de duplicado detectado, reparando secuencia...")
+                log.debug("🔄 Error de duplicado detectado, reparando secuencia...")
                 db.session.rollback()
                 
                 # Ajustar la secuencia y reintentar
@@ -8949,7 +8876,7 @@ def assign_module_robust(user_id):
                 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error crítico al asignar módulo: {str(e)}")
+        log.error(f"❌ Error crítico al asignar módulo: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al asignar módulo: {str(e)}'
@@ -8963,7 +8890,7 @@ def debug_client_modules_query(client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 Diagnóstico para cliente {client_id}")
+        log.debug(f"🔍 Diagnóstico para cliente {client_id}")
         
         # 1. Verificar cliente
         client = db.session.get(Client, client_id)
@@ -8981,9 +8908,9 @@ def debug_client_modules_query(client_id):
                 """),
                 {'client_id': client_id}
             ).fetchall()
-            print(f"✅ Módulos asignados encontrados: {len(assigned_modules)}")
+            log.debug(f"✅ Módulos asignados encontrados: {len(assigned_modules)}")
         except Exception as e:
-            print(f"❌ Error en consulta assigned_modules: {str(e)}")
+            log.error(f"❌ Error en consulta assigned_modules: {str(e)}")
             assigned_modules = f"Error: {str(e)}"
         
         # 3. Verificar consulta de todos los módulos
@@ -8991,9 +8918,9 @@ def debug_client_modules_query(client_id):
             all_modules = db.session.execute(
                 text("SELECT id, name, display_name, is_core FROM modules")
             ).fetchall()
-            print(f"✅ Todos los módulos: {len(all_modules)}")
+            log.debug(f"✅ Todos los módulos: {len(all_modules)}")
         except Exception as e:
-            print(f"❌ Error en consulta all_modules: {str(e)}")
+            log.error(f"❌ Error en consulta all_modules: {str(e)}")
             all_modules = f"Error: {str(e)}"
         
         return jsonify({
@@ -9011,7 +8938,7 @@ def debug_client_modules_query(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error en diagnóstico: {str(e)}")
+        log.error(f"❌ Error en diagnóstico: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
         
 @app.route('/api/client-admin/stats', methods=['GET'])
@@ -9020,7 +8947,7 @@ def client_admin_stats():
     """Estadísticas específicas del cliente - SOLO para admin de cliente"""
     try:
         client_id = current_user.client_id
-        print(f"📊 Admin de cliente {client_id} solicitando estadísticas...")
+        log.debug(f"📊 Admin de cliente {client_id} solicitando estadísticas...")
         
         # Obtener estadísticas solo del cliente del usuario
         total_users = User.query.filter_by(client_id=client_id).count()
@@ -9043,7 +8970,7 @@ def client_admin_stats():
         return jsonify({'success': True, 'stats': stats})
         
     except Exception as e:
-        print(f"❌ Error en client_admin_stats: {str(e)}")
+        log.error(f"❌ Error en client_admin_stats: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/client-admin/recent-activity', methods=['GET'])
@@ -9052,7 +8979,7 @@ def client_admin_recent_activity():
     """Actividad reciente del cliente - SOLO para admin de cliente"""
     try:
         client_id = current_user.client_id
-        print(f"🔍 Admin de cliente {client_id} solicitando actividad reciente...")
+        log.debug(f"🔍 Admin de cliente {client_id} solicitando actividad reciente...")
         
         activities = []
         
@@ -9089,7 +9016,7 @@ def client_admin_recent_activity():
                 })
         
         # Ordenar por fecha y limitar
-        activities.sort(key=lambda x: x['time'], reverse=True)
+        activities.sort(key=lambda x: x['time'] or datetime.min, reverse=True)
         activities = activities[:5]
         
         # Formatear fechas
@@ -9102,7 +9029,7 @@ def client_admin_recent_activity():
         })
         
     except Exception as e:
-        print(f"❌ Error en client_admin_recent_activity: {str(e)}")
+        log.error(f"❌ Error en client_admin_recent_activity: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/client-admin/system-status', methods=['GET'])
@@ -9111,13 +9038,13 @@ def client_admin_system_status():
     """Estado del sistema para el cliente - SOLO para admin de cliente"""
     try:
         client_id = current_user.client_id
-        print(f"🔧 Admin de cliente {client_id} verificando estado...")
+        log.debug(f"🔧 Admin de cliente {client_id} verificando estado...")
         
         status_items = []
         
         # 1. Estado de la base de datos (básico)
         try:
-            db.session.execute('SELECT 1')
+            db.session.execute(text('SELECT 1'))
             db_status = {
                 'name': 'Base de Datos',
                 'status': 'online',
@@ -9181,7 +9108,7 @@ def client_admin_system_status():
         })
         
     except Exception as e:
-        print(f"❌ Error en client_admin_system_status: {str(e)}")
+        log.error(f"❌ Error en client_admin_system_status: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 # =============================================
@@ -9251,7 +9178,7 @@ def superadmin_stats():
         return jsonify({'success': True, 'stats': stats})
         
     except Exception as e:
-        print(f"Error en superadmin_stats: {str(e)}")
+        log.debug(f"Error en superadmin_stats: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 @app.route('/api/superadmin/users', methods=['GET'])
 @superadmin_required
@@ -9261,7 +9188,7 @@ def superadmin_users():
         status_filter = request.args.get('status', '')
         role_filter = request.args.get('role', '')
         
-        print(f"🔍 Filtros - status: {status_filter}, role: {role_filter}")
+        log.debug(f"🔍 Filtros - status: {status_filter}, role: {role_filter}")
         
         # Construir consulta base
         query = User.query
@@ -9279,7 +9206,7 @@ def superadmin_users():
             query = query.filter(User.role == role_filter)
         
         users = query.order_by(User.created_at.desc()).all()
-        print(f"📊 Usuarios encontrados: {len(users)}")
+        log.debug(f"📊 Usuarios encontrados: {len(users)}")
         
         users_data = []
         for user in users:
@@ -9310,7 +9237,7 @@ def superadmin_users():
                 users_data.append(user_data)
                 
             except Exception as user_error:
-                print(f"❌ Error procesando usuario {user.id}: {str(user_error)}")
+                log.error(f"❌ Error procesando usuario {user.id}: {str(user_error)}")
                 continue
         
         return jsonify({
@@ -9320,7 +9247,7 @@ def superadmin_users():
         })
         
     except Exception as e:
-        print(f"❌ Error en superadmin_users: {str(e)}")
+        log.error(f"❌ Error en superadmin_users: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -9401,7 +9328,7 @@ def superadmin_create_user():
                             'message': 'El cliente especificado no existe'
                         }), 400
                 else:
-                    print("⚠️ Advertencia: Modelo Client no disponible, omitiendo verificación")
+                    log.warning("⚠️ Advertencia: Modelo Client no disponible, omitiendo verificación")
             except (ValueError, TypeError):
                 client_id = None
         
@@ -9420,7 +9347,7 @@ def superadmin_create_user():
             alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
             auto_password = ''.join(secrets.choice(alphabet) for i in range(16))
             password_hash = generate_password_hash(auto_password)
-            print(f"🔐 Contraseña automática generada para {data['email']}")
+            log.debug(f"🔐 Contraseña automática generada para {data['email']}")
         
         # ✅ USAR EL ORM EN LUGAR DE SQL NATIVO - ES MÁS SEGURO
         from datetime import datetime
@@ -9444,7 +9371,7 @@ def superadmin_create_user():
         db.session.commit()
         
         user_id = new_user.id
-        print(f"✅ Usuario creado exitosamente - ID: {user_id}")
+        log.debug(f"✅ Usuario creado exitosamente - ID: {user_id}")
         
         return jsonify({
             'success': True, 
@@ -9454,7 +9381,7 @@ def superadmin_create_user():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en superadmin_create_user: {str(e)}")
+        log.error(f"❌ Error en superadmin_create_user: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -9489,7 +9416,7 @@ def get_user_profile():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo perfil de usuario: {str(e)}")
+        log.error(f"❌ Error obteniendo perfil de usuario: {str(e)}")
         return jsonify({
             'success': False,
             'error': 'Error obteniendo perfil de usuario'
@@ -9539,7 +9466,7 @@ def get_current_user_api():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo usuario actual: {str(e)}")
+        log.error(f"❌ Error obteniendo usuario actual: {str(e)}")
         return jsonify({
             'success': False,
             'error': 'Error obteniendo información del usuario'
@@ -9575,7 +9502,7 @@ def get_client_id():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo client_id: {str(e)}")
+        log.error(f"❌ Error obteniendo client_id: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e),
@@ -9635,7 +9562,7 @@ def auth_login():
         })
 
     except Exception as e:
-        print(f"❌ Error en login: {str(e)}")
+        log.error(f"❌ Error en login: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 @app.route('/api/auth/logout', methods=['POST'])
 @login_required
@@ -9692,7 +9619,7 @@ def superadmin_clients():
         return jsonify({'success': True, 'clients': clients_data})
         
     except Exception as e:
-        print(f"Error en superadmin_clients: {str(e)}")
+        log.debug(f"Error en superadmin_clients: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/subscriptions-test', methods=['GET'])
@@ -9724,12 +9651,12 @@ def subscriptions_test():
 @superadmin_required
 def superadmin_subscriptions():
     try:
-        print("🔍 Iniciando endpoint de suscripciones...")
+        log.debug("🔍 Iniciando endpoint de suscripciones...")
 
         # Obtener parámetros de filtrado
         status_filter = request.args.get('status', 'all')
         plan_filter = request.args.get('plan', 'all')
-        print(f"📊 Filtros - status: {status_filter}, plan: {plan_filter}")
+        log.debug(f"📊 Filtros - status: {status_filter}, plan: {plan_filter}")
 
         # Construir consulta base
         query = Client.query
@@ -9741,7 +9668,7 @@ def superadmin_subscriptions():
             query = query.filter(Client.subscription_plan == plan_filter)
 
         clients = query.order_by(Client.created_at.desc()).all()
-        print(f"📦 Clientes encontrados: {len(clients)}")
+        log.debug(f"📦 Clientes encontrados: {len(clients)}")
 
         subscriptions_data = []
         plan_prices = {'basic': 49.00, 'premium': 99.00, 'enterprise': 199.00}
@@ -9786,10 +9713,10 @@ def superadmin_subscriptions():
                 }
 
                 subscriptions_data.append(subscription_info)
-                print(f"✅ Cliente {client.id} procesado correctamente")
+                log.debug(f"✅ Cliente {client.id} procesado correctamente")
 
             except Exception as client_error:
-                print(f"❌ Error procesando cliente {client.id}: {str(client_error)}")
+                log.error(f"❌ Error procesando cliente {client.id}: {str(client_error)}")
                 continue
 
         # Estadísticas generales
@@ -9802,12 +9729,12 @@ def superadmin_subscriptions():
             'premium': len([s for s in subscriptions_data if s.get('subscription_plan') == 'premium']),
             'enterprise': len([s for s in subscriptions_data if s.get('subscription_plan') == 'enterprise'])
         }
-        print(f"📊 Estadísticas generadas: {stats}")
+        log.debug(f"📊 Estadísticas generadas: {stats}")
 
         return jsonify({'success': True, 'subscriptions': subscriptions_data, 'stats': stats})
 
     except Exception as e:
-        print(f"❌ Error crítico en superadmin_subscriptions: {str(e)}")
+        log.error(f"❌ Error crítico en superadmin_subscriptions: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno del servidor: {str(e)}'}), 500
@@ -9856,7 +9783,7 @@ def renew_subscription(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en renew_subscription: {str(e)}")
+        log.debug(f"Error en renew_subscription: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/subscriptions/<int:client_id>/upgrade', methods=['POST'])
@@ -9893,7 +9820,7 @@ def upgrade_subscription(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en upgrade_subscription: {str(e)}")
+        log.debug(f"Error en upgrade_subscription: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/subscriptions/<int:client_id>/suspend', methods=['POST'])
@@ -9915,7 +9842,7 @@ def suspend_subscription(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en suspend_subscription: {str(e)}")
+        log.debug(f"Error en suspend_subscription: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
         
 @app.route('/api/superadmin/subscriptions/debug', methods=['GET'])
@@ -9983,7 +9910,7 @@ def activate_subscription(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en activate_subscription: {str(e)}")
+        log.debug(f"Error en activate_subscription: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
     
 @app.route('/api/superadmin/business-types', methods=['GET'])
@@ -10005,7 +9932,7 @@ def superadmin_business_types():
         return jsonify({'success': True, 'types': business_types})
         
     except Exception as e:
-        print(f"Error en superadmin_business_types: {str(e)}")
+        log.debug(f"Error en superadmin_business_types: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/clients/<int:client_id>/init-subscription', methods=['POST'])
@@ -10039,7 +9966,7 @@ def init_client_subscription(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en init_client_subscription: {str(e)}")
+        log.debug(f"Error en init_client_subscription: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/clients/<int:client_id>/modules', methods=['GET'])
@@ -10047,7 +9974,7 @@ def init_client_subscription(client_id):
 def superadmin_client_modules(client_id):
     """Obtener módulos asignados a un cliente específico - VERSIÓN COMPLETAMENTE CORREGIDA"""
     try:
-        print(f"🔍 [CORRECTED] Solicitando módulos para cliente ID: {client_id}")
+        log.debug(f"🔍 [CORRECTED] Solicitando módulos para cliente ID: {client_id}")
         
         # Verificar que el cliente existe
         client = db.session.get(Client, client_id)
@@ -10058,16 +9985,16 @@ def superadmin_client_modules(client_id):
                 'modules': []  # ✅ Siempre retornar array
             }), 404
         
-        print(f"✅ Cliente encontrado: {client.business_name}")
+        log.debug(f"✅ Cliente encontrado: {client.business_name}")
         
         # Obtener TODOS los módulos del sistema de forma SEGURA
         all_modules = []
         try:
             from models.base import Module
             all_modules = Module.query.order_by(Module.id).all()
-            print(f"📦 Módulos del sistema encontrados: {len(all_modules)}")
+            log.debug(f"📦 Módulos del sistema encontrados: {len(all_modules)}")
         except Exception as e:
-            print(f"⚠️ Error obteniendo módulos del sistema: {str(e)}")
+            log.warning(f"⚠️ Error obteniendo módulos del sistema: {str(e)}")
             # Fallback a datos estáticos
             all_modules_data = get_fallback_modules_data()
             for mod_data in all_modules_data:
@@ -10076,15 +10003,15 @@ def superadmin_client_modules(client_id):
                         for key, value in data.items():
                             setattr(self, key, value)
                 all_modules.append(MockModule(mod_data))
-            print(f"📦 Usando módulos de fallback: {len(all_modules)}")
+            log.debug(f"📦 Usando módulos de fallback: {len(all_modules)}")
         
         # Obtener módulos asignados al cliente de forma SEGURA
         assigned_modules_data = []
         try:
             assigned_modules_data = get_client_modules_fixed(client_id)
-            print(f"✅ Módulos asignados desde BD: {len(assigned_modules_data)}")
+            log.debug(f"✅ Módulos asignados desde BD: {len(assigned_modules_data)}")
         except Exception as e:
-            print(f"❌ Error obteniendo módulos asignados: {str(e)}")
+            log.error(f"❌ Error obteniendo módulos asignados: {str(e)}")
             assigned_modules_data = []
         
         # Crear diccionario de módulos asignados por ID
@@ -10093,7 +10020,7 @@ def superadmin_client_modules(client_id):
             if isinstance(module_data, dict) and 'id' in module_data:
                 assigned_module_dict[module_data['id']] = module_data
             else:
-                print(f"⚠️ Formato inesperado en module_data: {module_data}")
+                log.warning(f"⚠️ Formato inesperado en module_data: {module_data}")
         
         # Procesar módulos para el cliente - CON VALIDACIÓN ROBUSTA
         client_modules = []
@@ -10139,7 +10066,7 @@ def superadmin_client_modules(client_id):
                 client_modules.append(module_data)
                 
             except Exception as module_error:
-                print(f"❌ Error procesando módulo {getattr(module, 'id', 'unknown')}: {str(module_error)}")
+                log.error(f"❌ Error procesando módulo {getattr(module, 'id', 'unknown')}: {str(module_error)}")
                 # Agregar módulo de error mínimo
                 client_modules.append({
                     'id': getattr(module, 'id', 0),
@@ -10154,7 +10081,7 @@ def superadmin_client_modules(client_id):
                 })
                 continue
         
-        print(f"✅ {len(client_modules)} módulos procesados para cliente {client_id}")
+        log.debug(f"✅ {len(client_modules)} módulos procesados para cliente {client_id}")
         
         # ✅ RETORNAR ESTRUCTURA CONSISTENTE
         response_data = {
@@ -10173,11 +10100,11 @@ def superadmin_client_modules(client_id):
             }
         }
         
-        print(f"📤 Enviando respuesta con {len(client_modules)} módulos")
+        log.debug(f"📤 Enviando respuesta con {len(client_modules)} módulos")
         return jsonify(response_data)
         
     except Exception as e:
-        print(f"❌ Error crítico en superadmin_client_modules: {str(e)}")
+        log.error(f"❌ Error crítico en superadmin_client_modules: {str(e)}")
         import traceback
         traceback.print_exc()
         
@@ -10195,7 +10122,7 @@ def superadmin_client_modules(client_id):
 def superadmin_client_modules_simple(client_id):
     """Endpoint simplificado para módulos de cliente"""
     try:
-        print(f"🔍 [SIMPLE] Solicitando módulos simples para cliente ID: {client_id}")
+        log.debug(f"🔍 [SIMPLE] Solicitando módulos simples para cliente ID: {client_id}")
         
         # Verificar que el cliente existe
         client = db.session.get(Client, client_id)
@@ -10206,9 +10133,9 @@ def superadmin_client_modules_simple(client_id):
         try:
             from models.base import Module
             all_modules = Module.query.order_by(Module.id).all()
-            print(f"📦 [SIMPLE] Módulos del sistema encontrados: {len(all_modules)}")
+            log.debug(f"📦 [SIMPLE] Módulos del sistema encontrados: {len(all_modules)}")
         except Exception as e:
-            print(f"⚠️ [SIMPLE] Error obteniendo módulos: {str(e)}")
+            log.warning(f"⚠️ [SIMPLE] Error obteniendo módulos: {str(e)}")
             all_modules_data = get_fallback_modules_data()
             all_modules = []
             for mod_data in all_modules_data:
@@ -10261,7 +10188,7 @@ def superadmin_client_modules_simple(client_id):
             }
             client_modules.append(module_data)
         
-        print(f"✅ [SIMPLE] {len(client_modules)} módulos procesados para cliente {client_id}")
+        log.debug(f"✅ [SIMPLE] {len(client_modules)} módulos procesados para cliente {client_id}")
         
         return jsonify({
             'success': True,
@@ -10274,7 +10201,7 @@ def superadmin_client_modules_simple(client_id):
         })
         
     except Exception as e:
-        print(f"❌ [SIMPLE] Error en superadmin_client_modules_simple: {str(e)}")
+        log.error(f"❌ [SIMPLE] Error en superadmin_client_modules_simple: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -10289,7 +10216,7 @@ def migrate_user_modules_to_module_name():
     try:
         from sqlalchemy import text, inspect
         
-        print("🔧 Migrando user_modules a estructura module_name...")
+        log.debug("🔧 Migrando user_modules a estructura module_name...")
         
         inspector = inspect(db.engine)
         
@@ -10304,7 +10231,7 @@ def migrate_user_modules_to_module_name():
         
         # 1. Agregar columna module_name
         db.session.execute(text("ALTER TABLE user_modules ADD module_name NVARCHAR(255)"))
-        print("✅ Columna module_name agregada")
+        log.debug("✅ Columna module_name agregada")
         
         # 2. Migrar datos de module_id a module_name
         db.session.execute(text("""
@@ -10313,18 +10240,18 @@ def migrate_user_modules_to_module_name():
             FROM user_modules um
             INNER JOIN modules m ON um.module_id = m.id
         """))
-        print("✅ Datos migrados de module_id a module_name")
+        log.debug("✅ Datos migrados de module_id a module_name")
         
         # 3. Hacer module_name NOT NULL después de la migración
         db.session.execute(text("ALTER TABLE user_modules ALTER COLUMN module_name NVARCHAR(255) NOT NULL"))
-        print("✅ Columna module_name establecida como NOT NULL")
+        log.debug("✅ Columna module_name establecida como NOT NULL")
         
         # 4. Crear nuevo índice único
         db.session.execute(text("""
             CREATE UNIQUE INDEX IX_user_modules_user_module 
             ON user_modules (user_id, module_name)
         """))
-        print("✅ Nuevo índice único creado")
+        log.debug("✅ Nuevo índice único creado")
         
         db.session.commit()
         
@@ -10335,7 +10262,7 @@ def migrate_user_modules_to_module_name():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en migración: {str(e)}")
+        log.error(f"❌ Error en migración: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en migración: {str(e)}'
@@ -10346,7 +10273,7 @@ def migrate_user_modules_to_module_name():
 def debug_client_modules_response(client_id):
     """Diagnóstico de la respuesta del endpoint de módulos"""
     try:
-        print(f"🔍 Diagnóstico de respuesta para cliente {client_id}")
+        log.debug(f"🔍 Diagnóstico de respuesta para cliente {client_id}")
         
         # Verificar cliente
         client = db.session.get(Client, client_id)
@@ -10360,18 +10287,18 @@ def debug_client_modules_response(client_id):
         # Probar la función get_client_modules_fixed
         try:
             assigned_modules = get_client_modules_fixed(client_id)
-            print(f"✅ get_client_modules_fixed retornó: {len(assigned_modules)} módulos")
+            log.debug(f"✅ get_client_modules_fixed retornó: {len(assigned_modules)} módulos")
         except Exception as e:
-            print(f"❌ Error en get_client_modules_fixed: {str(e)}")
+            log.error(f"❌ Error en get_client_modules_fixed: {str(e)}")
             assigned_modules = f"Error: {str(e)}"
         
         # Probar la consulta de módulos del sistema
         try:
             from models.base import Module
             all_modules = Module.query.order_by(Module.id).all()
-            print(f"✅ Módulos del sistema: {len(all_modules)}")
+            log.debug(f"✅ Módulos del sistema: {len(all_modules)}")
         except Exception as e:
-            print(f"❌ Error obteniendo módulos del sistema: {str(e)}")
+            log.error(f"❌ Error obteniendo módulos del sistema: {str(e)}")
             all_modules = f"Error: {str(e)}"
         
         # Construir respuesta de diagnóstico
@@ -10393,7 +10320,7 @@ def debug_client_modules_response(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error en diagnóstico: {str(e)}")
+        log.error(f"❌ Error en diagnóstico: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/facturacion/debug-init-issue', methods=['GET'])
@@ -10401,7 +10328,7 @@ def debug_client_modules_response(client_id):
 def debug_init_issue():
     """Diagnóstico específico del problema de inicialización"""
     try:
-        print("🔧 Diagnosticando problema de inicialización...")
+        log.debug("🔧 Diagnosticando problema de inicialización...")
         
         # Probar diferentes formas de crear la instancia
         test_cases = []
@@ -10472,7 +10399,7 @@ def test_sri_corregido():
         data = request.get_json()
         clave_acceso = data.get('clave_acceso', '0202202501179130883200120350100000797631234567817')
         
-        print(f"🧪 TEST SRI CORREGIDO: {clave_acceso}")
+        log.debug(f"🧪 TEST SRI CORREGIDO: {clave_acceso}")
         
         # CORRECCIÓN: Crear instancia correctamente
         sri_service = ServicioSRIReal(ambiente='pruebas')  # Solo un argumento
@@ -10496,7 +10423,7 @@ def test_sri_corregido():
         })
         
     except Exception as e:
-        print(f"❌ Error en test corregido: {str(e)}")
+        log.error(f"❌ Error en test corregido: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -10576,7 +10503,7 @@ def debug_modules_system():
         # Verificar datos en client_modules
         client_modules_data = []
         try:
-            result = db.session.execute(text("SELECT LIMIT 5 * FROM client_modules"))
+            result = db.session.execute(text("SELECT * FROM client_modules LIMIT 5"))
             for row in result:
                 client_modules_data.append({
                     'client_id': row[0] if len(row) > 0 else 'N/A',
@@ -10615,7 +10542,7 @@ def assign_modules_bulk(client_id):
         if not client:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
         
-        print(f"🎯 Asignación masiva para cliente {client_id}: {len(module_ids)} módulos")
+        log.debug(f"🎯 Asignación masiva para cliente {client_id}: {len(module_ids)} módulos")
         
         assigned_count = 0
         errors = []
@@ -10637,21 +10564,21 @@ def assign_modules_bulk(client_id):
                     # Actualizar estado si ya existe
                     from utils.model_helpers import update_client_module_status
                     update_client_module_status(client_id, module_id, is_active)
-                    print(f"🔧 Módulo {module_id} actualizado a activo={is_active}")
+                    log.debug(f"🔧 Módulo {module_id} actualizado a activo={is_active}")
                 else:
                     # Crear nueva asignación
                     from utils.model_helpers import create_client_module_assignment
                     success = create_client_module_assignment(client_id, module_id)
                     if success:
                         assigned_count += 1
-                        print(f"✅ Módulo {module_id} asignado al cliente {client_id}")
+                        log.debug(f"✅ Módulo {module_id} asignado al cliente {client_id}")
                     else:
                         errors.append(f"Error asignando módulo {module_id}")
                         
             except Exception as e:
                 error_msg = f"Error procesando módulo {module_id}: {str(e)}"
                 errors.append(error_msg)
-                print(f"❌ {error_msg}")
+                log.error(f"❌ {error_msg}")
         
         message = f"{assigned_count} módulos asignados/actualizados"
         if errors:
@@ -10701,7 +10628,7 @@ def get_all_modules_available():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo todos los módulos: {str(e)}")
+        log.error(f"❌ Error obteniendo todos los módulos: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error obteniendo módulos: {str(e)}'
@@ -10716,7 +10643,7 @@ def flexible_migrate_all_clients():
         migrated_count = 0
         
         for client in clients:
-            print(f"🔧 Migrando cliente: {client.business_name} (ID: {client.id})")
+            log.debug(f"🔧 Migrando cliente: {client.business_name} (ID: {client.id})")
             
             # Solo mantener módulos core, eliminar asignaciones no core
             from utils.model_helpers import get_client_modules
@@ -10729,14 +10656,14 @@ def flexible_migrate_all_clients():
             for module in non_core_modules:
                 from utils.model_helpers import delete_client_module_assignment
                 delete_client_module_assignment(client.id, module['id'])
-                print(f"   🗑️  Módulo no-core '{module.get('name')}' removido")
+                log.debug(f"   🗑️  Módulo no-core '{module.get('name')}' removido")
             
             # Asegurar módulos core
             if initialize_flexible_modules_for_client(client.id):
                 migrated_count += 1
-                print(f"✅ Cliente {client.business_name} migrado a sistema flexible")
+                log.debug(f"✅ Cliente {client.business_name} migrado a sistema flexible")
             else:
-                print(f"❌ Error migrando cliente {client.business_name}")
+                log.error(f"❌ Error migrando cliente {client.business_name}")
         
         return jsonify({
             'success': True,
@@ -10783,7 +10710,7 @@ def debug_client_modules_structure():
         # Verificar algunos registros de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT LIMIT 3 * FROM client_modules")
+                text("SELECT * FROM client_modules LIMIT 3")
             ).fetchall()
             
             sample_records = []
@@ -10812,7 +10739,7 @@ def handle_client_module_assignment(client_id, module_id):
         if current_user.role != 'superadmin':
             return jsonify({'success': False, 'message': 'No autorizado'}), 403
         
-        print(f"🔧 Procesando solicitud para cliente {client_id}, módulo {module_id}, método: {request.method}")
+        log.debug(f"🔧 Procesando solicitud para cliente {client_id}, módulo {module_id}, método: {request.method}")
         
         if request.method == 'POST':
             # Asignar módulo al cliente
@@ -10843,7 +10770,7 @@ def handle_client_module_assignment(client_id, module_id):
                 }), 500
     
     except Exception as e:
-        print(f"❌ Error en handle_client_module_assignment: {str(e)}")
+        log.error(f"❌ Error en handle_client_module_assignment: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -10859,7 +10786,7 @@ def initialize_core_modules_for_client(client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔧 Inicializando módulos core para cliente {client_id}")
+        log.debug(f"🔧 Inicializando módulos core para cliente {client_id}")
         
         # Obtener módulos core
         core_modules_result = db.session.execute(
@@ -10881,14 +10808,14 @@ def initialize_core_modules_for_client(client_id):
                     text("INSERT INTO client_modules (client_id, module_name, is_active) VALUES (:client_id, :module_name, TRUE)"),  # ✅ CORREGIDO
                     {'client_id': client_id, 'module_name': module_name}
                 )
-                print(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
+                log.debug(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
         
         db.session.commit()
         return True
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error inicializando módulos core: {str(e)}")
+        log.error(f"❌ Error inicializando módulos core: {str(e)}")
         return False
         
 @app.route('/api/superadmin/test-module-assignment', methods=['POST'])
@@ -10900,7 +10827,7 @@ def test_module_assignment():
         client_id = data.get('client_id', 4)  # Usar cliente 4 por defecto
         module_id = data.get('module_id', 9)  # Usar módulo 9 (backups) por defecto
         
-        print(f"🧪 Probando asignación - Cliente: {client_id}, Módulo: {module_id}")
+        log.debug(f"🧪 Probando asignación - Cliente: {client_id}, Módulo: {module_id}")
         
         # 1. Verificar cliente
         client = db.session.get(Client, client_id)
@@ -10944,7 +10871,7 @@ def superadmin_client_module_status(client_id, module_id):
         data = request.get_json()
         is_active = data.get('is_active', False)
         
-        print(f"🔧 Cambio estado módulo - Cliente: {client_id}, Módulo: {module_id}, Estado: {is_active}")
+        log.debug(f"🔧 Cambio estado módulo - Cliente: {client_id}, Módulo: {module_id}, Estado: {is_active}")
         
         # Verificar que el cliente existe
         client = db.session.get(Client, client_id)
@@ -10977,7 +10904,7 @@ def superadmin_client_module_status(client_id, module_id):
             success = update_client_module_status(client_id, module_id, is_active)
             
             if success:
-                print(f"✅ Módulo {'core ' if module.is_core else ''}'{module.name}' {action} para cliente {client_id}")
+                log.debug(f"✅ Módulo {'core ' if module.is_core else ''}'{module.name}' {action} para cliente {client_id}")
                 return jsonify({
                     'success': True,
                     'message': f'Módulo {action} correctamente',
@@ -10990,14 +10917,14 @@ def superadmin_client_module_status(client_id, module_id):
                 }), 500
                 
         except Exception as helper_error:
-            print(f"❌ Error en helper de estado: {str(helper_error)}")
+            log.error(f"❌ Error en helper de estado: {str(helper_error)}")
             return jsonify({
                 'success': False,
                 'message': f'Error al cambiar estado del módulo: {str(helper_error)}'
             }), 500
         
     except Exception as e:
-        print(f"❌ Error en superadmin_client_module_status: {str(e)}")
+        log.error(f"❌ Error en superadmin_client_module_status: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -11046,7 +10973,7 @@ def create_client_modules_table():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando tabla client_modules: {str(e)}")
+        log.error(f"❌ Error creando tabla client_modules: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando tabla: {str(e)}'
@@ -11058,7 +10985,7 @@ def initialize_core_modules_for_client(client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔧 Inicializando módulos core para cliente {client_id}")
+        log.debug(f"🔧 Inicializando módulos core para cliente {client_id}")
         
         # ✅ CORREGIDO: Obtener módulos core SIN usar client_id
         core_modules_result = db.session.execute(
@@ -11077,14 +11004,14 @@ def initialize_core_modules_for_client(client_id):
                 from utils.model_helpers import create_client_module_assignment
                 success = create_client_module_assignment(client_id, module_id)
                 if success:
-                    print(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
+                    log.debug(f"✅ Módulo core '{module_name}' asignado al cliente {client_id}")
                 else:
-                    print(f"❌ Error asignando módulo core '{module_name}'")
+                    log.error(f"❌ Error asignando módulo core '{module_name}'")
         
         return True
         
     except Exception as e:
-        print(f"❌ Error inicializando módulos core: {str(e)}")
+        log.error(f"❌ Error inicializando módulos core: {str(e)}")
         return False
 
 @app.route('/api/superadmin/clients/<int:client_id>/initialize-modules', methods=['POST'])
@@ -11137,7 +11064,7 @@ def get_orders():
         client_id = current_user.client_id
         status = request.args.get('status', None)
         
-        print(f"📋 Obteniendo órdenes para cliente {client_id}, filtro: {status}")
+        log.debug(f"📋 Obteniendo órdenes para cliente {client_id}, filtro: {status}")
         
         from sqlalchemy import text
         
@@ -11171,7 +11098,7 @@ def get_orders():
         
         orders_result = db.session.execute(query, params).fetchall()
         
-        print(f"✅ Encontradas {len(orders_result)} órdenes")
+        log.debug(f"✅ Encontradas {len(orders_result)} órdenes")
         
         orders = []
         for order in orders_result:
@@ -11225,7 +11152,7 @@ def get_orders():
         })
         
     except Exception as e:
-        print(f"❌ Error en get_orders: {str(e)}")
+        log.error(f"❌ Error en get_orders: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -11325,7 +11252,7 @@ def historial_facturas_completo():
         })
         
     except Exception as e:
-        print(f"❌ Error en historial_facturas_completo: {str(e)}")
+        log.error(f"❌ Error en historial_facturas_completo: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -11375,9 +11302,9 @@ def superadmin_create_client():
         # ✅ SOLUCIÓN FLEXIBLE: Solo módulos core por defecto, el resto se asigna manualmente
         success = initialize_flexible_modules_for_client(new_client.id)
         if not success:
-            print(f"⚠️ Advertencia: No se pudieron inicializar módulos core para el cliente {new_client.id}")
+            log.warning(f"⚠️ Advertencia: No se pudieron inicializar módulos core para el cliente {new_client.id}")
         else:
-            print(f"✅ Módulos core asignados para nuevo cliente {new_client.id}")
+            log.debug(f"✅ Módulos core asignados para nuevo cliente {new_client.id}")
         
         return jsonify({
             'success': True, 
@@ -11387,7 +11314,7 @@ def superadmin_create_client():
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en superadmin_create_client: {str(e)}")
+        log.debug(f"Error en superadmin_create_client: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 def initialize_flexible_modules_for_client(client_id):
@@ -11395,10 +11322,10 @@ def initialize_flexible_modules_for_client(client_id):
     try:
         client = db.session.get(Client, client_id)
         if not client:
-            print(f"❌ Cliente {client_id} no encontrado")
+            log.error(f"❌ Cliente {client_id} no encontrado")
             return False
         
-        print(f"🎯 Inicializando módulos FLEXIBLES para cliente {client_id}")
+        log.debug(f"🎯 Inicializando módulos FLEXIBLES para cliente {client_id}")
         
         # SOLO asignar módulos core por defecto
         from models.base import Module
@@ -11416,16 +11343,16 @@ def initialize_flexible_modules_for_client(client_id):
                 success = create_client_module_assignment(client_id, module.id)
                 if success:
                     assigned_count += 1
-                    print(f"✅ Módulo core '{module.name}' asignado al cliente {client_id}")
+                    log.debug(f"✅ Módulo core '{module.name}' asignado al cliente {client_id}")
                 else:
-                    print(f"❌ Error asignando módulo core {module.id} al cliente {client_id}")
+                    log.error(f"❌ Error asignando módulo core {module.id} al cliente {client_id}")
         
-        print(f"🎉 {assigned_count} módulos core asignados para cliente {client_id}")
-        print(f"💡 El Super Admin puede asignar módulos adicionales manualmente")
+        log.debug(f"🎉 {assigned_count} módulos core asignados para cliente {client_id}")
+        log.debug(f"💡 El Super Admin puede asignar módulos adicionales manualmente")
         return True
         
     except Exception as e:
-        print(f"❌ Error inicializando módulos flexibles para cliente {client_id}: {str(e)}")
+        log.error(f"❌ Error inicializando módulos flexibles para cliente {client_id}: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
@@ -11613,23 +11540,23 @@ def superadmin_client_detail(client_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error en superadmin_client_detail: {str(e)}")
+        log.debug(f"Error en superadmin_client_detail: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/superadmin/modules', methods=['GET'])
 @superadmin_required
 def superadmin_modules():
     try:
-        print("🔍 Iniciando consulta de módulos desde la base de datos...")
+        log.debug("🔍 Iniciando consulta de módulos desde la base de datos...")
         
         # Verificar si existe el modelo Module
         try:
             from models.base import Module
-            print("✅ Modelo Module encontrado")
+            log.debug("✅ Modelo Module encontrado")
             
             # Consultar TODOS los módulos de la base de datos
             modules_query = Module.query.order_by(Module.id).all()
-            print(f"📦 Módulos encontrados en BD: {len(modules_query)}")
+            log.debug(f"📦 Módulos encontrados en BD: {len(modules_query)}")
             
             modules = []
             for module in modules_query:
@@ -11676,10 +11603,10 @@ def superadmin_modules():
                         'updated_at': updated_at
                     }
                     modules.append(module_data)
-                    print(f"  ✅ Módulo: {module.name} (ID: {module.id}) - Icono: {normalized_icon}")
+                    log.debug(f"  ✅ Módulo: {module.name} (ID: {module.id}) - Icono: {normalized_icon}")
                     
                 except Exception as module_error:
-                    print(f"  ❌ Error procesando módulo {module.id}: {str(module_error)}")
+                    log.error(f"  ❌ Error procesando módulo {module.id}: {str(module_error)}")
                     # Agregar módulo con datos mínimos
                     modules.append({
                         'id': module.id,
@@ -11695,7 +11622,7 @@ def superadmin_modules():
                     continue
             
         except ImportError:
-            print("❌ Modelo Module no encontrado, usando consulta SQL directa")
+            log.error("❌ Modelo Module no encontrado, usando consulta SQL directa")
             # Consulta SQL directa como fallback
             result = db.session.execute('SELECT * FROM modules ORDER BY id')
             modules = []
@@ -11742,16 +11669,16 @@ def superadmin_modules():
                         'updated_at': updated_at
                     }
                     modules.append(module_data)
-                    print(f"  ✅ Módulo: {row.name} (ID: {row.id}) - Icono: {normalized_icon}")
+                    log.debug(f"  ✅ Módulo: {row.name} (ID: {row.id}) - Icono: {normalized_icon}")
                     
                 except Exception as row_error:
-                    print(f"  ❌ Error procesando fila: {str(row_error)}")
+                    log.error(f"  ❌ Error procesando fila: {str(row_error)}")
                     continue
         
-        print(f"🎯 Total de módulos procesados: {len(modules)}")
+        log.debug(f"🎯 Total de módulos procesados: {len(modules)}")
         
         if len(modules) == 0:
-            print("⚠️ No se encontraron módulos, usando datos de fallback")
+            log.warning("⚠️ No se encontraron módulos, usando datos de fallback")
             modules = get_fallback_modules_data()
         
         return jsonify({
@@ -11761,7 +11688,7 @@ def superadmin_modules():
         })
         
     except Exception as e:
-        print(f"❌ Error en superadmin_modules: {str(e)}")
+        log.error(f"❌ Error en superadmin_modules: {str(e)}")
         import traceback
         traceback.print_exc()
         
@@ -11809,7 +11736,7 @@ def get_fallback_modules_data():
 def superadmin_modules_debug():
     """Endpoint de diagnóstico para módulos"""
     try:
-        print("🔍 Diagnóstico de módulos...")
+        log.debug("🔍 Diagnóstico de módulos...")
         
         # Verificar estructura de la tabla modules
         from sqlalchemy import inspect
@@ -11872,7 +11799,7 @@ def superadmin_modules_debug():
 def diagnostico_comunicacion_sri():
     """Diagnóstico de comunicación con SRI - ENDPOINT FALTANTE"""
     try:
-        print("🔍 EJECUTANDO DIAGNÓSTICO DE COMUNICACIÓN SRI...")
+        log.debug("🔍 EJECUTANDO DIAGNÓSTICO DE COMUNICACIÓN SRI...")
         
         # Crear instancia del servicio SRI para diagnóstico
         sri_service = ServicioSRIReal()
@@ -11928,7 +11855,7 @@ def diagnostico_comunicacion_sri():
         })
         
     except Exception as e:
-        print(f"❌ Error en diagnóstico de comunicación: {str(e)}")
+        log.error(f"❌ Error en diagnóstico de comunicación: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error en diagnóstico: {str(e)}'
@@ -11968,7 +11895,7 @@ def verificar_produccion():
 def verificar_comunicacion_sri():
     """Endpoint específico para verificación de comunicación SRI - CORREGIDO"""
     try:
-        print("🔍 VERIFICANDO COMUNICACIÓN SRI PARA FRONTEND...")
+        log.debug("🔍 VERIFICANDO COMUNICACIÓN SRI PARA FRONTEND...")
         
         # Inicializar servicios para prueba
         try:
@@ -12014,7 +11941,7 @@ def verificar_comunicacion_sri():
 def estado_comunicacion_sri():
     """Endpoint robusto para estado de comunicación SRI"""
     try:
-        print("🌐 VERIFICANDO ESTADO COMUNICACIÓN SRI...")
+        log.debug("🌐 VERIFICANDO ESTADO COMUNICACIÓN SRI...")
         
         estado = {
             'servicios': {},
@@ -12086,7 +12013,7 @@ def estado_comunicacion_sri():
 def test_correccion_inmediata():
     """Test inmediato de la corrección del constructor"""
     try:
-        print("🧪 TEST INMEDIATO DE CORRECCIÓN...")
+        log.debug("🧪 TEST INMEDIATO DE CORRECCIÓN...")
         
         # Test 1: Sin parámetros
         servicio1 = ServicioSRIReal()
@@ -12123,7 +12050,7 @@ def superadmin_search():
         if not search_term:
             return jsonify({'success': True, 'clients': [], 'users': []})
         
-        print(f"🔍 Búsqueda global: '{search_term}'")
+        log.debug(f"🔍 Búsqueda global: '{search_term}'")
         
         # Buscar clientes
         clients = Client.query.filter(
@@ -12169,7 +12096,7 @@ def superadmin_search():
                 'is_blocked': user.is_blocked
             })
         
-        print(f"✅ Búsqueda completada - Clientes: {len(clients_data)}, Usuarios: {len(users_data)}")
+        log.debug(f"✅ Búsqueda completada - Clientes: {len(clients_data)}, Usuarios: {len(users_data)}")
         
         return jsonify({
             'success': True, 
@@ -12178,7 +12105,7 @@ def superadmin_search():
         })
         
     except Exception as e:
-        print(f"❌ Error en superadmin_search: {str(e)}")
+        log.error(f"❌ Error en superadmin_search: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -12195,7 +12122,7 @@ def superadmin_search():
 def superadmin_recent_activity():
     """Obtener actividad reciente del sistema"""
     try:
-        print("🔍 Obteniendo actividad reciente del sistema...")
+        log.debug("🔍 Obteniendo actividad reciente del sistema...")
         
         activities = []
         
@@ -12242,7 +12169,7 @@ def superadmin_recent_activity():
             })
         
         # Ordenar actividades por fecha (más reciente primero)
-        activities.sort(key=lambda x: x['time'], reverse=True)
+        activities.sort(key=lambda x: x['time'] or datetime.min, reverse=True)
         
         # Limitar a 5 actividades más recientes
         activities = activities[:5]
@@ -12251,7 +12178,7 @@ def superadmin_recent_activity():
         for activity in activities:
             activity['time_formatted'] = format_relative_time(activity['time'])
         
-        print(f"✅ Actividades encontradas: {len(activities)}")
+        log.debug(f"✅ Actividades encontradas: {len(activities)}")
         
         return jsonify({
             'success': True,
@@ -12259,7 +12186,7 @@ def superadmin_recent_activity():
         })
         
     except Exception as e:
-        print(f"❌ Error en superadmin_recent_activity: {str(e)}")
+        log.error(f"❌ Error en superadmin_recent_activity: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -12272,7 +12199,7 @@ def superadmin_recent_activity():
 def diagnosticar_error_constructor():
     """Diagnóstico específico del error de constructor"""
     try:
-        print("🔍 DIAGNÓSTICO ERROR CONSTRUCTOR...")
+        log.debug("🔍 DIAGNÓSTICO ERROR CONSTRUCTOR...")
         
         # Probar diferentes formas de instanciación
         pruebas = []
@@ -12360,7 +12287,7 @@ def superadmin_client_modules_safe(client_id):
                 return response  # Estructura correcta
         
         # Si hay problema, forzar estructura válida
-        print("🔄 Usando respuesta de emergencia")
+        log.debug("🔄 Usando respuesta de emergencia")
         
         # Obtener cliente
         client = db.session.get(Client, client_id)
@@ -12384,7 +12311,7 @@ def superadmin_client_modules_safe(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error en endpoint seguro: {str(e)}")
+        log.error(f"❌ Error en endpoint seguro: {str(e)}")
         # Respuesta mínima de emergencia
         return jsonify({
             'success': True,
@@ -12398,14 +12325,14 @@ def superadmin_client_modules_safe(client_id):
 def superadmin_system_status():
     """Obtener estado actual del sistema"""
     try:
-        print("🔍 Verificando estado del sistema...")
+        log.debug("🔍 Verificando estado del sistema...")
         
         status_items = []
         
         # 1. Estado de la base de datos
         try:
             # Intentar una consulta simple para verificar la BD
-            db.session.execute('SELECT 1')
+            db.session.execute(text('SELECT 1'))
             db_status = {
                 'name': 'Base de Datos',
                 'status': 'online',
@@ -12480,7 +12407,7 @@ def superadmin_system_status():
         
         status_items.extend(external_services)
         
-        print(f"✅ Estado del sistema verificado: {len(status_items)} componentes")
+        log.debug(f"✅ Estado del sistema verificado: {len(status_items)} componentes")
         
         return jsonify({
             'success': True,
@@ -12488,7 +12415,7 @@ def superadmin_system_status():
         })
         
     except Exception as e:
-        print(f"❌ Error en superadmin_system_status: {str(e)}")
+        log.error(f"❌ Error en superadmin_system_status: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -12503,175 +12430,6 @@ def superadmin_system_status():
 # =============================================
 # RUTAS PARA GESTIÓN DE ÓRDENES
 # =============================================
-@app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT', 'DELETE'])
-@login_required
-def order_detail_api2(order_id):
-    try:
-        if request.method == 'GET':
-            # Obtener orden específica
-            query = text("SELECT * FROM orders WHERE id = :order_id")
-            order = db.session.execute(query, {'order_id': order_id}).first()
-            
-            if not order:
-                return jsonify({
-                    'success': False,
-                    'message': 'Orden no encontrada'
-                }), 404
-            
-            # Verificar permisos
-            current_user_id = current_user.id
-            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
-            
-            if not is_admin and order.created_by != current_user_id and order.client_id != getattr(current_user, 'client_id', None):
-                return jsonify({
-                    'success': False,
-                    'message': 'No tienes permisos para ver esta orden'
-                }), 403
-            
-            # Obtener items
-            items_query = text("""
-                SELECT oi.*, p.name as product_name, p.category 
-                FROM order_items oi
-                LEFT JOIN products p ON p.id = oi.product_id
-                WHERE order_id = :order_id
-            """)
-            items = db.session.execute(items_query, {'order_id': order_id}).fetchall()
-            
-            # Obtener creador
-            created_by_name = 'Sistema'
-            if order.created_by:
-                user_query = text("SELECT username, full_name FROM users WHERE id = :user_id")
-                user_result = db.session.execute(user_query, {'user_id': order.created_by}).first()
-                if user_result:
-                    created_by_name = user_result.full_name or user_result.username
-            
-            order_data = {
-                'id': order.id,
-                'order_number': order.order_number or f"ORD-{order.id}",
-                'customer_name': order.customer_name,
-                'customer_phone': order.customer_phone,
-                'delivery_address': order.delivery_address or '',
-                'table_number': order.table_number or '',
-                'total': float(order.total) if order.total else 0.0,
-                'payment_method': order.payment_method,
-                'status': order.status or 'pending',
-                'created_by': order.created_by,
-                'created_by_name': created_by_name,
-                'client_id': order.client_id,
-                'created_at': order.created_at.isoformat() if order.created_at else None,
-                'updated_at': order.updated_at.isoformat() if order.updated_at else None,
-                'payment_status': order.payment_status or 'pending',
-                'delivery_status': order.delivery_status or 'pending',
-                'notes': getattr(order, 'notes', ''),
-                'items': [dict(item._mapping) for item in items]
-            }
-            
-            return jsonify({
-                'success': True,
-                'order': order_data
-            })
-            
-        elif request.method == 'PUT':
-            # Actualizar orden
-            data = request.get_json()
-            print(f"📝 Actualizando orden {order_id}: {data}")
-            
-            # Obtener orden actual
-            query = text("SELECT * FROM orders WHERE id = :order_id")
-            order = db.session.execute(query, {'order_id': order_id}).first()
-            
-            if not order:
-                return jsonify({
-                    'success': False,
-                    'message': 'Orden no encontrada'
-                }), 404
-            
-            # Verificar permisos
-            current_user_id = current_user.id
-            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
-            
-            if not is_admin and order.created_by != current_user_id:
-                return jsonify({
-                    'success': False,
-                    'message': 'No tienes permisos para actualizar esta orden'
-                }), 403
-            
-            # Construir actualización
-            update_fields = []
-            params = {'order_id': order_id}
-            
-            allowed_fields = ['status', 'payment_status', 'delivery_status', 'notes']
-            for field in allowed_fields:
-                if field in data:
-                    update_fields.append(f"{field} = :{field}")
-                    params[field] = data[field]
-            
-            if not update_fields:
-                return jsonify({
-                    'success': False,
-                    'message': 'No hay campos para actualizar'
-                }), 400
-            
-            # Agregar fecha de actualización
-            update_fields.append("updated_at = NOW()")
-            
-            update_query = text(f"""
-                UPDATE orders 
-                SET {', '.join(update_fields)}
-                WHERE id = :order_id
-            """)
-            
-            db.session.execute(update_query, params)
-            db.session.commit()
-            
-            return jsonify({
-                'success': True,
-                'message': 'Orden actualizada exitosamente'
-            })
-            
-        elif request.method == 'DELETE':
-            # Eliminar orden (solo admin o creador)
-            query = text("SELECT created_by FROM orders WHERE id = :order_id")
-            order = db.session.execute(query, {'order_id': order_id}).first()
-            
-            if not order:
-                return jsonify({
-                    'success': False,
-                    'message': 'Orden no encontrada'
-                }), 404
-            
-            # Verificar permisos
-            current_user_id = current_user.id
-            is_admin = current_user.role == 'admin' if hasattr(current_user, 'role') else False
-            
-            if not is_admin and order.created_by != current_user_id:
-                return jsonify({
-                    'success': False,
-                    'message': 'No tienes permisos para eliminar esta orden'
-                }), 403
-            
-            # Eliminar items primero
-            delete_items_query = text("DELETE FROM order_items WHERE order_id = :order_id")
-            db.session.execute(delete_items_query, {'order_id': order_id})
-            
-            # Eliminar orden
-            delete_order_query = text("DELETE FROM orders WHERE id = :order_id")
-            db.session.execute(delete_order_query, {'order_id': order_id})
-            
-            db.session.commit()
-            
-            return jsonify({
-                'success': True,
-                'message': 'Orden eliminada exitosamente'
-            })
-            
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en order_detail_api2 para orden {order_id}: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500        
         
         
 # =============================================
@@ -12711,7 +12469,7 @@ def agregar_columna_ruc():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error agregando columnas: {str(e)}")
+        log.error(f"❌ Error agregando columnas: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error agregando columnas: {str(e)}'
@@ -12835,7 +12593,7 @@ def actualizar_datos_emisor():
         data = request.get_json()
         client_id = current_user.client_id
         
-        print(f"📝 Actualizando datos del emisor para cliente: {client_id}")
+        log.debug(f"📝 Actualizando datos del emisor para cliente: {client_id}")
         
         if not data:
             return jsonify({
@@ -12905,7 +12663,7 @@ def actualizar_datos_emisor():
         db.session.commit()
         
         if result.rowcount > 0:
-            print(f"✅ Datos del emisor actualizados para cliente {client_id}")
+            log.debug(f"✅ Datos del emisor actualizados para cliente {client_id}")
             return jsonify({
                 'success': True,
                 'message': 'Datos del emisor actualizados correctamente',
@@ -12919,7 +12677,7 @@ def actualizar_datos_emisor():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando datos del emisor: {str(e)}")
+        log.error(f"❌ Error actualizando datos del emisor: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -12936,7 +12694,7 @@ def obtener_datos_emisor():
     try:
         client_id = current_user.client_id
         
-        print(f"📋 Obteniendo datos del emisor para cliente: {client_id}")
+        log.debug(f"📋 Obteniendo datos del emisor para cliente: {client_id}")
         
         from sqlalchemy import text
         
@@ -12981,7 +12739,7 @@ def obtener_datos_emisor():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo datos del emisor: {str(e)}")
+        log.error(f"❌ Error obteniendo datos del emisor: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -12994,7 +12752,7 @@ def obt_datos_emisor():
     try:
         client_id = current_user.client_id
         
-        print(f"📋 Obteniendo datos del emisor para cliente {client_id}")
+        log.debug(f"📋 Obteniendo datos del emisor para cliente {client_id}")
         
         from sqlalchemy import text
         
@@ -13034,7 +12792,7 @@ def obt_datos_emisor():
             'obligado_contabilidad': bool(result[8]) if result[8] is not None else False
         }
         
-        print(f"✅ Datos del emisor obtenidos: {emisor_data['razon_social']}")
+        log.debug(f"✅ Datos del emisor obtenidos: {emisor_data['razon_social']}")
         
         return jsonify({
             'success': True,
@@ -13042,7 +12800,7 @@ def obt_datos_emisor():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo datos del emisor: {str(e)}")
+        log.error(f"❌ Error obteniendo datos del emisor: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -13154,7 +12912,7 @@ def get_estadisticas_reales():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo estadísticas: {str(e)}")
+        log.error(f"❌ Error obteniendo estadísticas: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)
@@ -13168,7 +12926,7 @@ def crear_factura_real():
         data = request.get_json()
         client_id = current_user.client_id
         
-        print("🎯 Iniciando creación de factura real...")
+        log.debug("🎯 Iniciando creación de factura real...")
         
         # Validar datos requeridos
         required_fields = ['cliente', 'detalles', 'totales', 'emisor']
@@ -13217,7 +12975,7 @@ def crear_factura_real():
                 )
             """)
             db.session.execute(create_facturas_table)
-            print("✅ Tabla 'facturas' creada")
+            log.debug("✅ Tabla 'facturas' creada")
         
         # Crear tabla factura_detalles si no existe
         if 'factura_detalles' not in inspector.get_table_names():
@@ -13237,7 +12995,7 @@ def crear_factura_real():
                 )
             """)
             db.session.execute(create_factura_detalles_table)
-            print("✅ Tabla 'factura_detalles' creada")
+            log.debug("✅ Tabla 'factura_detalles' creada")
         
         # 3. Guardar factura en base de datos
         insert_factura_query = text("""
@@ -13279,7 +13037,7 @@ def crear_factura_real():
             'pedido_id': data.get('pedido_id')
         }).scalar()
         
-        print(f"✅ Factura guardada en BD con ID: {factura_id}")
+        log.debug(f"✅ Factura guardada en BD con ID: {factura_id}")
         
         # 4. Guardar detalles de la factura
         for detalle in data['detalles']:
@@ -13328,7 +13086,7 @@ def crear_factura_real():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando factura real: {str(e)}")
+        log.error(f"❌ Error creando factura real: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -13368,9 +13126,9 @@ def crear_tabla_emergencia():
         if 'facturas' in inspector.get_table_names():
             try:
                 db.session.execute(text("DROP TABLE facturas"))
-                print("✅ Tabla existente eliminada")
+                log.debug("✅ Tabla existente eliminada")
             except Exception as drop_error:
-                print(f"⚠️ Error eliminando tabla: {drop_error}")
+                log.warning(f"⚠️ Error eliminando tabla: {drop_error}")
                 db.session.rollback()
         
         # Crear tabla NUEVA con estructura mínima
@@ -13404,7 +13162,7 @@ def crear_tabla_emergencia():
 def verificar_inicializacion_corregida():
     """Verificar que la corrección de inicialización funciona"""
     try:
-        print("🔍 Verificando corrección de inicialización...")
+        log.debug("🔍 Verificando corrección de inicialización...")
         
         # Probar inicialización sin parámetros
         servicio_sri = ServicioSRIReal()
@@ -13438,7 +13196,7 @@ def test_comunicacion_sri_corregida():
         data = request.get_json()
         clave_acceso = data.get('clave_acceso')
         
-        print(f"🧪 TEST COMUNICACIÓN SRI CORREGIDA: {clave_acceso}")
+        log.debug(f"🧪 TEST COMUNICACIÓN SRI CORREGIDA: {clave_acceso}")
         
         # Usar la versión corregida
         sri_service = ServicioSRIReal(ambiente='produccion')
@@ -13467,7 +13225,7 @@ def crear_tablas_facturacion():
     try:
         from sqlalchemy import text
         
-        print("🔧 Creando tablas de facturación...")
+        log.debug("🔧 Creando tablas de facturación...")
         
         # Verificar si las tablas ya existen
         inspector = inspect(db.engine)
@@ -13500,7 +13258,7 @@ def crear_tablas_facturacion():
             """)
             db.session.execute(create_facturas_table)
             tables_created.append('facturas')
-            print("✅ Tabla 'facturas' creada")
+            log.debug("✅ Tabla 'facturas' creada")
         
         # Crear tabla factura_detalles si no existe
         if 'factura_detalles' not in inspector.get_table_names():
@@ -13521,7 +13279,7 @@ def crear_tablas_facturacion():
             """)
             db.session.execute(create_factura_detalles_table)
             tables_created.append('factura_detalles')
-            print("✅ Tabla 'factura_detalles' creada")
+            log.debug("✅ Tabla 'factura_detalles' creada")
         
         db.session.commit()
         
@@ -13533,7 +13291,7 @@ def crear_tablas_facturacion():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando tablas de facturación: {str(e)}")
+        log.error(f"❌ Error creando tablas de facturación: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando tablas: {str(e)}'
@@ -13572,7 +13330,7 @@ def get_ultimo_secuencial():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo secuencial: {str(e)}")
+        log.error(f"❌ Error obteniendo secuencial: {str(e)}")
         # Fallback: secuencial basado en timestamp
         secuencial_fallback = str(int(time.time()) % 1000000).zfill(9)
         return jsonify({
@@ -13582,29 +13340,6 @@ def get_ultimo_secuencial():
             'es_fallback': True
         })
         
-@app.route('/api/facturacion/fecha-actual', methods=['GET'])
-@login_required
-def get_fecha_actual():
-    """Obtener fecha actual formateada para SRI"""
-    try:
-        from datetime import datetime
-        fecha_actual = datetime.now().strftime('%Y/%m/%d')
-        
-        return jsonify({
-            'success': True,
-            'fecha_actual': fecha_actual
-        })
-        
-    except Exception as e:
-        print(f"❌ Error obteniendo fecha: {str(e)}")
-        # Fallback a fecha actual del sistema
-        from datetime import datetime
-        fecha_fallback = datetime.now().strftime('%Y/%m/%d')
-        return jsonify({
-            'success': True,
-            'fecha_actual': fecha_fallback,
-            'es_fallback': True
-        })
         
 
 @app.route('/api/facturas/generar-pdf', methods=['POST'])
@@ -13827,9 +13562,9 @@ def generar_pdf_factura():
         footer_text = """
         <para alignment="center">
         <font size="8" color="gray">
-        <b>COMPROBANTE ELECTRÓNICO GENERADO POR SISTEMACOM</b><br/>
+        <b>COMPROBANTE ELECTRÓNICO GENERADO POR AMR COMPANY GLOBAL</b><br/>
         Este documento ha sido generado electrónicamente por el sistema de facturación.<br/>
-        Para verificar la autenticidad de este comprobante visite: https://sistemacom.com/verificar
+        Para verificar la autenticidad de este comprobante visite: https://srienlinea.sri.gob.ec
         </font>
         </para>
         """
@@ -13850,7 +13585,7 @@ def generar_pdf_factura():
         return response
 
     except Exception as e:
-        print(f"Error generando PDF: {str(e)}")
+        log.debug(f"Error generando PDF: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error generando PDF: {str(e)}'}), 500
@@ -13967,7 +13702,7 @@ def generar_pdf_simplificado(factura, detalles):
     # Pie de página
     p.setFont("Helvetica", 8)
     p.drawString(margin, 50, f"Generado el: {datetime.now().strftime('%d/%m/%Y %H:%M')}")
-    p.drawString(margin, 40, "Sistema de Facturación Electrónica - SISTEMACOM")
+    p.drawString(margin, 40, "Sistema de Facturación Electrónica - AMR Company Global")
     
     p.showPage()
     p.save()
@@ -13985,7 +13720,7 @@ def consultar_estado_factura(clave_acceso):
         
         from sqlalchemy import text
         
-        print(f"🎯 Consulta REAL al SRI iniciada para: {clave_acceso}")
+        log.debug(f"🎯 Consulta REAL al SRI iniciada para: {clave_acceso}")
         
         # Verificar si la tabla existe
         inspector = inspect(db.engine)
@@ -13996,7 +13731,7 @@ def consultar_estado_factura(clave_acceso):
             }), 404
 
         # 1. INICIALIZAR servicio SRI REAL con verificación
-        print("🔧 Inicializando ServicioSRIReal...")
+        log.debug("🔧 Inicializando ServicioSRIReal...")
         sri_service = ServicioSRIReal(ambiente='pruebas')
         
         # VERIFICAR que el método existe
@@ -14007,10 +13742,10 @@ def consultar_estado_factura(clave_acceso):
                 'metodos_disponibles': [m for m in dir(sri_service) if not m.startswith('_')]
             }), 500
         
-        print("✅ Método autorizacion_comprobante VERIFICADO")
+        log.debug("✅ Método autorizacion_comprobante VERIFICADO")
         
         # 2. Consulta REAL de autorización al SRI
-        print("📡 Ejecutando consulta REAL al SRI...")
+        log.debug("📡 Ejecutando consulta REAL al SRI...")
         resultado_sri = sri_service.autorizacion_comprobante(clave_acceso)
         
         if not resultado_sri['success']:
@@ -14030,7 +13765,7 @@ def consultar_estado_factura(clave_acceso):
         # 3. Procesar resultado REAL del SRI
         estado_sri = resultado_sri.get('estado', 'DESCONOCIDO')
         
-        print(f"📊 Estado REAL del SRI: {estado_sri}")
+        log.debug(f"📊 Estado REAL del SRI: {estado_sri}")
         
         # 4. Actualizar base de datos
         update_query = text("""
@@ -14049,7 +13784,7 @@ def consultar_estado_factura(clave_acceso):
         db.session.commit()
         
         if result.rowcount > 0:
-            print(f"✅ Estado REAL actualizado en BD: {estado_sri}")
+            log.debug(f"✅ Estado REAL actualizado en BD: {estado_sri}")
             
             return jsonify({
                 'success': True,
@@ -14066,7 +13801,7 @@ def consultar_estado_factura(clave_acceso):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en consulta REAL SRI: {str(e)}")
+        log.error(f"❌ Error en consulta REAL SRI: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -14079,7 +13814,7 @@ def consultar_estado_factura(clave_acceso):
 def test_conectividad_sri():
     """Probar conectividad REAL con el SRI - VERSIÓN CORREGIDA"""
     try:
-        print("🔧 Probando conectividad REAL con SRI...")
+        log.debug("🔧 Probando conectividad REAL con SRI...")
         
         # Probar ambos ambientes
         ambientes = ['pruebas', 'produccion']
@@ -14116,7 +13851,7 @@ def test_conectividad_sri():
         })
         
     except Exception as e:
-        print(f"❌ Error en test de conectividad: {str(e)}")
+        log.error(f"❌ Error en test de conectividad: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en test de conectividad: {str(e)}'
@@ -14247,7 +13982,7 @@ def enviar_factura_email():
         import json
         from datetime import datetime
         
-        print("🚀 RESEND API - Enviando factura por email...")
+        log.debug("🚀 RESEND API - Enviando factura por email...")
         
         # 1. OBTENER DATOS
         data = request.get_json()
@@ -14260,7 +13995,7 @@ def enviar_factura_email():
         nombre_cliente = data.get('nombre_cliente') or data.get('clienteNombre')
         estado = data.get('estado') or data.get('estadoSRI', 'PENDIENTE')
         
-        print(f"📧 Datos: {clave_acceso[:20]}... para {email_cliente}")
+        log.debug(f"📧 Datos: {clave_acceso[:20]}... para {email_cliente}")
         
         if not all([clave_acceso, email_cliente]):
             return jsonify({
@@ -14285,7 +14020,7 @@ def enviar_factura_email():
         if not factura:
             return jsonify({'success': False, 'error': 'Factura no encontrada'}), 404
         
-        print(f"✅ Factura encontrada: {factura[1]}")
+        log.debug(f"✅ Factura encontrada: {factura[1]}")
         
         # 3. CONFIGURACIÓN RESEND API
         RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
@@ -14332,7 +14067,7 @@ def enviar_factura_email():
         <body>
             <div class="header">
                 <h2>📄 Factura Electrónica</h2>
-                <p>PAISA - Sistema de Facturación</p>
+                <p>AMR Company Global</p>
             </div>
             
             <div class="content">
@@ -14373,7 +14108,7 @@ def enviar_factura_email():
                     <p style="margin-top: 20px;">
                         Saludos cordiales,<br>
                         <strong>Sistema de Facturación Electrónica</strong><br>
-                        PAISA - Punto de Venta
+                        AMR Company Global
                     </p>
                 </div>
             </div>
@@ -14406,9 +14141,9 @@ def enviar_factura_email():
                     "content": xml_base64,
                     "content_type": "application/xml"
                 }]
-                print("✅ XML preparado para adjuntar")
+                log.debug("✅ XML preparado para adjuntar")
             except Exception as e:
-                print(f"⚠️ Error preparando XML: {e}")
+                log.warning(f"⚠️ Error preparando XML: {e}")
         
         # 7. ENVIAR CON RESEND API
         headers = {
@@ -14416,7 +14151,7 @@ def enviar_factura_email():
             "Content-Type": "application/json"
         }
         
-        print(f"🚀 Enviando a través de Resend API...")
+        log.debug(f"🚀 Enviando a través de Resend API...")
         
         try:
             response = requests.post(
@@ -14426,11 +14161,11 @@ def enviar_factura_email():
                 timeout=15  # Timeout corto para evitar problemas en Railway
             )
             
-            print(f"📤 Respuesta Resend: {response.status_code}")
+            log.debug(f"📤 Respuesta Resend: {response.status_code}")
             
             if response.status_code == 200:
                 response_data = response.json()
-                print(f"✅ Email enviado con ID: {response_data.get('id')}")
+                log.debug(f"✅ Email enviado con ID: {response_data.get('id')}")
                 
                 # 8. ACTUALIZAR BASE DE DATOS
                 try:
@@ -14456,10 +14191,10 @@ def enviar_factura_email():
                     )
                     
                     db.session.commit()
-                    print("✅ Base de datos actualizada")
+                    log.debug("✅ Base de datos actualizada")
                     
                 except Exception as db_error:
-                    print(f"⚠️ Error en BD (pero email enviado): {db_error}")
+                    log.warning(f"⚠️ Error en BD (pero email enviado): {db_error}")
                     db.session.rollback()
                 
                 return jsonify({
@@ -14478,7 +14213,7 @@ def enviar_factura_email():
                 except:
                     error_msg = f"HTTP {response.status_code}: {response.text}"
                 
-                print(f"❌ Error Resend API: {error_msg}")
+                log.error(f"❌ Error Resend API: {error_msg}")
                 
                 # Errores comunes y soluciones
                 if "unauthorized" in error_msg.lower():
@@ -14504,7 +14239,7 @@ def enviar_factura_email():
                     }), 500
                 
         except requests.exceptions.Timeout:
-            print("❌ Timeout al conectar con Resend API")
+            log.error("❌ Timeout al conectar con Resend API")
             return jsonify({
                 'success': False,
                 'error': 'Timeout al conectar con el servicio de email',
@@ -14512,7 +14247,7 @@ def enviar_factura_email():
             }), 500
             
         except requests.exceptions.RequestException as e:
-            print(f"❌ Error de conexión: {str(e)}")
+            log.error(f"❌ Error de conexión: {str(e)}")
             return jsonify({
                 'success': False,
                 'error': f'Error de conexión: {str(e)}',
@@ -14520,7 +14255,7 @@ def enviar_factura_email():
             }), 500
             
     except Exception as e:
-        print(f"❌ ERROR CRÍTICO: {str(e)}")
+        log.error(f"❌ ERROR CRÍTICO: {str(e)}")
         import traceback
         traceback.print_exc()
         
@@ -15000,7 +14735,7 @@ def get_inventory_history():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo historial de inventario: {str(e)}")
+        log.error(f"❌ Error obteniendo historial de inventario: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al obtener historial: {str(e)}'
@@ -15084,7 +14819,7 @@ def verificar_dependencias_sri():
 def diagnostico_sri():
     """Endpoint de diagnóstico para la comunicación con el SRI"""
     try:
-        print("🔧 Ejecutando diagnóstico completo del SRI...")
+        log.debug("🔧 Ejecutando diagnóstico completo del SRI...")
         
         # 1. Verificar dependencias
         dependencias_ok = ZEEP_AVAILABLE
@@ -15176,7 +14911,7 @@ def diagnostico_sri():
         })
         
     except Exception as e:
-        print(f"❌ Error en diagnóstico SRI: {str(e)}")
+        log.error(f"❌ Error en diagnóstico SRI: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en diagnóstico: {str(e)}'
@@ -15213,9 +14948,9 @@ def agregar_columna_fecha_autorizacion():
                             db.session.execute(text(f"ALTER TABLE facturas ADD {columna} NVARCHAR(255)"))
                         elif columna == 'ambiente_sri':
                             db.session.execute(text(f"ALTER TABLE facturas ADD {columna} NVARCHAR(50) DEFAULT 'pruebas'"))
-                        print(f"✅ Columna {columna} agregada")
+                        log.debug(f"✅ Columna {columna} agregada")
                     except Exception as col_error:
-                        print(f"⚠️ Error agregando {columna}: {col_error}")
+                        log.warning(f"⚠️ Error agregando {columna}: {col_error}")
             
             db.session.commit()
             return jsonify({
@@ -15230,7 +14965,7 @@ def agregar_columna_fecha_autorizacion():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error agregando columnas: {str(e)}")
+        log.error(f"❌ Error agregando columnas: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error agregando columnas: {str(e)}'
@@ -15284,7 +15019,7 @@ def corregir_estados_facturas():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error corrigiendo estados: {str(e)}")
+        log.error(f"❌ Error corrigiendo estados: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error corrigiendo estados: {str(e)}'
@@ -15354,7 +15089,7 @@ def sales_stats_api():
                 COUNT(CASE WHEN status = 'delivered' THEN 1 END) as delivered_orders,
                 COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_orders
             FROM orders 
-            WHERE 1=1  -- O eliminar el WHERE si no hay client_id
+            WHERE client_id = :client_id
         """)
         
         stats_result = db.session.execute(stats_query, {'client_id': client_id}).fetchone()
@@ -15392,7 +15127,7 @@ def sales_stats_api():
         })
         
     except Exception as e:
-        print(f"❌ Error en sales_stats_api: {str(e)}")
+        log.error(f"❌ Error en sales_stats_api: {str(e)}")
         # Devolver estadísticas por defecto en caso de error
         return jsonify({
             'success': True,
@@ -15449,7 +15184,7 @@ def get_popular_products():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo productos populares: {str(e)}")
+        log.error(f"❌ Error obteniendo productos populares: {str(e)}")
         return jsonify({
             'success': False,
             'popularProducts': [],
@@ -15475,7 +15210,7 @@ def firmar_xml():
         
         # En una implementación real, aquí se usaría el JAR de Java para firmar
         # Por ahora, simulamos una respuesta exitosa
-        print("🔐 Firmando XML con certificado digital...")
+        log.debug("🔐 Firmando XML con certificado digital...")
         
         # Simular firma (en producción, integrar con el JAR de Java)
         xml_firmado = data['xml'] + "<!-- FIRMADO -->"
@@ -15487,7 +15222,7 @@ def firmar_xml():
         })
         
     except Exception as e:
-        print(f"❌ Error en firmar_xml: {str(e)}")
+        log.error(f"❌ Error en firmar_xml: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al firmar XML: {str(e)}'
@@ -15507,7 +15242,7 @@ def ws_sri():
                 'message': 'Datos incompletos para WS SRI'
             }), 400
         
-        print(f"🌐 Conectando con SRI: {data['metodo']}")
+        log.debug(f"🌐 Conectando con SRI: {data['metodo']}")
         
         # Simular respuesta del SRI según el método
         if data['metodo'] == 'validarComprobante':
@@ -15549,7 +15284,7 @@ def ws_sri():
         })
         
     except Exception as e:
-        print(f"❌ Error en ws_sri: {str(e)}")
+        log.error(f"❌ Error en ws_sri: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en comunicación con SRI: {str(e)}'
@@ -15578,7 +15313,7 @@ def estadisticas_facturas():
         })
         
     except Exception as e:
-        print(f"❌ Error en estadisticas_facturas: {str(e)}")
+        log.error(f"❌ Error en estadisticas_facturas: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al cargar estadísticas: {str(e)}'
@@ -15617,7 +15352,7 @@ def test_completo_sri():
 def diagnostico_produccion():
     """Diagnóstico específico para producción"""
     try:
-        print("🔍 Realizando diagnóstico de producción...")
+        log.debug("🔍 Realizando diagnóstico de producción...")
         
         # 1. Verificar datos del emisor
         from sqlalchemy import text
@@ -15662,7 +15397,7 @@ def diagnostico_produccion():
         })
         
     except Exception as e:
-        print(f"❌ Error en diagnóstico producción: {str(e)}")
+        log.error(f"❌ Error en diagnóstico producción: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e),
@@ -15704,7 +15439,7 @@ def exportar_facturas_post():
         return response
         
     except Exception as e:
-        print(f"❌ Error en exportar_facturas: {str(e)}")
+        log.error(f"❌ Error en exportar_facturas: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al exportar facturas: {str(e)}'
@@ -15806,7 +15541,7 @@ def products_api():
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error en products_api: {str(e)}")
+        log.debug(f"Error en products_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -15904,7 +15639,7 @@ def product_detail_api(product_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error en product_detail_api: {str(e)}")
+        log.debug(f"Error en product_detail_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -16005,7 +15740,7 @@ def product_categories_api():
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error en product_categories_api: {str(e)}")
+        log.debug(f"Error en product_categories_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -16016,7 +15751,7 @@ def product_categories_api():
 def verificar_estado_real_sri(clave_acceso):
     """Verificar estado REAL en el SRI (no simulado)"""
     try:
-        print(f"🔍 VERIFICACIÓN REAL SRI para: {clave_acceso}")
+        log.debug(f"🔍 VERIFICACIÓN REAL SRI para: {clave_acceso}")
         
         # Forzar ambiente de producción para verificación real
         sri_service = ServicioSRIReal(ambiente='produccion')
@@ -16098,7 +15833,7 @@ def delete_product_category_api(category_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en delete_product_category_api: {str(e)}")
+        log.debug(f"Error en delete_product_category_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -16151,7 +15886,7 @@ def products_stats_api():
         })
         
     except Exception as e:
-        print(f"Error en products_stats_api: {str(e)}")
+        log.debug(f"Error en products_stats_api: {str(e)}")
         return jsonify({
             'success': True,
             'stats': {
@@ -16227,7 +15962,7 @@ def inventory_history_api():
         })
         
     except Exception as e:
-        print(f"Error en inventory_history_api: {str(e)}")
+        log.debug(f"Error en inventory_history_api: {str(e)}")
         return jsonify({
             'success': True,
             'history': []
@@ -16334,7 +16069,7 @@ def adjust_inventory_api():
         
     except Exception as e:
         db.session.rollback()
-        print(f"Error en adjust_inventory_api: {str(e)}")
+        log.debug(f"Error en adjust_inventory_api: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -16354,7 +16089,7 @@ def crm_dashboard():
         return render_template('crm.html')
         
     except Exception as e:
-        print(f"❌ Error cargando CRM: {str(e)}")
+        log.error(f"❌ Error cargando CRM: {str(e)}")
         return "Error cargando el módulo CRM", 500
 
 # =============================================================================
@@ -16401,7 +16136,7 @@ def get_crm_contacts():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo contactos CRM: {str(e)}")
+        log.error(f"❌ Error obteniendo contactos CRM: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo contactos: {str(e)}'
@@ -16457,7 +16192,7 @@ def create_crm_contact():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando contacto CRM: {str(e)}")
+        log.error(f"❌ Error creando contacto CRM: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando contacto: {str(e)}'
@@ -16507,7 +16242,7 @@ def get_crm_stats():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo estadísticas CRM: {str(e)}")
+        log.error(f"❌ Error obteniendo estadísticas CRM: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo estadísticas: {str(e)}'
@@ -16544,7 +16279,7 @@ def get_channel_config():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo configuración de canales: {str(e)}")
+        log.error(f"❌ Error obteniendo configuración de canales: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo configuración: {str(e)}'
@@ -16561,7 +16296,7 @@ def upgrade_user_modules_table():
     try:
         from sqlalchemy import text
         
-        print("🔧 Actualizando estructura de user_modules...")
+        log.debug("🔧 Actualizando estructura de user_modules...")
         
         # Verificar si existe la tabla
         inspector = inspect(db.engine)
@@ -16573,18 +16308,18 @@ def upgrade_user_modules_table():
         
         # Obtener columnas actuales
         current_columns = [col['name'] for col in inspector.get_columns('user_modules')]
-        print(f"📋 Columnas actuales: {current_columns}")
+        log.debug(f"📋 Columnas actuales: {current_columns}")
         
         # Si tiene la estructura antigua de permisos, la convertimos
         if 'can_view' in current_columns:
-            print("🔄 Convirtiendo estructura de permisos a estructura simple...")
+            log.debug("🔄 Convirtiendo estructura de permisos a estructura simple...")
             
             # 1. Renombrar can_view a is_active (si existe)
             try:
                 db.session.execute(text("EXEC sp_rename 'user_modules.can_view', 'is_active', 'COLUMN'"))
-                print("✅ Columna can_view renombrada a is_active")
+                log.debug("✅ Columna can_view renombrada a is_active")
             except Exception as e:
-                print(f"ℹ️ No se pudo renombrar can_view: {str(e)}")
+                log.debug(f"ℹ️ No se pudo renombrar can_view: {str(e)}")
             
             # 2. Eliminar columnas de permisos que no usamos
             columns_to_drop = ['can_edit', 'can_delete', 'can_manage']
@@ -16592,9 +16327,9 @@ def upgrade_user_modules_table():
                 if column in current_columns:
                     try:
                         db.session.execute(text(f"ALTER TABLE user_modules DROP COLUMN {column}"))
-                        print(f"✅ Columna {column} eliminada")
+                        log.debug(f"✅ Columna {column} eliminada")
                     except Exception as e:
-                        print(f"⚠️ Error eliminando {column}: {str(e)}")
+                        log.warning(f"⚠️ Error eliminando {column}: {str(e)}")
         
         # Agregar columnas faltantes
         columns_to_add = [
@@ -16612,15 +16347,15 @@ def upgrade_user_modules_table():
                     alter_sql = f"ALTER TABLE user_modules ADD {column_name} {column_def}"
                     db.session.execute(text(alter_sql))
                     added_columns.append(column_name)
-                    print(f"✅ Columna {column_name} agregada")
+                    log.debug(f"✅ Columna {column_name} agregada")
                 except Exception as e:
-                    print(f"⚠️ Error agregando {column_name}: {str(e)}")
+                    log.warning(f"⚠️ Error agregando {column_name}: {str(e)}")
         
         db.session.commit()
         
         # Verificar estructura final
         final_columns = [col['name'] for col in inspector.get_columns('user_modules')]
-        print(f"🎯 Estructura final: {final_columns}")
+        log.debug(f"🎯 Estructura final: {final_columns}")
         
         return jsonify({
             'success': True,
@@ -16631,7 +16366,7 @@ def upgrade_user_modules_table():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando user_modules: {str(e)}")
+        log.error(f"❌ Error actualizando user_modules: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error actualizando tabla: {str(e)}'
@@ -16645,7 +16380,7 @@ def debug_user_modules_structure_enhanced():
         from sqlalchemy import inspect, text
         import traceback
         
-        print("🔍 DIAGNÓSTICO MEJORADO DE USER_MODULES")
+        log.debug("🔍 DIAGNÓSTICO MEJORADO DE USER_MODULES")
         
         diagnostic = {
             'table_exists': False,
@@ -16686,7 +16421,7 @@ def debug_user_modules_structure_enhanced():
         # Obtener datos de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT LIMIT 5 * FROM user_modules ORDER BY id DESC")
+                text("SELECT * FROM user_modules ORDER BY id DESC LIMIT 5")
             ).fetchall()
             
             diagnostic['sample_data'] = [
@@ -16716,7 +16451,7 @@ def debug_user_modules_structure_enhanced():
         except Exception as e:
             diagnostic['error'] = f'Error obteniendo datos usuario 13: {str(e)}'
         
-        print(f"✅ Diagnóstico completado - Tabla existe: {table_exists}, Columnas: {len(diagnostic['table_columns'])}")
+        log.debug(f"✅ Diagnóstico completado - Tabla existe: {table_exists}, Columnas: {len(diagnostic['table_columns'])}")
         
         return jsonify({
             'success': True,
@@ -16726,7 +16461,7 @@ def debug_user_modules_structure_enhanced():
         
     except Exception as e:
         error_msg = f'Error en diagnóstico: {str(e)}'
-        print(f"❌ {error_msg}")
+        log.error(f"❌ {error_msg}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -16743,13 +16478,13 @@ def client_admin_users():
         client_id = current_user.client_id
         
         if request.method == 'GET':
-            print(f"👤 Admin de cliente {client_id} solicitando usuarios...")
+            log.debug(f"👤 Admin de cliente {client_id} solicitando usuarios...")
             
             # Obtener parámetros de filtro
             status_filter = request.args.get('status', 'all')
             search_term = request.args.get('search', '').strip()
             
-            print(f"🔍 Filtros - status: {status_filter}, search: {search_term}")
+            log.debug(f"🔍 Filtros - status: {status_filter}, search: {search_term}")
             
             # Construir consulta base - SOLO usuarios del mismo cliente
             query = User.query.filter_by(client_id=client_id).filter(User.id != current_user.id)
@@ -16791,7 +16526,7 @@ def client_admin_users():
                 }
                 users_data.append(user_data)
             
-            print(f"✅ Usuarios encontrados: {len(users_data)} para cliente {client_id}")
+            log.debug(f"✅ Usuarios encontrados: {len(users_data)} para cliente {client_id}")
             
             return jsonify({
                 'success': True, 
@@ -16801,14 +16536,14 @@ def client_admin_users():
             })
             
         elif request.method == 'POST':
-            print(f"👤 Admin de cliente {client_id} creando nuevo usuario...")
+            log.debug(f"👤 Admin de cliente {client_id} creando nuevo usuario...")
             data = request.get_json()
             
             # Validar campos requeridos
             required_fields = ['email', 'name', 'password']
             for field in required_fields:
                 if field not in data or not data[field]:
-                    print(f"❌ Campo requerido faltante o vacío: {field}")
+                    log.error(f"❌ Campo requerido faltante o vacío: {field}")
                     return jsonify({'error': f'Campo requerido faltante: {field}'}), 400
             
             # Un admin de empresa no puede crear superadmins ni accesos a otras empresas
@@ -16854,13 +16589,13 @@ def client_admin_users():
             db.session.add(new_user)
             db.session.commit()
             
-            print(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
+            log.debug(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
             
             # Inicializar permisos básicos para el nuevo usuario
             try:
                 initialize_user_permissions_for_new_user(new_user.id, client_id)
             except Exception as perm_error:
-                print(f"⚠️ Error inicializando permisos: {perm_error}")
+                log.warning(f"⚠️ Error inicializando permisos: {perm_error}")
             
             return jsonify({
                 'success': True, 
@@ -16870,7 +16605,7 @@ def client_admin_users():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en client_admin_users: {str(e)}")
+        log.error(f"❌ Error en client_admin_users: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
@@ -16881,12 +16616,12 @@ def initialize_user_permissions_for_new_user(user_id, client_id):
     try:
         from sqlalchemy import text, inspect
         
-        print(f"🔧 Inicializando permisos para nuevo usuario {user_id} del cliente {client_id}")
+        log.debug(f"🔧 Inicializando permisos para nuevo usuario {user_id} del cliente {client_id}")
         
         # Verificar si la tabla user_modules existe
         inspector = inspect(db.engine)
         if 'user_modules' not in inspector.get_table_names():
-            print("⚠️ Tabla user_modules no existe, creándola...")
+            log.warning("⚠️ Tabla user_modules no existe, creándola...")
             create_user_modules_table_internal()
             return True
         
@@ -16903,7 +16638,7 @@ def initialize_user_permissions_for_new_user(user_id, client_id):
         ).fetchall()
         
         if not client_modules_result:
-            print(f"⚠️ No se encontraron módulos activos para el cliente {client_id}")
+            log.warning(f"⚠️ No se encontraron módulos activos para el cliente {client_id}")
             return False
         
         assigned_count = 0
@@ -16927,14 +16662,14 @@ def initialize_user_permissions_for_new_user(user_id, client_id):
                     {'user_id': user_id, 'module_name': module_name}
                 )
                 assigned_count += 1
-                print(f"  ✅ Módulo '{module_name}' asignado al usuario {user_id}")
+                log.debug(f"  ✅ Módulo '{module_name}' asignado al usuario {user_id}")
         
         db.session.commit()
-        print(f"✅ {assigned_count} módulos asignados al usuario {user_id}")
+        log.debug(f"✅ {assigned_count} módulos asignados al usuario {user_id}")
         return True
         
     except Exception as e:
-        print(f"❌ Error inicializando permisos para nuevo usuario: {str(e)}")
+        log.error(f"❌ Error inicializando permisos para nuevo usuario: {str(e)}")
         db.session.rollback()
         return False
 
@@ -16959,11 +16694,11 @@ def create_user_modules_table_internal():
         
         db.session.execute(text(create_table_sql))
         db.session.commit()
-        print("✅ Tabla user_modules creada exitosamente")
+        log.debug("✅ Tabla user_modules creada exitosamente")
         return True
         
     except Exception as e:
-        print(f"❌ Error creando tabla user_modules: {str(e)}")
+        log.error(f"❌ Error creando tabla user_modules: {str(e)}")
         db.session.rollback()
         return False
 
@@ -17039,7 +16774,7 @@ def client_admin_update_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en client_admin_update_user: {str(e)}")
+        log.error(f"❌ Error en client_admin_update_user: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -17120,7 +16855,7 @@ def debug_client_modules_comparison(client_id):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 Diagnóstico de módulos para cliente {client_id}")
+        log.debug(f"🔍 Diagnóstico de módulos para cliente {client_id}")
         
         # 1. Módulos desde la perspectiva de Super Admin
         superadmin_modules = db.session.execute(
@@ -17250,7 +16985,7 @@ def client_admin_toggle_user_access(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en client_admin_toggle_user_access: {str(e)}")
+        log.error(f"❌ Error en client_admin_toggle_user_access: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/client-admin/subclients', methods=['GET'])
@@ -17291,7 +17026,7 @@ def client_admin_subclients():
         })
         
     except Exception as e:
-        print(f"❌ Error en client_admin_subclients: {str(e)}")
+        log.error(f"❌ Error en client_admin_subclients: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 @app.route('/api/client-admin/modules', methods=['GET'])
@@ -17300,34 +17035,34 @@ def client_admin_modules():
     """Obtener módulos asignados al cliente - SOLO para admin de cliente"""
     try:
         client_id = current_user.client_id
-        print(f"🔍 Admin de cliente {client_id} solicitando módulos...")
+        log.debug(f"🔍 Admin de cliente {client_id} solicitando módulos...")
         
         # Reutilizar la lógica de superadmin pero para el cliente específico
         return get_client_modules_for_admin(client_id)
         
     except Exception as e:
-        print(f"❌ Error en client_admin_modules: {str(e)}")
+        log.error(f"❌ Error en client_admin_modules: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
 
 def get_client_modules_for_admin(client_id):
     """Función auxiliar para obtener módulos del cliente para admin"""
     try:
-        print(f"🔍 Solicitando módulos para cliente ID: {client_id}")
+        log.debug(f"🔍 Solicitando módulos para cliente ID: {client_id}")
         
         # Verificar que el cliente existe
         client = db.session.get(Client, client_id)
         if not client:
             return jsonify({'success': False, 'message': 'Cliente no encontrado'}), 404
         
-        print(f"✅ Cliente encontrado: {client.business_name}")
+        log.debug(f"✅ Cliente encontrado: {client.business_name}")
         
         # Obtener TODOS los módulos del sistema
         try:
             from models.base import Module
             all_modules = Module.query.order_by(Module.id).all()
-            print(f"📦 Módulos del sistema encontrados: {len(all_modules)}")
+            log.debug(f"📦 Módulos del sistema encontrados: {len(all_modules)}")
         except Exception as e:
-            print(f"⚠️ Error obteniendo módulos: {str(e)}")
+            log.warning(f"⚠️ Error obteniendo módulos: {str(e)}")
             all_modules_data = get_fallback_modules_data()
             all_modules = []
             for mod_data in all_modules_data:
@@ -17346,7 +17081,7 @@ def get_client_modules_for_admin(client_id):
         for module_data in assigned_modules_data:
             assigned_module_dict[module_data['id']] = module_data
         
-        print(f"✅ Módulos asignados desde BD: {len(assigned_module_dict)}")
+        log.debug(f"✅ Módulos asignados desde BD: {len(assigned_module_dict)}")
         
         # Procesar módulos para el cliente
         client_modules = []
@@ -17378,10 +17113,10 @@ def get_client_modules_for_admin(client_id):
                 client_modules.append(module_data)
                 
             except Exception as module_error:
-                print(f"❌ Error procesando módulo {getattr(module, 'id', 'unknown')}: {str(module_error)}")
+                log.error(f"❌ Error procesando módulo {getattr(module, 'id', 'unknown')}: {str(module_error)}")
                 continue
         
-        print(f"✅ {len(client_modules)} módulos procesados para cliente {client_id}")
+        log.debug(f"✅ {len(client_modules)} módulos procesados para cliente {client_id}")
         
         return jsonify({
             'success': True,
@@ -17394,7 +17129,7 @@ def get_client_modules_for_admin(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error en get_client_modules_for_admin: {str(e)}")
+        log.error(f"❌ Error en get_client_modules_for_admin: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -17411,7 +17146,7 @@ def get_client_modules_for_admin(client_id):
 def block_user(user_id):
     """Bloquear un usuario específico"""
     try:
-        print(f"🔒 Bloqueando usuario ID: {user_id}")
+        log.debug(f"🔒 Bloqueando usuario ID: {user_id}")
         
         # Verificar que el usuario existe
         user = User.query.get(user_id)
@@ -17435,7 +17170,7 @@ def block_user(user_id):
         
         db.session.commit()
         
-        print(f"✅ Usuario {user.username} bloqueado correctamente")
+        log.debug(f"✅ Usuario {user.username} bloqueado correctamente")
         
         return jsonify({
             'success': True,
@@ -17446,7 +17181,7 @@ def block_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error bloqueando usuario {user_id}: {str(e)}")
+        log.error(f"❌ Error bloqueando usuario {user_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al bloquear usuario: {str(e)}'
@@ -17488,7 +17223,7 @@ def assign_module_to_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error al asignar módulo: {str(e)}")
+        log.error(f"❌ Error al asignar módulo: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al asignar módulo: {str(e)}'
@@ -17502,7 +17237,7 @@ def assign_module_to_user(user_id):
 def unblock_user(user_id):
     """Desbloquear un usuario específico"""
     try:
-        print(f"🔓 Desbloqueando usuario ID: {user_id}")
+        log.debug(f"🔓 Desbloqueando usuario ID: {user_id}")
         
         # Verificar que el usuario existe
         user = User.query.get(user_id)
@@ -17519,7 +17254,7 @@ def unblock_user(user_id):
         
         db.session.commit()
         
-        print(f"✅ Usuario {user.username} desbloqueado correctamente")
+        log.debug(f"✅ Usuario {user.username} desbloqueado correctamente")
         
         return jsonify({
             'success': True,
@@ -17530,7 +17265,7 @@ def unblock_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error desbloqueando usuario {user_id}: {str(e)}")
+        log.error(f"❌ Error desbloqueando usuario {user_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al desbloquear usuario: {str(e)}'
@@ -17541,7 +17276,7 @@ def unblock_user(user_id):
 def toggle_block_user(user_id):
     """Alternar estado de bloqueo de usuario"""
     try:
-        print(f"🔄 Alternando bloqueo de usuario ID: {user_id}")
+        log.debug(f"🔄 Alternando bloqueo de usuario ID: {user_id}")
         
         # Verificar que el usuario existe
         user = User.query.get(user_id)
@@ -17567,7 +17302,7 @@ def toggle_block_user(user_id):
         db.session.commit()
         
         action = "bloqueado" if new_blocked_state else "desbloqueado"
-        print(f"✅ Usuario {user.username} {action} correctamente")
+        log.debug(f"✅ Usuario {user.username} {action} correctamente")
         
         return jsonify({
             'success': True,
@@ -17579,7 +17314,7 @@ def toggle_block_user(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error alternando bloqueo de usuario {user_id}: {str(e)}")
+        log.error(f"❌ Error alternando bloqueo de usuario {user_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error al cambiar estado de usuario: {str(e)}'
@@ -17600,13 +17335,13 @@ def bulk_block_users():
                 'message': 'No se proporcionaron IDs de usuarios'
             }), 400
         
-        print(f"🔄 Bloqueo masivo: {action} para {len(user_ids)} usuarios")
+        log.debug(f"🔄 Bloqueo masivo: {action} para {len(user_ids)} usuarios")
         
         # Filtrar el usuario actual de la lista
         filtered_user_ids = [uid for uid in user_ids if uid != current_user.id]
         
         if len(filtered_user_ids) != len(user_ids):
-            print("⚠️ Se excluyó el usuario actual de la operación")
+            log.warning("⚠️ Se excluyó el usuario actual de la operación")
         
         # Actualizar usuarios
         users = User.query.filter(User.id.in_(filtered_user_ids)).all()
@@ -17627,7 +17362,7 @@ def bulk_block_users():
         db.session.commit()
         
         action_text = "bloqueados" if action == 'block' else "desbloqueados"
-        print(f"✅ {blocked_count} usuarios {action_text} correctamente")
+        log.debug(f"✅ {blocked_count} usuarios {action_text} correctamente")
         
         return jsonify({
             'success': True,
@@ -17639,7 +17374,7 @@ def bulk_block_users():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en bloqueo masivo: {str(e)}")
+        log.error(f"❌ Error en bloqueo masivo: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error en operación masiva: {str(e)}'
@@ -17662,7 +17397,7 @@ def client_admin_user_modules_corrected(user_id):
         if not user:
             return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
         
-        print(f"🔍 Solicitando módulos CORREGIDOS para usuario {user_id} del cliente {client_id}")
+        log.debug(f"🔍 Solicitando módulos CORREGIDOS para usuario {user_id} del cliente {client_id}")
         
         from sqlalchemy import text
         
@@ -17683,7 +17418,7 @@ def client_admin_user_modules_corrected(user_id):
         
         result = db.session.execute(query, {'user_id': user_id, 'client_id': client_id}).fetchall()
         
-        print(f"📦 Módulos del cliente encontrados: {len(result)}")
+        log.debug(f"📦 Módulos del cliente encontrados: {len(result)}")
         
         # Procesar resultados
         modules_data = []
@@ -17726,7 +17461,7 @@ def client_admin_user_modules_corrected(user_id):
         })
         
     except Exception as e:
-        print(f"❌ Error en client_admin_user_modules: {str(e)}")
+        log.error(f"❌ Error en client_admin_user_modules: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno del servidor: {str(e)}'}), 500
@@ -17738,7 +17473,7 @@ def initialize_basic_permissions():
     """Inicializar permisos básicos para todos los usuarios del cliente"""
     try:
         client_id = current_user.client_id
-        print(f"🔧 Inicializando permisos básicos para cliente {client_id}")
+        log.debug(f"🔧 Inicializando permisos básicos para cliente {client_id}")
         
         # Verificar y actualizar tabla si es necesario
         from sqlalchemy import inspect, text
@@ -17753,22 +17488,22 @@ def initialize_basic_permissions():
         
         # Obtener estructura actual
         current_columns = [col['name'] for col in inspector.get_columns('user_modules')]
-        print(f"📋 Estructura actual: {current_columns}")
+        log.debug(f"📋 Estructura actual: {current_columns}")
         
         # Obtener todos los usuarios del cliente
         users = User.query.filter_by(client_id=client_id).all()
-        print(f"👥 Usuarios encontrados: {len(users)}")
+        log.debug(f"👥 Usuarios encontrados: {len(users)}")
         
         # Obtener módulos del cliente
         from utils.model_helpers import get_client_modules
         client_modules = get_client_modules(client_id)
         client_module_ids = [m['id'] for m in client_modules]
-        print(f"📦 Módulos del cliente: {len(client_module_ids)}")
+        log.debug(f"📦 Módulos del cliente: {len(client_module_ids)}")
         
         initialized_count = 0
         
         for user in users:
-            print(f"🔧 Procesando usuario: {user.email}")
+            log.debug(f"🔧 Procesando usuario: {user.email}")
             
             for module_id in client_module_ids:
                 # Verificar si ya existe la asignación
@@ -17800,7 +17535,7 @@ def initialize_basic_permissions():
                         {'user_id': user.id, 'module_id': module_id}
                     )
                     initialized_count += 1
-                    print(f"  ✅ Módulo {module_id} asignado a {user.email}")
+                    log.debug(f"  ✅ Módulo {module_id} asignado a {user.email}")
         
         db.session.commit()
         
@@ -17813,7 +17548,7 @@ def initialize_basic_permissions():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error inicializando permisos básicos: {str(e)}")
+        log.error(f"❌ Error inicializando permisos básicos: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error inicializando permisos: {str(e)}'
@@ -17826,26 +17561,26 @@ def client_admin_user_module_assignment(user_id, module_id):
     try:
         client_id = current_user.client_id
         
-        print(f"🎯 ASIGNACIÓN CORREGIDA - Usuario: {user_id}, Módulo: {module_id}, Cliente: {client_id}")
+        log.debug(f"🎯 ASIGNACIÓN CORREGIDA - Usuario: {user_id}, Módulo: {module_id}, Cliente: {client_id}")
         
         # 1. Verificar que el usuario pertenece al cliente
         user = User.query.filter_by(id=user_id, client_id=client_id).first()
         if not user:
-            print(f"❌ Usuario {user_id} no encontrado o no pertenece al cliente {client_id}")
+            log.error(f"❌ Usuario {user_id} no encontrado o no pertenece al cliente {client_id}")
             return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
         
         # 2. Verificar que el módulo existe
         from models.base import Module
         module = Module.query.get(module_id)
         if not module:
-            print(f"❌ Módulo {module_id} no encontrado")
+            log.error(f"❌ Módulo {module_id} no encontrado")
             return jsonify({'success': False, 'message': 'Módulo no encontrado'}), 404
         
-        print(f"✅ Validaciones pasadas - Usuario: {user.email}, Módulo: {module.name} ({module.display_name})")
+        log.debug(f"✅ Validaciones pasadas - Usuario: {user.email}, Módulo: {module.name} ({module.display_name})")
         
         # 3. PARA MÉTODO POST - ASIGNAR MÓDULO
         if request.method == 'POST':
-            print("📥 Iniciando asignación POST...")
+            log.debug("📥 Iniciando asignación POST...")
             
             try:
                 from sqlalchemy import text
@@ -17865,7 +17600,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                             {'id': assignment_id}
                         )
                         db.session.commit()
-                        print(f"✅ Módulo {module.name} reactivado para usuario {user_id}")
+                        log.debug(f"✅ Módulo {module.name} reactivado para usuario {user_id}")
                         return jsonify({
                             'success': True,
                             'message': 'Módulo reactivado para el usuario'
@@ -17885,7 +17620,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                         {'user_id': user_id, 'module_name': module.name}
                     )
                     db.session.commit()
-                    print(f"✅ Módulo {module.name} asignado al usuario {user_id}")
+                    log.debug(f"✅ Módulo {module.name} asignado al usuario {user_id}")
                     
                     return jsonify({
                         'success': True,
@@ -17894,7 +17629,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                     
             except Exception as e:
                 db.session.rollback()
-                print(f"❌ Error en asignación POST: {str(e)}")
+                log.error(f"❌ Error en asignación POST: {str(e)}")
                 import traceback
                 traceback.print_exc()
                 return jsonify({
@@ -17928,7 +17663,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                         {'id': assignment_id}
                     )
                     db.session.commit()
-                    print(f"🔧 Módulo core {module.name} desactivado para usuario {user_id}")
+                    log.debug(f"🔧 Módulo core {module.name} desactivado para usuario {user_id}")
                     
                     return jsonify({
                         'success': True,
@@ -17941,7 +17676,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                         {'id': assignment_id}
                     )
                     db.session.commit()
-                    print(f"🗑️ Módulo {module.name} eliminado para usuario {user_id}")
+                    log.debug(f"🗑️ Módulo {module.name} eliminado para usuario {user_id}")
                     
                     return jsonify({
                         'success': True,
@@ -17950,7 +17685,7 @@ def client_admin_user_module_assignment(user_id, module_id):
                     
             except Exception as e:
                 db.session.rollback()
-                print(f"❌ Error en desasignación DELETE: {str(e)}")
+                log.error(f"❌ Error en desasignación DELETE: {str(e)}")
                 return jsonify({
                     'success': False,
                     'message': f'Error al desasignar módulo: {str(e)}'
@@ -17958,7 +17693,7 @@ def client_admin_user_module_assignment(user_id, module_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error general en client_admin_user_module_assignment: {str(e)}")
+        log.error(f"❌ Error general en client_admin_user_module_assignment: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -17973,11 +17708,11 @@ def initialize_user_permissions():
     """Inicializar permisos para TODOS los usuarios del cliente - VERSIÓN CORREGIDA"""
     try:
         client_id = current_user.client_id
-        print(f"🔧 Inicializando permisos para todos los usuarios del cliente {client_id}")
+        log.debug(f"🔧 Inicializando permisos para todos los usuarios del cliente {client_id}")
         
         # Obtener todos los usuarios del cliente
         users = User.query.filter_by(client_id=client_id).all()
-        print(f"👥 Usuarios encontrados: {len(users)}")
+        log.debug(f"👥 Usuarios encontrados: {len(users)}")
         
         # Obtener TODOS los módulos activos del cliente (no solo core)
         from sqlalchemy import text
@@ -17996,13 +17731,13 @@ def initialize_user_permissions():
                 'message': 'El cliente no tiene módulos activos asignados'
             }), 400
         
-        print(f"📦 Módulos activos del cliente: {len(client_modules)}")
+        log.debug(f"📦 Módulos activos del cliente: {len(client_modules)}")
         
         total_assignments = 0
         
         for user in users:
             user_assignments = 0
-            print(f"🔧 Procesando usuario: {user.email} (ID: {user.id})")
+            log.debug(f"🔧 Procesando usuario: {user.email} (ID: {user.id})")
             
             for row in client_modules:
                 module_id = row[0]
@@ -18025,7 +17760,7 @@ def initialize_user_permissions():
                     user_assignments += 1
                     total_assignments += 1
             
-            print(f"  ✅ {user_assignments} módulos asignados a {user.email}")
+            log.debug(f"  ✅ {user_assignments} módulos asignados a {user.email}")
         
         db.session.commit()
         
@@ -18038,7 +17773,7 @@ def initialize_user_permissions():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error inicializando permisos: {str(e)}")
+        log.error(f"❌ Error inicializando permisos: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error: {str(e)}'
@@ -18114,7 +17849,7 @@ def client_admin_user_module_status(user_id, module_id):
         data = request.get_json()
         is_active = data.get('is_active', False)
         
-        print(f"🔧 Cambio estado módulo - Usuario: {user_id}, Módulo ID: {module_id}, Estado: {is_active}")
+        log.debug(f"🔧 Cambio estado módulo - Usuario: {user_id}, Módulo ID: {module_id}, Estado: {is_active}")
         
         client_id = current_user.client_id
         
@@ -18186,7 +17921,7 @@ def client_admin_user_module_status(user_id, module_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en client_admin_user_module_status: {str(e)}")
+        log.error(f"❌ Error en client_admin_user_module_status: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -18314,7 +18049,7 @@ def debug_user_modules_table():
         # Verificar algunos registros de ejemplo
         try:
             sample_data = db.session.execute(
-                text("SELECT LIMIT 3 * FROM user_modules")
+                text("SELECT * FROM user_modules LIMIT 3")
             ).fetchall()
             
             sample_records = []
@@ -18340,7 +18075,7 @@ def get_client_modules_for_admin():
     """Obtener módulos asignados al cliente actual - VERSIÓN CORREGIDA"""
     try:
         client_id = current_user.client_id
-        print(f"🔍 Obteniendo módulos para cliente: {client_id}")
+        log.debug(f"🔍 Obteniendo módulos para cliente: {client_id}")
         
         # ✅ CORREGIDO: Agregar importación de text
         from sqlalchemy import text
@@ -18384,11 +18119,11 @@ def get_client_modules_for_admin():
             }
             modules.append(module_data)
         
-        print(f"✅ {len(modules)} módulos encontrados para cliente {client_id}")
+        log.debug(f"✅ {len(modules)} módulos encontrados para cliente {client_id}")
         return jsonify(modules)
         
     except Exception as e:
-        print(f"❌ Error obteniendo módulos del cliente: {str(e)}")
+        log.error(f"❌ Error obteniendo módulos del cliente: {str(e)}")
         return jsonify({'success': False, 'error': str(e)}), 500
     
 
@@ -18432,7 +18167,7 @@ def create_user_modules_table():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando tabla user_modules: {str(e)}")
+        log.error(f"❌ Error creando tabla user_modules: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error creando tabla: {str(e)}'
@@ -18449,7 +18184,7 @@ def debug_assignment_error(user_id, module_id):
         from sqlalchemy import text, inspect
         import traceback
         
-        print(f"🔍 DIAGNÓSTICO DETALLADO - Usuario: {user_id}, Módulo: {module_id}")
+        log.debug(f"🔍 DIAGNÓSTICO DETALLADO - Usuario: {user_id}, Módulo: {module_id}")
         
         diagnostic = {
             'step_1_user_validation': None,
@@ -18566,8 +18301,8 @@ def debug_assignment_error(user_id, module_id):
     except Exception as e:
         diagnostic['error'] = str(e)
         diagnostic['traceback'] = traceback.format_exc()
-        print(f"❌ ERROR EN DIAGNÓSTICO: {str(e)}")
-        print(traceback.format_exc())
+        log.error(f"❌ ERROR EN DIAGNÓSTICO: {str(e)}")
+        log.debug(traceback.format_exc())
         return jsonify({
             'success': False,
             'diagnostic': diagnostic,
@@ -18595,7 +18330,7 @@ def calcular_mora_automatica():
             }), 500
             
     except Exception as e:
-        print(f"Error calculando mora automática: {str(e)}")
+        log.debug(f"Error calculando mora automática: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -18677,7 +18412,7 @@ def pagar_intereses_prestamo():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error pagando intereses: {str(e)}")
+        log.error(f"❌ Error pagando intereses: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/refinanciar', methods=['POST'])
@@ -18821,7 +18556,7 @@ def refinanciar_prestamo():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error refinanciando préstamo: {str(e)}")
+        log.error(f"❌ Error refinanciando préstamo: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -18866,7 +18601,7 @@ def historial_ahorro(ahorro_id):
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo historial de ahorro: {str(e)}")
+        log.error(f"❌ Error obteniendo historial de ahorro: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/<int:loan_id>', methods=['GET'])
@@ -18927,7 +18662,7 @@ def detalle_prestamo(loan_id):
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo detalle de préstamo: {str(e)}")
+        log.error(f"❌ Error obteniendo detalle de préstamo: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/prestamos/<int:loan_id>/calcular-mora', methods=['POST'])
@@ -18952,7 +18687,7 @@ def calcular_mora_prestamo(loan_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"Error calculando mora para préstamo {loan_id}: {str(e)}")
+        log.debug(f"Error calculando mora para préstamo {loan_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -19101,7 +18836,7 @@ def finanzas_dashboard():
         })
 
     except Exception as e:
-        print(f"❌ Error en dashboard finanzas: {str(e)}")
+        log.error(f"❌ Error en dashboard finanzas: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -19167,7 +18902,7 @@ def finanzas_movimientos():
             'movimientos': movimientos_data
         })
     except Exception as e:
-        print(f"Error obteniendo movimientos: {str(e)}")
+        log.debug(f"Error obteniendo movimientos: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
         
 @app.route('/api/finanzas/ahorros', methods=['GET'])
@@ -19202,7 +18937,7 @@ def finanzas_ahorros():
             'ahorros': ahorros_data
         })
     except Exception as e:
-        print(f"Error obteniendo ahorros: {str(e)}")
+        log.debug(f"Error obteniendo ahorros: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
         
 @app.route('/api/finanzas/prestamos', methods=['GET'])
@@ -19210,7 +18945,7 @@ def finanzas_ahorros():
 def finanzas_prestamos():
     try:
         client_id = current_user.client_id
-        print(f"🔍 Buscando préstamos para client_id: {client_id}")
+        log.debug(f"🔍 Buscando préstamos para client_id: {client_id}")
         
         from sqlalchemy import text
         from datetime import date
@@ -19238,7 +18973,7 @@ def finanzas_prestamos():
         """)
         
         result = db.session.execute(query, {'client_id': client_id}).fetchall()
-        print(f"✅ Préstamos encontrados en BD: {len(result)}")
+        log.debug(f"✅ Préstamos encontrados en BD: {len(result)}")
         
         prestamos_data = []
         for row in result:
@@ -19293,7 +19028,7 @@ def finanzas_prestamos():
         return jsonify({'success': True, 'prestamos': prestamos_data})
         
     except Exception as e:
-        print(f"❌ Error en finanzas_prestamos: {str(e)}")
+        log.error(f"❌ Error en finanzas_prestamos: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e), 'prestamos': []}), 500
@@ -19342,7 +19077,7 @@ def finanzas_clientes():
             'clientes': clientes_data
         })
     except Exception as e:
-        print(f"Error en finanzas_clientes: {str(e)}")
+        log.debug(f"Error en finanzas_clientes: {str(e)}")
         return jsonify({
             'success': True,
             'clientes': []
@@ -19401,7 +19136,7 @@ def finanzas_proximos_vencimientos():
         })
         
     except Exception as e:
-        print(f"❌ Error en próximos vencimientos: {str(e)}")
+        log.error(f"❌ Error en próximos vencimientos: {str(e)}")
         # En caso de error, retornar array vacío
         return jsonify({
             'success': True,
@@ -19415,7 +19150,7 @@ def finanzas_proximos_vencimientos():
 def finanzas_depositar_ahorro():
     try:
         data = request.get_json()
-        print("📤 Datos recibidos para depósito:", data)
+        log.debug('%s %s', "📤 Datos recibidos para depósito:", data)
 
         client_id = current_user.client_id
         user_id = current_user.id
@@ -19461,7 +19196,7 @@ def finanzas_depositar_ahorro():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error registrando depósito: {str(e)}")
+        log.error(f"❌ Error registrando depósito: {str(e)}")
         return jsonify({'success': False, 'message': f'Error al registrar depósito: {str(e)}'}), 500
         
 @app.route('/api/finanzas/pagos/registrar', methods=['POST'])
@@ -19626,7 +19361,7 @@ def finanzas_registrar_pago():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error registrando pago: {str(e)}")
+        log.error(f"❌ Error registrando pago: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
@@ -19782,27 +19517,11 @@ def finanzas_registrar_prestamo():
 
     except Exception as e:
         db.session.rollback()
-        print("❌ Error registrando préstamo:", str(e))
+        log.debug('%s %s', "❌ Error registrando préstamo:", str(e))
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': f'Error interno del servidor: {str(e)}'}), 500
         
-@app.route('/health', methods=['GET'])
-def health_status():
-    """Endpoint básico de salud"""
-    try:
-        # Verificar base de datos
-        db.session.execute('SELECT 1')
-        return jsonify({
-            'status': 'healthy',
-            'database': 'connected',
-            'timestamp': datetime.utcnow().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'status': 'unhealthy', 
-            'database': 'disconnected'
-        }), 500
     
 @app.route('/api/finanzas/prestamos/activos', methods=['GET'])
 @login_required_json
@@ -19836,7 +19555,7 @@ def finanzas_prestamos_activos():
             'prestamos': prestamos_data
         })
     except Exception as e:
-        print(f"Error obteniendo préstamos activos: {str(e)}")
+        log.debug(f"Error obteniendo préstamos activos: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500
 
 @app.route('/api/finanzas/clientes/registrar', methods=['POST'])
@@ -19881,7 +19600,7 @@ def finanzas_registrar_cliente():
         })
     except Exception as e:
         db.session.rollback()
-        print(f"Error registrando cliente: {str(e)}")
+        log.debug(f"Error registrando cliente: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 500     
 
 @app.route('/api/finanzas/ahorros/registrar', methods=['POST'])
@@ -19963,7 +19682,7 @@ def finanzas_registrar_ahorro():
 
     except Exception as e:
         db.session.rollback()
-        print(f"Error registrando ahorro: {str(e)}")
+        log.debug(f"Error registrando ahorro: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -19972,220 +19691,9 @@ def finanzas_registrar_ahorro():
 # =============================================
 # RUTAS PARA MÓDULO DE PRODUCTOS
 # =============================================
-@app.route('/api/products/categories', methods=['GET'])
-@login_required
-def get_product_categories():
-    """Obtener categorías de productos del cliente - CORREGIDA"""
-    try:
-        print("🔍 Solicitando categorías de productos...")
-        
-        if not current_user.client_id:
-            return jsonify({
-                'success': False,
-                'message': 'Usuario no asociado a un cliente'
-            }), 400
-        
-        client_id = current_user.client_id
-        
-        # Obtener categorías del cliente
-        categories = ProductCategory.query.filter_by(
-            client_id=client_id, 
-            is_active=True
-        ).order_by(ProductCategory.name).all()
-        
-        print(f"✅ Categorías encontradas: {len(categories)}")
-        
-        categories_data = []
-        for category in categories:
-            # CORREGIDO: Contar productos usando la columna 'category' (string)
-            product_count = Product.query.filter(
-                Product.client_id == client_id,
-                Product.category == category.name,  # Usar la columna string 'category'
-                Product.is_active == True
-            ).count()
-            
-            categories_data.append({
-                'id': category.id,
-                'name': category.name,
-                'description': category.description or '',
-                'product_count': product_count,
-                'created_at': category.created_at.isoformat() if category.created_at else None
-            })
-        
-        return jsonify({
-            'success': True,
-            'categories': categories_data
-        })
-        
-    except Exception as e:
-        print(f"❌ Error obteniendo categorías: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False,
-            'message': f'Error al obtener categorías: {str(e)}'
-        }), 500
 
-@app.route('/api/products/categories', methods=['POST'])
-@login_required
-def create_product_category():
-    """Crear nueva categoría de producto - CORREGIDO"""
-    try:
-        client_id = current_user.client_id
-        data = request.get_json()
-        
-        # Validar campos requeridos
-        if not data.get('name'):
-            return jsonify({
-                'success': False,
-                'message': 'El nombre de la categoría es requerido'
-            }), 400
-        
-        # Verificar si ya existe una categoría con ese nombre
-        existing_category = ProductCategory.query.filter_by(
-            client_id=client_id,
-            name=data['name'].strip()
-        ).first()
-        
-        if existing_category:
-            return jsonify({
-                'success': False,
-                'message': 'Ya existe una categoría con ese nombre'
-            }), 400
-        
-        # Crear nueva categoría SIN el parámetro updated_at
-        new_category = ProductCategory(
-            client_id=client_id,
-            name=data['name'].strip(),
-            description=data.get('description', '').strip()
-            # created_at y updated_at se asignan automáticamente por el modelo
-        )
-        
-        db.session.add(new_category)
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Categoría creada exitosamente',
-            'category_id': new_category.id
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error creando categoría: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error al crear categoría: {str(e)}'
-        }), 500
 
-@app.route('/api/products/categories/<int:category_id>', methods=['DELETE'])
-@login_required
-def delete_product_category(category_id):
-    """Eliminar categoría de producto - CORREGIDO"""
-    try:
-        client_id = current_user.client_id
-        
-        # Verificar que la categoría existe y pertenece al cliente
-        category = ProductCategory.query.filter_by(
-            id=category_id,
-            client_id=client_id
-        ).first()
-        
-        if not category:
-            return jsonify({
-                'success': False,
-                'message': 'Categoría no encontrada'
-            }), 404
-        
-        # Verificar si hay productos usando esta categoría
-        product_count = Product.query.filter_by(
-            client_id=client_id,
-            category=category.name,  # Buscar por nombre de categoría
-            is_active=True
-        ).count()
-        
-        if product_count > 0:
-            return jsonify({
-                'success': False,
-                'message': 'No se puede eliminar la categoría porque tiene productos asociados'
-            }), 400
-        
-        # Eliminar categoría (soft delete)
-        category.is_active = False
-        # updated_at se actualiza automáticamente por el modelo
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Categoría eliminada exitosamente'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error eliminando categoría: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error al eliminar categoría: {str(e)}'
-        }), 500
 
-@app.route('/api/products', methods=['GET'])
-@login_required
-def get_products_api():
-    """Obtener productos para recetas e inventario"""
-    try:
-        client_id = current_user.client_id
-        
-        # Obtener productos de la tabla 'productos'
-        from sqlalchemy import text
-        query = text("""
-            SELECT 
-                id,
-                nombre as name,
-                categoria as category,
-                precio as price,
-                stock,
-                unidad as unit,
-                min_stock as low_stock_threshold,
-                es_materia_prima as is_raw_material,
-                ubicacion as location,
-                proveedor as supplier,
-                estado_pago as payment_status,
-                notas as notes,
-                created_at
-            FROM productos
-            WHERE client_id = :client_id
-            ORDER BY nombre
-        """)
-        
-        result = db.session.execute(query, {'client_id': client_id})
-        
-        products = []
-        for row in result:
-            products.append({
-                'id': row.id,
-                'name': row.name,
-                'category': row.category,
-                'price': float(row.price) if row.price else 0.0,
-                'stock': float(row.stock) if row.stock else 0.0,
-                'unit': row.unit,
-                'low_stock_threshold': row.low_stock_threshold or 5,
-                'is_raw_material': row.is_raw_material or False,
-                'location': row.location,
-                'supplier': row.supplier,
-                'payment_status': row.payment_status,
-                'notes': row.notes,
-                'created_at': row.created_at.isoformat() if row.created_at else None
-            })
-        
-        return jsonify({'success': True, 'products': products})
-    
-    except Exception as e:
-        print(f"❌ Error en get_products_api: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
 @app.route('/api/products/all', methods=['GET'])
 @login_required
 def get_all_products():
@@ -20193,7 +19701,7 @@ def get_all_products():
     try:
         client_id = current_user.client_id
         
-        print(f"🔍 [API /api/products/all] Usuario: {current_user.username}, Client ID: {client_id}")
+        log.debug(f"🔍 [API /api/products/all] Usuario: {current_user.username}, Client ID: {client_id}")
         
         from sqlalchemy import text
         
@@ -20224,7 +19732,7 @@ def get_all_products():
         
         result = db.session.execute(query, {'client_id': client_id}).fetchall()
         
-        print(f"✅ Consulta ejecutada. Filas obtenidas: {len(result)}")
+        log.debug(f"✅ Consulta ejecutada. Filas obtenidas: {len(result)}")
         
         products = []
         for row in result:
@@ -20256,7 +19764,7 @@ def get_all_products():
             
             # Log del primer producto para debug
             if len(products) == 1:
-                print(f"📦 Ejemplo de producto cargado: {product['name']} (ID: {product['id']})")
+                log.debug(f"📦 Ejemplo de producto cargado: {product['name']} (ID: {product['id']})")
         
         return jsonify({
             'success': True,
@@ -20265,7 +19773,7 @@ def get_all_products():
         })
         
     except Exception as e:
-        print(f"❌ Error en /api/products/all: {str(e)}")
+        log.error(f"❌ Error en /api/products/all: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -20303,6 +19811,7 @@ def get_products_with_materials():
                 created_at,
                 updated_at
             FROM products
+            WHERE client_id = :client_id
             ORDER BY 
                 CASE 
                     WHEN category ILIKE '%materia%' OR 
@@ -20313,7 +19822,7 @@ def get_products_with_materials():
                 name
         """)
         
-        result = db.session.execute(query)
+        result = db.session.execute(query, {'client_id': current_user.client_id})
         products_list = []
         for row in result:
             product = {
@@ -20344,7 +19853,7 @@ def get_products_with_materials():
         return jsonify({'success': True, 'products': products_list})
     
     except Exception as e:
-        print(f"❌ Error en get_products_with_materials: {str(e)}")
+        log.error(f"❌ Error en get_products_with_materials: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -20352,58 +19861,6 @@ def get_products_with_materials():
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
         
-@app.route('/api/products/<int:product_id>', methods=['PUT'])
-@login_required
-def update_product_api(product_id):
-    """Actualizar producto en tabla 'products' - ACEPTA CAMPOS EN ESPAÑOL"""
-    try:
-        client_id = current_user.client_id
-        data = request.get_json()
-        
-        print(f"✏️ Actualizando producto {product_id}. Cliente: {client_id}, Datos: {data}")
-        
-        from sqlalchemy import text
-        
-        query = text("""
-            UPDATE products 
-            SET name = :name, 
-                description = :description,
-                price = :price, 
-                stock = :stock, 
-                image_url = :image_url, 
-                category = :category, 
-                low_stock_threshold = :min_stock,
-                unit = :unit
-            WHERE id = :id AND client_id = :client_id
-        """)
-        
-        params = {
-            'id': product_id,
-            'client_id': client_id,
-            'name': data.get('nombre', ''),
-            'description': data.get('descripcion', ''),
-            'price': float(data.get('precio', 0)),
-            'stock': float(data.get('stock', 0)),
-            'image_url': data.get('imagen_url', ''),
-            'category': data.get('categoria', 'General'),
-            'min_stock': int(data.get('min_stock', 0)),
-            'unit': data.get('unidad', 'unidad')
-        }
-        
-        print(f"📦 Parámetros de actualización: {params}")
-        
-        result = db.session.execute(query, params)
-        db.session.commit()
-        
-        if result.rowcount == 0:
-            return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
-        
-        return jsonify({'success': True, 'message': 'Producto actualizado exitosamente'})
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error actualizando producto: {str(e)}")
-        return jsonify({'success': False, 'message': str(e)}), 400
 
 
 @app.route('/api/productos/<int:product_id>', methods=['PUT'])
@@ -20414,7 +19871,7 @@ def update_producto_api(product_id):
         client_id = current_user.client_id
         data = request.get_json()
         
-        print(f"✏️ Actualizando materia prima {product_id}. Cliente: {client_id}, Datos: {data}")
+        log.debug(f"✏️ Actualizando materia prima {product_id}. Cliente: {client_id}, Datos: {data}")
         
         from sqlalchemy import text
         
@@ -20450,7 +19907,7 @@ def update_producto_api(product_id):
             'imagen_url': data.get('imagen_url', '')
         }
         
-        print(f"📦 Parámetros de actualización: {params}")
+        log.debug(f"📦 Parámetros de actualización: {params}")
         
         result = db.session.execute(query, params)
         db.session.commit()
@@ -20462,202 +19919,13 @@ def update_producto_api(product_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando materia prima: {str(e)}")
+        log.error(f"❌ Error actualizando materia prima: {str(e)}")
         return jsonify({'success': False, 'message': str(e)}), 400
         
-@app.route('/api/products', methods=['POST'])
-@login_required
-def create_product():
-    """
-    Crea un nuevo producto o materia prima en el sistema.
-    Espera un JSON con los siguientes campos:
-        - name (str): Nombre del producto (obligatorio)
-        - price (float): Precio unitario (obligatorio, >0)
-        - stock (float): Cantidad inicial en inventario (obligatorio, >=0)
-        - unit_id (int): ID de la unidad de medida (obligatorio, debe existir)
-        - category (str, opcional): Categoría (default 'General')
-        - description (str, opcional): Descripción detallada
-        - low_stock_threshold (int, opcional): Umbral de stock bajo (default 0)
-        - is_raw_material (bool, opcional): True si es materia prima. Si no se envía,
-          se deduce de la categoría (compatibilidad con frontend antiguo)
-        - location (str, opcional): Ubicación en almacén
-        - supplier (str, opcional): Proveedor (especialmente para materias primas)
-        - payment_status (str, opcional): Estado de pago (para materias primas)
-        - notes (str, opcional): Notas adicionales
-        - image_url (str, opcional): URL de imagen
-        - sku (str, opcional): Código SKU único (si no se provee, se puede generar)
-        - code (str, opcional): Código interno alternativo
-        - brand (str, opcional): Marca (default 'General')
-    """
-    try:
-        data = request.get_json()
-        client_id = current_user.client_id
-
-        # --- Validaciones de campos obligatorios ---
-        required_fields = ['name', 'price', 'stock', 'unit_id']
-        missing = [field for field in required_fields if not data.get(field)]
-        if missing:
-            return jsonify({
-                'success': False,
-                'message': f'Campos requeridos faltantes: {", ".join(missing)}'
-            }), 400
-
-        # Validar tipos y rangos básicos
-        try:
-            price = float(data['price'])
-            if price <= 0:
-                return jsonify({'success': False, 'message': 'El precio debe ser mayor a cero'}), 400
-        except (ValueError, TypeError):
-            return jsonify({'success': False, 'message': 'El precio debe ser un número válido'}), 400
-
-        try:
-            stock = float(data['stock'])
-            if stock < 0:
-                return jsonify({'success': False, 'message': 'El stock no puede ser negativo'}), 400
-        except (ValueError, TypeError):
-            return jsonify({'success': False, 'message': 'El stock debe ser un número válido'}), 400
-
-        # Validar que la unidad de medida existe y pertenece al cliente (o es global)
-        unit = UnitOfMeasure.query.filter(
-            (UnitOfMeasure.id == data['unit_id']) &
-            ((UnitOfMeasure.client_id == client_id) | (UnitOfMeasure.client_id.is_(None)))  # unidades globales o del cliente
-        ).first()
-        if not unit:
-            return jsonify({
-                'success': False,
-                'message': 'La unidad de medida especificada no existe o no está disponible para este cliente'
-            }), 400
-
-        # --- Determinar si es materia prima ---
-        if 'is_raw_material' in data:
-            is_raw_material = bool(data['is_raw_material'])
-        else:
-            # Compatibilidad con versiones anteriores: lo deducimos de la categoría
-            category = data.get('category', 'General')
-            is_raw_material = (
-                'materia prima' in category.lower() or
-                'raw material' in category.lower()
-            )
-
-        # --- Generar SKU automático si no se proporciona ---
-        sku = data.get('sku', '').strip()
-        if not sku:
-            # Ejemplo: generar un SKU único basado en nombre + timestamp (mejor usar lógica más robusta)
-            import hashlib
-            import time
-            base = f"{data['name']}-{client_id}-{time.time()}"
-            sku = hashlib.md5(base.encode()).hexdigest()[:12].upper()
-
-        # --- Crear instancia del modelo Product ---
-        product = Product(
-            name=data['name'].strip(),
-            description=data.get('description', '').strip(),
-            category=data.get('category', 'General').strip(),
-            price=price,
-            stock=stock,
-            unit_id=unit.id,
-            low_stock_threshold=int(data.get('low_stock_threshold', 0)),
-            is_raw_material=is_raw_material,
-            location=data.get('location', '').strip(),
-            supplier=data.get('supplier', '').strip(),
-            payment_status=data.get('payment_status', '').strip() if is_raw_material else None,
-            notes=data.get('notes', '').strip(),
-            image_url=data.get('image_url', '').strip(),
-            is_active=True,
-            client_id=client_id,
-            created_by=current_user.id,
-            sku=sku,
-            code=data.get('code', '').strip() or None,  # si viene vacío, guardar NULL
-            brand=data.get('brand', 'General').strip()
-        )
-
-        db.session.add(product)
-        db.session.commit()
-
-        # Log de creación
-        app.logger.info(f"Producto creado ID={product.id} '{product.name}' por usuario {current_user.id}")
-
-        return jsonify({
-            'success': True,
-            'message': 'Producto creado exitosamente',
-            'id': product.id,
-            'sku': product.sku,
-            'is_raw_material': product.is_raw_material
-        }), 201
-
-    except Exception as e:
-        db.session.rollback()
-        app.logger.error(f"Error al crear producto: {str(e)}", exc_info=True)
-        return jsonify({
-            'success': False,
-            'message': 'Error interno del servidor',
-            'error': str(e)  # En producción, podrías omitir el detalle
-        }), 500
 # =============================================================================
 # ENDPOINTS FALTANTES PARA EL FRONTEND - AGREGAR ANTES DE if __name__
 # =============================================================================
 
-@app.route('/api/facturacion/estadisticas-reales', methods=['GET'])
-@login_required
-def obtener_estadisticas_reales():
-    """Obtener estadísticas reales de facturas para el cliente actual"""
-    try:
-        client_id = current_user.client_id
-        
-        from sqlalchemy import text
-        
-        # Contar facturas por estado
-        query = text("""
-            SELECT estado_sri, COUNT(*) as count
-            FROM facturas 
-            WHERE client_id = :client_id
-            GROUP BY estado_sri
-        """)
-        
-        result = db.session.execute(query, {'client_id': client_id}).fetchall()
-        
-        # Convertir a diccionario
-        estadisticas = {
-            'total': 0,
-            'autorizadas': 0,
-            'rechazadas': 0,
-            'pendientes': 0,
-            'en_proceso': 0
-        }
-        
-        for row in result:
-            estado = row[0]
-            count = row[1]
-            estadisticas['total'] += count
-            
-            if estado == 'AUTORIZADO':
-                estadisticas['autorizadas'] = count
-            elif estado == 'RECHAZADO':
-                estadisticas['rechazadas'] = count
-            elif estado == 'PENDIENTE':
-                estadisticas['pendientes'] = count
-            elif estado == 'EN_PROCESO':
-                estadisticas['en_proceso'] = count
-        
-        return jsonify({
-            'success': True,
-            'estadisticas': estadisticas,
-            'client_id': client_id
-        })
-        
-    except Exception as e:
-        print(f"❌ Error obteniendo estadísticas: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'estadisticas': {
-                'total': 0,
-                'autorizadas': 0, 
-                'rechazadas': 0,
-                'pendientes': 0,
-                'en_proceso': 0
-            }
-        }), 500
 
 @app.route('/api/facturacion/historial', methods=['GET'])
 @login_required
@@ -20728,7 +19996,7 @@ def obtener_historial_facturas():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo historial: {str(e)}")
+        log.error(f"❌ Error obteniendo historial: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e),
@@ -20736,73 +20004,6 @@ def obtener_historial_facturas():
             'total': 0
         }), 500
 
-@app.route('/api/facturacion/historial-completo', methods=['GET'])
-@login_required
-def historial_completo():
-    """Obtener historial completo de facturas del cliente actual - VERSIÓN CORREGIDA"""
-    try:
-        from sqlalchemy import text
-        client_id = current_user.client_id
-        
-        print(f"📋 Cargando historial para cliente: {client_id}")
-        
-        # Consulta CORREGIDA que incluye todas las facturas del cliente
-        query = text("""
-            SELECT 
-                id, clave_acceso, 
-                COALESCE(numero_factura, 'TEMP-' + CAST(id AS NVARCHAR(50))) as numero_factura,
-                fecha_emision, cliente_identificacion, cliente_razon_social, 
-                cliente_direccion, cliente_telefono, cliente_email,
-                subtotal, iva, total, estado_sri,
-                created_at, updated_at, pedido_id,
-                numero_autorizacion, fecha_autorizacion
-            FROM facturas 
-            WHERE client_id = :client_id
-            ORDER BY created_at DESC
-        """)
-        
-        facturas = db.session.execute(query, {'client_id': client_id}).fetchall()
-        
-        facturas_list = []
-        for factura in facturas:
-            factura_dict = {
-                'id': factura[0],
-                'clave_acceso': factura[1],
-                'numero_factura': factura[2],
-                'fecha_emision': factura[3].strftime('%Y-%m-%d %H:%M:%S') if factura[3] else None,
-                'cliente_identificacion': factura[4],
-                'cliente_razon_social': factura[5],
-                'cliente_direccion': factura[6],
-                'cliente_telefono': factura[7],
-                'cliente_email': factura[8],
-                'subtotal': float(factura[9]) if factura[9] else 0.0,
-                'iva': float(factura[10]) if factura[10] else 0.0,
-                'total': float(factura[11]) if factura[11] else 0.0,
-                'estado_sri': factura[12] or 'PENDIENTE',
-                'created_at': factura[13].strftime('%Y-%m-%d %H:%M:%S') if factura[13] else None,
-                'updated_at': factura[14].strftime('%Y-%m-%d %H:%M:%S') if factura[14] else None,
-                'pedido_id': factura[15],
-                'numero_autorizacion': factura[16],
-                'fecha_autorizacion': factura[17].strftime('%Y-%m-%d %H:%M:%S') if factura[17] else None
-            }
-            facturas_list.append(factura_dict)
-        
-        print(f"✅ {len(facturas_list)} facturas encontradas para cliente {client_id}")
-        
-        return jsonify({
-            'success': True,
-            'facturas': facturas_list,
-            'total': len(facturas_list),
-            'client_id': client_id
-        })
-        
-    except Exception as e:
-        print(f"❌ Error cargando historial: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'Error cargando historial: {str(e)}',
-            'facturas': []
-        }), 500
 
 @app.route('/api/facturacion/reparar-historico', methods=['POST'])
 @login_required
@@ -20880,7 +20081,7 @@ def reparar_historico():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error reparando historial: {str(e)}")
+        log.error(f"❌ Error reparando historial: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)
@@ -20891,7 +20092,7 @@ def reparar_historico():
 def descargar_xml(clave_acceso):
     """Descargar XML de una factura específica"""
     try:
-        print(f"📤 Descargando XML para: {clave_acceso}")
+        log.debug(f"📤 Descargando XML para: {clave_acceso}")
         
         from sqlalchemy import text
         
@@ -20923,7 +20124,7 @@ def descargar_xml(clave_acceso):
                 'error': 'XML no disponible para esta factura'
             }), 404
         
-        print(f"✅ XML encontrado, longitud: {len(xml_content)} caracteres")
+        log.debug(f"✅ XML encontrado, longitud: {len(xml_content)} caracteres")
         
         # Crear respuesta con el XML
         from flask import make_response
@@ -20934,7 +20135,7 @@ def descargar_xml(clave_acceso):
         return response
         
     except Exception as e:
-        print(f"❌ Error descargando XML: {str(e)}")
+        log.error(f"❌ Error descargando XML: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error al descargar XML: {str(e)}'
@@ -20945,7 +20146,7 @@ def descargar_xml(clave_acceso):
 def descargar_pdf_factura(clave_acceso):
     """Descargar PDF de una factura - VERSIÓN COMPATIBLE"""
     try:
-        print(f"📄 Generando PDF para: {clave_acceso}")
+        log.debug(f"📄 Generando PDF para: {clave_acceso}")
         
         from sqlalchemy import text
         import tempfile
@@ -21011,19 +20212,19 @@ def descargar_pdf_factura(clave_acceso):
             # Método 1: WeasyPrint con manejo de versiones
             return _generar_pdf_weasyprint(datos_pdf, clave_acceso)
         except Exception as e:
-            print(f"❌ WeasyPrint falló: {e}")
+            log.error(f"❌ WeasyPrint falló: {e}")
             
             # Método 2: PDFKit (alternativa)
             try:
                 return _generar_pdf_pdfkit(datos_pdf, clave_acceso)
             except Exception as e2:
-                print(f"❌ PDFKit falló: {e2}")
+                log.error(f"❌ PDFKit falló: {e2}")
                 
                 # Método 3: HTML para imprimir
                 return _generar_html_imprimible(datos_pdf, clave_acceso)
 
     except Exception as e:
-        print(f"❌ Error crítico en PDF: {str(e)}")
+        log.error(f"❌ Error crítico en PDF: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error generando PDF: {str(e)}'
@@ -21138,7 +20339,7 @@ def _generar_pdf_weasyprint(datos_pdf, clave_acceso):
         response.headers['Content-Type'] = 'application/pdf'
         response.headers['Content-Disposition'] = f'attachment; filename=factura_{clave_acceso}.pdf'
         
-        print("✅ PDF generado exitosamente con WeasyPrint")
+        log.debug("✅ PDF generado exitosamente con WeasyPrint")
         return response
 
     except Exception as e:
@@ -21216,7 +20417,7 @@ def _generar_pdf_pdfkit(datos_pdf, clave_acceso):
         response.headers['Content-Type'] = 'application/pdf'
         response.headers['Content-Disposition'] = f'attachment; filename=factura_{clave_acceso}.pdf'
         
-        print("✅ PDF generado exitosamente con PDFKit")
+        log.debug("✅ PDF generado exitosamente con PDFKit")
         return response
 
     except Exception as e:
@@ -21354,7 +20555,7 @@ def diagnosticar_pdf(clave_acceso):
     try:
         from sqlalchemy import text, inspect
         
-        print(f"🔍 Diagnosticando PDF para: {clave_acceso}")
+        log.debug(f"🔍 Diagnosticando PDF para: {clave_acceso}")
         
         diagnostico = {
             'clave_acceso': clave_acceso,
@@ -21440,7 +20641,7 @@ def verificar_datos_pdf(clave_acceso):
     try:
         from sqlalchemy import text
         
-        print(f"🔍 Verificando datos para PDF: {clave_acceso}")
+        log.debug(f"🔍 Verificando datos para PDF: {clave_acceso}")
         
         # Obtener datos de la factura
         factura = db.session.execute(
@@ -21528,7 +20729,7 @@ def verificar_xml_disponible(clave_acceso):
         })
         
     except Exception as e:
-        print(f"❌ Error verificando XML: {str(e)}")
+        log.error(f"❌ Error verificando XML: {str(e)}")
         return jsonify({
             'success': False,
             'disponible': False,
@@ -21549,7 +20750,7 @@ def obtener_estadisticas_contabilidad():
         fecha_fin = request.args.get('fecha_fin')
         periodo = request.args.get('periodo', 'monthly')
 
-        print(f"📊 Obteniendo estadísticas de contabilidad para cliente: {client_id}")
+        log.debug(f"📊 Obteniendo estadísticas de contabilidad para cliente: {client_id}")
 
         from sqlalchemy import text
         from datetime import datetime, timedelta
@@ -21647,7 +20848,7 @@ def obtener_estadisticas_contabilidad():
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo estadísticas de contabilidad: {str(e)}")
+        log.error(f"❌ Error obteniendo estadísticas de contabilidad: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo estadísticas: {str(e)}'
@@ -21663,7 +20864,7 @@ def obtener_movimientos_contables():
         fecha_fin = request.args.get('fecha_fin')
         tipo = request.args.get('tipo', '')
 
-        print(f"📋 Obteniendo movimientos contables para cliente: {client_id}")
+        log.debug(f"📋 Obteniendo movimientos contables para cliente: {client_id}")
 
         from sqlalchemy import text
 
@@ -21736,7 +20937,7 @@ def obtener_movimientos_contables():
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo movimientos contables: {str(e)}")
+        log.error(f"❌ Error obteniendo movimientos contables: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo movimientos: {str(e)}'
@@ -21748,7 +20949,7 @@ def obtener_balance_general():
     """Obtener balance general integrado"""
     try:
         client_id = current_user.client_id
-        print(f"⚖️ Obteniendo balance general para cliente: {client_id}")
+        log.debug(f"⚖️ Obteniendo balance general para cliente: {client_id}")
 
         # En un sistema real, esto vendría de cálculos contables complejos
         # Por ahora, retornamos datos de ejemplo integrados con facturación
@@ -21797,7 +20998,7 @@ def obtener_balance_general():
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo balance general: {str(e)}")
+        log.error(f"❌ Error obteniendo balance general: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo balance general: {str(e)}'
@@ -21809,7 +21010,7 @@ def obtener_resumen_cuentas():
     """Obtener resumen de cuentas integrado"""
     try:
         client_id = current_user.client_id
-        print(f"💰 Obteniendo resumen de cuentas para cliente: {client_id}")
+        log.debug(f"💰 Obteniendo resumen de cuentas para cliente: {client_id}")
 
         # Datos de ejemplo integrados con el sistema
         resumen = {
@@ -21836,7 +21037,7 @@ def obtener_resumen_cuentas():
         })
 
     except Exception as e:
-        print(f"❌ Error obteniendo resumen de cuentas: {str(e)}")
+        log.error(f"❌ Error obteniendo resumen de cuentas: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo resumen de cuentas: {str(e)}'
@@ -21850,7 +21051,7 @@ def registrar_venta_contabilidad():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"🔄 Registrando venta en contabilidad para cliente: {client_id}")
+        log.debug(f"🔄 Registrando venta en contabilidad para cliente: {client_id}")
 
         # Aquí integrarías con tu sistema de ventas
         # Por ahora, simular el registro
@@ -21863,7 +21064,7 @@ def registrar_venta_contabilidad():
         })
 
     except Exception as e:
-        print(f"❌ Error registrando venta en contabilidad: {str(e)}")
+        log.error(f"❌ Error registrando venta en contabilidad: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error registrando venta: {str(e)}'
@@ -21877,7 +21078,7 @@ def registrar_factura_contabilidad():
         data = request.get_json()
         client_id = current_user.client_id
 
-        print(f"🔄 Registrando factura en contabilidad para cliente: {client_id}")
+        log.debug(f"🔄 Registrando factura en contabilidad para cliente: {client_id}")
 
         # La factura ya está registrada en la tabla facturas
         # Esta función podría usarse para procesos adicionales
@@ -21891,7 +21092,7 @@ def registrar_factura_contabilidad():
         })
 
     except Exception as e:
-        print(f"❌ Error registrando factura en contabilidad: {str(e)}")
+        log.error(f"❌ Error registrando factura en contabilidad: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error registrando factura: {str(e)}'
@@ -21904,7 +21105,7 @@ def sincronizar_contabilidad():
     try:
         client_id = current_user.client_id
 
-        print(f"🔄 Sincronizando contabilidad para cliente: {client_id}")
+        log.debug(f"🔄 Sincronizando contabilidad para cliente: {client_id}")
 
         # Sincronizar con facturación
         from sqlalchemy import text
@@ -21929,7 +21130,7 @@ def sincronizar_contabilidad():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error sincronizando contabilidad: {str(e)}")
+        log.error(f"❌ Error sincronizando contabilidad: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error sincronizando contabilidad: {str(e)}'
@@ -21962,7 +21163,7 @@ def check_admin_permissions():
         department = result[0] if result else None
         is_admin = department == 'admin'
         
-        print(f"🔍 VERIFICACIÓN ADMIN - User ID: {user_id}, Department: '{department}', Is Admin: {is_admin}")
+        log.debug(f"🔍 VERIFICACIÓN ADMIN - User ID: {user_id}, Department: '{department}', Is Admin: {is_admin}")
         
         return jsonify({
             'is_admin': is_admin,
@@ -21972,7 +21173,7 @@ def check_admin_permissions():
         })
         
     except Exception as e:
-        print(f"❌ Error verificando permisos admin: {str(e)}")
+        log.error(f"❌ Error verificando permisos admin: {str(e)}")
         return jsonify({
             'is_admin': False,
             'error': str(e),
@@ -21989,14 +21190,14 @@ def get_user_department_from_db(user_id):
         
         if result and result[0]:
             department = result[0]
-            print(f"📊 Departamento obtenido de BD: '{department}' para usuario {user_id}")
+            log.debug(f"📊 Departamento obtenido de BD: '{department}' para usuario {user_id}")
             return department
         else:
-            print(f"⚠️ No se encontró department para usuario {user_id}")
+            log.warning(f"⚠️ No se encontró department para usuario {user_id}")
             return 'user'
             
     except Exception as e:
-        print(f"❌ Error obteniendo department de BD: {str(e)}")
+        log.error(f"❌ Error obteniendo department de BD: {str(e)}")
         return 'user'
 
 # Función corregida para verificar si el usuario es admin
@@ -22010,12 +21211,12 @@ def is_user_admin_corrected():
         user_department = get_user_department_from_db(user_id)
         
         is_admin = user_department == 'admin'
-        print(f"🔐 VERIFICACIÓN ADMIN CORREGIDA - User: {user_id}, Department: '{user_department}', Is Admin: {is_admin}")
+        log.debug(f"🔐 VERIFICACIÓN ADMIN CORREGIDA - User: {user_id}, Department: '{user_department}', Is Admin: {is_admin}")
         
         return is_admin
         
     except Exception as e:
-        print(f"❌ Error en is_user_admin_corrected: {str(e)}")
+        log.error(f"❌ Error en is_user_admin_corrected: {str(e)}")
         return False
 
 # Ruta para diagnóstico de permisos
@@ -22065,13 +21266,13 @@ def ventas():
     try:
         # Verificar permisos admin
         is_admin = is_user_admin_corrected()
-        print(f"🎯 Ruta /ventascat - Usuario es admin: {is_admin}")
+        log.debug(f"🎯 Ruta /ventascat - Usuario es admin: {is_admin}")
         
         return render_template('ventas.html', 
                             is_admin=is_admin,
                             is_user_admin_corrected=is_user_admin_corrected)
     except Exception as e:
-        print(f"❌ Error en ruta /ventas: {str(e)}")
+        log.error(f"❌ Error en ruta /ventas: {str(e)}")
         return render_template('ventascat.html', is_admin=False)
 # En app.py, después de las rutas pero antes del final del archivo
 
@@ -22091,216 +21292,52 @@ def utility_processor():
 # RUTAS PARA PRODUCTOS (compatibilidad con módulo de compras)
 # =============================================================================
 
-@app.route('/api/products', methods=['GET'])
-@login_required
-def get_products_compras():
-    """Obtener productos para el módulo de compras"""
-    try:
-        client_id = current_user.client_id
-        
-        from sqlalchemy import text
-        
-        # Intentar obtener productos de la base de datos
-        try:
-            query = text("""
-                SELECT id, name, sku, price, category, description, stock, is_active
-                FROM products 
-                WHERE client_id = :client_id AND is_active = 1
-                ORDER BY name
-            """)
-            
-            result = db.session.execute(query, {'client_id': client_id}).fetchall()
-            
-            products = []
-            for row in result:
-                products.append({
-                    'id': row[0],
-                    'name': row[1],
-                    'sku': row[2],
-                    'price': float(row[3]) if row[3] else 0.0,
-                    'category': row[4],
-                    'description': row[5],
-                    'stock': row[6] or 0,
-                    'is_active': bool(row[7])
-                })
-                
-            return jsonify({
-                'success': True,
-                'products': products
-            })
-            
-        except Exception as db_error:
-            print(f"⚠️ Error en BD productos, usando datos de prueba: {db_error}")
-            
-            # Datos de prueba si hay error en la base de datos
-            products = [
-                {
-                    'id': 1,
-                    'name': 'Cemento',
-                    'sku': 'CTO-001',
-                    'price': 12.50,
-                    'category': 'Materiales',
-                    'description': 'Cemento gris 50kg',
-                    'stock': 150,
-                    'is_active': True
-                },
-                {
-                    'id': 2,
-                    'name': 'Ladrillos',
-                    'sku': 'LDR-001',
-                    'price': 0.85,
-                    'category': 'Materiales',
-                    'description': 'Ladrillos cerámicos',
-                    'stock': 5000,
-                    'is_active': True
-                },
-                {
-                    'id': 3,
-                    'name': 'Martillo',
-                    'sku': 'MTO-001',
-                    'price': 8.50,
-                    'category': 'Herramientas',
-                    'description': 'Martillo de carpintero',
-                    'stock': 25,
-                    'is_active': True
-                }
-            ]
-            
-            return jsonify({
-                'success': True,
-                'products': products
-            })
-            
-    except Exception as e:
-        print(f"❌ Error obteniendo productos: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'Error obteniendo productos: {str(e)}'
-        }), 500
+def _resumen_inventario(client_id):
+    fila = db.session.execute(text("""
+        SELECT COALESCE(SUM(COALESCE(cost_price, price) * stock), 0) AS valor,
+               COUNT(*) AS total, COUNT(*) FILTER (WHERE stock > 0) AS con_stock
+        FROM products WHERE client_id = :client_id AND is_active = TRUE
+    """), {'client_id': client_id}).fetchone()
+    return {'valor_total': float(fila.valor), 'total_productos': fila.total,
+            'productos_con_stock': fila.con_stock}
+
+def _resumen_ventas(client_id):
+    fila = db.session.execute(text("""
+        SELECT COALESCE(SUM(total), 0) AS total, COUNT(*) AS cantidad,
+               COALESCE(SUM(total) FILTER (WHERE created_at::date = CURRENT_DATE), 0) AS total_hoy,
+               COUNT(*) FILTER (WHERE created_at::date = CURRENT_DATE) AS cantidad_hoy,
+               COUNT(DISTINCT customer_phone) AS clientes
+        FROM orders
+        WHERE client_id = :client_id AND created_at >= NOW() - INTERVAL '30 days'
+          AND COALESCE(status, '') NOT IN ('cancelled', 'cancelada')
+    """), {'client_id': client_id}).fetchone()
+    return {
+        'ventas_hoy': {'total': float(fila.total_hoy), 'cantidad': fila.cantidad_hoy},
+        'metricas': {'total_ventas': fila.cantidad, 'ingresos_mes': float(fila.total),
+                     'clientes_activos': fila.clientes},
+    }
+
 @app.route('/api/contabilidad/sincronizar-productos', methods=['POST'])
 @login_required
 def sincronizar_productos_contabilidad():
-    try:
-        # Obtener datos de productos para contabilidad
-        productos = Producto.query.all()
-        valor_inventario_total = sum(
-            producto.precio_compra * producto.stock 
-            for producto in productos 
-            if producto.precio_compra and producto.stock
-        )
-        
-        # Aquí podrías registrar movimientos contables o actualizar cuentas
-        # Por ejemplo, actualizar la cuenta de inventario
-        
-        return jsonify({
-            'success': True,
-            'message': 'Productos sincronizados con contabilidad',
-            'inventario': {
-                'valor_total': valor_inventario_total,
-                'total_productos': len(productos),
-                'productos_con_stock': sum(1 for p in productos if p.stock > 0)
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    return jsonify({'success': True, 'message': 'Productos sincronizados con contabilidad',
+                    'inventario': _resumen_inventario(current_user.client_id)})
 
 @app.route('/api/productos/valor-inventario')
 @login_required
 def obtener_valor_inventario():
-    try:
-        productos = Producto.query.all()
-        valor_total = sum(
-            producto.precio_compra * producto.stock 
-            for producto in productos 
-            if producto.precio_compra and producto.stock
-        )
-        
-        return jsonify({
-            'success': True,
-            'inventario': {
-                'valor_total': valor_total,
-                'total_productos': len(productos),
-                'productos_con_stock': sum(1 for p in productos if p.stock > 0)
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    return jsonify({'success': True, 'inventario': _resumen_inventario(current_user.client_id)})
 
 @app.route('/api/contabilidad/sincronizar-ventas', methods=['POST'])
 @login_required
 def sincronizar_ventas_contabilidad():
-    try:
-        # Obtener ventas del período actual (ejemplo: último mes)
-        from datetime import datetime, timedelta
-        fecha_inicio = datetime.now() - timedelta(days=30)
-        
-        ventas = Venta.query.filter(Venta.fecha_creacion >= fecha_inicio).all()
-        total_ventas = sum(venta.total for venta in ventas if venta.total)
-        ventas_hoy = Venta.query.filter(
-            db.func.date(Venta.fecha_creacion) == datetime.now().date()
-        ).all()
-        total_ventas_hoy = sum(venta.total for venta in ventas_hoy if venta.total)
-        
-        return jsonify({
-            'success': True,
-            'message': 'Ventas sincronizadas con contabilidad',
-            'datos': {
-                'ventas_hoy': {
-                    'total': total_ventas_hoy,
-                    'cantidad': len(ventas_hoy)
-                },
-                'metricas': {
-                    'total_ventas': len(ventas),
-                    'ingresos_mes': total_ventas,
-                    'clientes_activos': len(set(venta.cliente_id for venta in ventas if venta.cliente_id))
-                }
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    return jsonify({'success': True, 'message': 'Ventas sincronizadas con contabilidad',
+                    'datos': _resumen_ventas(current_user.client_id)})
 
 @app.route('/api/ventas/datos-contabilidad')
 @login_required
 def obtener_datos_ventas_contabilidad():
-    try:
-        from datetime import datetime, timedelta
-        fecha_inicio = datetime.now() - timedelta(days=30)
-        
-        ventas = Venta.query.filter(Venta.fecha_creacion >= fecha_inicio).all()
-        total_ventas = sum(venta.total for venta in ventas if venta.total)
-        ventas_hoy = Venta.query.filter(
-            db.func.date(Venta.fecha_creacion) == datetime.now().date()
-        ).all()
-        total_ventas_hoy = sum(venta.total for venta in ventas_hoy if venta.total)
-        
-        return jsonify({
-            'success': True,
-            'datos': {
-                'ventas_hoy': {
-                    'total': total_ventas_hoy,
-                    'cantidad': len(ventas_hoy)
-                },
-                'metricas': {
-                    'total_ventas': len(ventas),
-                    'ingresos_mes': total_ventas,
-                    'clientes_activos': len(set(venta.cliente_id for venta in ventas if venta.cliente_id))
-                }
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    return jsonify({'success': True, 'datos': _resumen_ventas(current_user.client_id)})
 
 # =============================================================================
 # ENDPOINTS PARA MÓDULO DE COMPRAS - AGREGAR ANTES DE if __name__ == '__main__'
@@ -22312,7 +21349,7 @@ def verificar_tabla_ordenes():
     try:
         from sqlalchemy import text
         
-        print("🔧 Verificando estructura de tabla ordenes_compra...")
+        log.debug("🔧 Verificando estructura de tabla ordenes_compra...")
         
         # Verificar si las columnas existen, si no, agregarlas
         columnas_verificar = [
@@ -22335,13 +21372,13 @@ def verificar_tabla_ordenes():
                 existe = db.session.execute(check_query).scalar()
                 
                 if not existe:
-                    print(f"⚠️ Columna {columna} no existe, agregando...")
+                    log.warning(f"⚠️ Columna {columna} no existe, agregando...")
                     alter_query = text(f"ALTER TABLE ordenes_compra ADD {columna} {tipo}")
                     db.session.execute(alter_query)
-                    print(f"✅ Columna {columna} agregada")
+                    log.debug(f"✅ Columna {columna} agregada")
                     
             except Exception as col_error:
-                print(f"❌ Error verificando columna {columna}: {str(col_error)}")
+                log.error(f"❌ Error verificando columna {columna}: {str(col_error)}")
                 continue
         
         db.session.commit()
@@ -22395,7 +21432,7 @@ def get_proveedores():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo proveedores: {str(e)}")
+        log.error(f"❌ Error obteniendo proveedores: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error obteniendo proveedores: {str(e)}'
@@ -22601,7 +21638,7 @@ def get_ordenes_compra():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo órdenes: {str(e)}")
+        log.error(f"❌ Error obteniendo órdenes: {str(e)}")
         # En caso de error, devolver array vacío en lugar de error 500
         return jsonify({
             'success': True,
@@ -22661,7 +21698,7 @@ def crear_orden_compra():
         })
         orden_id = result.scalar()  # Obtener el ID generado
 
-        print(f"✅ Orden creada con ID: {orden_id}")
+        log.debug(f"✅ Orden creada con ID: {orden_id}")
 
         # Insertar detalles de la orden
         for idx, producto in enumerate(productos):
@@ -22730,7 +21767,7 @@ def crear_orden_compra():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error creando orden: {str(e)}")
+        log.error(f"❌ Error creando orden: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -22817,7 +21854,7 @@ def get_orden_compra_detalle(orden_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo orden {orden_id}: {str(e)}")
+        log.error(f"❌ Error obteniendo orden {orden_id}: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error obteniendo orden: {str(e)}'
@@ -22832,7 +21869,7 @@ def verificar_estructura_completa():
     try:
         from sqlalchemy import text
         
-        print("🔧 Verificando estructura completa de tablas de compras...")
+        log.debug("🔧 Verificando estructura completa de tablas de compras...")
         
         # 1. Verificar tabla ordenes_compra
         columnas_ordenes = [
@@ -22856,12 +21893,12 @@ def verificar_estructura_completa():
                 existe = db.session.execute(check_query).scalar()
                 
                 if not existe:
-                    print(f"⚠️ Columna {columna} no existe en ordenes_compra, agregando...")
+                    log.warning(f"⚠️ Columna {columna} no existe en ordenes_compra, agregando...")
                     alter_query = text(f"ALTER TABLE ordenes_compra ADD {columna} {tipo}")
                     db.session.execute(alter_query)
-                    print(f"✅ Columna {columna} agregada a ordenes_compra")
+                    log.debug(f"✅ Columna {columna} agregada a ordenes_compra")
             except Exception as col_error:
-                print(f"❌ Error verificando columna {columna} en ordenes_compra: {str(col_error)}")
+                log.error(f"❌ Error verificando columna {columna} en ordenes_compra: {str(col_error)}")
                 continue
 
         # 2. Verificar tabla orden_compra_detalles
@@ -22882,12 +21919,12 @@ def verificar_estructura_completa():
                 existe = db.session.execute(check_query).scalar()
                 
                 if not existe:
-                    print(f"⚠️ Columna {columna} no existe en orden_compra_detalles, agregando...")
+                    log.warning(f"⚠️ Columna {columna} no existe en orden_compra_detalles, agregando...")
                     alter_query = text(f"ALTER TABLE orden_compra_detalles ADD {columna} {tipo}")
                     db.session.execute(alter_query)
-                    print(f"✅ Columna {columna} agregada a orden_compra_detalles")
+                    log.debug(f"✅ Columna {columna} agregada a orden_compra_detalles")
             except Exception as col_error:
-                print(f"❌ Error verificando columna {columna} en orden_compra_detalles: {str(col_error)}")
+                log.error(f"❌ Error verificando columna {columna} en orden_compra_detalles: {str(col_error)}")
                 continue
         
         db.session.commit()
@@ -23037,7 +22074,7 @@ def marcar_orden_recibida(orden_id):
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error al marcar orden {orden_id} como recibida: {str(e)}")
+        log.error(f"❌ Error al marcar orden {orden_id} como recibida: {str(e)}")
         return jsonify({'success': False, 'message': 'Error interno del servidor', 'error': str(e)}), 500
         
 @app.route('/api/compras/reparar-transacciones', methods=['POST'])
@@ -23045,7 +22082,7 @@ def marcar_orden_recibida(orden_id):
 def reparar_transacciones_compras():
     """Reparación completa de transacciones bloqueadas"""
     try:
-        print("🔧 Iniciando reparación completa de transacciones...")
+        log.debug("🔧 Iniciando reparación completa de transacciones...")
         
         # 1. Forzar rollback
         db.session.rollback()
@@ -23057,7 +22094,7 @@ def reparar_transacciones_compras():
         db.session.execute(text("SELECT 1"))
         db.session.commit()
         
-        print("✅ Reparación completada exitosamente")
+        log.debug("✅ Reparación completada exitosamente")
         
         return jsonify({
             'success': True,
@@ -23065,7 +22102,7 @@ def reparar_transacciones_compras():
         })
         
     except Exception as e:
-        print(f"❌ Error en reparación: {e}")
+        log.error(f"❌ Error en reparación: {e}")
         return jsonify({
             'success': False,
             'message': f'Error en reparación: {str(e)}'
@@ -23112,7 +22149,7 @@ def get_cuentas_por_pagar():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo cuentas por pagar: {str(e)}")
+        log.error(f"❌ Error obteniendo cuentas por pagar: {str(e)}")
         return jsonify({
             'success': True,
             'cuentas_por_pagar': []
@@ -23203,13 +22240,13 @@ def get_proximas_entregas():
         from sqlalchemy import text
         
         query = text("""
-            SELECT LIMIT 5 oc.numero_orden, p.nombre as proveedor_nombre, oc.fecha_entrega
+            SELECT oc.numero_orden, p.nombre as proveedor_nombre, oc.fecha_entrega
             FROM ordenes_compra oc
             INNER JOIN proveedores p ON oc.proveedor_id = p.id
             WHERE oc.client_id = :client_id 
             AND oc.estado IN ('pendiente', 'pagado')
             AND oc.fecha_entrega >= CAST(NOW() AS DATE)
-            ORDER BY oc.fecha_entrega ASC
+            ORDER BY oc.fecha_entrega ASC LIMIT 5
         """)
         
         result = db.session.execute(query, {'client_id': current_user.client_id}).fetchall()
@@ -23228,7 +22265,7 @@ def get_proximas_entregas():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo próximas entregas: {str(e)}")
+        log.error(f"❌ Error obteniendo próximas entregas: {str(e)}")
         # Devolver array vacío en caso de error
         return jsonify({
             'success': True,
@@ -23243,7 +22280,7 @@ def get_compras_stats():
         from sqlalchemy import text
         
         client_id = current_user.client_id
-        print(f"📊 Obteniendo stats de compras para cliente: {client_id}")
+        log.debug(f"📊 Obteniendo stats de compras para cliente: {client_id}")
         
         # 1. TOTAL COMPRAS (suma de órdenes no canceladas)
         total_compras_query = text("""
@@ -23257,7 +22294,7 @@ def get_compras_stats():
             'client_id': client_id
         }).scalar() or 0
         
-        print(f"💰 Total compras: ${total_compras}")
+        log.debug(f"💰 Total compras: ${total_compras}")
 
         # 2. ÓRDENES ACTIVAS (pendientes, en-proceso, pagadas)
         ordenes_activas_query = text("""
@@ -23271,7 +22308,7 @@ def get_compras_stats():
             'client_id': client_id
         }).scalar() or 0
         
-        print(f"📋 Órdenes activas: {ordenes_activas}")
+        log.debug(f"📋 Órdenes activas: {ordenes_activas}")
 
         # 3. ENTREGAS PENDIENTES (órdenes con fecha de entrega futura)
         entregas_pendientes_query = text("""
@@ -23286,7 +22323,7 @@ def get_compras_stats():
             'client_id': client_id
         }).scalar() or 0
         
-        print(f"📦 Entregas pendientes: {entregas_pendientes}")
+        log.debug(f"📦 Entregas pendientes: {entregas_pendientes}")
 
         # 4. PROVEEDORES ACTIVOS
         proveedores_activos_query = text("""
@@ -23300,7 +22337,7 @@ def get_compras_stats():
             'client_id': client_id
         }).scalar() or 0
         
-        print(f"🏢 Proveedores activos: {proveedores_activos}")
+        log.debug(f"🏢 Proveedores activos: {proveedores_activos}")
 
         stats = {
             'total_compras': float(total_compras),
@@ -23309,7 +22346,7 @@ def get_compras_stats():
             'entregas_pendientes': entregas_pendientes
         }
         
-        print(f"✅ Stats calculadas: {stats}")
+        log.debug(f"✅ Stats calculadas: {stats}")
         
         return jsonify({
             'success': True,
@@ -23317,7 +22354,7 @@ def get_compras_stats():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo stats de compras: {str(e)}")
+        log.error(f"❌ Error obteniendo stats de compras: {str(e)}")
         import traceback
         traceback.print_exc()
         
@@ -23373,7 +22410,7 @@ def get_historial_compras():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo historial: {str(e)}")
+        log.error(f"❌ Error obteniendo historial: {str(e)}")
         return jsonify({
             'success': True,
             'historial': []
@@ -23390,7 +22427,7 @@ def crear_tablas_compras_completas():
     try:
         from sqlalchemy import text
         
-        print("🔧 Creando tablas completas de compras y contabilidad...")
+        log.debug("🔧 Creando tablas completas de compras y contabilidad...")
         
         # Tabla de cuentas por pagar
         crear_cuentas_pagar = """
@@ -23411,7 +22448,7 @@ def crear_tablas_compras_completas():
         )
         """
         db.session.execute(text(crear_cuentas_pagar))
-        print("✅ Tabla cuentas_por_pagar creada/verificada")
+        log.debug("✅ Tabla cuentas_por_pagar creada/verificada")
         
         # Tabla de movimientos contables
         crear_movimientos_contables = """
@@ -23430,7 +22467,7 @@ def crear_tablas_compras_completas():
         )
         """
         db.session.execute(text(crear_movimientos_contables))
-        print("✅ Tabla movimientos_contables creada/verificada")
+        log.debug("✅ Tabla movimientos_contables creada/verificada")
         
         # Crear tablas de compras básicas (sin await)
         crear_tablas_compras_basicas()
@@ -23454,7 +22491,7 @@ def crear_tablas_compras_basicas():
     try:
         from sqlalchemy import text
         
-        print("🔧 Creando tablas básicas de compras...")
+        log.debug("🔧 Creando tablas básicas de compras...")
         
         # Tabla de proveedores
         crear_proveedores = """
@@ -23476,7 +22513,7 @@ def crear_tablas_compras_basicas():
         )
         """
         db.session.execute(text(crear_proveedores))
-        print("✅ Tabla proveedores creada/verificada")
+        log.debug("✅ Tabla proveedores creada/verificada")
         
         # Tabla de órdenes de compra
         crear_ordenes = """
@@ -23494,7 +22531,7 @@ def crear_tablas_compras_basicas():
         )
         """
         db.session.execute(text(crear_ordenes))
-        print("✅ Tabla ordenes_compra creada/verificada")
+        log.debug("✅ Tabla ordenes_compra creada/verificada")
         
         # Tabla de detalles de órdenes
         crear_detalles = """
@@ -23510,12 +22547,12 @@ def crear_tablas_compras_basicas():
         )
         """
         db.session.execute(text(crear_detalles))
-        print("✅ Tabla orden_compra_detalles creada/verificada")
+        log.debug("✅ Tabla orden_compra_detalles creada/verificada")
         
-        print("✅ Todas las tablas básicas de compras creadas/verificadas")
+        log.debug("✅ Todas las tablas básicas de compras creadas/verificadas")
         
     except Exception as e:
-        print(f"❌ Error creando tablas básicas de compras: {str(e)}")
+        log.error(f"❌ Error creando tablas básicas de compras: {str(e)}")
         raise
 
 # ========== CAMPAÑAS ==========
@@ -23813,7 +22850,7 @@ def superadmin_user_detail(user_id):
     
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en superadmin_user_detail: {str(e)}")
+        log.error(f"❌ Error en superadmin_user_detail: {str(e)}")
         return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
 
 
@@ -23865,59 +22902,6 @@ def marcar_compromiso_pagado():
         db.session.rollback()
         return jsonify({'success': False, 'message': str(e)}), 500
 
-@app.route('/api/superadmin/users/<int:user_id>', methods=['DELETE'])
-@superadmin_required
-def superadmin_delete_user(user_id):
-    """
-    Elimina un usuario y todas sus dependencias conocidas.
-    """
-    try:
-        user = User.query.get(user_id)
-        if not user:
-            return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
-
-        # No permitir auto-eliminación
-        if user.id == current_user.id:
-            return jsonify({'success': False, 'message': 'No puedes eliminar tu propia cuenta'}), 400
-
-        from sqlalchemy import text
-
-        # 1. Eliminar dependencias en user_modules (si existe la tabla)
-        try:
-            db.session.execute(text("DELETE FROM user_modules WHERE user_id = :user_id"), {'user_id': user_id})
-        except Exception as e:
-            print(f"⚠️ Error eliminando user_modules (puede ignorarse si no existe): {e}")
-
-        # 2. Eliminar dependencias en orders (si existe)
-        try:
-            db.session.execute(text("DELETE FROM orders WHERE created_by = :user_id"), {'user_id': user_id})
-        except Exception as e:
-            print(f"⚠️ Error eliminando orders: {e}")
-
-        # 3. Eliminar dependencias en transactions (si existe)
-        try:
-            db.session.execute(text("DELETE FROM transactions WHERE created_by = :user_id"), {'user_id': user_id})
-        except Exception as e:
-            print(f"⚠️ Error eliminando transactions: {e}")
-
-        # 4. Eliminar dependencias en facturas (si existe)
-        try:
-            db.session.execute(text("DELETE FROM facturas WHERE created_by = :user_id"), {'user_id': user_id})
-        except Exception as e:
-            print(f"⚠️ Error eliminando facturas: {e}")
-
-        # 5. Finalmente eliminar el usuario
-        db.session.delete(user)
-        db.session.commit()
-
-        return jsonify({'success': True, 'message': 'Usuario eliminado correctamente'})
-
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error eliminando usuario {user_id}: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({'success': False, 'message': f'Error interno: {str(e)}'}), 500
 
 @app.route('/api/units', methods=['GET'])
 @login_required
@@ -24020,7 +23004,7 @@ def update_product_stock(product_id):
                 })
         except Exception as e:
             # Si la tabla no existe, no detener la operación, solo loguear
-            print(f"⚠️ No se pudo registrar en inventory_history: {str(e)}")
+            log.warning(f"⚠️ No se pudo registrar en inventory_history: {str(e)}")
 
         db.session.commit()
 
@@ -24033,7 +23017,7 @@ def update_product_stock(product_id):
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error actualizando stock: {str(e)}")
+        log.error(f"❌ Error actualizando stock: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error interno del servidor: {str(e)}'
@@ -24197,7 +23181,7 @@ def perdonar_interes():
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en perdonar_interes: {str(e)}")
+        log.error(f"❌ Error en perdonar_interes: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -24209,7 +23193,7 @@ def sincronizar_cuentas_por_pagar():
     try:
         from sqlalchemy import text
         
-        print("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
+        log.debug("🔄 Sincronizando cuentas por pagar desde órdenes de compra...")
         
         # Buscar órdenes recibidas pero no pagadas que no estén en cuentas por pagar
         query_ordenes = text("""
@@ -24245,7 +23229,7 @@ def sincronizar_cuentas_por_pagar():
             })
             
             cuentas_creadas += 1
-            print(f"✅ Creada cuenta por pagar para orden {orden[1]}")
+            log.debug(f"✅ Creada cuenta por pagar para orden {orden[1]}")
         
         db.session.commit()
         
@@ -24257,7 +23241,7 @@ def sincronizar_cuentas_por_pagar():
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
+        log.error(f"❌ Error sincronizando cuentas por pagar: {str(e)}")
         return jsonify({
             'success': False,
             'message': f'Error sincronizando cuentas por pagar: {str(e)}'
@@ -24274,13 +23258,13 @@ def create_tables():
     try:
         with app.app_context():
             db.create_all()
-            print("✅ Tablas verificadas/creadas")
+            log.debug("✅ Tablas verificadas/creadas")
             
             # Crear tablas de compras si no existen
             crear_tablas_compras_automatico()
             
     except Exception as e:
-        print(f"❌ Error creando tablas: {str(e)}")
+        log.error(f"❌ Error creando tablas: {str(e)}")
 
 if __name__ == '__main__':
     # Crear tablas al iniciar

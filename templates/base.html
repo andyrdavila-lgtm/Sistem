@@ -1,268 +1,53 @@
+{%- set activos = g.modules | selectattr('is_active') | list if g.modules else [] -%}
+{%- set ns = namespace(actual=none) -%}
+{%- for m in activos if m.route and (request.path == m.route or request.path.startswith(m.route ~ '/')) -%}{%- set ns.actual = m -%}{%- endfor -%}
+{%- set previa = request.path in ['/calendario', '/calidad', '/clientes', '/crm', '/nomina', '/pedidos', '/reportes', '/turnos'] -%}
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}A&D Company Global - Sistema de Gestión{% endblock %}</title>
-    
-    <!-- CSS Global -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
-    <!-- Favicon (Isologo) -->
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/Isologo.png') }}">
-    
-    <!-- Estilos adicionales para el scroll del menú y colores corporativos -->
-    {% block extra_css %}
-    <style>
-        :root {
-            --color-primary-light: #A7EBF2;
-            --color-primary-medium: #54ACBF;
-            --color-primary-dark: #26658C;
-            --color-secondary-dark: #023859;
-            --color-secondary-darker: #011C40;
-        }
-        /* Ajuste para el logo dentro del menú */
-        .company-logo {
-            display: flex;
-            align-items: center;
-            margin-bottom: 15px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-        .company-logo span {
-            font-size: 1.2rem;
-            font-weight: 600;
-            color: var(--color-primary-light);
-        }
-        .nav-menu-header {
-            padding-top: 10px;
-        }
-    </style>
-    {% endblock %}
+    {% include '_head.html' %}
+    <title>{{ ns.actual.display_name if ns.actual else self.title() }} | {{ brand }}</title>
+    {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <script src="{{ url_for('static', filename='js/security.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </head>
-<body>
-    <!-- Overlay para cerrar menú -->
-    <div class="menu-overlay" id="menuOverlay"></div>
-
-    <!-- Botón flotante de navegación -->
-    <div class="floating-nav-container">
-        <button class="floating-nav-btn" id="floatingNavBtn">
-            <i class="fas fa-seedling"></i>
-        </button>
-        
-        <!-- Menú desplegable -->
-        <div class="nav-menu" id="navMenu">
-            <!-- Header del menú con logo de la empresa -->
-            <div class="nav-menu-header">
-                <div class="company-logo">
-                    <!-- Imagen eliminada según solicitud -->
-                    <span>AMR Global</span>
-                </div>
-                <div class="user-info">
-                    <div class="user-avatar">
-                        <i class="fas fa-user"></i>
-                    </div>
-                    <div class="user-details">
-                        <div class="user-name">{{ g.user.full_name or g.user.username }}</div>
-                        <div class="user-status">En línea</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Módulos activos -->
-            <div class="nav-section">
-                <h3 class="nav-section-title">
-                    <i class="fas fa-seedling"></i>
-                    Módulos Activos
-                </h3>
-                <div class="modules-grid">
-                    {% if g.modules %}
-                        {% for module in g.modules %}
-                            {% if module.is_active %}
-                            <a href="{{ module.route }}" class="module-card {% if request.path == module.route or request.path.startswith(module.route + '/') %}active{% endif %}">
-                                <div class="module-icon">
-                                    <i class="{{ module.icon }}"></i>
-                                </div>
-                                <div class="module-info">
-                                    <div class="module-name">{{ module.display_name }}</div>
-                                    <div class="module-status">Activo</div>
-                                </div>
-                            </a>
-                            {% endif %}
-                        {% endfor %}
-                    {% endif %}
-                </div>
-            </div>
-            <!-- Sistema y configuración -->
-            <div class="nav-section">
-                <h3 class="nav-section-title">
-                    <i class="fas fa-cog"></i>
-                    Sistema
-                </h3>
-                <div class="system-actions">
-                    <button class="system-action-btn">
-                        <i class="fas fa-user-cog"></i>
-                        <span>Mi Perfil</span>
-                    </button>
-                    <a href="{{ url_for('auth.logout') }}" class="system-action-btn logout">
-                        <i class="fas fa-sign-out-alt"></i>
-                        <span>Cerrar Sesión</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- Información del sistema -->
-            <div class="nav-footer">
-                <div class="system-info">
-                    <div class="system-version">v2.1.0</div>
-                    <div class="system-status">
-                        <i class="fas fa-circle status-online"></i>
-                        Sistema en línea
-                    </div>
-                </div>
-            </div>
+<body class="amr">
+    <nav class="menu" id="menu" aria-label="Módulos">
+        <a class="menu-marca" href="{{ url_for('index') }}">
+            <img src="{{ url_for('static', filename='img/marca-blanca.png') }}" alt="{{ brand }}" width="44" height="22">
+            <b>{{ g.tenant.business_name if g.tenant else brand_full }}</b>
+        </a>
+        <div class="menu-lista">
+            {% for m in activos %}
+            <a class="menu-item" href="{{ m.route }}" {% if ns.actual and m.name == ns.actual.name %}aria-current="page"{% endif %}><i class="{{ m.icon or 'fas fa-cube' }}" aria-hidden="true"></i><span>{{ m.display_name }}</span></a>
+            {% endfor %}
         </div>
-    </div>
+        <div class="menu-pie">
+            <a class="menu-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Cerrar sesión</span></a>
+        </div>
+    </nav>
 
-    <!-- Contenido principal - 100% libre para los módulos -->
+    <header class="barra">
+        <div class="barra-titulo">{{ ns.actual.display_name if ns.actual else self.title() }}</div>
+        <button type="button" class="barra-boton barra-resumen" id="abrirResumen" hidden><i class="fas fa-list-check" aria-hidden="true"></i><span>Resumen y acciones</span></button>
+        <a class="barra-avatar" href="{{ url_for('auth.profile') }}" title="Mi perfil" aria-label="Mi perfil">{{ (g.user.full_name or g.user.username or '?')[:1] | upper }}</a>
+    </header>
+    <div class="velo" hidden></div>
+
     <main class="main-content">
+        {% if previa %}
+        <p class="aviso-previa"><i class="fas fa-flask" aria-hidden="true"></i><span>Vista previa: este módulo aún no guarda información y las cifras que muestra son de ejemplo.</span></p>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 
-    <!-- JavaScript Global -->
-    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-    
-    <script>
-        // Lista de nombres de módulos activos
-        const activeModuleNames = [
-            {% for module in g.modules %}
-                {% if module.is_active %}
-                    '{{ module.name }}',
-                {% endif %}
-            {% endfor %}
-        ];
-
-        // Control del menú flotante
-        document.addEventListener('DOMContentLoaded', function() {
-            const floatingBtn = document.getElementById('floatingNavBtn');
-            const navMenu = document.getElementById('navMenu');
-            const menuOverlay = document.getElementById('menuOverlay');
-            const btnIcon = floatingBtn.querySelector('i');
-
-            function toggleMenu() {
-                const isOpen = navMenu.classList.contains('active');
-
-                if (isOpen) {
-                    // Cerrar
-                    navMenu.classList.remove('active');
-                    menuOverlay.classList.remove('active');
-                    document.body.style.overflow = '';
-                    btnIcon.className = 'fas fa-seedling';
-                } else {
-                    // Abrir
-                    navMenu.classList.add('active');
-                    menuOverlay.classList.add('active');
-                    document.body.style.overflow = 'hidden';
-                    btnIcon.className = 'fas fa-times';
-                    
-                    // Si hay muchos módulos, hacer scroll al inicio
-                    setTimeout(() => {
-                        navMenu.scrollTop = 0;
-                    }, 100);
-                }
-            }
-
-            // Clic en el botón flotante abre/cierra
-            floatingBtn.addEventListener('click', toggleMenu);
-
-            // Clic en overlay también cierra
-            menuOverlay.addEventListener('click', toggleMenu);
-
-            // Cerrar con tecla ESC
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && navMenu.classList.contains('active')) {
-                    toggleMenu();
-                }
-            });
-
-            // Prevenir que el clic dentro del menú cierre el menú
-            navMenu.addEventListener('click', function(e) {
-                e.stopPropagation();
-            });
-        });
-
-        // Función para verificar si un módulo está activo
-        function isModuleActive(moduleName) {
-            return activeModuleNames.includes(moduleName);
-        }
-
-        // Sistema de notificaciones mejorado
-        function showNotification(message, type = 'info', duration = 5000) {
-            const notification = document.createElement('div');
-            notification.className = `notification notification-${type}`;
-            notification.innerHTML = `
-                <div class="notification-content">
-                    <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
-                    <span>${secHtml(message)}</span>
-                </div>
-                <button class="notification-close" onclick="this.parentElement.remove()">
-                    <i class="fas fa-times"></i>
-                </button>
-                <div class="notification-progress" style="animation-duration: ${secHtml(duration)}ms"></div>
-            `;
-            
-            document.body.appendChild(notification);
-            
-            setTimeout(() => {
-                if (notification.parentElement) {
-                    notification.remove();
-                }
-            }, duration);
-        }
-
-        function getNotificationIcon(type) {
-            const icons = {
-                'success': 'check-circle',
-                'error': 'exclamation-circle',
-                'warning': 'exclamation-triangle',
-                'info': 'info-circle'
-            };
-            return icons[type] || 'info-circle';
-        }
-
-        // Atajos de teclado
-        document.addEventListener('keydown', function(e) {
-            // Ctrl + M para abrir menú
-            if (e.ctrlKey && e.key === 'm') {
-                e.preventDefault();
-                document.getElementById('floatingNavBtn').click();
-            }
-            
-            // Ctrl + Q para acciones rápidas
-            if (e.ctrlKey && e.key === 'q') {
-                e.preventDefault();
-                showNotification('Atajos de teclado: Ctrl+M (Menú), Ctrl+Q (Ayuda)', 'info');
-            }
-        });
-
-        // Mejorar experiencia táctil en móviles
-        let touchStartY = 0;
-        let touchEndY = 0;
-
-        document.addEventListener('touchstart', e => {
-            touchStartY = e.changedTouches[0].screenY;
-        });
-
-        document.addEventListener('touchend', e => {
-            touchEndY = e.changedTouches[0].screenY;
-            // Swipe hacia abajo desde la parte superior para cerrar menú
-            if (touchEndY - touchStartY > 100 && document.getElementById('navMenu').classList.contains('active')) {
-                document.getElementById('floatingNavBtn').click();
-            }
-        });
-    </script>
-    
+    <nav class="inferior" aria-label="Accesos rápidos">
+        {% for m in activos[:4] %}
+        <a href="{{ m.route }}" {% if ns.actual and m.name == ns.actual.name %}aria-current="page"{% endif %}><i class="{{ m.icon or 'fas fa-cube' }}" aria-hidden="true"></i><span>{{ m.display_name }}</span></a>
+        {% endfor %}
+        <button type="button" id="abrirMenu"><i class="fas fa-grip" aria-hidden="true"></i><span>Más</span></button>
+    </nav>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

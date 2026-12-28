@@ -1793,7 +1793,7 @@ async function exportComprasReport() {
         const fecha = new Date().toLocaleDateString('es-ES');
         const hora = new Date().toLocaleTimeString('es-ES');
         
-        let csvContent = `"REPORTE DE COMPRAS - SISTEMACOM"\n`;
+        let csvContent = `"REPORTE DE COMPRAS - AMR"\n`;
         csvContent += `"Fecha de generación: ${fecha} ${hora}"\n`;
         csvContent += `"Cliente: ${currentClient || 'Sistema Principal'}"\n`;
         csvContent += `"Usuario: ${currentUser || 'Administrador'}"\n`;

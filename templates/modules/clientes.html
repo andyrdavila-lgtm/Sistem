@@ -1,21 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Clientes - A&D{% endblock %}
+{% block title %}Clientes{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/clientes.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/clientes-responsive.css') }}">
-<style>
-    /* Ocultar el sidebar de base.html cuando estamos en clientes */
-    .sidebar {
-        display: none !important;
-    }
-    .main-content {
-        margin-left: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-    }
-</style>
 {% endblock %}
 
 {% block content %}
@@ -23,7 +11,7 @@
         <!-- Sidebar izquierdo -->
         <aside class="dashboard-sidebar">
             <div class="sidebar-header">
-                <h2><i class="fas fa-users"></i> A&D Financiera</h2>
+                <h2><i class="fas fa-users"></i> AMR Financiera</h2>
             </div>
             
             <div class="sidebar-section">

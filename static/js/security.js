@@ -13,10 +13,12 @@
     const HTML = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
 
     function secHtml(value) {
+        if (value === null || value === undefined) return ''; // permite secHtml(x) || 'alternativa'
         return String(value).replace(/[&<>"'`]/g, c => HTML[c]);
     }
 
     function secJs(value) {
+        if (value === null || value === undefined) return '';
         const js = String(value).replace(/[\\'"`<>&\u2028\u2029\r\n$]/g,
             c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
         return secHtml(js);
@@ -30,7 +32,7 @@
     }
 
     function secUrl(value) {
-        const url = String(value).trim();
+        const url = String(value ?? '').trim();
         const scheme = url.replace(/[\u0000-\u0020]/g, '').match(/^([a-z][a-z0-9+.-]*):/i);
         if (scheme && !/^(https?|mailto|tel)$/i.test(scheme[1])) return '#';
         return secHtml(url);

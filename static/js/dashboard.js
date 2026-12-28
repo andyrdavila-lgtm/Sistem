@@ -540,9 +540,9 @@ function loadUserModules(userId, skipCache = false) {
     // Mostrar información del usuario
     const user = appState.allUsers.find(u => u.id == userId);
     if (user && userInfo) {
-        document.getElementById('user-name').textContent = user.full_name || 'Sin nombre';
-        document.getElementById('user-email').textContent = user.email;
-        document.getElementById('user-role').textContent = `Rol: ${user.role}`;
+        document.getElementById('selected-user-name').textContent = user.full_name || 'Sin nombre';
+        document.getElementById('selected-user-email').textContent = user.email;
+        document.getElementById('selected-user-role').textContent = `Rol: ${user.role}`;
         userInfo.style.display = 'block';
     }
     

@@ -5,6 +5,9 @@ from sqlalchemy import text
 from security import is_superadmin
 import json
 from datetime import datetime, timedelta
+import logging
+
+log = logging.getLogger('amr')
 
 # Blueprint único con nombre específico
 dashboard_bp = Blueprint('dashboard_api', __name__, url_prefix='/api/dashboard')
@@ -32,7 +35,7 @@ def get_user_department(user_id):
         ).fetchone()
         return result[0] if result else None
     except Exception as e:
-        print(f"❌ Error obteniendo department: {str(e)}")
+        log.error(f"❌ Error obteniendo department: {str(e)}")
         return None
 
 def is_general_admin():
@@ -121,13 +124,13 @@ def get_dashboard_orders():
         status = request.args.get('status')
         limit = request.args.get('limit', 50)
         
-        print(f"📊 Dashboard Orders - Parámetros recibidos:")
-        print(f"  client_id: {client_id}")
-        print(f"  start_date: {start_date}")
-        print(f"  end_date: {end_date}")
-        print(f"  status: {status}")
-        print(f"  limit: {limit}, tipo: {type(limit)}")
-        print(f"  usuario: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
+        log.debug(f"📊 Dashboard Orders - Parámetros recibidos:")
+        log.debug(f"  client_id: {client_id}")
+        log.debug(f"  start_date: {start_date}")
+        log.debug(f"  end_date: {end_date}")
+        log.debug(f"  status: {status}")
+        log.debug(f"  limit: {limit}, tipo: {type(limit)}")
+        log.debug(f"  usuario: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
         
         # Construir consulta base
         query = """
@@ -177,24 +180,24 @@ def get_dashboard_orders():
                 
                 if limit_int > 0:
                     query += f" LIMIT {limit_int}"
-                    print(f"  ✅ Aplicando LIMIT: {limit_int}")
+                    log.debug(f"  ✅ Aplicando LIMIT: {limit_int}")
                 else:
-                    print(f"  ⚠️ Limit no válido: {limit}, usando valor por defecto")
+                    log.warning(f"  ⚠️ Limit no válido: {limit}, usando valor por defecto")
                     query += " LIMIT 50"
             else:
-                print(f"  ⚠️ Limit no proporcionado, usando valor por defecto")
+                log.warning(f"  ⚠️ Limit no proporcionado, usando valor por defecto")
                 query += " LIMIT 50"
         except (ValueError, TypeError) as e:
-            print(f"  ⚠️ Error con parámetro limit '{limit}': {e}, usando valor por defecto")
+            log.warning(f"  ⚠️ Error con parámetro limit '{limit}': {e}, usando valor por defecto")
             query += " LIMIT 50"
         
-        print(f"  📋 Query SQL: {query}")
-        print(f"  📋 Params: {params}")
+        log.debug(f"  📋 Query SQL: {query}")
+        log.debug(f"  📋 Params: {params}")
         
         # Ejecutar consulta
         orders_result = db.session.execute(text(query), params).fetchall()
         
-        print(f"  ✅ {len(orders_result)} órdenes encontradas")
+        log.debug(f"  ✅ {len(orders_result)} órdenes encontradas")
         
         # Formatear resultados
         orders = []
@@ -230,7 +233,7 @@ def get_dashboard_orders():
         })
         
     except Exception as e:
-        print(f"❌ Error en get_dashboard_orders: {str(e)}")
+        log.error(f"❌ Error en get_dashboard_orders: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -251,9 +254,9 @@ def get_dashboard_products():
         # Obtener parámetros de filtro
         client_id = request.args.get('client_id')
         
-        print(f"📦 Dashboard Products - Parámetros recibidos:")
-        print(f"  client_id: {client_id}")
-        print(f"  usuario: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
+        log.debug(f"📦 Dashboard Products - Parámetros recibidos:")
+        log.debug(f"  client_id: {client_id}")
+        log.debug(f"  usuario: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
         
         # Construir consulta base
         query = """
@@ -273,13 +276,13 @@ def get_dashboard_products():
         
         query += " ORDER BY name"
         
-        print(f"  📋 Query SQL: {query}")
-        print(f"  📋 Params: {params}")
+        log.debug(f"  📋 Query SQL: {query}")
+        log.debug(f"  📋 Params: {params}")
         
         # Ejecutar consulta
         products_result = db.session.execute(text(query), params).fetchall()
         
-        print(f"  ✅ {len(products_result)} productos encontrados")
+        log.debug(f"  ✅ {len(products_result)} productos encontrados")
         
         # Formatear resultados
         products = []
@@ -314,7 +317,7 @@ def get_dashboard_products():
         })
         
     except Exception as e:
-        print(f"❌ Error en get_dashboard_products: {str(e)}")
+        log.error(f"❌ Error en get_dashboard_products: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -339,10 +342,10 @@ def get_dashboard_summary():
         start_date = request.args.get('start_date')
         end_date = request.args.get('end_date')
         
-        print(f"📊 Dashboard Summary - Parámetros:")
-        print(f"  client_id: {client_id}")
-        print(f"  start_date: {start_date}")
-        print(f"  end_date: {end_date}")
+        log.debug(f"📊 Dashboard Summary - Parámetros:")
+        log.debug(f"  client_id: {client_id}")
+        log.debug(f"  start_date: {start_date}")
+        log.debug(f"  end_date: {end_date}")
         
         summary = {
             'total_orders': 0,
@@ -407,7 +410,7 @@ def get_dashboard_summary():
             summary['total_products'] = products_result.total_products or 0
             summary['critical_stock'] = products_result.critical_stock or 0
         
-        print(f"  📊 Resumen calculado: {summary}")
+        log.debug(f"  📊 Resumen calculado: {summary}")
         
         return jsonify({
             'success': True,
@@ -420,7 +423,7 @@ def get_dashboard_summary():
         })
         
     except Exception as e:
-        print(f"❌ Error en get_dashboard_summary: {str(e)}")
+        log.error(f"❌ Error en get_dashboard_summary: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({
@@ -458,7 +461,7 @@ def get_current_user_info():
             'user': user_data
         })
     except Exception as e:
-        print(f"❌ Error obteniendo usuario actual: {str(e)}")
+        log.error(f"❌ Error obteniendo usuario actual: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo usuario: {str(e)}'
@@ -516,7 +519,7 @@ def get_clients_by_owner():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo clientes por owner: {str(e)}")
+        log.error(f"❌ Error obteniendo clientes por owner: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo clientes: {str(e)}'
@@ -529,12 +532,12 @@ def get_client_products(client_id):
     try:
         db = get_db()  # Obtener la conexión a la base de datos
         
-        print(f"📦 Obteniendo productos para cliente ID: {client_id}")
-        print(f"👤 Usuario actual: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
+        log.debug(f"📦 Obteniendo productos para cliente ID: {client_id}")
+        log.debug(f"👤 Usuario actual: {current_user.id}, client_id: {getattr(current_user, 'client_id', None)}")
         
         # Verificar permisos
         if not check_permissions(client_id):
-            print(f"❌ Permiso denegado para cliente {client_id}")
+            log.error(f"❌ Permiso denegado para cliente {client_id}")
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver productos de este cliente'
@@ -552,11 +555,11 @@ def get_client_products(client_id):
             ORDER BY name
         """)
         
-        print(f"📋 Ejecutando consulta para cliente {client_id}")
+        log.debug(f"📋 Ejecutando consulta para cliente {client_id}")
         
         products = db.session.execute(query, {'client_id': client_id}).fetchall()
         
-        print(f"✅ {len(products)} productos encontrados para cliente {client_id}")
+        log.debug(f"✅ {len(products)} productos encontrados para cliente {client_id}")
         
         # Convertir a diccionario
         products_list = []
@@ -593,7 +596,7 @@ def get_client_products(client_id):
                 products_list.append(product_dict)
                 
             except Exception as e:
-                print(f"⚠️ Error procesando producto: {e}")
+                log.warning(f"⚠️ Error procesando producto: {e}")
                 continue
         
         return jsonify({
@@ -604,10 +607,10 @@ def get_client_products(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error crítico obteniendo productos del cliente {client_id}: {str(e)}")
+        log.error(f"❌ Error crítico obteniendo productos del cliente {client_id}: {str(e)}")
         import traceback
         error_details = traceback.format_exc()
-        print(f"🔍 Detalles del error:\n{error_details}")
+        log.debug(f"🔍 Detalles del error:\n{error_details}")
         
         return jsonify({
             'success': False,
@@ -666,7 +669,7 @@ def get_client_by_id(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo cliente: {str(e)}")
+        log.error(f"❌ Error obteniendo cliente: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo cliente: {str(e)}'
@@ -756,7 +759,7 @@ def get_client_metrics(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo métricas del cliente: {str(e)}")
+        log.error(f"❌ Error obteniendo métricas del cliente: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo métricas: {str(e)}'
@@ -807,7 +810,7 @@ def get_client_products_count(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error contando productos: {str(e)}")
+        log.error(f"❌ Error contando productos: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error contando productos: {str(e)}'
@@ -859,7 +862,7 @@ def get_client_activity(client_id):
                     'description': f'Nueva orden #{order[1]} - {order[5]}'
                 })
         except Exception as e:
-            print(f"⚠️ Error obteniendo órdenes: {e}")
+            log.warning(f"⚠️ Error obteniendo órdenes: {e}")
         
         # 2. Ajustes de inventario recientes
         try:
@@ -887,7 +890,7 @@ def get_client_activity(client_id):
                     'description': f'Ajuste de inventario: {adj[3]} {adj[2]} unidades de {adj[1]}'
                 })
         except Exception as e:
-            print(f"⚠️ Error obteniendo ajustes: {e}")
+            log.warning(f"⚠️ Error obteniendo ajustes: {e}")
         
         # 3. Facturas recientes
         try:
@@ -913,7 +916,7 @@ def get_client_activity(client_id):
                     'description': f'Factura generada: {inv[1]} - Estado: {inv[2]}'
                 })
         except Exception as e:
-            print(f"⚠️ Error obteniendo facturas: {e}")
+            log.warning(f"⚠️ Error obteniendo facturas: {e}")
         
         # Ordenar por fecha (más reciente primero)
         activity.sort(key=lambda x: x['created_at'] if x.get('created_at') else '', reverse=True)
@@ -929,7 +932,7 @@ def get_client_activity(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo actividad: {str(e)}")
+        log.error(f"❌ Error obteniendo actividad: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo actividad: {str(e)}'
@@ -1032,7 +1035,7 @@ def get_consolidated_analytics():
                 for client in top_clients
             ]
         except Exception as e:
-            print(f"⚠️ Error obteniendo top clientes: {e}")
+            log.warning(f"⚠️ Error obteniendo top clientes: {e}")
             analytics['top_clients'] = []
         
         return jsonify({
@@ -1041,7 +1044,7 @@ def get_consolidated_analytics():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo análisis consolidado: {str(e)}")
+        log.error(f"❌ Error obteniendo análisis consolidado: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo análisis: {str(e)}'
@@ -1198,7 +1201,7 @@ def get_client_analytics(client_id):
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo análisis del cliente: {str(e)}")
+        log.error(f"❌ Error obteniendo análisis del cliente: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo análisis: {str(e)}'
@@ -1338,7 +1341,7 @@ def get_sales_stats():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo estadísticas de ventas: {str(e)}")
+        log.error(f"❌ Error obteniendo estadísticas de ventas: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo estadísticas: {str(e)}'
@@ -1417,7 +1420,7 @@ def get_critical_stock_products():
         })
         
     except Exception as e:
-        print(f"❌ Error obteniendo productos con stock crítico: {str(e)}")
+        log.error(f"❌ Error obteniendo productos con stock crítico: {str(e)}")
         return jsonify({
             'success': False,
             'error': f'Error obteniendo productos: {str(e)}'

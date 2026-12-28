@@ -485,7 +485,7 @@ function createCatalogProductCard(product) {
             <img src="${secHtml(imageUrl)}" alt="${secHtml(product.name)}" class="product-image" loading="lazy" 
                  style="width: 100%; height: 100%; object-fit: cover;">
             <div class="product-badges" style="position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 5px;">
-                ${secHtml(badges.join(''))}
+                ${badges.join('')}
             </div>
         </div>
         <div class="product-info" style="padding: 20px;">

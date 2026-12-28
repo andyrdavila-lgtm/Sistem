@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Dashboard Principal{% endblock %}
+{% block title %}Inicio{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/inicio.css') }}">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
 {% block content %}
@@ -126,62 +125,8 @@
                         <div class="sub-info" id="detalle-stock">Necesitan atención inmediata</div>
                     </div>
                 </div>
-                <div class="summary-card">
-                    <div class="card-icon">
-                        <i class="fas fa-users"></i>
-                    </div>
-                    <div class="card-content">
-                        <h3>Satisfacción</h3>
-                        <div class="value" id="satisfaccion-clientes">0%</div>
-                        <div class="trend" id="trend-satisfaccion">Cargando...</div>
-                        <div class="sub-info" id="detalle-satisfaccion">Reseñas: 0 | Rating: 0/5</div>
-                    </div>
-                </div>
             </div>
             
-            <!-- Métricas Avanzadas -->
-            <div class="metricas-avanzadas">
-                <div class="metrica-card">
-                    <div class="metrica-header">
-                        <div class="metrica-title">Flujo de Caja</div>
-                        <i class="fas fa-exchange-alt"></i>
-                    </div>
-                    <div class="metrica-value" id="flujo-caja">$0</div>
-                    <div class="metrica-trend" id="trend-flujo-caja">Cargando...</div>
-                    <div class="metrica-details" id="detalle-flujo-caja">Entradas: $0 | Salidas: $0</div>
-                </div>
-                
-                <div class="metrica-card">
-                    <div class="metrica-header">
-                        <div class="metrica-title">Margen de Ganancia</div>
-                        <i class="fas fa-percentage"></i>
-                    </div>
-                    <div class="metrica-value" id="margen-ganancia">0%</div>
-                    <div class="metrica-trend" id="trend-margen">Cargando...</div>
-                    <div class="metrica-details" id="detalle-margen">Ingresos: $0 | Costos: $0</div>
-                </div>
-                
-                <div class="metrica-card">
-                    <div class="metrica-header">
-                        <div class="metrica-title">Eficiencia Operativa</div>
-                        <i class="fas fa-tachometer-alt"></i>
-                    </div>
-                    <div class="metrica-value" id="eficiencia-operativa">0%</div>
-                    <div class="metrica-trend" id="trend-eficiencia">Cargando...</div>
-                    <div class="metrica-details" id="detalle-eficiencia">Tiempo promedio: 0 min</div>
-                </div>
-                
-                <div class="metrica-card">
-                    <div class="metrica-header">
-                        <div class="metrica-title">Rotación de Inventario</div>
-                        <i class="fas fa-undo-alt"></i>
-                    </div>
-                    <div class="metrica-value" id="rotacion-inventario">0x</div>
-                    <div class="metrica-trend" id="trend-rotacion">Cargando...</div>
-                    <div class="metrica-details" id="detalle-rotacion">Ventas: 0 | Stock: 0</div>
-                </div>
-            </div>
-
             <!-- Rendimiento por Negocio -->
             <section class="dashboard-section">
                 <div class="section-header">

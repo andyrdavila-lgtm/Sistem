@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Turnos - A&D{% endblock %}
+{% block title %}Turnos{% endblock %}
 
 {% block extra_css %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/turnos.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 
 {% block content %}
@@ -12,7 +11,7 @@
         <!-- Sidebar izquierdo -->
         <aside class="dashboard-sidebar">
             <div class="sidebar-header">
-                <h2><i class="fas fa-clock"></i> A&D Turnos</h2>
+                <h2><i class="fas fa-clock"></i> AMR Turnos</h2>
             </div>
             
             <div class="sidebar-section">
@@ -66,7 +65,7 @@
             <!-- Top Bar -->
             <header class="dashboard-topbar">
                 <div class="company-info">
-                    <h1>A&D Restaurante</h1>
+                    <h1>AMR Restaurante</h1>
                     <p>Gestión de Turnos - <span id="user-name">Usuario</span></p>
                 </div>
                 

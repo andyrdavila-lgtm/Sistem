@@ -841,10 +841,10 @@ function renderCategories() {
     allCategoriesCard.className = `category-card ${currentSalesState.selectedCategory === null ? 'active' : ''}`;
     allCategoriesCard.innerHTML = `
         <div class="category-header">
-            <h3 class="category-name">Todas las Categorías</h3>
+            <h3 class="category-name">Todo</h3>
             <span class="product-count">${currentSalesState.products.length}</span>
         </div>
-        <p class="category-description">Ver todos los productos</p>
+        
     `;
     allCategoriesCard.addEventListener('click', () => selectCategory(null));
     categoriesGrid.appendChild(allCategoriesCard);
@@ -911,7 +911,7 @@ function renderProducts(categoryId = null) {
             </div>
             <div class="product-info">
                 <h3 class="product-name">${secHtml(product.name)}</h3>
-                <p class="product-description">${secHtml(product.description) || 'Sin descripción'}</p>
+                ${product.description ? `<p class="product-description">${secHtml(product.description)}</p>` : ''}
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
                     <span class="product-category">${secHtml(product.category) || 'General'}</span>
@@ -3041,19 +3041,12 @@ function getTimeElapsed(date) {
 function getProductImage(product) {
     if (product.image_url) return product.image_url;
     
-    const categoryImages = {
-        'Hamburguesas': 'https://via.placeholder.com/200x120/FF6B6B/FFFFFF?text=Hamburguesa',
-        'Pizzas': 'https://via.placeholder.com/200x120/4ECDC4/FFFFFF?text=Pizza',
-        'Bebidas': 'https://via.placeholder.com/200x120/45B7D1/FFFFFF?text=Bebida',
-        'Postres': 'https://via.placeholder.com/200x120/96CEB4/FFFFFF?text=Postre'
-    };
-    
-    return categoryImages[product.category] || getPlaceholderImage();
+    return getPlaceholderImage();
 }
 
 // Obtener imagen placeholder
 function getPlaceholderImage() {
-    return 'https://via.placeholder.com/200x120/CCCCCC/FFFFFF?text=Producto';
+    return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><path fill="#E6F1FB" d="M0 0h200v120H0z"/><path fill="#9FC3E8" d="M78 42h44l6 14v26a4 4 0 0 1-4 4H76a4 4 0 0 1-4-4V56zm3 5-4 9h46l-4-9z"/></svg>');
 }
 
 // Obtener clase del badge de stock
@@ -3118,7 +3111,7 @@ function renderFilteredProducts(products) {
             </div>
             <div class="product-info">
                 <h3 class="product-name">${secHtml(product.name)}</h3>
-                <p class="product-description">${secHtml(product.description) || 'Sin descripción'}</p>
+                ${product.description ? `<p class="product-description">${secHtml(product.description)}</p>` : ''}
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
                     <span class="product-category">${secHtml(product.category) || 'General'}</span>

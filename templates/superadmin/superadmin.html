@@ -1,19 +1,50 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Super Administrador - A&D</title>
+    {% include '_head.html' %}
+    <title>Superadministración | {{ brand }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/superadmin.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <script src="{{ url_for('static', filename='js/security.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </head>
-<body>
+<body class="amr">
+    <nav class="menu" id="menu" aria-label="Secciones">
+        <a class="menu-marca" href="{{ url_for('index') }}">
+            <img src="{{ url_for('static', filename='img/marca-blanca.png') }}" alt="{{ brand }}" width="44" height="22">
+            <b>{{ brand_full }}</b>
+        </a>
+        <div class="menu-lista">
+            <button type="button" class="menu-item tab active" onclick="showSection('dashboard')"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Panel</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('users')"><i class="fas fa-users" aria-hidden="true"></i><span>Usuarios</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('clients')"><i class="fas fa-building" aria-hidden="true"></i><span>Empresas</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('subscriptions')"><i class="fas fa-credit-card" aria-hidden="true"></i><span>Suscripciones</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('modules')"><i class="fas fa-cubes" aria-hidden="true"></i><span>Módulos</span></button>
+            <button type="button" class="menu-item tab" onclick="showSection('system')"><i class="fas fa-server" aria-hidden="true"></i><span>Sistema</span></button>
+        </div>
+        <div class="menu-pie">
+            <a class="menu-item" href="{{ url_for('auth.logout') }}"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span>Cerrar sesión</span></a>
+        </div>
+    </nav>
+    <header class="barra">
+        <div class="barra-titulo" id="tituloSeccion">Superadministración</div>
+        <button type="button" class="barra-boton barra-resumen" id="abrirResumen" hidden><i class="fas fa-list-check" aria-hidden="true"></i><span>Resumen y acciones</span></button>
+        <a class="barra-avatar" href="{{ url_for('auth.profile') }}" title="Mi perfil" aria-label="Mi perfil">{{ (current_user.full_name or current_user.username or '?')[:1] | upper }}</a>
+    </header>
+    <div class="velo" hidden></div>
+    <nav class="inferior" aria-label="Accesos rápidos">
+        <button type="button" data-seccion="dashboard"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Panel</span></button>
+        <button type="button" data-seccion="users"><i class="fas fa-users" aria-hidden="true"></i><span>Usuarios</span></button>
+        <button type="button" data-seccion="clients"><i class="fas fa-building" aria-hidden="true"></i><span>Empresas</span></button>
+        <button type="button" data-seccion="subscriptions"><i class="fas fa-credit-card" aria-hidden="true"></i><span>Suscripciones</span></button>
+        <button type="button" id="abrirMenu"><i class="fas fa-grip" aria-hidden="true"></i><span>Más</span></button>
+    </nav>
+    <main class="main-content">
     <div class="dashboard-container">
         <!-- Sidebar izquierdo -->
         <aside class="dashboard-sidebar">
             <div class="sidebar-header">
-                <h2>A&D Empresa</h2>
+                <h2>AMR Empresa</h2>
                 <p><i class="fas fa-shield-alt"></i> Super Admin</p>
             </div>
             <div class="sidebar-section">
@@ -51,22 +82,10 @@
                     <div class="reminder-text">Suscripciones</div>
                 </div>
             </div>
-            
-            <div class="sidebar-section">
-                <h3>Alertas del Sistema</h3>
-                <div class="reminder-item alert">
-                    <div class="reminder-date">Hoy</div>
-                    <div class="reminder-text">3 usuarios bloqueados</div>
-                </div>
-                <div class="reminder-item warning">
-                    <div class="reminder-date">Esta semana</div>
-                    <div class="reminder-text">5 suscripciones vencen</div>
-                </div>
-            </div>
         </aside>
         
         <!-- Contenido principal -->
-        <main class="dashboard-main">
+        <div class="dashboard-main">
             <!-- Top Bar -->
             <header class="dashboard-topbar">
                 <div class="company-info">
@@ -76,25 +95,9 @@
                     <input type="text" id="global-search" placeholder="Buscar usuarios, clientes...">
                 </div>
                 
-                <nav class="dashboard-tabs">
-                    <button class="tab" onclick="showSection('dashboard')">Dashboard</button>
-                    <button class="tab" onclick="showSection('users')">Usuarios</button>
-                    <button class="tab" onclick="showSection('clients')">Clientes</button>
-                    <button class="tab" onclick="showSection('modules')">Módulos</button>
-                    <button class="tab" onclick="showSection('subscriptions')">Suscripciones</button>
-                    <button class="tab" onclick="showSection('system')">Sistema</button>
-                </nav>
                 
-                <div class="topbar-actions">
-                    <button class="notification-bell">
-                        <i class="fas fa-bell"></i>
-                        <span class="notification-badge">7</span>
-                    </button>
-                    <button class="logout-btn" onclick="logout()">
-                        <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
-                    </button>
-                </div>
-            </header>
+                
+                </header>
             
             <!-- Contenido del Super Administrador -->
             <div class="dashboard-content">
@@ -113,9 +116,6 @@
                                 <div class="stat-number" id="stat-total-users">0</div>
                                 <div class="stat-label">Usuarios Totales</div>
                             </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 12%
-                            </div>
                         </div>
                         
                         <div class="stat-card">
@@ -125,9 +125,6 @@
                             <div class="stat-info">
                                 <div class="stat-number" id="stat-total-clients">0</div>
                                 <div class="stat-label">Clientes Activos</div>
-                            </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 8%
                             </div>
                         </div>
                         
@@ -139,9 +136,6 @@
                                 <div class="stat-number" id="stat-active-modules">0</div>
                                 <div class="stat-label">Módulos Activos</div>
                             </div>
-                            <div class="stat-trend positive">
-                                <i class="fas fa-arrow-up"></i> 5%
-                            </div>
                         </div>
                         
                         <div class="stat-card">
@@ -152,9 +146,6 @@
                                 <div class="stat-number" id="stat-pending-issues">0</div>
                                 <div class="stat-label">Problemas Pendientes</div>
                             </div>
-                            <div class="stat-trend negative">
-                                <i class="fas fa-arrow-up"></i> 3%
-                            </div>
                         </div>
                     </div>
                     
@@ -164,38 +155,7 @@
                                 <h3>Actividad Reciente</h3>
                             </div>
                             <div class="card-content">
-                                <div class="activity-list">
-                                    <div class="activity-item">
-                                        <div class="activity-icon success">
-                                            <i class="fas fa-user-plus"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Nuevo usuario registrado</div>
-                                            <div class="activity-details">Juan Pérez se registró en el sistema</div>
-                                            <div class="activity-time">Hace 2 horas</div>
-                                        </div>
-                                    </div>
-                                    <div class="activity-item">
-                                        <div class="activity-icon warning">
-                                            <i class="fas fa-exclamation-circle"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Suscripción próxima a vencer</div>
-                                            <div class="activity-details">Cliente Corporativo XYZ - Vence en 3 días</div>
-                                            <div class="activity-time">Hace 5 horas</div>
-                                        </div>
-                                    </div>
-                                    <div class="activity-item">
-                                        <div class="activity-icon primary">
-                                            <i class="fas fa-cog"></i>
-                                        </div>
-                                        <div class="activity-content">
-                                            <div class="activity-title">Configuración modificada</div>
-                                            <div class="activity-details">Módulo de Pedidos actualizado</div>
-                                            <div class="activity-time">Ayer, 14:30</div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <div class="activity-list"><p class="text-muted">Cargando actividad…</p></div>
                             </div>
                         </div>
                         
@@ -204,36 +164,7 @@
                                 <h3>Estado del Sistema</h3>
                             </div>
                             <div class="card-content">
-                                <div class="system-status">
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Servidor Principal</div>
-                                            <div class="status-details">Funcionando correctamente</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Base de Datos</div>
-                                            <div class="status-details">Sincronizada y operativa</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item warning">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">Servicio de Email</div>
-                                            <div class="status-details">Lentitud en envíos</div>
-                                        </div>
-                                    </div>
-                                    <div class="status-item online">
-                                        <div class="status-indicator"></div>
-                                        <div class="status-info">
-                                            <div class="status-name">API Externa</div>
-                                            <div class="status-details">Conexión estable</div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <div class="system-status"><p class="text-muted">Comprobando…</p></div>
                             </div>
                         </div>
                     </div>
@@ -496,35 +427,7 @@
                     <th>Acciones</th>
                 </tr>
             </thead>
-           <!-- En tu sección de suscripciones, antes de la tabla -->
-<div id="subscriptions-section" style="display: none;">
-    <h2>Gestión de Suscripciones</h2>
-    
-    <!-- 👇 AGREGA ESTE CONTENEDOR PARA ESTADÍSTICAS -->
-    <div id="subscriptions-stats" class="stats-container mb-4">
-        <!-- Las estadísticas se cargarán aquí dinámicamente -->
-    </div>
-    
-    <!-- Filtros -->
-    <div class="row mb-3">
-        <div class="col-md-3">
-            <select id="subscription-status-filter" class="form-select" onchange="loadSubscriptions()">
-                <option value="all">Todos los estados</option>
-                <option value="active">Activas</option>
-                <option value="suspended">Suspendidas</option>
-                <option value="expired">Expiradas</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <select id="subscription-plan-filter" class="form-select" onchange="loadSubscriptions()">
-                <option value="all">Todos los planes</option>
-                <option value="basic">Basic</option>
-                <option value="premium">Premium</option>
-                <option value="enterprise">Enterprise</option>
-            </select>
-        </div>
-    </div>
-                     <tbody id="subscriptions-table-body">
+            <tbody id="subscriptions-table-body">
                                 <!-- Las suscripciones se cargarán aquí por API -->
                             </tbody>
                         </table>
@@ -610,7 +513,7 @@
                     </div>
                 </div>
             </div>
-        </main>
+        </div>
     </div>
 
     <!-- Modal para Usuario -->
@@ -812,6 +715,7 @@
     </div>
 </div>
 
+    </main>
     <script src="{{ url_for('static', filename='js/superadmin.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    {% include '_head.html' %}
+    <title>No tienes acceso a esta página | {{ brand }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+</head>
+<body class="amr acceso">
+    <main class="acceso-caja">
+        <img src="{{ url_for('static', filename='img/marca.png') }}" alt="{{ brand_full }}" width="120" height="60">
+        <h1>No tienes acceso a esta página</h1>
+        <p>Pide al administrador de tu empresa que te asigne el módulo que necesitas.</p>
+        <p><a class="btn btn-primary" style="color:#fff" href="{{ url_for('auth.logout') if current_user.is_authenticated else url_for('auth.login') }}">{{ 'Cerrar sesión' if current_user.is_authenticated else 'Iniciar sesión' }}</a></p>
+    </main>
+</body>
+</html>

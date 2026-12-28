@@ -190,7 +190,12 @@ class FacturacionSRI {
         console.log('🚀 Inicializando sistema de facturación PRODUCCIÓN REAL...');
         await this.verificarFormatoFecha();
         await this.cargarDatosEmisor();
-        this.cargarFirmaGuardada();
+        // Sin firma no se puede emitir, pero sí consultar el historial
+        try {
+            this.cargarFirmaGuardada();
+        } catch (error) {
+            console.warn(error.message);
+        }
         this.configurarEventListeners();
         this.cargarEstadisticas();
         this.cargarHistorialFacturas();

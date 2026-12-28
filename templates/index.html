@@ -1,939 +1,261 @@
+{%- set wa = 'https://wa.me/' ~ brand_phone ~ '?text=' -%}
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A&D Company Global - Soluciones de Gestión Empresarial</title>
-    <!-- Favicon / Isologo (con mayúscula, tal como está en el repo) -->
-    <link rel="icon" type="image/jpeg" href="static/img/Isologo.png">
-    <style>
-        :root {
-            --color-primary-light: #A7EBF2;
-            --color-primary-medium: #54ACBF;
-            --color-primary-dark: #26658C;
-            --color-secondary-dark: #023859;
-            --color-secondary-darker: #011C40;
-            --white: #ffffff;
-            --light-gray: #f5f7fa;
-            --dark-gray: #333333;
-        }
-        
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        
-        body {
-            color: var(--dark-gray);
-            line-height: 1.6;
-            background-color: var(--white);
-        }
-        
-        .container {
-            width: 100%;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
-        
-        /* Header Styles */
-        header {
-            background-color: var(--white);
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            position: fixed;
-            width: 100%;
-            z-index: 1000;
-        }
-        
-        .header-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 15px 0;
-        }
-        
-        .logo img {
-            height: 80px;   /* Tamaño aumentado del logo */
-            width: auto;
-            display: block;
-        }
-        
-        nav ul {
-            display: flex;
-            list-style: none;
-        }
-        
-        nav ul li {
-            margin-left: 30px;
-        }
-        
-        nav ul li a {
-            text-decoration: none;
-            color: var(--color-secondary-dark);
-            font-weight: 600;
-            transition: color 0.3s;
-        }
-        
-        nav ul li a:hover {
-            color: var(--color-primary-medium);
-        }
-        
-        .header-buttons {
-            display: flex;
-            gap: 15px;
-        }
-        
-        .btn {
-            display: inline-block;
-            padding: 10px 25px;
-            border-radius: 4px;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.3s;
-            cursor: pointer;
-            text-align: center;
-        }
-        
-        .btn-primary {
-            background-color: var(--color-primary-medium);
-            color: var(--white);
-            border: none;
-        }
-        
-        .btn-primary:hover {
-            background-color: var(--color-primary-dark);
-        }
-        
-        .btn-outline {
-            background-color: transparent;
-            color: var(--color-secondary-dark);
-            border: 2px solid var(--color-secondary-dark);
-        }
-        
-        .btn-outline:hover {
-            background-color: var(--color-secondary-dark);
-            color: var(--white);
-        }
-        
-        .btn-secondary {
-            background-color: var(--color-secondary-dark);
-            color: var(--white);
-            border: none;
-        }
-        
-        .btn-secondary:hover {
-            background-color: var(--color-secondary-darker);
-        }
-        
-        /* Menu Hamburguesa para móviles */
-        .menu-toggle {
-            display: none;
-            background: none;
-            border: none;
-            font-size: 1.5rem;
-            cursor: pointer;
-            color: var(--color-secondary-dark);
-            padding: 5px;
-        }
-        
-        /* Hero Section */
-        .hero {
-            background: linear-gradient(135deg, var(--color-primary-light) 0%, var(--color-primary-dark) 100%);
-            padding: 150px 0 100px;
-            color: var(--white);
-            text-align: center;
-        }
-        
-        .hero h1 {
-            font-size: 3rem;
-            margin-bottom: 20px;
-            font-weight: 700;
-        }
-        
-        .hero p {
-            font-size: 1.2rem;
-            max-width: 700px;
-            margin: 0 auto 30px;
-        }
-        
-        .hero-buttons {
-            display: flex;
-            justify-content: center;
-            gap: 15px;
-            margin-top: 30px;
-        }
-        
-        .hero .btn {
-            padding: 12px 30px;
-        }
-        
-        /* Features Section */
-        .features {
-            padding: 100px 0;
-            background-color: var(--light-gray);
-        }
-        
-        .section-title {
-            text-align: center;
-            margin-bottom: 60px;
-        }
-        
-        .section-title h2 {
-            font-size: 2.5rem;
-            color: var(--color-secondary-dark);
-            margin-bottom: 15px;
-        }
-        
-        .section-title p {
-            color: var(--color-primary-dark);
-            max-width: 700px;
-            margin: 0 auto;
-        }
-        
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
-        }
-        
-        .feature-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            transition: transform 0.3s;
-            text-align: center;
-        }
-        
-        .feature-card:hover {
-            transform: translateY(-10px);
-        }
-        
-        .feature-icon {
-            width: 70px;
-            height: 70px;
-            background-color: var(--color-primary-light);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 20px;
-            color: var(--color-primary-dark);
-            font-size: 28px;
-        }
-        
-        .feature-card h3 {
-            font-size: 1.5rem;
-            margin-bottom: 15px;
-            color: var(--color-secondary-dark);
-        }
-        
-        /* Modules Section */
-        .modules {
-            padding: 100px 0;
-        }
-        
-        .modules-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 25px;
-        }
-        
-        .module-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 25px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            text-align: center;
-            transition: all 0.3s;
-            border-top: 4px solid var(--color-primary-medium);
-        }
-        
-        .module-card:hover {
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-        }
-        
-        .module-icon {
-            font-size: 40px;
-            color: var(--color-primary-medium);
-            margin-bottom: 15px;
-        }
-        
-        .module-card h3 {
-            font-size: 1.3rem;
-            margin-bottom: 10px;
-            color: var(--color-secondary-dark);
-        }
-        
-        /* Consulting Services Section */
-        .consulting {
-            padding: 100px 0;
-            background-color: var(--white);
-        }
-        
-        .consulting-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 30px;
-        }
-        
-        .consulting-card {
-            background-color: var(--light-gray);
-            border-radius: 8px;
-            padding: 30px 25px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            transition: transform 0.3s;
-            text-align: left;
-            border-left: 5px solid var(--color-primary-medium);
-        }
-        
-        .consulting-card:hover {
-            transform: translateY(-5px);
-        }
-        
-        .consulting-icon {
-            font-size: 2.2rem;
-            color: var(--color-primary-dark);
-            margin-bottom: 15px;
-        }
-        
-        .consulting-card h3 {
-            font-size: 1.4rem;
-            color: var(--color-secondary-dark);
-            margin-bottom: 10px;
-        }
-        
-        .consulting-card p {
-            color: var(--dark-gray);
-            font-size: 0.95rem;
-        }
-        
-        /* Pricing Section */
-        .pricing {
-            padding: 100px 0;
-            background-color: var(--light-gray);
-        }
-        
-        .pricing-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
-            max-width: 900px;
-            margin: 0 auto;
-        }
-        
-        .pricing-card {
-            background-color: var(--white);
-            border-radius: 8px;
-            padding: 40px 30px;
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
-            text-align: center;
-            position: relative;
-            transition: all 0.3s;
-        }
-        
-        .pricing-card:hover {
-            transform: scale(1.03);
-        }
-        
-        .pricing-card.featured {
-            border: 2px solid var(--color-primary-medium);
-            transform: scale(1.05);
-        }
-        
-        .pricing-card.featured:hover {
-            transform: scale(1.08);
-        }
-        
-        .pricing-badge {
-            position: absolute;
-            top: -10px;
-            left: 50%;
-            transform: translateX(-50%);
-            background-color: var(--color-primary-medium);
-            color: var(--white);
-            padding: 5px 15px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-        
-        .pricing-header {
-            margin-bottom: 30px;
-        }
-        
-        .pricing-name {
-            font-size: 1.5rem;
-            color: var(--color-secondary-dark);
-            margin-bottom: 10px;
-        }
-        
-        .pricing-price {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: var(--color-primary-dark);
-            margin-bottom: 5px;
-        }
-        
-        .pricing-period {
-            color: var(--color-primary-medium);
-        }
-        
-        .pricing-features {
-            list-style: none;
-            margin-bottom: 30px;
-        }
-        
-        .pricing-features li {
-            padding: 8px 0;
-            border-bottom: 1px solid var(--light-gray);
-        }
-        
-        .pricing-features li:last-child {
-            border-bottom: none;
-        }
-        
-        /* CTA Section */
-        .cta {
-            padding: 100px 0;
-            background: linear-gradient(135deg, var(--color-secondary-dark) 0%, var(--color-secondary-darker) 100%);
-            color: var(--white);
-            text-align: center;
-        }
-        
-        .cta h2 {
-            font-size: 2.5rem;
-            margin-bottom: 20px;
-        }
-        
-        .cta p {
-            max-width: 700px;
-            margin: 0 auto 30px;
-            font-size: 1.2rem;
-        }
-        
-        /* Contact Section */
-        .contact {
-            padding: 100px 0;
-            background-color: var(--light-gray);
-        }
-        
-        .contact .section-title p {
-            font-size: 1.2rem;
-            margin-bottom: 20px;
-        }
-        
-        /* Footer */
-        footer {
-            background-color: var(--color-secondary-darker);
-            color: var(--white);
-            padding: 70px 0 30px;
-        }
-        
-        .footer-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 40px;
-            margin-bottom: 50px;
-        }
-        
-        .footer-column h3 {
-            font-size: 1.3rem;
-            margin-bottom: 20px;
-            color: var(--color-primary-light);
-        }
-        
-        .footer-links {
-            list-style: none;
-        }
-        
-        .footer-links li {
-            margin-bottom: 10px;
-        }
-        
-        .footer-links a {
-            color: var(--white);
-            text-decoration: none;
-            transition: color 0.3s;
-        }
-        
-        .footer-links a:hover {
-            color: var(--color-primary-light);
-        }
-        
-        .footer-bottom {
-            text-align: center;
-            padding-top: 30px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        
-        /* Responsive Styles */
-        @media (max-width: 768px) {
-            .header-container {
-                flex-direction: row;
-                padding: 15px 0;
-            }
-            
-            .menu-toggle {
-                display: block;
-                order: 2;
-            }
-            
-            nav {
-                order: 3;
-                width: 100%;
-                justify-content: flex-start;
-                display: none;
-            }
-            
-            nav.active {
-                display: block;
-            }
-            
-            nav ul {
-                flex-direction: column;
-                gap: 15px;
-                padding: 20px 0;
-                margin-top: 0;
-            }
-            
-            nav ul li {
-                margin-left: 0;
-            }
-            
-            .header-buttons {
-                order: 2;
-                display: none;
-                width: 100%;
-                flex-direction: column;
-                gap: 10px;
-                padding: 15px 0;
-            }
-            
-            .header-buttons.active {
-                display: flex;
-            }
-            
-            .header-buttons .btn {
-                width: 100%;
-                text-align: center;
-            }
-            
-            .hero h1 {
-                font-size: 2.2rem;
-            }
-            
-            .hero-buttons {
-                flex-direction: column;
-                align-items: center;
-            }
-            
-            .hero-buttons .btn {
-                width: 80%;
-                margin-bottom: 10px;
-            }
-            
-            .pricing-card.featured {
-                transform: scale(1);
-            }
-            
-            .pricing-card.featured:hover {
-                transform: scale(1.03);
-            }
-        }
-    </style>
-    <script src="{{ url_for('static', filename='js/security.js') }}"></script>
+    {% include '_head.html' %}
+    <title>{{ brand_full }}: ventas, inventario y facturación electrónica SRI</title>
+    <meta name="description" content="Sistema para negocios en Ecuador: punto de venta, inventario con recetas, facturación electrónica SRI, compras, contabilidad y préstamos. Desde $30 al mes.">
+    <meta property="og:title" content="{{ brand_full }}">
+    <meta property="og:description" content="Registra la venta una sola vez: inventario, factura electrónica y cuentas al día.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="{{ url_for('static', filename='img/icon-512.png', _external=True) }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portada.css') }}">
 </head>
-<body>
-    <!-- Header -->
-    <header>
-        <div class="container header-container">
-            <div class="logo">
-                <!-- Logo con mayúscula, tal como está en el repo -->
-                <img src="static/img/Logo.jpg" alt="A&D Company Global Logo">
-            </div>
-            
-            <button class="menu-toggle" id="menuToggle">☰</button>
-            
-            <nav id="mainNav">
-                <ul>
-                    <li><a href="#inicio">Inicio</a></li>
-                    <li><a href="#caracteristicas">Características</a></li>
-                    <li><a href="#modulos">Módulos</a></li>
-                    <li><a href="#consultoria">Consultoría</a></li>
-                    <li><a href="#planes">Planes</a></li>
-                    <li><a href="#contacto">Contacto</a></li>
-                </ul>
-            </nav>
-            
-            <div class="header-buttons" id="headerButtons">
-                <a href="/auth/login" class="btn btn-outline">Acceder</a>
-                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo</a>
+<body class="amr portada">
+<header class="cabeza">
+    <div class="ancho">
+        <a href="#inicio" aria-label="{{ brand_full }}, inicio"><img src="{{ url_for('static', filename='img/marca.png') }}" alt="{{ brand }}" width="84" height="42"></a>
+        <nav aria-label="Secciones">
+            <a href="#sistema">El sistema</a><a href="#modulos">Módulos</a><a href="#planes">Planes</a><a href="#asesoria">Asesoría</a><a href="#dudas">Dudas</a>
+        </nav>
+        <a class="entrar" href="{{ url_for('auth.login') }}">Entrar</a>
+        <a class="boton boton-azul" href="{{ wa }}Hola%2C%20quiero%20una%20demo%20del%20sistema" target="_blank" rel="noopener" aria-label="Pedir demo por WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i><span>Pedir demo</span></a>
+    </div>
+</header>
+
+<main>
+<section class="apertura" id="inicio">
+    <div class="ancho">
+        <div>
+            <h1>Registra la venta una sola vez</h1>
+            <p>{{ brand }} descuenta el inventario, prepara la factura electrónica para el SRI y suma el ingreso a tus cuentas. Pruébalo aquí mismo: elige productos y cobra.</p>
+            <div class="acciones">
+                <a class="boton boton-claro" href="{{ wa }}Hola%2C%20quiero%20una%20demo%20del%20sistema" target="_blank" rel="noopener"><i class="fab fa-whatsapp" aria-hidden="true"></i> Pedir demo por WhatsApp</a>
+                <a class="boton boton-linea" href="#planes">Ver planes desde $30</a>
             </div>
         </div>
-    </header>
 
-    <!-- Hero Section -->
-    <section class="hero" id="inicio">
-        <div class="container">
-            <h1>Gestión Empresarial Digitalizada y Eficiente</h1>
-            <p>Optimiza la administración de tu empresa con nuestros módulos personalizables adaptados a cada tipo de negocio. Planes mensuales o software local según tus necesidades.</p>
-            <div class="hero-buttons">
-                <a href="#planes" class="btn btn-primary">Ver Planes</a>
-                <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-outline">Solicitar Demo</a>
+        <div class="caja" id="caja">
+            <div class="caja-arriba">
+                <strong>Caja de demostración</strong>
+                <div class="giros" role="group" aria-label="Tipo de negocio">
+                    <button type="button" data-giro="restaurante" aria-pressed="true">Restaurante</button>
+                    <button type="button" data-giro="tienda" aria-pressed="false">Tienda</button>
+                </div>
+            </div>
+            <div class="caja-cuerpo">
+                <div class="vitrina" id="vitrina"></div>
+                <div class="cuenta">
+                    <ul id="lineas"><li class="vacia">Toca un producto para agregarlo.</li></ul>
+                    <dl>
+                        <div><dt>Subtotal</dt><dd id="subtotal">$0.00</dd></div>
+                        <div><dt>IVA 15 %</dt><dd id="iva">$0.00</dd></div>
+                        <div class="total"><dt>Total</dt><dd id="total">$0.00</dd></div>
+                    </dl>
+                    <button type="button" class="boton boton-azul" id="cobrar" disabled>Cobrar</button>
+                </div>
+            </div>
+            <div class="efectos" aria-live="polite">
+                <div id="ef-inventario"><h2>Inventario</h2><b></b><small></small></div>
+                <div id="ef-factura"><h2>Factura electrónica</h2><b>Sin emitir</b><small>Se prepara al cobrar</small></div>
+                <div id="ef-cuentas"><h2>Ingresos de hoy</h2><b>$0.00</b><small>0 ventas</small></div>
             </div>
         </div>
-    </section>
+    </div>
+</section>
 
-    <!-- Features Section -->
-    <section class="features" id="caracteristicas">
-        <div class="container">
-            <div class="section-title">
-                <h2>¿Por qué elegir A&D Company Global?</h2>
-                <p>Nuestra plataforma está diseñada para optimizar todos los aspectos de la gestión empresarial</p>
-            </div>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>⚙️</span>
-                    </div>
-                    <h3>Módulos Personalizables</h3>
-                    <p>Selecciona solo los módulos que tu empresa necesita y personalízalos según tus procesos específicos.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>📊</span>
-                    </div>
-                    <h3>Análisis en Tiempo Real</h3>
-                    <p>Obtén informes detallados y dashboards interactivos para tomar decisiones basadas en datos actualizados.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>🔒</span>
-                    </div>
-                    <h3>Seguridad de Datos</h3>
-                    <p>Protección avanzada de la información de tu empresa con cifrado y respaldos automáticos.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>🔄</span>
-                    </div>
-                    <h3>Integración Completa</h3>
-                    <p>Conecta todos los departamentos de tu empresa en una sola plataforma unificada.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>📱</span>
-                    </div>
-                    <h3>Acceso Móvil</h3>
-                    <p>Gestiona tu empresa desde cualquier lugar con nuestra aplicación móvil responsive.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">
-                        <span>💼</span>
-                    </div>
-                    <h3>Soporte Especializado</h3>
-                    <p>Asesoramiento continuo y soporte técnico especializado en gestión empresarial.</p>
-                </div>
-            </div>
+<section class="recorrido" id="sistema">
+    <div class="ancho">
+        <div class="titulo">
+            <h2>Así se ve por dentro</h2>
+            <p class="bajada">Son pantallas reales del sistema con datos de un negocio de ejemplo. Funcionan igual en computadora, tableta y celular.</p>
         </div>
-    </section>
-
-    <!-- Modules Section -->
-    <section class="modules" id="modulos">
-        <div class="container">
-            <div class="section-title">
-                <h2>Módulos Especializados</h2>
-                <p>Selecciona los módulos que se adapten a las necesidades específicas de tu empresa</p>
-            </div>
-            <div class="modules-grid">
-                <div class="module-card">
-                    <div class="module-icon">💰</div>
-                    <h3>Facturación Electrónica</h3>
-                    <p>Emisión y gestión de comprobantes electrónicos según normativa SRI.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📦</div>
-                    <h3>Gestión de Inventarios</h3>
-                    <p>Control de stock, alertas de reposición y gestión de proveedores.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">👥</div>
-                    <h3>Recursos Humanos</h3>
-                    <p>Gestión de nómina, contratos, vacaciones y evaluación de desempeño.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📈</div>
-                    <h3>Análisis Financiero</h3>
-                    <p>Reportes de rentabilidad, flujo de caja y proyecciones financieras.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">🛒</div>
-                    <h3>Punto de Venta</h3>
-                    <p>Sistema completo de ventas con integración a inventario y facturación.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📋</div>
-                    <h3>Gestión de Proyectos</h3>
-                    <p>Planificación, seguimiento y control de proyectos empresariales.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">🤝</div>
-                    <h3>CRM</h3>
-                    <p>Gestión de relaciones con clientes y pipeline de ventas.</p>
-                </div>
-                <div class="module-card">
-                    <div class="module-icon">📊</div>
-                    <h3>Business Intelligence</h3>
-                    <p>Dashboards interactivos y análisis predictivo para toma de decisiones.</p>
-                </div>
-            </div>
+        <div role="tablist" aria-label="Pantallas del sistema">
+            {% for id, titulo, texto in [
+                ('ventas', 'Vende desde cualquier pantalla', 'Busca o toca el producto, asigna la mesa o la dirección de entrega y elige la forma de pago. Los pedidos activos quedan a la vista.'),
+                ('facturacion', 'Factura ante el SRI', 'Firma el comprobante con tu firma electrónica, lo envía al SRI, consulta la autorización y manda la factura al correo del cliente.'),
+                ('productos', 'Controla lo que tienes', 'Precios, existencias y mínimos por producto. El sistema avisa cuando algo está por acabarse.'),
+                ('compras', 'Compra con orden', 'Órdenes por proveedor con fecha de entrega. Al recibir la mercadería, el inventario sube y la deuda pasa a cuentas por pagar.')] %}
+            <button type="button" role="tab" id="t-{{ id }}" aria-controls="pantalla" aria-selected="{{ 'true' if loop.first else 'false' }}" data-img="{{ url_for('static', filename='img/portada/' ~ id ~ '.webp') }}"><b>{{ titulo }}</b><span>{{ texto }}</span></button>
+            {% endfor %}
         </div>
-    </section>
+        <figure class="pantalla" id="pantalla" role="tabpanel" aria-labelledby="t-ventas"><img src="{{ url_for('static', filename='img/portada/ventas.webp') }}" alt="Pantalla del sistema: Vende desde cualquier pantalla" width="1280" height="800" loading="lazy"></figure>
+    </div>
+</section>
 
-    <!-- Nueva Sección: Servicios de Consultoría y Capacitación -->
-    <section class="consulting" id="consultoria">
-        <div class="container">
-            <div class="section-title">
-                <h2>Consultoría y Capacitación Empresarial</h2>
-                <p>Te ofrecemos asesoría especializada y formación en las áreas clave de la gestión moderna</p>
-            </div>
-            <div class="consulting-grid">
-                <div class="consulting-card">
-                    <div class="consulting-icon">📋</div>
-                    <h3>Gestión de Riesgos ISO 31000</h3>
-                    <p>Identificación, análisis, evaluación y tratamiento de riesgos organizacionales y de proyectos. Implementación de la Norma ISO 31000:2018.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">📊</div>
-                    <h3>Indicadores Estratégicos</h3>
-                    <p>Diseño y seguimiento de KPI, KRI y OKR para medir desempeño, riesgo y cumplimiento de objetivos.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">📐</div>
-                    <h3>Gestión de Proyectos</h3>
-                    <p>Metodologías ágiles (SCRUM, PM2) y tradicionales para planificación, ejecución y control de proyectos.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">💰</div>
-                    <h3>Administración Financiera</h3>
-                    <p>Educación financiera, control de ventas, gestión de inventarios y análisis de rentabilidad.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">👥</div>
-                    <h3>Liderazgo y Trabajo en Equipo</h3>
-                    <p>Desarrollo de habilidades directivas, comunicación asertiva, gestión del cambio y resolución de conflictos.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">📱</div>
-                    <h3>Marketing Digital & Redes Sociales</h3>
-                    <p>Estrategias de contenido, imagen de marca, community management y campañas de publicidad online.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">💻</div>
-                    <h3>Herramientas Digitales</h3>
-                    <p>Automatización con Power Automate, Power Apps, dashboards en Power BI, Excel avanzado (VBA) y Python.</p>
-                </div>
-                <div class="consulting-card">
-                    <div class="consulting-icon">🚚</div>
-                    <h3>Logística y Cadena de Suministro</h3>
-                    <p>Validación de proveedores, control de inventarios, optimización de procesos y planificación de la demanda.</p>
-                </div>
-            </div>
+<section class="lista-modulos" id="modulos">
+    <div class="ancho">
+        <h2>Activa solo lo que tu negocio usa</h2>
+        <p class="bajada">Cada empresa contrata sus módulos y el administrador decide qué ve cada persona de su equipo.</p>
+        <div class="grupos">
+            <div><h3>Vender</h3><ul><li>Punto de venta con mesas y entregas</li><li>Pedidos activos e historial</li><li>Menú digital con código QR</li><li>Catálogo de productos en PDF</li></ul></div>
+            <div><h3>Abastecer</h3><ul><li>Productos, categorías y existencias</li><li>Recetas: cada plato descuenta sus ingredientes</li><li>Conversión entre unidades de medida</li><li>Proveedores y órdenes de compra</li></ul></div>
+            <div><h3>Cobrar y rendir cuentas</h3><ul><li>Facturación electrónica SRI con XML y PDF</li><li>Ingresos, egresos y cuentas por pagar</li><li>Préstamos con intereses, mora y refinanciación</li><li>Cuentas de ahorro y campañas de aportes</li></ul></div>
         </div>
-    </section>
+    </div>
+</section>
 
-    <!-- Pricing Section -->
-    <section class="pricing" id="planes">
-        <div class="container">
-            <div class="section-title">
-                <h2>Planes de Suscripción</h2>
-                <p>Elige el plan que mejor se adapte a las necesidades de tu empresa</p>
-            </div>
-            <div class="pricing-grid">
-                <!-- Básico destacado -->
-                <div class="pricing-card featured">
-                    <div class="pricing-badge">Más Popular</div>
-                    <div class="pricing-header">
-                        <h3 class="pricing-name">Básico</h3>
-                        <div class="pricing-price">$30<span class="pricing-period">/mes</span></div>
-                        <p>Para pequeñas empresas</p>
-                    </div>
-                    <ul class="pricing-features">
-                        <li>Hasta 5 usuarios</li>
-                        <li>8 módulos incluidos</li>
-                        <li>Facturación electrónica</li>
-                        <li>Soporte prioritario</li>
-                        <li>Integraciones API</li>
-                        <li>Reportes avanzados</li>
-                        <li>Acceso móvil</li>
-                    </ul>
-                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Básico" target="_blank" class="btn btn-primary">Seleccionar Plan</a>
-                </div>
-                <!-- Empresarial Personalizado -->
-                <div class="pricing-card">
-                    <div class="pricing-header">
-                        <h3 class="pricing-name">Empresarial Personalizado</h3>
-                        <div class="pricing-price">Cotización</div>
-                        <p>Solución a medida para grandes empresas</p>
-                    </div>
-                    <ul class="pricing-features">
-                        <li>Usuarios ilimitados</li>
-                        <li>Todos los módulos</li>
-                        <li>Facturación electrónica</li>
-                        <li>Soporte 24/7</li>
-                        <li>Integraciones personalizadas</li>
-                        <li>Business Intelligence</li>
-                        <li>Implementación asistida</li>
-                        <li>Desarrollo de sistemas a medida</li>
-                    </ul>
-                    <a href="https://wa.me/593983880761?text=Me%20interesa%20el%20plan%20Empresarial%20Personalizado" target="_blank" class="btn btn-outline">Solicitar Cotización</a>
-                </div>
-            </div>
-            <div style="text-align: center; margin-top: 40px;">
-                <p>¿Necesitas un plan personalizado? <a href="https://wa.me/593983880761?text=Necesito%20un%20plan%20personalizado" target="_blank" style="color: var(--color-primary-dark); font-weight: 600;">Contáctanos</a> para una solución a medida.</p>
-            </div>
+<section class="carta-qr">
+    <div class="ancho">
+        <div>
+            <h2>Tu menú en el celular del cliente</h2>
+            <p>Genera el código QR, imprímelo y ponlo en las mesas. El cliente lo escanea y ve tus productos sin instalar nada.</p>
+            <ul><li>Los precios salen de tu inventario: cambias uno y el menú ya está al día.</li><li>Lo que se termina aparece como agotado.</li><li>El mismo QR sirve siempre, no hay que reimprimirlo.</li></ul>
         </div>
-    </section>
+        <div class="telefono"><img src="{{ url_for('static', filename='img/portada/menu.webp') }}" alt="Menú digital de un restaurante visto en un celular" width="520" height="1067" loading="lazy"></div>
+    </div>
+</section>
 
-    <!-- CTA Section -->
-    <section class="cta">
-        <div class="container">
-            <h2>¿Listo para transformar la gestión de tu empresa?</h2>
-            <p>Solicita una demostración gratuita y descubre cómo A&D Company Global puede optimizar tus procesos administrativos.</p>
-            <a href="https://wa.me/593983880761?text=Solicitar%20Demo" target="_blank" class="btn btn-primary">Solicitar Demo Gratuita</a>
+<section id="planes">
+    <div class="ancho">
+        <h2>Un precio claro para empezar</h2>
+        <p class="bajada">Pago mensual. Si tu operación necesita algo distinto, lo cotizamos a tu medida.</p>
+        <div class="precios">
+            <article class="plan plan-principal">
+                <h3>Básico</h3><p class="precio">$30 <small>al mes</small></p><p>Para negocios que quieren ordenarse ya.</p>
+                <ul><li>Hasta 5 usuarios</li><li>8 módulos incluidos</li><li>Facturación electrónica SRI</li><li>Acceso desde celular y tableta</li><li>Soporte prioritario</li></ul>
+                <a class="boton boton-azul" href="{{ wa }}Hola%2C%20me%20interesa%20el%20plan%20B%C3%A1sico%20de%20%2430" target="_blank" rel="noopener">Contratar el plan Básico</a>
+            </article>
+            <article class="plan">
+                <h3>Empresarial</h3><p class="precio">A medida</p><p>Para varias sucursales o procesos propios.</p>
+                <ul><li>Usuarios ilimitados</li><li>Todos los módulos</li><li>Consulta de varias empresas desde una cuenta</li><li>Implementación asistida</li><li>Desarrollo de funciones a medida</li></ul>
+                <a class="boton boton-linea" style="color:var(--azul)" href="{{ wa }}Hola%2C%20quiero%20cotizar%20el%20plan%20Empresarial" target="_blank" rel="noopener">Pedir cotización</a>
+            </article>
         </div>
-    </section>
+    </div>
+</section>
 
-    <!-- Contact Section -->
-    <section class="contact" id="contacto">
-        <div class="container">
-            <div class="section-title">
-                <h2>Contáctanos</h2>
-                <p>Ya sea que busques implementar nuestro software, contratar una asesoría especializada en gestión administrativa, finanzas, riesgo, marketing digital o capacitación in-company, estamos listos para escucharte y co-crear la solución que tu negocio necesita.</p>
-                <div class="hero-buttons">
-                    <a href="https://wa.me/593983880761?text=Hola%2C%20me%20gustaría%20recibir%20asesoría%20personalizada" target="_blank" class="btn btn-outline">Enviar Mensaje</a>
-                </div>
-            </div>
-        </div>
-    </section>
+<section class="asesoria" id="asesoria">
+    <div class="ancho">
+        <h2>También te ayudamos a gestionar mejor</h2>
+        <p class="bajada">Asesoría y capacitación para tu equipo, en tu empresa o en línea.</p>
+        <ul class="temas">
+            <li><b>Gestión de riesgos ISO 31000</b><span>Identificar, evaluar y tratar los riesgos de tu organización.</span></li>
+            <li><b>Indicadores estratégicos</b><span>Diseño y seguimiento de KPI, KRI y OKR.</span></li>
+            <li><b>Gestión de proyectos</b><span>Métodos ágiles (Scrum, PM²) y tradicionales.</span></li>
+            <li><b>Administración financiera</b><span>Control de ventas, inventarios y rentabilidad.</span></li>
+            <li><b>Liderazgo y trabajo en equipo</b><span>Comunicación, manejo del cambio y resolución de conflictos.</span></li>
+            <li><b>Marketing digital</b><span>Contenido, imagen de marca y campañas en redes.</span></li>
+            <li><b>Herramientas digitales</b><span>Power BI, Power Automate, Power Apps, Excel avanzado y Python.</span></li>
+            <li><b>Logística y abastecimiento</b><span>Proveedores, inventarios y planificación de la demanda.</span></li>
+        </ul>
+    </div>
+</section>
 
-    <!-- Footer -->
-    <footer>
-        <div class="container">
-            <div class="footer-grid">
-                <div class="footer-column">
-                    <h3>A&D Company Global</h3>
-                    <p>Soluciones de gestión empresarial digitalizada y consultoría especializada para todo tipo de empresas.</p>
-                </div>
-                <div class="footer-column">
-                    <h3>Enlaces Rápidos</h3>
-                    <ul class="footer-links">
-                        <li><a href="#inicio">Inicio</a></li>
-                        <li><a href="#caracteristicas">Características</a></li>
-                        <li><a href="#modulos">Módulos</a></li>
-                        <li><a href="#consultoria">Consultoría</a></li>
-                        <li><a href="#planes">Planes</a></li>
-                        <li><a href="#contacto">Contacto</a></li>
-                    </ul>
-                </div>
-                <div class="footer-column">
-                    <h3>Módulos</h3>
-                    <ul class="footer-links">
-                        <li><a href="#modulos">Facturación Electrónica</a></li>
-                        <li><a href="#modulos">Gestión de Inventarios</a></li>
-                        <li><a href="#modulos">Recursos Humanos</a></li>
-                        <li><a href="#modulos">Análisis Financiero</a></li>
-                        <li><a href="#modulos">Punto de Venta</a></li>
-                    </ul>
-                </div>
-                <div class="footer-column">
-                    <h3>Contacto</h3>
-                    <ul class="footer-links">
-                        <li>Email: gestion@adcompanyglobal.com</li>
-                        <li>Teléfono: +593 983 880 761</li>
-                        <li>Dirección: Quito, Ecuador</li>
-                    </ul>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>&copy; 2023 A&D Company Global. Todos los derechos reservados.</p>
-            </div>
-        </div>
-    </footer>
+<section class="dudas" id="dudas">
+    <div class="ancho">
+        <h2>Lo que suelen preguntarnos</h2>
+        <details><summary>¿Qué necesito para facturar electrónicamente?</summary><p>Tu RUC habilitado para comprobantes electrónicos en el SRI y una firma electrónica vigente en archivo .p12. Con eso configuramos el módulo de facturación.</p></details>
+        <details><summary>¿Tengo que instalar algo?</summary><p>No. Se usa desde el navegador en computadora, tableta o celular con conexión a internet.</p></details>
+        <details><summary>¿Mis empleados ven toda la información?</summary><p>Tú creas los usuarios y eliges qué módulos le aparecen a cada uno. La información de tu empresa está separada de la de los demás clientes.</p></details>
+        <details><summary>¿Sirve si no tengo restaurante?</summary><p>Sí. Las recetas y las mesas son para comida, pero ventas, inventario, compras, facturación y finanzas funcionan para tiendas, servicios y cooperativas pequeñas.</p></details>
+    </div>
+</section>
 
-    <script>
-        // Menú hamburguesa para móviles
-        const menuToggle = document.getElementById('menuToggle');
-        const mainNav = document.getElementById('mainNav');
-        const headerButtons = document.getElementById('headerButtons');
-        
-        menuToggle.addEventListener('click', function() {
-            mainNav.classList.toggle('active');
-            headerButtons.classList.toggle('active');
+<section class="cierre">
+    <div class="ancho">
+        <h2>Míralo con los datos de tu negocio</h2>
+        <p>Escríbenos qué vendes y te mostramos el sistema funcionando con tus propios productos.</p>
+        <a class="boton boton-claro" href="{{ wa }}Hola%2C%20quiero%20una%20demo%20con%20los%20datos%20de%20mi%20negocio" target="_blank" rel="noopener"><i class="fab fa-whatsapp" aria-hidden="true"></i> Pedir demo por WhatsApp</a>
+    </div>
+</section>
+</main>
+
+<footer class="pie"><div class="ancho"><span>© {{ current_year }} {{ brand_full }}, Quito, Ecuador</span><a href="mailto:{{ brand_email }}">{{ brand_email }}</a><a href="tel:+{{ brand_phone }}">+593 98 388 0761</a></div></footer>
+
+<script>
+(() => {
+    const giros = {
+        restaurante: {
+            productos: [['Encebollado mixto', 4.5, { 'Albacora': [150, 'g'], 'Camarón': [80, 'g'] }], ['Bolón de verde', 3.25, { 'Verde': [2, 'un'], 'Queso': [60, 'g'] }], ['Ceviche de camarón', 7.9, { 'Camarón': [180, 'g'], 'Limón': [4, 'un'] }], ['Jugo de maracuyá', 1.75, { 'Maracuyá': [2, 'un'] }]],
+            stock: { 'Albacora': 6000, 'Camarón': 4000, 'Verde': 60, 'Queso': 2500, 'Limón': 90, 'Maracuyá': 50 }
+        },
+        tienda: {
+            productos: [['Camiseta algodón', 12, { 'Camiseta algodón': [1, 'un'] }], ['Gorra bordada', 9.5, { 'Gorra bordada': [1, 'un'] }], ['Medias (par)', 2.75, { 'Medias (par)': [1, 'un'] }], ['Bolso de lona', 15.9, { 'Bolso de lona': [1, 'un'] }]],
+            stock: { 'Camiseta algodón': 24, 'Gorra bordada': 15, 'Medias (par)': 60, 'Bolso de lona': 8 }
+        }
+    };
+    const $ = id => document.getElementById(id), usd = n => '$' + n.toFixed(2);
+    const cantidad = (n, u) => u === 'g' && n >= 1000 ? (n / 1000).toFixed(2) + ' kg' : n + (u === 'g' ? ' g' : ' un.');
+    let giro, pedido, existencias, ventas = 0, ingresos = 0, numero = 121;
+
+    const efecto = (id, valor, detalle, destacar) => {
+        const caja = $(id);
+        caja.querySelector('b').textContent = valor;
+        caja.querySelector('small').textContent = detalle;
+        caja.classList.remove('cambio');
+        if (destacar) { void caja.offsetWidth; caja.classList.add('cambio'); }
+    };
+    const consumo = lista => {
+        const usado = {};
+        lista.forEach((n, i) => { for (const [k, [c, u]] of Object.entries(giro.productos[i][2])) usado[k] = [(usado[k] ? usado[k][0] : 0) + c * n, u]; });
+        return usado;
+    };
+    const alcanza = i => {
+        const prueba = [...pedido]; prueba[i]++;
+        return Object.entries(consumo(prueba)).every(([k, [c]]) => c <= existencias[k]);
+    };
+    function pintar() {
+        $('vitrina').querySelectorAll('button').forEach((b, i) => { b.disabled = !alcanza(i); });
+        const lineas = $('lineas'); lineas.textContent = '';
+        let subtotal = 0;
+        pedido.forEach((n, i) => {
+            if (!n) return;
+            const [nombre, precio] = giro.productos[i], li = document.createElement('li');
+            subtotal += n * precio;
+            [`${n} × ${nombre}`, usd(n * precio)].forEach(t => { const s = document.createElement('span'); s.textContent = t; li.append(s); });
+            lineas.append(li);
         });
-        
-        // Cerrar menú al hacer clic en un enlace (solo en móviles)
-        document.querySelectorAll('nav a, .header-buttons a').forEach(link => {
-            link.addEventListener('click', () => {
-                if (window.innerWidth <= 768) {
-                    mainNav.classList.remove('active');
-                    headerButtons.classList.remove('active');
-                }
-            });
+        if (!subtotal) { const li = document.createElement('li'); li.className = 'vacia'; li.textContent = ventas ? 'Listo para la siguiente venta.' : 'Toca un producto para agregarlo.'; lineas.append(li); }
+        const iva = Math.round(subtotal * 15) / 100;
+        $('subtotal').textContent = usd(subtotal); $('iva').textContent = usd(iva); $('total').textContent = usd(subtotal + iva);
+        $('cobrar').disabled = !subtotal;
+        $('cobrar').textContent = subtotal ? 'Cobrar ' + usd(subtotal + iva) : 'Cobrar';
+        return subtotal + iva;
+    }
+    function abrir(nombre) {
+        giro = giros[nombre]; pedido = giro.productos.map(() => 0); existencias = { ...giro.stock };
+        document.querySelectorAll('[data-giro]').forEach(b => b.setAttribute('aria-pressed', b.dataset.giro === nombre));
+        const vitrina = $('vitrina'); vitrina.textContent = '';
+        giro.productos.forEach(([texto, precio], i) => {
+            const b = document.createElement('button'), s = document.createElement('span');
+            b.type = 'button'; b.append(texto); s.textContent = usd(precio); b.append(s);
+            b.onclick = () => { pedido[i]++; pintar(); };
+            vitrina.append(b);
         });
-        
-        // Cerrar menú al hacer clic fuera de él
-        document.addEventListener('click', function(event) {
-            const isClickInsideNav = mainNav.contains(event.target);
-            const isClickOnButtons = headerButtons.contains(event.target);
-            const isClickOnToggle = menuToggle.contains(event.target);
-            
-            if (!isClickInsideNav && !isClickOnButtons && !isClickOnToggle && 
-                (mainNav.classList.contains('active') || headerButtons.classList.contains('active'))) {
-                mainNav.classList.remove('active');
-                headerButtons.classList.remove('active');
-            }
-        });
-        
-        // Ajustar comportamiento en redimensionamiento de ventana
-        window.addEventListener('resize', function() {
-            if (window.innerWidth > 768) {
-                mainNav.classList.remove('active');
-                headerButtons.classList.remove('active');
-            }
-        });
-        
-        // Smooth scrolling para enlaces de anclaje
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                
-                const targetId = this.getAttribute('href');
-                if(targetId === '#') return;
-                
-                const targetElement = document.querySelector(targetId);
-                if(targetElement) {
-                    window.scrollTo({
-                        top: targetElement.offsetTop - 80,
-                        behavior: 'smooth'
-                    });
-                }
-            });
-        });
-        
-        // Header background on scroll
-        window.addEventListener('scroll', function() {
-            const header = document.querySelector('header');
-            if(window.scrollY > 50) {
-                header.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.1)';
-            } else {
-                header.style.boxShadow = 'none';
-            }
-        });
-        
-    </script>
+        const [k, c] = Object.entries(existencias)[0];
+        efecto('ef-inventario', `${k}: ${cantidad(c, nombre === 'restaurante' ? 'g' : 'un')}`, nombre === 'restaurante' ? 'Cada plato descuenta sus ingredientes' : 'Cada venta descuenta unidades');
+        pintar();
+    }
+    $('cobrar').onclick = () => {
+        const total = pintar(), usado = consumo(pedido);
+        for (const [k, [c]] of Object.entries(usado)) existencias[k] -= c;
+        const [k, [c, u]] = Object.entries(usado).sort((a, b) => b[1][0] - a[1][0])[0], otros = Object.keys(usado).length - 1;
+        ventas++; ingresos += total;
+        efecto('ef-inventario', `${k}: ${cantidad(existencias[k], u)}`, `Se descontaron ${cantidad(c, u)}` + (otros ? ` y ${otros} ${otros === 1 ? 'ítem' : 'ítems'} más` : ''), true);
+        efecto('ef-factura', '001-001-' + String(numero++).padStart(9, '0'), 'Ejemplo: lista para firmar y enviar', true);
+        efecto('ef-cuentas', usd(ingresos), ventas + (ventas === 1 ? ' venta' : ' ventas'), true);
+        pedido.fill(0); pintar();
+    };
+    document.querySelectorAll('[data-giro]').forEach(b => { b.onclick = () => abrir(b.dataset.giro); });
+    abrir('restaurante');
+
+    const tabs = [...document.querySelectorAll('[role="tab"]')], panel = $('pantalla'), img = panel.querySelector('img');
+    const elegir = t => {
+        tabs.forEach(x => { x.setAttribute('aria-selected', x === t); x.tabIndex = x === t ? 0 : -1; });
+        img.src = t.dataset.img; img.alt = 'Pantalla del sistema: ' + t.querySelector('b').textContent;
+        panel.setAttribute('aria-labelledby', t.id);
+    };
+    tabs.forEach((t, i) => {
+        t.tabIndex = i ? -1 : 0;
+        t.onclick = () => elegir(t);
+        t.onkeydown = e => {
+            const paso = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+            if (paso) { e.preventDefault(); const n = tabs[(i + paso + tabs.length) % tabs.length]; elegir(n); n.focus(); }
+        };
+    });
+})();
+</script>
 </body>
 </html>

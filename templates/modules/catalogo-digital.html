@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Catálogo Digital - A&D{% endblock %}
+{% block title %}Catálogo Digital{% endblock %}
 
 {% block extra_css %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo-digital.css') }}">
@@ -16,7 +16,7 @@
             text-align: center;
             margin-bottom: 30px;
             padding: 30px 20px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: var(--azul);
             border-radius: 12px;
             color: white;
         }
@@ -66,7 +66,7 @@
             align-items: center;
             justify-content: center;
             border-radius: 12px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: var(--azul);
             color: white;
         }
 
@@ -130,12 +130,12 @@
         }
 
         .filter-select:hover {
-            border-color: #667eea;
+            border-color: #0B3C95;
         }
 
         .filter-select:focus {
             outline: none;
-            border-color: #667eea;
+            border-color: #0B3C95;
             box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
         }
 
@@ -165,11 +165,11 @@
 
         .view-toggle-btn:hover {
             background: white;
-            color: #667eea;
+            color: #0B3C95;
         }
 
         .view-toggle-btn.active {
-            background: #667eea;
+            background: #0B3C95;
             color: white;
         }
 
@@ -186,7 +186,7 @@
         }
 
         .catalog-action-btn.primary {
-            background: #667eea;
+            background: #0B3C95;
             color: white;
         }
 
@@ -230,15 +230,15 @@
         }
 
         .category-nav-btn:hover {
-            border-color: #667eea;
-            color: #667eea;
+            border-color: #0B3C95;
+            color: #0B3C95;
             transform: translateY(-2px);
         }
 
         .category-nav-btn.active {
-            background: #667eea;
+            background: #0B3C95;
             color: white;
-            border-color: #667eea;
+            border-color: #0B3C95;
         }
 
         /* Grid de productos */
@@ -281,7 +281,7 @@
         .loading-state i {
             font-size: 48px;
             margin-bottom: 20px;
-            color: #667eea;
+            color: #0B3C95;
         }
 
         /* Responsive */
@@ -419,7 +419,7 @@
 
         .form-control:focus {
             outline: none;
-            border-color: #667eea;
+            border-color: #0B3C95;
             box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
         }
 
@@ -457,7 +457,7 @@
         }
 
         .btn-save {
-            background: #667eea;
+            background: #0B3C95;
             color: white;
         }
 
@@ -490,7 +490,7 @@
         }
 
         .preview-option:hover {
-            border-color: #667eea;
+            border-color: #0B3C95;
             background: #f8f9ff;
             transform: translateY(-5px);
             box-shadow: 0 8px 20px rgba(102, 126, 234, 0.2);
@@ -498,7 +498,7 @@
 
         .preview-option i {
             font-size: 3rem;
-            color: #667eea;
+            color: #0B3C95;
             margin-bottom: 15px;
         }
 
@@ -535,7 +535,7 @@
 
         .loading-preview i {
             font-size: 48px;
-            color: #667eea;
+            color: #0B3C95;
             margin-bottom: 20px;
         }
 
@@ -558,7 +558,7 @@
         }
 
         .btn.primary {
-            background: #667eea;
+            background: #0B3C95;
             color: white;
         }
 
@@ -1071,8 +1071,8 @@
 
             let html = `
                 <div style="font-family: 'Georgia', serif; color: #333; max-width: 800px; margin: 0 auto;">
-                    <div style="text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 3px solid #667eea;">
-                        <h1 style="color: #667eea; margin: 0; font-size: 36px; font-weight: bold; letter-spacing: 2px;">CATÁLOGO DIGITAL</h1>
+                    <div style="text-align: center; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 3px solid #0B3C95;">
+                        <h1 style="color: #0B3C95; margin: 0; font-size: 36px; font-weight: bold; letter-spacing: 2px;">CATÁLOGO DIGITAL</h1>
                         <p style="color: #666; margin: 10px 0; font-size: 16px; font-style: italic;">Descubre nuestra selección exclusiva</p>
                     </div>
             `;
@@ -1080,7 +1080,7 @@
             Object.keys(productsByCategory).forEach(category => {
                 html += `
                     <div style="margin-bottom: 40px; page-break-inside: avoid;">
-                        <h2 style="color: #2c3e50; font-size: 24px; border-bottom: 2px solid #667eea; padding-bottom: 8px; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px;">
+                        <h2 style="color: #2c3e50; font-size: 24px; border-bottom: 2px solid #0B3C95; padding-bottom: 8px; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px;">
                             ${secHtml(category)}
                         </h2>
                         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 25px;">

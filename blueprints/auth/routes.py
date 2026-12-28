@@ -5,6 +5,9 @@ from werkzeug.security import check_password_hash
 from datetime import datetime
 from security import login_limiter, password_error
 from flask_login import login_user, logout_user, login_required, current_user
+import logging
+
+log = logging.getLogger('amr')
 
 # Blueprint
 auth_bp = Blueprint('auth', __name__, template_folder='../../templates/auth')
@@ -54,7 +57,7 @@ def login():
             db.session.commit()
 
             flash('¡Inicio de sesión exitoso!', 'success')
-            print(f"✅ Login exitoso: {user.username}")
+            log.debug(f"✅ Login exitoso: {user.username}")
 
             if user.role == 'superadmin':
                 return redirect(url_for('superadmin.superadmin'))
@@ -99,7 +102,7 @@ def logout():
 @login_required
 def profile():
     """Perfil del usuario actual"""
-    return render_template('profile.html', user=current_user)
+    return render_template('auth/profile.html', user=current_user)
 
 # Opcional: Ruta para cambiar contraseña
 @auth_bp.route('/change-password', methods=['GET', 'POST'])
@@ -124,9 +127,8 @@ def change_password():
             current_user.password_hash = generate_password_hash(new_password)
             db.session.commit()
             flash('Contraseña actualizada correctamente', 'success')
-            return redirect(url_for('auth.profile'))
     
-    return render_template('change_password.html')
+    return redirect(url_for('auth.profile'))
 @auth_bp.route('/no-access')
 def no_access():
     """Página para usuarios sin acceso al dashboard"""

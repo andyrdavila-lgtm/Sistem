@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 import traceback
 
 from security import is_superadmin, password_error
+import logging
+
+log = logging.getLogger('amr')
 
 superadmin_bp = Blueprint('superadmin', __name__, template_folder='../../templates/superadmin')
 
@@ -38,7 +41,7 @@ def api_stats():
             }
         })
     except Exception as e:
-        print(f"❌ Error en api_stats: {e}")
+        log.error(f"❌ Error en api_stats: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -64,7 +67,7 @@ def api_business_types():
             'data': business_types_data
         })
     except Exception as e:
-        print(f"❌ Error en api_business_types: {e}")
+        log.error(f"❌ Error en api_business_types: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -76,10 +79,10 @@ def api_clients():
     """API para obtener lista de clientes y crear nuevos clientes"""
     try:
         if request.method == 'GET':
-            print("🔍 Ejecutando api_clients (GET)...")
+            log.debug("🔍 Ejecutando api_clients (GET)...")
             
             clients = Client.query.options(joinedload(Client.business_type)).all()
-            print(f"📊 Encontrados {len(clients)} clientes")
+            log.debug(f"📊 Encontrados {len(clients)} clientes")
             
             clients_data = []
             
@@ -107,16 +110,16 @@ def api_clients():
                 }
                 clients_data.append(client_data)
             
-            print("✅ api_clients (GET) completado exitosamente")
+            log.debug("✅ api_clients (GET) completado exitosamente")
             return jsonify({
                 'success': True,
                 'data': clients_data
             })
             
         elif request.method == 'POST':
-            print("🆕 Ejecutando api_clients (POST)...")
+            log.debug("🆕 Ejecutando api_clients (POST)...")
             data = request.get_json()
-            print(f"📦 Datos recibidos: {data}")
+            log.debug(f"📦 Datos recibidos: {data}")
             
             # Validar campos requeridos
             required_fields = ['business_name', 'owner_names', 'owner_email', 'subscription_plan', 'subscription_status']
@@ -159,7 +162,7 @@ def api_clients():
             db.session.add(new_client)
             db.session.commit()
             
-            print(f"✅ Cliente creado exitosamente - ID: {new_client.id}")
+            log.debug(f"✅ Cliente creado exitosamente - ID: {new_client.id}")
             
             return jsonify({
                 'success': True,
@@ -169,7 +172,7 @@ def api_clients():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_clients: {e}")
+        log.error(f"❌ Error en api_clients: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -181,10 +184,10 @@ def api_users():
     """API para obtener lista de usuarios y crear nuevos usuarios"""
     try:
         if request.method == 'GET':
-            print("🔍 Ejecutando api_users (GET)...")
+            log.debug("🔍 Ejecutando api_users (GET)...")
             
             users = User.query.options(joinedload(User.client)).all()
-            print(f"📊 Encontrados {len(users)} usuarios")
+            log.debug(f"📊 Encontrados {len(users)} usuarios")
             
             users_data = []
             
@@ -212,14 +215,14 @@ def api_users():
                 }
                 users_data.append(user_data)
             
-            print("✅ api_users (GET) completado exitosamente")
+            log.debug("✅ api_users (GET) completado exitosamente")
             return jsonify({
                 'success': True,
                 'data': users_data
             })
             
         elif request.method == 'POST':
-            print("🆕 Ejecutando api_users (POST)...")
+            log.debug("🆕 Ejecutando api_users (POST)...")
             data = request.get_json()
             
             # Validar campos requeridos
@@ -267,7 +270,7 @@ def api_users():
             db.session.add(new_user)
             db.session.commit()
             
-            print(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
+            log.debug(f"✅ Usuario creado exitosamente - ID: {new_user.id}")
             
             return jsonify({
                 'success': True,
@@ -277,7 +280,7 @@ def api_users():
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_users: {e}")
+        log.error(f"❌ Error en api_users: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -310,7 +313,7 @@ def api_modules():
             'data': modules_data
         })
     except Exception as e:
-        print(f"❌ Error en api_modules: {e}")
+        log.error(f"❌ Error en api_modules: {e}")
         # Fallback a datos estáticos si hay error
         modules = [
             {'id': 1, 'name': 'dashboard', 'display_name': 'Dashboard', 'description': 'Panel principal'},
@@ -399,7 +402,7 @@ def api_user_detail(user_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_user_detail: {e}")
+        log.error(f"❌ Error en api_user_detail: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -483,7 +486,7 @@ def api_client_detail(client_id):
             
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_client_detail: {e}")
+        log.error(f"❌ Error en api_client_detail: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -509,7 +512,7 @@ def api_toggle_client_status(client_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_toggle_client_status: {e}")
+        log.error(f"❌ Error en api_toggle_client_status: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,
@@ -535,7 +538,7 @@ def api_toggle_user_status(user_id):
         
     except Exception as e:
         db.session.rollback()
-        print(f"❌ Error en api_toggle_user_status: {e}")
+        log.error(f"❌ Error en api_toggle_user_status: {e}")
         traceback.print_exc()
         return jsonify({
             'success': False,

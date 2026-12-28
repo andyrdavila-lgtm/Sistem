@@ -20,7 +20,7 @@ class CalendarioAplicacion {
         this.renderizarCalendario();
         this.configurarEventListeners();
         this.actualizarEventosProximos();
-        console.log('Calendario A&D inicializado');
+        console.log('Calendario AMR inicializado');
     }
 
     // ==============================
@@ -572,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    console.log('Calendario A&D completamente cargado y listo');
+    console.log('Calendario AMR completamente cargado y listo');
 });
 
 // ==============================
