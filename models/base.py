@@ -703,7 +703,7 @@ class Product(db.Model):
     name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
     price = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-    stock = db.Column(db.Integer, default=0)
+    stock = db.Column(db.Numeric(18, 6, asdecimal=False), default=0)
     image_url = db.Column(db.String(500))
     category = db.Column(db.String(100))
     low_stock_threshold = db.Column(db.Integer, default=0)

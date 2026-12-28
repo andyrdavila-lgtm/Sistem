@@ -717,19 +717,18 @@ async function saveInventoryProduct(e) {
 
     if (existing) {
         // Mettre à jour le stock : additionner la nouvelle quantité
-        const newStock = (existing.stock || 0) + quantity;
-        const reason = `Ajuste de inventario: +${quantity} ${units.find(u => u.id == unitId)?.symbol}`;
+        const reason = `Ingreso de inventario: +${quantity} ${units.find(u => u.id == unitId)?.symbol || ''}`;
         try {
-            const result = await apiCall(`/api/products/${existing.id}/stock`, {
-                method: 'PUT',
-                body: JSON.stringify({ stock: newStock, reason: reason, client_id: currentClientId })
+            const result = await apiCall('/api/inventory/adjust', {
+                method: 'POST',
+                body: JSON.stringify({ product_id: existing.id, adjustment_type: 'add', quantity, reason })
             });
             if (result.success) {
-                showNotification(`✅ Stock de "${name}" actualisé : +${quantity}`, 'success');
+                showNotification(`✅ Stock de "${name}" actualizado: +${quantity}`, 'success');
                 await loadProducts();   // recharge tout
                 document.getElementById('inventory-form').reset();
             } else {
-                showNotification('Erreur lors de la mise à jour du stock: ' + (result.message || ''), 'error');
+                showNotification('No se pudo actualizar el stock: ' + (result.message || ''), 'error');
             }
         } catch (error) {
             showNotification('Erreur: ' + error.message, 'error');
@@ -784,42 +783,30 @@ async function adjustInventory() {
         showNotification('Producto no encontrado', 'error');
         return;
     }
-    const previousStock = product.stock || 0;
-    let newStock = previousStock;
-    if (adjustmentType === 'add') newStock += quantity;
-    else if (adjustmentType === 'remove') newStock -= quantity;
-    else if (adjustmentType === 'set') newStock = quantity;
-    if (newStock < 0) {
-        showNotification('No se puede tener stock negativo', 'error');
-        return;
-    }
     try {
-        const result = await apiCall(`/api/products/${productId}/stock`, {
-            method: 'PUT',
-            body: JSON.stringify({ stock: newStock, reason: reason, client_id: currentClientId })
+        const result = await apiCall('/api/inventory/adjust', {
+            method: 'POST',
+            body: JSON.stringify({ product_id: productId, adjustment_type: adjustmentType, quantity, reason })
         });
-        if (result.success) {
-            showNotification('Stock actualizado', 'success');
-            await loadProducts();
-            inventoryHistory.unshift({
-                product_id: product.id,
-                product_name: product.name,
-                movement_type: 'adjustment',
-                quantity: adjustmentType === 'add' ? quantity : -quantity,
-                previous_quantity: previousStock,
-                new_quantity: newStock,
-                reason: reason,
-                created_at: new Date().toISOString()
-            });
-            updateHistoryTable();
-            updateStatistics();
-            updateStockAlerts();
-        } else {
-            showNotification('Error: ' + (result.message || 'No se pudo ajustar'), 'error');
-        }
+        if (!result.success) throw new Error(result.message || 'No se pudo ajustar');
+        showNotification(`Stock actualizado: ${result.new_stock}`, 'success');
+        await refreshInventory();
     } catch (error) {
         showNotification('Error: ' + error.message, 'error');
     }
+}
+
+// Vuelve a leer stock e historial del servidor tras un movimiento
+async function refreshInventory() {
+    await loadProducts();
+    try {
+        const result = await apiCall('/api/inventory/history');
+        if (result.success) inventoryHistory = result.history;
+    } catch (error) {
+        console.error('Error cargando historial:', error);
+    }
+    updateHistoryTable();
+    updateStatistics();
 }
 
 async function simulateSale() {
@@ -835,59 +822,19 @@ async function simulateSale() {
         showNotification('El producto no tiene receta asociada', 'error');
         return;
     }
-    let insufficient = [];
-    for (const ing of recipe.ingredients) {
-        const material = rawMaterials.find(m => m.id === ing.ingredient_id);
-        if (!material) continue;
-        let needed = ing.quantity * quantity;
-        const ingUnit = units.find(u => u.id === ing.unit_id);
-        const matUnit = units.find(u => u.id === material.unit_id);
-        if (ingUnit && matUnit && ingUnit.category === matUnit.category) {
-            const ingFactor = ingUnit.conversion_factor || 1;
-            const matFactor = matUnit.conversion_factor || 1;
-            needed = (needed * ingFactor) / matFactor;
-        }
-        if ((material.stock || 0) < needed) {
-            insufficient.push(`${material.name} (necesita ${needed.toFixed(2)} ${matUnit?.symbol || 'ud'}, stock ${material.stock || 0})`);
-        }
-    }
-    if (insufficient.length > 0) {
-        showNotification('Stock insuficiente:\n' + insufficient.join('\n'), 'error');
-        return;
-    }
-    for (const ing of recipe.ingredients) {
-        const material = rawMaterials.find(m => m.id === ing.ingredient_id);
-        if (!material) continue;
-        let needed = ing.quantity * quantity;
-        const ingUnit = units.find(u => u.id === ing.unit_id);
-        const matUnit = units.find(u => u.id === material.unit_id);
-        if (ingUnit && matUnit && ingUnit.category === matUnit.category) {
-            const ingFactor = ingUnit.conversion_factor || 1;
-            const matFactor = matUnit.conversion_factor || 1;
-            needed = (needed * ingFactor) / matFactor;
-        }
-        const previousStock = material.stock || 0;
-        const newStock = previousStock - needed;
-        await apiCall(`/api/products/${material.id}/stock`, {
-            method: 'PUT',
-            body: JSON.stringify({ stock: newStock, reason: `Vente de ${recipe.name || recipe.product_name} x${quantity}`, client_id: currentClientId })
+    try {
+        // El servidor convierte unidades, revisa el stock y descuenta todo o nada
+        const result = await apiCall('/api/sales/process-recipe', {
+            method: 'POST',
+            body: JSON.stringify({ recipe_id: recipe.id, quantity })
         });
-        inventoryHistory.unshift({
-            product_id: material.id,
-            product_name: material.name,
-            movement_type: 'sale',
-            quantity: -needed,
-            previous_quantity: previousStock,
-            new_quantity: newStock,
-            reason: `Vente de ${recipe.name || recipe.product_name}`,
-            created_at: new Date().toISOString()
-        });
+        if (!result.success) throw new Error(result.message || 'No se pudo descontar');
+        await refreshInventory();
+        showNotification('Insumos descontados del inventario', 'success');
+        (result.alertas || []).forEach(a => showNotification(`${a.name} llegó a su mínimo: quedan ${a.stock}`, 'warning'));
+    } catch (error) {
+        showNotification(error.message, 'error');
     }
-    await loadProducts();
-    updateHistoryTable();
-    updateStatistics();
-    updateStockAlerts();
-    showNotification('Venta simulada completada. Inventario actualizado.', 'success');
 }
 
 function updateRecipesTable() {
@@ -1001,6 +948,10 @@ function updateHistoryTable() {
             typeIcon = 'fa-adjust';
             typeClass = 'text-warning';
             typeText = 'Ajuste';
+        } else if (mov.movement_type === 'return') {
+            typeIcon = 'fa-undo';
+            typeClass = 'text-success';
+            typeText = 'Devolución';
         }
         row.innerHTML = `
             <td>${secHtml(formattedDate)}</td>
@@ -1019,7 +970,7 @@ function updateStatistics() {
     const totalRaw = rawMaterials.length;
     const lowStock = rawMaterials.filter(p => (p.stock || 0) > 0 && (p.stock || 0) <= (p.low_stock_threshold || 5)).length;
     const outOfStock = rawMaterials.filter(p => (p.stock || 0) <= 0).length;
-    const inventoryValue = rawMaterials.reduce((sum, p) => sum + ((p.stock || 0) * (p.price || 0)), 0);
+    const inventoryValue = rawMaterials.reduce((sum, p) => sum + (Math.max(p.stock || 0, 0) * (p.cost_price || p.price || 0)), 0);
     const totalRecipes = recipes.length;
     const totalSuppliers = new Set(rawMaterials.map(p => p.supplier).filter(Boolean)).size;
     const updateElement = (id, value) => {

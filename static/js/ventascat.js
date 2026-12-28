@@ -37,121 +37,6 @@ let isModuleInitialized = false;
 let initializationAttempts = 0;
 const MAX_INITIALIZATION_ATTEMPTS = 5;
 
-// =============================================
-// FUNCIONES DE GESTIÓN DE INVENTARIO (AGREGADAS)
-// =============================================
-
-// Función para ajustar inventario de productos
-async function adjustProductInventory(productId, quantity, adjustmentType = 'remove', reason = 'Venta') {
-    try {
-        const adjustmentData = {
-            product_id: productId,
-            adjustment_type: adjustmentType,
-            quantity: Math.abs(quantity),
-            reason: reason
-        };
-
-        console.log(`📦 Ajustando inventario:`, adjustmentData);
-
-        const response = await fetch('/api/products/inventory/adjust', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(adjustmentData)
-        });
-
-        // Si la respuesta no es exitosa, usar el respaldo
-        if (!response.ok) {
-            console.log('⚠️ API de inventario no disponible, usando ajuste local');
-            return await adjustProductInventoryBackup(productId, quantity, adjustmentType, reason);
-        }
-
-        const result = await response.json();
-
-        if (result.success) {
-            console.log(`✅ Inventario ajustado: Producto ${productId}, Nuevo stock: ${result.new_stock}`);
-            
-            // Actualizar stock localmente
-            updateLocalProductStock(productId, result.new_stock);
-            
-            return { success: true, newStock: result.new_stock };
-        } else {
-            console.error(`❌ Error ajustando inventario: ${result.message}`);
-            return { success: false, message: result.message };
-        }
-    } catch (error) {
-        console.error('❌ Error en adjustProductInventory, usando respaldo:', error);
-        // En caso de error, usar el método de respaldo
-        return await adjustProductInventoryBackup(productId, quantity, adjustmentType, reason);
-    }
-}
-
-// Actualizar stock localmente después de ajustes
-function updateLocalProductStock(productId, newStock) {
-    const productIndex = currentSalesState.products.findIndex(p => p.id === productId);
-    if (productIndex !== -1) {
-        currentSalesState.products[productIndex].stock = newStock;
-        
-        console.log(`🔄 Stock actualizado localmente: Producto ${productId} = ${newStock}`);
-        
-        // Actualizar UI si estamos en la pestaña de productos
-        if (currentSalesState.selectedCategory !== null) {
-            renderProducts(currentSalesState.selectedCategory);
-        }
-        
-        // Actualizar productos populares si es necesario
-        renderPopularProducts();
-        
-        // Actualizar también en el pedido actual si el producto está allí
-        currentSalesState.currentOrder.items.forEach(item => {
-            if (item.product.id === productId) {
-                item.product.stock = newStock;
-            }
-        });
-        
-        // Re-renderizar el resumen del pedido para reflejar cambios de stock
-        renderOrderSummary();
-    } else {
-        console.warn(`⚠️ Producto ${productId} no encontrado para actualizar stock local`);
-    }
-}
-
-// Función de respaldo para ajustar inventario si la API no está disponible
-async function adjustProductInventoryBackup(productId, quantity, adjustmentType = 'remove', reason = 'Venta') {
-    try {
-        console.log(`🔄 Usando ajuste local de inventario para producto ${productId}`);
-        
-        const productIndex = currentSalesState.products.findIndex(p => p.id === productId);
-        if (productIndex === -1) {
-            return { success: false, message: 'Producto no encontrado' };
-        }
-        
-        const currentStock = currentSalesState.products[productIndex].stock;
-        let newStock;
-        
-        if (adjustmentType === 'remove') {
-            newStock = currentStock - quantity;
-            if (newStock < 0) {
-                return { success: false, message: 'Stock insuficiente' };
-            }
-        } else if (adjustmentType === 'add') {
-            newStock = currentStock + quantity;
-        } else {
-            return { success: false, message: 'Tipo de ajuste no válido' };
-        }
-        
-        // Actualizar localmente
-        updateLocalProductStock(productId, newStock);
-        
-        console.log(`✅ Ajuste local completado: ${currentStock} -> ${newStock}`);
-        return { success: true, newStock: newStock };
-        
-    } catch (error) {
-        console.error('❌ Error en ajuste local de inventario:', error);
-        return { success: false, message: error.message };
-    }
-}
 
 // =============================================
 // FUNCIONES DE PERMISOS Y INICIALIZACIÓN (ORIGINALES)
@@ -417,7 +302,8 @@ async function apiCall(url, options = {}) {
                 console.log(`ℹ️ Endpoint no encontrado (opcional): ${url}`);
                 return { success: false, message: 'Endpoint no disponible' };
             }
-            throw new Error(`Error HTTP: ${response.status} - ${response.statusText}`);
+            const detalle = await response.json().catch(() => ({}));
+            throw new Error(detalle.message || `Error HTTP: ${response.status}`);
         }
 
         const result = await response.json();
@@ -899,14 +785,14 @@ function renderProducts(categoryId = null) {
     }
     
     productsToShow.forEach(product => {
-        const isAvailable = product.stock > 0;
+        const isAvailable = canSell(product);
         const productCard = document.createElement('div');
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
                 <img src="${secHtml(getProductImage(product))}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
-                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">
-                    ${secHtml(getStockBadgeText(product.stock))}
+                <div class="product-badge ${secHtml(getStockBadgeClass(product))}">
+                    ${secHtml(getStockBadgeText(product))}
                 </div>
             </div>
             <div class="product-info">
@@ -917,7 +803,7 @@ function renderProducts(categoryId = null) {
                     <span class="product-category">${secHtml(product.category) || 'General'}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <span>${product.has_recipe ? 'Alcanza para' : 'Stock'}: ${secHtml(product.available ?? 0)}</span>
                     <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
@@ -2506,7 +2392,7 @@ function addProductToOrder(productId) {
         }
 
         // Verificar stock disponible
-        if (product.stock <= 0) {
+        if (!canSell(product)) {
             showNotification('Producto sin stock disponible', 'error');
             return;
         }
@@ -2517,7 +2403,7 @@ function addProductToOrder(productId) {
 
         // Verificar si al agregar más unidades se excede el stock
         const newQuantity = existingItem ? existingItem.quantity + 1 : 1;
-        if (newQuantity > product.stock) {
+        if (!canSell(product, newQuantity)) {
             showNotification(`Stock insuficiente. Disponible: ${product.stock} unidades`, 'warning');
             return;
         }
@@ -2554,7 +2440,7 @@ function updateOrderItemQuantity(productId, newQuantity) {
 
         if (orderItem) {
             // Verificar stock disponible
-            if (newQuantity > orderItem.product.stock) {
+            if (!canSell(orderItem.product, newQuantity)) {
                 showNotification(`Stock insuficiente. Disponible: ${orderItem.product.stock}`, 'warning');
                 return;
             }
@@ -2588,6 +2474,11 @@ function selectCategory(categoryId) {
 }
 
 // Manejar envío del pedido - VERSIÓN MEJORADA CON DESCUENTO DE STOCK
+function showStockAlerts(alertas) {
+    (alertas || []).forEach(a => showNotification(
+        a.status === 'agotado' ? `${a.name} se agotó` : `${a.name} llegó a su mínimo: quedan ${a.stock}`, 'warning'));
+}
+
 async function handleOrderSubmit(e) {
     e.preventDefault();
     
@@ -2626,7 +2517,7 @@ async function handleOrderSubmit(e) {
         // VERIFICAR STOCK ANTES DE PROCEDER
         const stockCheckResults = [];
         for (const item of currentSalesState.currentOrder.items) {
-            if (item.product.stock < item.quantity) {
+            if (!canSell(item.product, item.quantity)) {
                 stockCheckResults.push({
                     product: item.product.name,
                     requested: item.quantity,
@@ -2668,53 +2559,10 @@ async function handleOrderSubmit(e) {
         });
 
         if (result.success) {
-            const orderId = result.order?.id || 'NUEVO';
-            
-            // PASO 2: Ajustar el inventario para cada producto del pedido
-            const inventoryAdjustments = [];
-            let allAdjustmentsSuccessful = true;
-            
-            for (const item of currentSalesState.currentOrder.items) {
-                console.log(`🔧 Ajustando inventario para producto ${item.product.id}, cantidad: ${item.quantity}`);
-                
-                const adjustmentResult = await adjustProductInventory(
-                    item.product.id,
-                    item.quantity,
-                    'remove',
-                    `Venta - Pedido #${orderId} - Cliente: ${customerNameValue}`
-                );
-                
-                inventoryAdjustments.push({
-                    productId: item.product.id,
-                    productName: item.product.name,
-                    quantity: item.quantity,
-                    success: adjustmentResult.success,
-                    message: adjustmentResult.message
-                });
-                
-                if (!adjustmentResult.success) {
-                    allAdjustmentsSuccessful = false;
-                    console.error(`❌ Error ajustando inventario para ${item.product.name}:`, adjustmentResult.message);
-                } else {
-                    console.log(`✅ Inventario ajustado para ${item.product.name}, nuevo stock: ${adjustmentResult.newStock}`);
-                }
-            }
+            // El servidor ya descontó el inventario al crear el pedido
+            showNotification(`Pedido #${result.order_id} creado y stock actualizado`, 'success');
 
-            // Verificar resultados de ajustes de inventario
-            if (!allAdjustmentsSuccessful) {
-                const failedAdjustments = inventoryAdjustments.filter(adj => !adj.success);
-                console.error('❌ Algunos ajustes de inventario fallaron:', failedAdjustments);
-                
-                showNotification(
-                    `Pedido #${orderId} creado pero hubo errores en el inventario. ` +
-                    `Productos afectados: ${failedAdjustments.map(adj => adj.productName).join(', ')}`, 
-                    'warning'
-                );
-            } else {
-                showNotification(`Pedido #${orderId} creado exitosamente y stock actualizado`, 'success');
-            }
-
-            // PASO 3: Resetear el formulario y recargar datos
+            // Resetear el formulario y recargar datos
             resetOrderForm();
             
             // Recargar datos para reflejar cambios en stock
@@ -2724,7 +2572,7 @@ async function handleOrderSubmit(e) {
             ]);
             
             renderRecentOrders();
-            
+            showStockAlerts(result.alertas);
         } else {
             throw new Error(result.message || 'Error al crear pedido');
         }
@@ -3050,17 +2898,19 @@ function getPlaceholderImage() {
 }
 
 // Obtener clase del badge de stock
-function getStockBadgeClass(stock) {
-    if (stock === 0) return 'out-of-stock';
-    if (stock <= 5) return 'low-stock';
-    return 'in-stock';
+// El servidor calcula el nivel con el mínimo de cada producto y, en los platos, con sus insumos
+function getStockBadgeClass(product) {
+    return { agotado: 'out-of-stock', sin_insumos: 'low-stock', critico: 'low-stock' }[product.stock_status] || 'in-stock';
 }
 
 // Obtener texto del badge de stock
-function getStockBadgeText(stock) {
-    if (stock === 0) return 'Sin Stock';
-    if (stock <= 5) return 'Stock Bajo';
-    return 'En Stock';
+function getStockBadgeText(product) {
+    return { agotado: 'Sin Stock', sin_insumos: 'Faltan insumos', critico: 'Stock Bajo' }[product.stock_status] || 'En Stock';
+}
+
+// Un plato se puede vender aunque falte registrar insumos; un producto suelto, solo si hay
+function canSell(product, quantity = 1) {
+    return product.has_recipe || product.stock >= quantity;
 }
 
 // Manejar búsqueda de productos
@@ -3099,14 +2949,14 @@ function renderFilteredProducts(products) {
     }
 
     products.forEach(product => {
-        const isAvailable = product.stock > 0;
+        const isAvailable = canSell(product);
         const productCard = document.createElement('div');
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
                 <img src="${secHtml(getProductImage(product))}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
-                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">
-                    ${secHtml(getStockBadgeText(product.stock))}
+                <div class="product-badge ${secHtml(getStockBadgeClass(product))}">
+                    ${secHtml(getStockBadgeText(product))}
                 </div>
             </div>
             <div class="product-info">
@@ -3117,7 +2967,7 @@ function renderFilteredProducts(products) {
                     <span class="product-category">${secHtml(product.category) || 'General'}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <span>${product.has_recipe ? 'Alcanza para' : 'Stock'}: ${secHtml(product.available ?? 0)}</span>
                     <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>

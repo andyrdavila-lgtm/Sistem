@@ -83,7 +83,7 @@ window.obtenerDatosCajaBancos = async function() {
                     if (orden.estado !== 'pagado') return false;
                     
                     if (orden.fecha) {
-                        const fechaOrden = new Date(orden.fecha);
+                        const fechaOrden = new Date(`${String(orden.fecha).slice(0, 10)}T00:00:00`);
                         return fechaOrden.getMonth() === mesActual && 
                                fechaOrden.getFullYear() === añoActual;
                     }

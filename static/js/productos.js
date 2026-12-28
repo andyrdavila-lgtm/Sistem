@@ -370,6 +370,7 @@ async function loadProducts() {
             updateSidebarStats();
             
             console.log(`✅ Productos cargados del cliente ${clientId}: ${allProducts.length} totales, ${currentProducts.length} mostrados (excluyendo materia prima)`);
+            loadAdjustmentProducts();
             
             syncMobileSidebar();
             
@@ -381,42 +382,6 @@ async function loadProducts() {
         showNotification('Error al cargar productos: ' + error.message, 'error');
     }
 }
-async function loadAdjustmentProducts() {
-    const select = document.getElementById('adjust-product');
-    if (!select) {
-        console.error('No se encontró el select de ajustes');
-        return;
-    }
-    
-    try {
-        console.log('Cargando productos para ajustes...');
-        
-        select.innerHTML = '<option value="">Seleccionar producto</option>';
-        
-        if (allProducts && allProducts.length > 0) {
-            allProducts.forEach(product => {
-                const option = document.createElement('option');
-                option.value = product.id;
-                const productName = product.name || product.nombre || 'Producto sin nombre';
-                const productStock = parseFloat(product.stock) || 0;
-                const productUnit = product.unidad || product.unit || 'unidad';
-                option.textContent = `${productName} (Stock: ${productStock} ${productUnit})`;
-                option.dataset.table = product.table_name || 'products';
-                select.appendChild(option);
-            });
-            
-            console.log('✅ Productos para ajustes cargados:', allProducts.length);
-        } else {
-            console.log('📭 No hay productos para cargar en ajustes');
-            select.innerHTML = '<option value="">No hay productos disponibles</option>';
-        }
-        
-    } catch (error) {
-        console.error('Error al cargar productos para ajustes:', error);
-        select.innerHTML = '<option value="">Error cargando productos</option>';
-    }
-}
-
 // 6. Renderizar tabla de productos
 function renderProductsTable(products) {
     const tbody = document.getElementById('products-body');
@@ -457,7 +422,7 @@ function createProductRow(product) {
     const productPrice = product.price || product.precio || 0;
     const productStock = product.stock || 0;
     // CORREGIDO: Usar low_stock_threshold en lugar de min_stock
-    const productMinStock = product.low_stock_threshold || product.min_stock || product.minStock || 0;
+    const productMinStock = product.low_stock_threshold || product.min_stock || product.minStock || 5;
     const productCategory = product.category || product.categoria || 'Sin categoría';
     const productUnit = product.unidad || product.unit || 'unidad';
     // CORREGIDO: Pasar low_stock_threshold a las funciones
@@ -510,7 +475,7 @@ function getStockClass(stock, minStock = 0) {
     const stockNum = parseFloat(stock) || 0;
     const minStockNum = parseFloat(minStock) || 0;
     
-    if (stockNum === 0) return 'badge badge-danger';
+    if (stockNum <= 0) return 'badge badge-danger';
     if (stockNum <= minStockNum) return 'badge badge-warning';
     return 'badge badge-success';
 }
@@ -520,7 +485,7 @@ function getStockStatus(stock, minStock = 0) {
     const stockNum = parseFloat(stock) || 0;
     const minStockNum = parseFloat(minStock) || 0;
     
-    if (stockNum === 0) return 'Sin Stock';
+    if (stockNum <= 0) return 'Sin Stock';
     if (stockNum <= minStockNum) return 'Stock Bajo';
     return 'En Stock';
 }
@@ -745,13 +710,13 @@ function updateInventoryStats() {
         
         const lowStockCount = clientProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
             return stock > 0 && stock <= minStock;
         }).length;
         
         const outOfStockCount = clientProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            return stock === 0;
+            return stock <= 0;
         }).length;
         
         console.log(`📊 Estadísticas calculadas - Valor: $${totalValue.toFixed(2)}, Stock Bajo: ${lowStockCount}, Sin Stock: ${outOfStockCount}`);
@@ -827,10 +792,10 @@ async function adjustInventory() {
     
     const productId = parseInt(productSelect.value);
     const adjustType = adjustTypeSelect.value;
-    const quantity = parseInt(quantityInput.value);
+    const quantity = parseFloat(quantityInput.value);
     const reason = reasonInput.value.trim();
     
-    if (!productId || !quantity || quantity <= 0 || !reason) {
+    if (!productId || isNaN(quantity) || quantity < 0 || (quantity === 0 && adjustType !== 'set') || !reason) {
         showNotification('Complete todos los campos correctamente', 'error');
         return;
     }
@@ -908,11 +873,8 @@ async function loadInventoryHistory() {
             
             if (result.history && result.history.length > 0) {
                 console.log('📊 Ejemplo del primer registro:', result.history[0]);
-                // Filtrar historial por cliente
-                const clientHistory = result.history.filter(record => 
-                    record.client_id == currentClient.id
-                );
-                renderInventoryHistory(clientHistory);
+                // El servidor ya entrega solo los movimientos de esta empresa
+                renderInventoryHistory(result.history);
             } else {
                 console.log('📭 El historial está vacío');
                 renderInventoryHistory([]);
@@ -979,7 +941,7 @@ function renderInventoryHistory(history) {
         }
         
         const adjustTypeClass = getAdjustTypeClass(record.adjustment_type);
-        const adjustTypeText = getAdjustTypeText(record.adjustment_type);
+        const adjustTypeText = record.adjust_type_display || getAdjustTypeText(record.adjustment_type);
         
         row.innerHTML = `
             <td style="white-space: nowrap;">${secHtml(fecha)}</td>
@@ -989,7 +951,7 @@ function renderInventoryHistory(history) {
                     ${secHtml(adjustTypeText)}
                 </span>
             </td>
-            <td style="text-align: center; font-weight: bold;">${secHtml(record.quantity) || 0}</td>
+            <td style="text-align: center; font-weight: bold;">${record.adjustment_type === 'remove' ? '−' : '+'}${secHtml(record.quantity) || 0}<br><small style="font-weight: 400;">${secHtml(record.previous_stock)} → ${secHtml(record.new_stock)}</small></td>
             <td>${secHtml(record.reason) || 'Sin razón especificada'}</td>
             <td style="color: #666;">${secHtml(record.created_by_name) || 'Sistema'}</td>
         `;
@@ -1036,7 +998,7 @@ async function handleProductSubmit(e) {
     // Obtener valores del formulario
     const name = document.getElementById('product-name').value.trim();
     const price = parseFloat(document.getElementById('product-price').value);
-    const stock = parseInt(document.getElementById('product-stock').value);
+    const stock = parseFloat(document.getElementById('product-stock').value) || 0;
     const minStock = parseInt(document.getElementById('product-min-stock').value) || 5; // Valor por defecto si está vacío
     const unit = document.getElementById('product-unit').value;
     const imageUrl = document.getElementById('product-image-url').value.trim();
@@ -1075,6 +1037,12 @@ async function handleProductSubmit(e) {
         category: categoryName,
         client_id: currentClient.id  // Agregar client_id
     };
+
+    // Al editar, el stock solo viaja si se cambió: así no se pisan ventas hechas mientras tanto
+    if (editingProductId) {
+        const original = (currentProducts || []).find(p => p.id == editingProductId);
+        if (original && Number(original.stock || 0) === stock) delete productData.stock;
+    }
 
     console.log('📤 Enviando datos del producto:', productData);
 
@@ -1142,7 +1110,7 @@ function calculateTotalValue() {
     if (!priceInput || !stockInput || !totalInput) return;
     
     const price = parseFloat(priceInput.value) || 0;
-    const stock = parseInt(stockInput.value) || 0;
+    const stock = parseFloat(stockInput.value) || 0;
     const total = price * stock;
     totalInput.value = total.toFixed(2);
 }
@@ -1192,7 +1160,7 @@ function editProduct(productId) {
     // Llenar el formulario con los datos del producto
     document.getElementById('product-name').value = product.name || '';
     document.getElementById('product-price').value = product.price || '';
-    document.getElementById('product-stock').value = product.stock || '';
+    document.getElementById('product-stock').value = product.stock ?? 0;
     // CORREGIDO: Usar low_stock_threshold en lugar de min_stock
     document.getElementById('product-min-stock').value = product.low_stock_threshold || product.min_stock || product.minStock || '';
     document.getElementById('product-unit').value = product.unit || 'unidad';
@@ -1336,13 +1304,13 @@ async function updateSidebarStats() {
         
         const lowStockCount = currentProducts ? currentProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+            const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
             return stock > 0 && stock <= minStock;
         }).length : 0;
         
         const outOfStockCount = currentProducts ? currentProducts.filter(p => {
             const stock = parseFloat(p.stock) || 0;
-            return stock === 0;
+            return stock <= 0;
         }).length : 0;
         
         const totalElement = document.getElementById('sidebar-total-products');
@@ -1398,11 +1366,11 @@ function syncMobileSidebar() {
     
     const lowStockCount = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
         return stock > 0 && stock <= minStock;
     }).length;
     
-    const outOfStockCount = currentProducts.filter(p => (parseFloat(p.stock) || 0) === 0).length;
+    const outOfStockCount = currentProducts.filter(p => (parseFloat(p.stock) || 0) <= 0).length;
     
     lowStockElement.textContent = lowStockCount;
     outOfStockElement.textContent = outOfStockCount;
@@ -1416,10 +1384,10 @@ function syncMobileSidebar() {
     
     currentProducts.forEach(product => {
         const stock = parseFloat(product.stock) || 0;
-        const minStock = parseFloat(product.low_stock_threshold || product.min_stock || product.minStock || 0);
+        const minStock = parseFloat(product.low_stock_threshold || product.min_stock || product.minStock || 5);
         const productName = product.name || product.nombre || 'Producto sin nombre';
         
-        if (stock === 0) {
+        if (stock <= 0) {
             const alert = document.createElement('div');
             alert.className = 'mobile-alert-item out';
             alert.innerHTML = `<strong>${secHtml(productName)}</strong> - Sin stock`;
@@ -2215,18 +2183,18 @@ function getStockAlerts() {
     
     const lowStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
         return stock > 0 && stock <= minStock;
     }).length;
     
     const outOfStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        return stock === 0;
+        return stock <= 0;
     }).length;
     
     const overStock = currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
         return stock > minStock * 3;
     }).length;
     
@@ -2254,7 +2222,7 @@ function getLowStockCount() {
     
     return currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 0);
+        const minStock = parseFloat(p.low_stock_threshold || p.min_stock || p.minStock || 5);
         return stock > 0 && stock <= minStock;
     }).length;
 }
@@ -2264,7 +2232,7 @@ function getOutOfStockCount() {
     
     return currentProducts.filter(p => {
         const stock = parseFloat(p.stock) || 0;
-        return stock === 0;
+        return stock <= 0;
     }).length;
 }
 

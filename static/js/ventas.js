@@ -136,7 +136,9 @@ async function apiCall(url, options = {}) {
                 return { success: false, message: 'Endpoint no disponible' };
             }
             const errorText = await response.text();
-            throw new Error(`Error HTTP ${response.status}: ${errorText}`);
+            let mensaje = `Error HTTP ${response.status}`;
+            try { mensaje = JSON.parse(errorText).message || mensaje; } catch (e) { /* respuesta sin JSON */ }
+            throw new Error(mensaje);
         }
 
         const result = await response.json();
@@ -455,13 +457,13 @@ function renderProducts(categoryId = null) {
     }
     
     productsToShow.forEach(product => {
-        const isAvailable = product.stock > 0;
+        const isAvailable = canSell(product);
         const card = document.createElement('div');
         card.className = 'product-card';
         card.innerHTML = `
             <div class="product-image">
                 <img src="${secHtml(getProductImage(product))}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${secJs(getPlaceholderImage())}'">
-                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">${secHtml(getStockBadgeText(product.stock))}</div>
+                <div class="product-badge ${secHtml(getStockBadgeClass(product))}">${secHtml(getStockBadgeText(product))}</div>
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -471,7 +473,7 @@ function renderProducts(categoryId = null) {
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <span>${product.has_recipe ? 'Alcanza para' : 'Stock'}: ${secHtml(product.available ?? 0)}</span>
                     <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
@@ -581,12 +583,16 @@ function addProductToOrder(productId) {
             showNotification('Producto no encontrado', 'error');
             return;
         }
-        if (product.stock <= 0) {
+        if (!canSell(product)) {
             showNotification('Producto sin stock disponible', 'error');
             return;
         }
         const existingItem = currentSalesState.currentOrder.items.find(item => item.product.id === productId);
         if (existingItem) {
+            if (!canSell(existingItem.product, existingItem.quantity + 1)) {
+                showNotification(`Stock insuficiente. Disponible: ${existingItem.product.stock}`, 'warning');
+                return;
+            }
             existingItem.quantity += 1;
         } else {
             currentSalesState.currentOrder.items.push({ product: product, quantity: 1 });
@@ -605,7 +611,7 @@ function updateOrderItemQuantity(productId, newQuantity) {
     }
     const orderItem = currentSalesState.currentOrder.items.find(item => item.product.id === productId);
     if (orderItem) {
-        if (newQuantity > orderItem.product.stock) {
+        if (!canSell(orderItem.product, newQuantity)) {
             showNotification(`Stock insuficiente. Disponible: ${orderItem.product.stock}`, 'warning');
             return;
         }
@@ -637,6 +643,11 @@ function resetOrderForm() {
 // =============================================
 // HANDLE ORDER SUBMIT (con user_id y client_id)
 // =============================================
+function showStockAlerts(alertas) {
+    (alertas || []).forEach(a => showNotification(
+        a.status === 'agotado' ? `${a.name} se agotó` : `${a.name} llegó a su mínimo: quedan ${a.stock}`, 'warning'));
+}
+
 async function handleOrderSubmit(e) {
     e.preventDefault();
     try {
@@ -684,10 +695,12 @@ async function handleOrderSubmit(e) {
         if (result.success) {
             showNotification('✅ Pedido creado exitosamente', 'success');
             resetOrderForm();
-            await Promise.allSettled([loadOrdersFromBackend(), loadSalesStats()]);
+            await Promise.allSettled([loadOrdersFromBackend(), loadSalesStats(), loadProducts()]);
+            if (currentSalesState.selectedCategory !== null) renderProducts(currentSalesState.selectedCategory);
             renderRecentOrders();
             updateOrderCounters();
             updateStatsDisplay();
+            showStockAlerts(result.alertas);
         } else {
             throw new Error(result.message || 'Error desconocido');
         }
@@ -756,16 +769,18 @@ function getPlaceholderImage() {
     return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><path fill="#E6F1FB" d="M0 0h200v120H0z"/><path fill="#9FC3E8" d="M78 42h44l6 14v26a4 4 0 0 1-4 4H76a4 4 0 0 1-4-4V56zm3 5-4 9h46l-4-9z"/></svg>');
 }
 
-function getStockBadgeClass(stock) {
-    if (stock === 0) return 'out-of-stock';
-    if (stock <= 5) return 'low-stock';
-    return 'in-stock';
+// El servidor calcula el nivel con el mínimo de cada producto y, en los platos, con sus insumos
+function getStockBadgeClass(product) {
+    return { agotado: 'out-of-stock', sin_insumos: 'low-stock', critico: 'low-stock' }[product.stock_status] || 'in-stock';
 }
 
-function getStockBadgeText(stock) {
-    if (stock === 0) return 'Sin Stock';
-    if (stock <= 5) return 'Stock Bajo';
-    return 'En Stock';
+function getStockBadgeText(product) {
+    return { agotado: 'Sin Stock', sin_insumos: 'Faltan insumos', critico: 'Stock Bajo' }[product.stock_status] || 'En Stock';
+}
+
+// Un plato se puede vender aunque falte registrar insumos; un producto suelto, solo si hay
+function canSell(product, quantity = 1) {
+    return product.has_recipe || product.stock >= quantity;
 }
 
 function getStatusText(status) {
@@ -818,13 +833,13 @@ function renderFilteredProducts(products) {
         return;
     }
     products.forEach(product => {
-        const isAvailable = product.stock > 0;
+        const isAvailable = canSell(product);
         const card = document.createElement('div');
         card.className = 'product-card';
         card.innerHTML = `
             <div class="product-image">
                 <img src="${secHtml(getProductImage(product))}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${secJs(getPlaceholderImage())}'">
-                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">${secHtml(getStockBadgeText(product.stock))}</div>
+                <div class="product-badge ${secHtml(getStockBadgeClass(product))}">${secHtml(getStockBadgeText(product))}</div>
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -834,7 +849,7 @@ function renderFilteredProducts(products) {
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <span>${product.has_recipe ? 'Alcanza para' : 'Stock'}: ${secHtml(product.available ?? 0)}</span>
                     <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>

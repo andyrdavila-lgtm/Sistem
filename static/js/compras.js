@@ -374,12 +374,13 @@ async function loadProximasEntregasFallback() {
 function formatearFechaRelativa(fechaString) {
     if (!fechaString) return 'Sin fecha';
     
-    const fecha = new Date(fechaString);
+    const [y, m, d] = String(fechaString).slice(0, 10).split('-').map(Number);
+    const fecha = new Date(y, m - 1, d);
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
     
     const diffTime = fecha - hoy;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
     
     if (diffDays === 0) return 'Hoy';
     if (diffDays === 1) return 'Mañana';
@@ -661,21 +662,21 @@ function renderOrdenesTable(ordenes) {
     ordenes.forEach(orden => {
         const row = document.createElement('tr');
         
-        const puedePagar = orden.estado === 'pendiente' || orden.estado === 'recibido';
-        const puedeRecibir = orden.estado === 'pendiente' || orden.estado === 'pagado';
-        const puedeCancelar = orden.estado === 'pendiente';
+        const puedePagar = !orden.pagada && orden.estado !== 'cancelado';
+        const puedeRecibir = !orden.recibida && orden.estado !== 'cancelado';
+        const puedeCancelar = orden.estado === 'pendiente' && !orden.recibida;
         
         row.innerHTML = `
             <td><strong>${secHtml(orden.numero_orden)}</strong></td>
             <td>${secHtml(orden.proveedor)}</td>
-            <td>${new Date(orden.fecha).toLocaleDateString()}</td>
+            <td>${fechaLocal(orden.fecha)}</td>
             <td>$${orden.total?.toFixed(2) || '0.00'}</td>
             <td>
                 <span class="${secHtml(getOrdenEstadoClass(orden.estado))}">
-                    ${secHtml(getOrdenEstadoText(orden.estado))}
+                    ${secHtml(orden.pagada && orden.recibida ? 'Pagado y recibido' : getOrdenEstadoText(orden.estado))}
                 </span>
             </td>
-            <td>${orden.fecha_entrega ? new Date(orden.fecha_entrega).toLocaleDateString() : 'N/A'}</td>
+            <td>${orden.fecha_entrega ? fechaLocal(orden.fecha_entrega) : 'N/A'}</td>
             <td>
                 <button class="action-btn primary" onclick="verOrden(${secArg(orden.id)})">
                     <i class="fas fa-eye"></i> Ver
@@ -839,7 +840,7 @@ function renderHistorialTable(historial) {
     historial.forEach(item => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${new Date(item.fecha).toLocaleDateString()}</td>
+            <td>${fechaLocal(item.fecha)}</td>
             <td>${secHtml(item.proveedor)}</td>
             <td><strong>${secHtml(item.orden_id)}</strong></td>
             <td>${secHtml(item.producto)}</td>
@@ -859,6 +860,13 @@ function renderHistorialTable(historial) {
         `;
         tbody.appendChild(row);
     });
+}
+
+// "2027-01-05" sin hora se interpreta en UTC y en Ecuador saldría como el día anterior
+function fechaLocal(fecha) {
+    if (!fecha) return 'N/A';
+    const [y, m, d] = String(fecha).slice(0, 10).split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString();
 }
 
 // 23. Funciones auxiliares para estados
@@ -1115,10 +1123,10 @@ function calcularTotalesOrden() {
     const totalElement = document.getElementById('orden-total');
     
     if (subtotalElement) {
-        subtotalElement.value = `$${subtotal.toFixed(2)}`;
+        subtotalElement.textContent = `$${subtotal.toFixed(2)}`;
     }
     if (totalElement) {
-        totalElement.value = `$${total.toFixed(2)}`;
+        totalElement.textContent = `$${total.toFixed(2)}`;
     }
     
     console.log(`🧮 Cálculo: Subtotal: $${subtotal.toFixed(2)} + Impuestos: $${impuestos.toFixed(2)} = Total: $${total.toFixed(2)}`);
@@ -1626,6 +1634,9 @@ async function verificarEstadoOrden(ordenId) {
             const orden = result.orden;
             const estadosPermitidos = ['pendiente', 'pagado', 'en-proceso'];
             
+            if (orden.recibida) {
+                throw new Error('La orden ya fue recibida');
+            }
             if (!estadosPermitidos.includes(orden.estado)) {
                 throw new Error(`La orden está en estado "${orden.estado}" y no puede ser marcada como recibida`);
             }

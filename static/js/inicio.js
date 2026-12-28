@@ -1109,7 +1109,7 @@ async function inicializarGraficaVentas() {
                     if (response.ok) {
                         const data = await response.json();
                         if (data.success && data.orders) {
-                            const ordenesVendidas = data.orders.filter(o => o.status === 'sold');
+                            const ordenesVendidas = data.orders.filter(o => ['sold', 'completed', 'facturado'].includes(o.status));
                             const totalVentas = ordenesVendidas.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
                             
                             if (totalVentas > 0 || ordenesVendidas.length > 0) {
@@ -1146,7 +1146,7 @@ async function inicializarGraficaVentas() {
             if (response.ok) {
                 const data = await response.json();
                 if (data.success && data.orders) {
-                    const ordenesVendidas = data.orders.filter(o => o.status === 'sold');
+                    const ordenesVendidas = data.orders.filter(o => ['sold', 'completed', 'facturado'].includes(o.status));
                     const totalVentas = ordenesVendidas.reduce((sum, o) => sum + (parseFloat(o.total) || 0), 0);
                     
                     ventasPorCliente.push({
@@ -1406,7 +1406,7 @@ async function obtenerVentasPeriodo(fechaInicio, fechaFin, clientes) {
                 const data = await response.json();
                 if (data.success && data.orders) {
                     // Filtrar solo órdenes vendidas (status = 'sold')
-                    const ordenesVendidas = data.orders.filter(o => o.status === 'sold');
+                    const ordenesVendidas = data.orders.filter(o => ['sold', 'completed', 'facturado'].includes(o.status));
                     
                     ordenesVendidas.forEach(orden => {
                         // Obtener el día correcto

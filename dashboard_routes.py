@@ -1,6 +1,7 @@
 # dashboard_routes.py - APIs específicas para el dashboard
 from flask import Blueprint, g, jsonify, request
 from flask_login import login_required, current_user
+import inventario
 from sqlalchemy import text
 from security import is_superadmin
 import json
@@ -293,7 +294,7 @@ def get_dashboard_products():
                 'description': product.description or '',
                 'price': float(product.price) if product.price else 0.0,
                 'cost': float(product.cost) if product.cost else 0.0,
-                'stock': int(product.stock) if product.stock else 0,
+                'stock': float(product.stock or 0),
                 'low_stock_threshold': int(product.low_stock_threshold) if product.low_stock_threshold else 5,
                 'category': product.category or '',
                 'brand': product.brand or '',
@@ -362,11 +363,11 @@ def get_dashboard_summary():
         orders_query = """
             SELECT 
                 COUNT(*) as total_orders,
-                SUM(CASE WHEN status = 'sold' THEN total ELSE 0 END) as sold_sales,
+                SUM(CASE WHEN status IN ('sold', 'completed', 'facturado') THEN total ELSE 0 END) as sold_sales,
                 SUM(CASE WHEN status = 'pending' THEN total ELSE 0 END) as pending_sales,
-                COUNT(CASE WHEN status = 'sold' THEN 1 END) as sold_orders,
+                COUNT(CASE WHEN status IN ('sold', 'completed', 'facturado') THEN 1 END) as sold_orders,
                 COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_orders,
-                SUM(total) as total_sales
+                SUM(CASE WHEN COALESCE(status, '') NOT IN ('cancelled', 'cancelada', 'cancelado') THEN total ELSE 0 END) as total_sales
             FROM orders 
             WHERE 1=1
         """
@@ -393,11 +394,11 @@ def get_dashboard_summary():
             summary['sold_sales'] = float(orders_result.sold_sales or 0)
         
         # 2. Obtener estadísticas de productos
-        products_query = """
+        products_query = f"""
             SELECT 
                 COUNT(*) as total_products,
-                COUNT(CASE WHEN stock <= low_stock_threshold THEN 1 END) as critical_stock
-            FROM products 
+                COUNT(CASE WHEN {inventario.SQL_ALERTA} THEN 1 END) as critical_stock
+            FROM products p
             WHERE is_active = TRUE
         """
         products_params = {}
@@ -571,7 +572,7 @@ def get_client_products(client_id):
                     'description': product[2] or '',
                     'price': float(product[3]) if product[3] else 0.0,
                     'cost_price': float(product[4]) if product[4] else 0.0,
-                    'stock': int(product[5]) if product[5] else 0,
+                    'stock': float(product[5] or 0),
                     'low_stock_threshold': int(product[6]) if product[6] else 5,
                     'category': product[7] or '',
                     'brand': product[8] or '',
@@ -712,10 +713,10 @@ def get_client_metrics(client_id):
         except:
             metrics['total_products'] = 0
         
-        # 2. Productos con stock bajo (menos de 10)
+        # 2. Productos agotados o en su mínimo
         try:
             low_stock_count = db.session.execute(
-                text("SELECT COUNT(*) FROM products WHERE client_id = :client_id AND stock < 10"),
+                text(f"SELECT COUNT(*) FROM products p WHERE p.client_id = :client_id AND {inventario.SQL_ALERTA}"),
                 {'client_id': client_id}
             ).scalar()
             metrics['low_stock_products'] = low_stock_count or 0
@@ -736,7 +737,7 @@ def get_client_metrics(client_id):
         # 4. Total de ventas del día
         try:
             today_sales = db.session.execute(
-                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE client_id = :client_id AND DATE(created_at) = :today AND status = 'completed'"),
+                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE client_id = :client_id AND DATE(created_at) = :today AND status IN ('sold', 'completed', 'facturado')"),
                 {'client_id': client_id, 'today': today}
             ).scalar()
             metrics['today_sales'] = float(today_sales) if today_sales else 0.0
@@ -986,7 +987,7 @@ def get_consolidated_analytics():
         
         # 4. Total de ventas en los últimos 30 días
         total_sales_30d = db.session.execute(
-            text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) >= :since_date AND status = 'completed'" + scope_client),
+            text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) >= :since_date AND status IN ('sold', 'completed', 'facturado')" + scope_client),
             {'since_date': thirty_days_ago, **scope}
         ).scalar()
         analytics['total_sales_30d'] = float(total_sales_30d) if total_sales_30d else 0.0
@@ -1019,7 +1020,7 @@ def get_consolidated_analytics():
             top_clients = db.session.execute(text(f"""
                 SELECT c.id, c.business_name, COALESCE(SUM(o.total), 0) as total_sales
                 FROM clients c
-                LEFT JOIN orders o ON c.id = o.client_id AND o.status = 'completed' AND DATE(o.created_at) >= :since_date
+                LEFT JOIN orders o ON c.id = o.client_id AND o.status IN ('sold', 'completed', 'facturado') AND DATE(o.created_at) >= :since_date
                 WHERE c.is_active = TRUE{client_filter(scope, 'c.id')}
                 GROUP BY c.id, c.business_name
                 ORDER BY total_sales DESC
@@ -1081,7 +1082,7 @@ def get_client_analytics(client_id):
                     SELECT COALESCE(SUM(total), 0) 
                     FROM orders 
                     WHERE client_id = :client_id 
-                    AND status = 'completed' 
+                    AND status IN ('sold', 'completed', 'facturado') 
                     AND DATE(created_at) = :date
                 """),
                 {'client_id': client_id, 'date': date}
@@ -1103,7 +1104,7 @@ def get_client_analytics(client_id):
                 JOIN products p ON oi.product_id = p.id
                 JOIN orders o ON oi.order_id = o.id
                 WHERE o.client_id = :client_id 
-                AND o.status = 'completed'
+                AND o.status IN ('sold', 'completed', 'facturado')
                 AND DATE(o.created_at) >= :since_date
                 GROUP BY p.id, p.name
                 ORDER BY total_quantity DESC
@@ -1134,7 +1135,7 @@ def get_client_analytics(client_id):
                     SELECT COALESCE(SUM(total), 0) 
                     FROM orders 
                     WHERE client_id = :client_id 
-                    AND status = 'completed' 
+                    AND status IN ('sold', 'completed', 'facturado') 
                     AND DATE(created_at) >= :month_start
                 """),
                 {'client_id': client_id, 'month_start': current_month_start}
@@ -1148,7 +1149,7 @@ def get_client_analytics(client_id):
                     SELECT COALESCE(SUM(total), 0) 
                     FROM orders 
                     WHERE client_id = :client_id 
-                    AND status = 'completed' 
+                    AND status IN ('sold', 'completed', 'facturado') 
                     AND DATE(created_at) >= :month_start 
                     AND DATE(created_at) <= :month_end
                 """),
@@ -1230,7 +1231,7 @@ def get_sales_stats():
         if multi:
             # Total de ventas del día
             today_sales = db.session.execute(
-                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :today AND status = 'completed'" + scope_sql),
+                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :today AND status IN ('sold', 'completed', 'facturado')" + scope_sql),
                 {'today': today, **scope}
             ).scalar()
             stats['total_sales_today'] = float(today_sales) if today_sales else 0.0
@@ -1271,7 +1272,7 @@ def get_sales_stats():
                     FROM orders 
                     WHERE client_id = :client_id 
                     AND DATE(created_at) = :today 
-                    AND status = 'completed'
+                    AND status IN ('sold', 'completed', 'facturado')
                 """),
                 {'client_id': client_id, 'today': today}
             ).scalar()
@@ -1298,7 +1299,7 @@ def get_sales_stats():
                     JOIN orders o ON oi.order_id = o.id
                     WHERE o.client_id = :client_id 
                     AND DATE(o.created_at) = :today
-                    AND o.status = 'completed'
+                    AND o.status IN ('sold', 'completed', 'facturado')
                 """),
                 {'client_id': client_id, 'today': today}
             ).scalar()
@@ -1309,7 +1310,7 @@ def get_sales_stats():
         
         if multi:
             yesterday_sales = db.session.execute(
-                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :yesterday AND status = 'completed'" + scope_sql),
+                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :yesterday AND status IN ('sold', 'completed', 'facturado')" + scope_sql),
                 {'yesterday': yesterday, **scope}
             ).scalar()
         else:
@@ -1320,7 +1321,7 @@ def get_sales_stats():
                     FROM orders 
                     WHERE client_id = :client_id 
                     AND DATE(created_at) = :yesterday 
-                    AND status = 'completed'
+                    AND status IN ('sold', 'completed', 'facturado')
                 """),
                 {'client_id': client_id, 'yesterday': yesterday}
             ).scalar()
@@ -1350,78 +1351,36 @@ def get_sales_stats():
 @dashboard_bp.route('/products/critical', methods=['GET'])
 @login_required
 def get_critical_stock_products():
-    """Obtiene lista de productos con stock crítico"""
+    """Productos agotados o en su mínimo, según el mínimo de cada producto"""
     try:
-        db = get_db()  # ← Obtener db al inicio de cada función
-        
-        # Umbral de stock crítico (puede ser parametrizado)
-        critical_threshold = request.args.get('threshold', 10, type=int)
-        
-        # GeneralAdmin y superadmin: productos de las empresas que pueden consultar
+        db = get_db()
+        params = {}
         if is_general_admin() or is_superadmin():
-            params = {'threshold': critical_threshold}
             scope_sql = client_filter(params, 'p.client_id', request.args.get('client_id'))
-            query = text(f"""
-                SELECT p.id, p.name, p.code, p.stock, p.min_stock, p.price, 
-                       c.business_name as client_name, c.id as client_id
-                FROM products p
-                JOIN clients c ON p.client_id = c.id
-                WHERE p.stock <= :threshold{scope_sql}
-                ORDER BY p.stock ASC, c.business_name
-                LIMIT 50
-            """)
-            
-            products = db.session.execute(query, params).fetchall()
         else:
-            # Usuario regular: solo productos de su cliente
-            client_id = getattr(current_user, 'client_id', None)
-            if not client_id:
-                return jsonify({
-                    'success': False,
-                    'message': 'Usuario no asociado a un cliente'
-                }), 400
-            
-            query = text("""
-                SELECT p.id, p.name, p.code, p.stock, p.min_stock, p.price,
-                       c.business_name as client_name, c.id as client_id
-                FROM products p
-                JOIN clients c ON p.client_id = c.id
-                WHERE p.client_id = :client_id 
-                AND p.stock <= :threshold
-                ORDER BY p.stock ASC
-                LIMIT 50
-            """)
-            
-            products = db.session.execute(query, {
-                'client_id': client_id,
-                'threshold': critical_threshold
-            }).fetchall()
-        
-        products_list = []
-        for prod in products:
-            products_list.append({
-                'id': prod[0],
-                'name': prod[1],
-                'code': prod[2],
-                'stock': prod[3],
-                'min_stock': prod[4],
-                'price': float(prod[5]) if prod[5] else 0.0,
-                'client_name': prod[6],
-                'client_id': prod[7],
-                'status': 'CRITICAL' if prod[3] <= (prod[4] or 0) else 'LOW'
-            })
-        
+            if not getattr(current_user, 'client_id', None):
+                return jsonify({'success': False, 'message': 'Usuario no asociado a un cliente'}), 400
+            scope_sql = ' AND p.client_id = :client_id'
+            params['client_id'] = current_user.client_id
+        filas = db.session.execute(text(f"""
+            SELECT p.id, p.name, p.code, COALESCE(p.stock, 0) AS stock, {inventario.SQL_MINIMO} AS minimo,
+                   p.price, c.business_name, c.id AS client_id, u.symbol AS unidad
+            FROM products p
+            JOIN clients c ON p.client_id = c.id
+            LEFT JOIN units_of_measure u ON u.id = p.unit_id
+            WHERE {inventario.SQL_ALERTA}{scope_sql}
+            ORDER BY (COALESCE(p.stock, 0) <= 0) DESC, p.stock / {inventario.SQL_MINIMO}, p.name
+            LIMIT 200
+        """), params).fetchall()
+        products_list = [{
+            'id': f.id, 'name': f.name, 'code': f.code, 'stock': float(f.stock), 'min_stock': f.minimo,
+            'unit': f.unidad or '', 'price': float(f.price or 0), 'client_name': f.business_name,
+            'client_id': f.client_id, 'status': 'AGOTADO' if f.stock <= 0 else 'CRITICO'} for f in filas]
         return jsonify({
-            'success': True,
-            'products': products_list,
-            'count': len(products_list),
-            'critical_threshold': critical_threshold,
-            'warning': f'Se encontraron {len(products_list)} productos con stock crítico' if products_list else 'No hay productos con stock crítico'
-        })
-        
+            'success': True, 'products': products_list, 'count': len(products_list),
+            'agotados': sum(p['status'] == 'AGOTADO' for p in products_list),
+            'warning': (f'Se encontraron {len(products_list)} productos con stock crítico'
+                        if products_list else 'No hay productos con stock crítico')})
     except Exception as e:
         log.error(f"❌ Error obteniendo productos con stock crítico: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': f'Error obteniendo productos: {str(e)}'
-        }), 500
+        return jsonify({'success': False, 'error': 'Error obteniendo productos'}), 500
