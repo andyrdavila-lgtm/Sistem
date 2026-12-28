@@ -474,11 +474,11 @@ function updateIngredientsList() {
         if (!unitSymbol) unitSymbol = 'ud';
         html += `<div class="ingredient-item">
                     <span>${escapeHtml(ing.name)}</span>
-                    <span>${ing.quantity}</span>
-                    <span>${unitSymbol}</span>
+                    <span>${secHtml(ing.quantity)}</span>
+                    <span>${secHtml(unitSymbol)}</span>
                     <div class="ingredient-actions">
-                        <button type="button" class="btn-icon" onclick="editIngredient(${idx})"><i class="fas fa-edit"></i></button>
-                        <button type="button" class="btn-icon danger" onclick="removeIngredient(${idx})"><i class="fas fa-trash"></i></button>
+                        <button type="button" class="btn-icon" onclick="editIngredient(${secArg(idx)})"><i class="fas fa-edit"></i></button>
+                        <button type="button" class="btn-icon danger" onclick="removeIngredient(${secArg(idx)})"><i class="fas fa-trash"></i></button>
                     </div>
                 </div>`;
     });
@@ -925,8 +925,8 @@ function updateRecipesTable() {
             <td>$${cost.toFixed(2)}</td>
             <td>
                 <div class="action-buttons">
-                    <button class="action-btn primary" onclick="editRecipe(${recipe.id})"><i class="fas fa-edit"></i> Editar</button>
-                    <button class="action-btn danger" onclick="deleteRecipe(${recipe.id})"><i class="fas fa-trash"></i> Eliminar</button>
+                    <button class="action-btn primary" onclick="editRecipe(${secArg(recipe.id)})"><i class="fas fa-edit"></i> Editar</button>
+                    <button class="action-btn danger" onclick="deleteRecipe(${secArg(recipe.id)})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
             </td>
         `;
@@ -956,16 +956,16 @@ function updateInventoryTable() {
         }
         row.innerHTML = `
             <td>${escapeHtml(product.name)}</td>
-            <td>${product.stock || 0}</td>
-            <td>${unitSymbol}</td>
+            <td>${secHtml(product.stock) || 0}</td>
+            <td>${secHtml(unitSymbol)}</td>
             <td>${escapeHtml(product.location || '')}</td>
             <td>${escapeHtml(product.supplier || '')}</td>
             <td>$${(product.price || 0).toFixed(2)}</td>
-            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+            <td><span class="status-badge ${secHtml(statusClass)}">${secHtml(statusText)}</span></td>
             <td>
                 <div class="action-buttons">
-                    <button class="action-btn primary" onclick="editInventoryProduct(${product.id})"><i class="fas fa-edit"></i> Editar</button>
-                    <button class="action-btn danger" onclick="deleteInventoryProduct(${product.id})"><i class="fas fa-trash"></i> Eliminar</button>
+                    <button class="action-btn primary" onclick="editInventoryProduct(${secArg(product.id)})"><i class="fas fa-edit"></i> Editar</button>
+                    <button class="action-btn danger" onclick="deleteInventoryProduct(${secArg(product.id)})"><i class="fas fa-trash"></i> Eliminar</button>
                 </div>
             </td>
         `;
@@ -1003,12 +1003,12 @@ function updateHistoryTable() {
             typeText = 'Ajuste';
         }
         row.innerHTML = `
-            <td>${formattedDate}</td>
+            <td>${secHtml(formattedDate)}</td>
             <td>${escapeHtml(mov.product_name || 'Producto')}</td>
-            <td class="${typeClass}"><i class="fas ${typeIcon}"></i> ${typeText}</td>
-            <td>${mov.quantity > 0 ? '+' : ''}${mov.quantity}</td>
-            <td>${mov.previous_quantity}</td>
-            <td>${mov.new_quantity}</td>
+            <td class="${secHtml(typeClass)}"><i class="fas ${secHtml(typeIcon)}"></i> ${secHtml(typeText)}</td>
+            <td>${mov.quantity > 0 ? '+' : ''}${secHtml(mov.quantity)}</td>
+            <td>${secHtml(mov.previous_quantity)}</td>
+            <td>${secHtml(mov.new_quantity)}</td>
             <td>${escapeHtml(mov.reason || 'N/A')}</td>
         `;
         tbody.appendChild(row);
@@ -1075,7 +1075,7 @@ function showNotification(message, type = 'info') {
     notification.className = `notification notification-${type}`;
     const bgColor = type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : type === 'warning' ? '#ffc107' : '#17a2b8';
     notification.style.cssText = `padding:12px 16px; margin-bottom:10px; border-radius:4px; color:${type === 'warning' ? '#212529' : 'white'}; background:${bgColor}; box-shadow:0 2px 5px rgba(0,0,0,0.2); min-width:250px; max-width:500px;`;
-    notification.innerHTML = `<div><i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'}"></i> ${message}</div>`;
+    notification.innerHTML = `<div><i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'}"></i> ${secHtml(message)}</div>`;
     container.appendChild(notification);
     setTimeout(() => notification.remove(), 5000);
 }

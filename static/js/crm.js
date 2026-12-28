@@ -248,17 +248,17 @@ class CRM {
             <div class="chart-bars">
                 ${data.map(channel => `
                     <div class="chart-bar" 
-                         style="height: ${(channel.count / maxValue) * maxHeight}px; background-color: ${channel.color}" 
-                         data-channel="${channel.name}"
-                         title="${channel.name}: ${channel.count} interacciones">
+                         style="height: ${(channel.count / maxValue) * maxHeight}px; background-color: ${secHtml(channel.color)}" 
+                         data-channel="${secHtml(channel.name)}"
+                         title="${secHtml(channel.name)}: ${secHtml(channel.count)} interacciones">
                     </div>
                 `).join('')}
             </div>
             <div class="chart-labels">
                 ${data.map(channel => `
                     <span>
-                        <div class="channel-color" style="background-color: ${channel.color}"></div>
-                        ${channel.name}
+                        <div class="channel-color" style="background-color: ${secHtml(channel.color)}"></div>
+                        ${secHtml(channel.name)}
                     </span>
                 `).join('')}
             </div>
@@ -280,8 +280,8 @@ class CRM {
             
             container.innerHTML = stats.map(stat => `
                 <div class="conversation-stat">
-                    <div class="stat-dot ${stat.color}"></div>
-                    <span>${stat.label} (${stat.count})</span>
+                    <div class="stat-dot ${secHtml(stat.color)}"></div>
+                    <span>${secHtml(stat.label)} (${secHtml(stat.count)})</span>
                 </div>
             `).join('');
             
@@ -317,21 +317,21 @@ class CRM {
             const container = document.getElementById('recent-conversations-list');
             if (container) {
                 container.innerHTML = conversations.map(conv => `
-                    <div class="conversation-item ${conv.unread ? 'unread' : ''}" onclick="CRM.openConversation(${conv.id})">
+                    <div class="conversation-item ${conv.unread ? 'unread' : ''}" onclick="CRM.openConversation(${secArg(conv.id)})">
                         <div class="conversation-avatar">
-                            <i class="${this.getChannelIcon(conv.channel)}"></i>
+                            <i class="${secHtml(this.getChannelIcon(conv.channel))}"></i>
                         </div>
                         <div class="conversation-content">
                             <div class="conversation-header">
-                                <span class="contact-name">${conv.contactName}</span>
-                                <span class="conversation-time">${this.formatTime(conv.lastMessageAt)}</span>
+                                <span class="contact-name">${secHtml(conv.contactName)}</span>
+                                <span class="conversation-time">${secHtml(this.formatTime(conv.lastMessageAt))}</span>
                             </div>
                             <div class="conversation-preview">
-                                ${conv.lastMessage}
+                                ${secHtml(conv.lastMessage)}
                             </div>
                         </div>
                         ${conv.unreadCount > 0 ? `
-                            <div class="conversation-badge">${conv.unreadCount}</div>
+                            <div class="conversation-badge">${secHtml(conv.unreadCount)}</div>
                         ` : ''}
                     </div>
                 `).join('');
@@ -414,18 +414,18 @@ class CRM {
         container.innerHTML = contacts.map(contact => `
             <div class="contact-card">
                 <div class="contact-header">
-                    <div class="contact-avatar" style="background-color: ${this.stringToColor(contact.firstName + ' ' + contact.lastName)}">
-                        ${contact.firstName.charAt(0)}${contact.lastName.charAt(0)}
+                    <div class="contact-avatar" style="background-color: ${secHtml(this.stringToColor(contact.firstName + ' ' + contact.lastName))}">
+                        ${secHtml(contact.firstName.charAt(0))}${secHtml(contact.lastName.charAt(0))}
                     </div>
                     <div class="contact-info">
-                        <h4>${contact.firstName} ${contact.lastName}</h4>
-                        <span class="contact-tag ${contact.tag}">${this.getTagLabel(contact.tag)}</span>
+                        <h4>${secHtml(contact.firstName)} ${secHtml(contact.lastName)}</h4>
+                        <span class="contact-tag ${secHtml(contact.tag)}">${secHtml(this.getTagLabel(contact.tag))}</span>
                     </div>
                     <div class="contact-actions">
-                        <button class="icon-btn" onclick="event.stopPropagation(); CRM.viewContactDetails(${contact.id})" title="Ver detalles">
+                        <button class="icon-btn" onclick="event.stopPropagation(); CRM.viewContactDetails(${secArg(contact.id)})" title="Ver detalles">
                             <i class="fas fa-eye"></i>
                         </button>
-                        <button class="icon-btn" onclick="event.stopPropagation(); CRM.startConversation(${contact.id})" title="Iniciar conversación">
+                        <button class="icon-btn" onclick="event.stopPropagation(); CRM.startConversation(${secArg(contact.id)})" title="Iniciar conversación">
                             <i class="fas fa-comment"></i>
                         </button>
                     </div>
@@ -433,17 +433,17 @@ class CRM {
                 <div class="contact-details">
                     ${contact.phone ? `
                         <div class="contact-channel">
-                            <i class="${this.getChannelIcon(contact.preferredChannel)}"></i> ${contact.phone}
+                            <i class="${secHtml(this.getChannelIcon(contact.preferredChannel))}"></i> ${secHtml(contact.phone)}
                         </div>
                     ` : ''}
                     ${contact.email ? `
                         <div class="contact-email">
-                            <i class="fas fa-envelope"></i> ${contact.email}
+                            <i class="fas fa-envelope"></i> ${secHtml(contact.email)}
                         </div>
                     ` : ''}
                 </div>
                 <div class="contact-footer">
-                    <span class="last-interaction">Última interacción: ${this.formatTime(contact.lastInteraction)}</span>
+                    <span class="last-interaction">Última interacción: ${secHtml(this.formatTime(contact.lastInteraction))}</span>
                 </div>
             </div>
         `).join('');
@@ -518,18 +518,18 @@ class CRM {
         
         container.innerHTML = filteredConversations.map(conv => `
             <div class="conversation-sidebar-item ${conv.unread ? 'unread' : ''}" 
-                 onclick="CRM.openConversation(${conv.id})">
+                 onclick="CRM.openConversation(${secArg(conv.id)})">
                 <div class="conversation-avatar-small">
-                    <i class="${this.getChannelIcon(conv.channel)}"></i>
+                    <i class="${secHtml(this.getChannelIcon(conv.channel))}"></i>
                 </div>
                 <div class="conversation-info">
-                    <div class="contact-name">${conv.contactName}</div>
-                    <div class="last-message">${conv.lastMessage}</div>
+                    <div class="contact-name">${secHtml(conv.contactName)}</div>
+                    <div class="last-message">${secHtml(conv.lastMessage)}</div>
                 </div>
                 <div class="conversation-meta">
-                    <div class="conversation-time">${this.formatTime(conv.lastMessageAt)}</div>
+                    <div class="conversation-time">${secHtml(this.formatTime(conv.lastMessageAt))}</div>
                     ${conv.unreadCount > 0 ? `
-                        <div class="unread-badge">${conv.unreadCount}</div>
+                        <div class="unread-badge">${secHtml(conv.unreadCount)}</div>
                     ` : ''}
                 </div>
             </div>
@@ -559,40 +559,40 @@ class CRM {
         container.innerHTML = `
             <div class="conversation-header-detail">
                 <div class="conversation-contact">
-                    <div class="contact-avatar-small" style="background-color: ${this.stringToColor(conversation.contactName)}">
-                        ${conversation.contactName.split(' ').map(n => n[0]).join('')}
+                    <div class="contact-avatar-small" style="background-color: ${secHtml(this.stringToColor(conversation.contactName))}">
+                        ${secHtml(conversation.contactName.split(' ').map(n => n[0]).join(''))}
                     </div>
                     <div>
-                        <h4>${conversation.contactName}</h4>
+                        <h4>${secHtml(conversation.contactName)}</h4>
                         <span class="contact-status ${conversation.contactOnline ? 'online' : 'offline'}">
                             ${conversation.contactOnline ? 'En línea' : 'Desconectado'}
                         </span>
                     </div>
                 </div>
                 <div class="conversation-actions">
-                    <button class="icon-btn" onclick="CRM.startCall('${conversation.contactPhone}')" title="Llamar">
+                    <button class="icon-btn" onclick="CRM.startCall('${secJs(conversation.contactPhone)}')" title="Llamar">
                         <i class="fas fa-phone"></i>
                     </button>
-                    <button class="icon-btn" onclick="CRM.startVideoCall('${conversation.contactPhone}')" title="Videollamada">
+                    <button class="icon-btn" onclick="CRM.startVideoCall('${secJs(conversation.contactPhone)}')" title="Videollamada">
                         <i class="fas fa-video"></i>
                     </button>
                 </div>
             </div>
             <div class="conversation-messages" id="conversation-messages">
                 ${conversation.messages.map(msg => `
-                    <div class="message ${msg.direction}">
-                        <div class="message-content">${msg.content}</div>
-                        <div class="message-time">${this.formatTime(msg.timestamp, true)}</div>
+                    <div class="message ${secHtml(msg.direction)}">
+                        <div class="message-content">${secHtml(msg.content)}</div>
+                        <div class="message-time">${secHtml(this.formatTime(msg.timestamp, true))}</div>
                     </div>
                 `).join('')}
             </div>
             <div class="conversation-input">
                 <input type="text" 
-                       id="message-input-${conversation.id}" 
+                       id="message-input-${secHtml(conversation.id)}" 
                        placeholder="Escribe un mensaje..." 
                        class="message-input"
-                       onkeypress="CRM.handleMessageKeypress(event, ${conversation.id})">
-                <button class="send-btn" onclick="CRM.sendMessage(${conversation.id})" title="Enviar mensaje">
+                       onkeypress="CRM.handleMessageKeypress(event, ${secArg(conversation.id)})">
+                <button class="send-btn" onclick="CRM.sendMessage(${secArg(conversation.id)})" title="Enviar mensaje">
                     <i class="fas fa-paper-plane"></i>
                 </button>
             </div>
@@ -677,25 +677,25 @@ class CRM {
         container.innerHTML = this.campaigns.map(campaign => `
             <div class="campaign-card">
                 <div class="campaign-header">
-                    <h4>${campaign.name}</h4>
-                    <span class="campaign-status ${campaign.status}">${this.getCampaignStatusLabel(campaign.status)}</span>
+                    <h4>${secHtml(campaign.name)}</h4>
+                    <span class="campaign-status ${secHtml(campaign.status)}">${secHtml(this.getCampaignStatusLabel(campaign.status))}</span>
                 </div>
                 <div class="campaign-details">
                     <div class="campaign-channel">
-                        <i class="${this.getChannelIcon(campaign.channel)}"></i> ${this.capitalizeFirst(campaign.channel)}
+                        <i class="${secHtml(this.getChannelIcon(campaign.channel))}"></i> ${secHtml(this.capitalizeFirst(campaign.channel))}
                     </div>
                     <div class="campaign-stats">
-                        <span>Enviados: ${campaign.sentCount}</span>
-                        <span>Respuestas: ${campaign.responseCount}</span>
-                        <span>Tasa: ${campaign.responseRate}%</span>
+                        <span>Enviados: ${secHtml(campaign.sentCount)}</span>
+                        <span>Respuestas: ${secHtml(campaign.responseCount)}</span>
+                        <span>Tasa: ${secHtml(campaign.responseRate)}%</span>
                     </div>
                 </div>
                 <div class="campaign-actions">
-                    <button class="btn-small" onclick="CRM.viewCampaignDetails(${campaign.id})">
+                    <button class="btn-small" onclick="CRM.viewCampaignDetails(${secArg(campaign.id)})">
                         Ver Detalles
                     </button>
                     ${campaign.status === 'draft' ? `
-                        <button class="btn-small btn-primary" onclick="CRM.launchCampaign(${campaign.id})">
+                        <button class="btn-small btn-primary" onclick="CRM.launchCampaign(${secArg(campaign.id)})">
                             Lanzar
                         </button>
                     ` : ''}
@@ -743,8 +743,8 @@ class CRM {
         
         container.innerHTML = accounts.map(account => `
             <div class="channel-item ${account.connected ? 'online' : 'offline'}">
-                <i class="${this.getChannelIcon(account.platform)}"></i>
-                <span>${this.capitalizeFirst(account.platform)}</span>
+                <i class="${secHtml(this.getChannelIcon(account.platform))}"></i>
+                <span>${secHtml(this.capitalizeFirst(account.platform))}</span>
                 <div class="status-dot"></div>
             </div>
         `).join('');
@@ -1074,8 +1074,8 @@ class CRM {
             
             container.innerHTML = accounts.map(account => `
                 <div class="channel-item ${account.connected ? 'online' : 'offline'}">
-                    <i class="${this.getChannelIcon(account.platform)}"></i>
-                    <span>${this.capitalizeFirst(account.platform)}</span>
+                    <i class="${secHtml(this.getChannelIcon(account.platform))}"></i>
+                    <span>${secHtml(this.capitalizeFirst(account.platform))}</span>
                     <div class="status-dot"></div>
                 </div>
             `).join('');
@@ -1261,10 +1261,10 @@ class CRM {
     static getEmptyStateHTML(type, actionText) {
         return `
             <div class="empty-state">
-                <i class="fas fa-${this.getEmptyStateIcon(type)} fa-3x"></i>
-                <p>No se encontraron ${type}</p>
-                <button class="btn-primary" onclick="CRM.open${actionText.replace(' ', '')}()">
-                    <i class="fas fa-plus"></i> ${actionText}
+                <i class="fas fa-${secHtml(this.getEmptyStateIcon(type))} fa-3x"></i>
+                <p>No se encontraron ${secHtml(type)}</p>
+                <button class="btn-primary" onclick="CRM.open${secArg(actionText.replace(' ', ''))}()">
+                    <i class="fas fa-plus"></i> ${secHtml(actionText)}
                 </button>
             </div>
         `;
@@ -1304,7 +1304,7 @@ class CRM {
         notification.innerHTML = `
             <div class="notification-content">
                 <i class="fas fa-${type === 'error' ? 'exclamation-circle' : type === 'success' ? 'check-circle' : 'info-circle'}"></i>
-                <span>${message}</span>
+                <span>${secHtml(message)}</span>
             </div>
             <button class="notification-close" onclick="this.parentElement.remove()">
                 <i class="fas fa-times"></i>

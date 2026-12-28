@@ -22,6 +22,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiar aplicación
 COPY . .
 
+# No ejecutar como root
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+
 # Exponer puerto
 EXPOSE 8080
 

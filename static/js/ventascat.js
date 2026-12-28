@@ -595,8 +595,8 @@ function renderPopularProducts() {
         productElement.innerHTML = `
             <div class="popular-product-rank">${index + 1}</div>
             <div class="popular-product-info">
-                <div class="popular-product-name">${product.name}</div>
-                <div class="popular-product-sales">${product.sales} ventas</div>
+                <div class="popular-product-name">${secHtml(product.name)}</div>
+                <div class="popular-product-sales">${secHtml(product.sales)} ventas</div>
             </div>
             <div class="popular-product-badge">
                 <i class="fas fa-fire"></i>
@@ -859,10 +859,10 @@ function renderCategories() {
         categoryCard.className = `category-card ${currentSalesState.selectedCategory === category.id ? 'active' : ''}`;
         categoryCard.innerHTML = `
             <div class="category-header">
-                <h3 class="category-name">${category.name}</h3>
-                <span class="product-count">${productCount}</span>
+                <h3 class="category-name">${secHtml(category.name)}</h3>
+                <span class="product-count">${secHtml(productCount)}</span>
             </div>
-            <p class="category-description">${category.description || 'Sin descripción'}</p>
+            <p class="category-description">${secHtml(category.description) || 'Sin descripción'}</p>
         `;
         categoryCard.addEventListener('click', () => selectCategory(category.id));
         categoriesGrid.appendChild(categoryCard);
@@ -904,21 +904,21 @@ function renderProducts(categoryId = null) {
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
-                <div class="product-badge ${getStockBadgeClass(product.stock)}">
-                    ${getStockBadgeText(product.stock)}
+                <img src="${secHtml(getProductImage(product))}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
+                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">
+                    ${secHtml(getStockBadgeText(product.stock))}
                 </div>
             </div>
             <div class="product-info">
-                <h3 class="product-name">${product.name}</h3>
-                <p class="product-description">${product.description || 'Sin descripción'}</p>
+                <h3 class="product-name">${secHtml(product.name)}</h3>
+                <p class="product-description">${secHtml(product.description) || 'Sin descripción'}</p>
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
-                    <span class="product-category">${product.category || 'General'}</span>
+                    <span class="product-category">${secHtml(product.category) || 'General'}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${product.stock || 0}</span>
-                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
                 </div>
@@ -954,7 +954,7 @@ function renderOrderSummary() {
         orderItemRow.className = 'order-item-row';
         orderItemRow.innerHTML = `
             <div class="order-item-info">
-                <div class="order-item-name">${item.product.name}</div>
+                <div class="order-item-name">${secHtml(item.product.name)}</div>
                 <div class="order-item-details">
                     <span>Precio: $${item.product.price.toFixed(2)}</span>
                     <span>Subtotal: $${(item.product.price * item.quantity).toFixed(2)}</span>
@@ -962,12 +962,12 @@ function renderOrderSummary() {
             </div>
             <div class="order-item-controls">
                 <div class="quantity-control">
-                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity - 1})">-</button>
-                    <input type="number" class="quantity-input" value="${item.quantity}" min="1" 
-                           onchange="updateOrderItemQuantity(${item.product.id}, parseInt(this.value))">
-                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity + 1})">+</button>
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${secArg(item.product.id)}, ${item.quantity - 1})">-</button>
+                    <input type="number" class="quantity-input" value="${secHtml(item.quantity)}" min="1" 
+                           onchange="updateOrderItemQuantity(${secArg(item.product.id)}, parseInt(this.value))">
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${secArg(item.product.id)}, ${item.quantity + 1})">+</button>
                 </div>
-                <button class="remove-item" onclick="removeOrderItem(${item.product.id})">
+                <button class="remove-item" onclick="removeOrderItem(${secArg(item.product.id)})">
                     <i class="fas fa-trash"></i>
                 </button>
             </div>
@@ -1021,34 +1021,34 @@ function renderRecentOrders() {
     sortedOrders.forEach(order => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td><strong>#${order.id}</strong></td>
-            <td>${order.customer_name}</td>
-            <td>${order.table_number || 'N/A'}</td>
+            <td><strong>#${secHtml(order.id)}</strong></td>
+            <td>${secHtml(order.customer_name)}</td>
+            <td>${secHtml(order.table_number) || 'N/A'}</td>
             <td>${order.items ? order.items.length : 0} items</td>
             <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
-            <td>${getTimeElapsed(order.created_at)}</td>
+            <td><span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></td>
+            <td>${secHtml(getTimeElapsed(order.created_at))}</td>
             <td>
                 <div class="order-actions">
-                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${secArg(order.id)})" title="Ver detalles">
                         <i class="fas fa-eye"></i>
                     </button>
                     ${order.status === 'pending' ? `
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="Marcar como Despachado">
+                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'preparing')" title="Marcar como Despachado">
                         <i class="fas fa-truck"></i>
                     </button>
                     ` : ''}
                     ${order.status === 'preparing' ? `
-                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Marcar como Instalado">
+                    <button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'ready')" title="Marcar como Instalado">
                         <i class="fas fa-wrench"></i>
                     </button>
                     ` : ''}
                     ${order.status === 'ready' ? `
-                    <button class="btn btn-sm btn-success" onclick="updateOrderStatusQuick(${order.id}, 'sold')" title="Marcar como Vendido">
+                    <button class="btn btn-sm btn-success" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'sold')" title="Marcar como Vendido">
                         <i class="fas fa-dollar-sign"></i>
                     </button>
                     ` : ''}
-                    <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar">
+                    <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${secArg(order.id)})" title="Cancelar">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -1165,20 +1165,20 @@ function renderOrderHistory() {
     sortedOrders.forEach(order => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td><strong>#${order.id}</strong></td>
-            <td>${order.customer_name || 'N/A'}</td>
-            <td>${order.table_number || 'N/A'}</td>
+            <td><strong>#${secHtml(order.id)}</strong></td>
+            <td>${secHtml(order.customer_name) || 'N/A'}</td>
+            <td>${secHtml(order.table_number) || 'N/A'}</td>
             <td>${order.items ? order.items.length : 0} items</td>
             <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
-            <td>${formatOrderDate(order.created_at)}</td>
+            <td><span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></td>
+            <td>${secHtml(formatOrderDate(order.created_at))}</td>
             <td>
                 <div class="order-actions">
-                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles">
+                    <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${secArg(order.id)})" title="Ver detalles">
                         <i class="fas fa-eye"></i>
                     </button>
                     ${order.status === 'delivered' || order.status === 'sold' ? `
-                    <button class="btn btn-sm btn-outline" onclick="reprintOrder(${order.id})" title="Reimprimir">
+                    <button class="btn btn-sm btn-outline" onclick="reprintOrder(${secArg(order.id)})" title="Reimprimir">
                         <i class="fas fa-print"></i>
                     </button>
                     ` : ''}
@@ -1792,21 +1792,21 @@ function displayDailyReport(reportData, format) {
     
     const ordersHTML = reportData.orders.map(order => `
         <tr>
-            <td>#${order.id}</td>
-            <td>${order.customer_name}</td>
+            <td>#${secHtml(order.id)}</td>
+            <td>${secHtml(order.customer_name)}</td>
             <td>${order.items ? order.items.length : 0} items</td>
             <td>$${order.total?.toFixed(2) || '0.00'}</td>
-            <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
+            <td><span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></td>
         </tr>
     `).join('');
     
     reportOutput.innerHTML = `
         <div class="daily-report">
             <div class="report-header">
-                <h3>📅 Reporte Diario - ${reportData.date}</h3>
+                <h3>📅 Reporte Diario - ${secHtml(reportData.date)}</h3>
                 <div class="report-summary">
                     <div class="summary-item">
-                        <span class="summary-value">${reportData.totalOrders}</span>
+                        <span class="summary-value">${secHtml(reportData.totalOrders)}</span>
                         <span class="summary-label">Órdenes Totales</span>
                     </div>
                     <div class="summary-item">
@@ -1835,7 +1835,7 @@ function displayDailyReport(reportData, format) {
             </div>
             
             <div class="report-actions">
-                <button class="btn btn-primary" onclick="exportDailyReport('${reportData.date}')">
+                <button class="btn btn-primary" onclick="exportDailyReport('${secJs(reportData.date)}')">
                     <i class="fas fa-download"></i> Exportar Reporte Diario
                 </button>
             </div>
@@ -1853,8 +1853,8 @@ function displayWeeklyReport(reportData, format) {
     const dailySalesHTML = Object.entries(reportData.dailySales || {})
         .map(([date, data]) => `
             <tr>
-                <td>${formatDateForDisplay(date)}</td>
-                <td>${data.orders}</td>
+                <td>${secHtml(formatDateForDisplay(date))}</td>
+                <td>${secHtml(data.orders)}</td>
                 <td>$${data.revenue.toFixed(2)}</td>
                 <td>$${data.orders > 0 ? (data.revenue / data.orders).toFixed(2) : '0.00'}</td>
             </tr>
@@ -1864,10 +1864,10 @@ function displayWeeklyReport(reportData, format) {
         <div class="weekly-report">
             <div class="report-header">
                 <h3>📅 Reporte Semanal</h3>
-                <div class="report-period">${reportData.startDate} - ${reportData.endDate}</div>
+                <div class="report-period">${secHtml(reportData.startDate)} - ${secHtml(reportData.endDate)}</div>
                 <div class="report-summary">
                     <div class="summary-item">
-                        <span class="summary-value">${reportData.totalOrders}</span>
+                        <span class="summary-value">${secHtml(reportData.totalOrders)}</span>
                         <span class="summary-label">Órdenes Totales</span>
                     </div>
                     <div class="summary-item">
@@ -1899,7 +1899,7 @@ function displayWeeklyReport(reportData, format) {
             </div>
             
             <div class="report-actions">
-                <button class="btn btn-primary" onclick="exportWeeklyReport('${reportData.startDate}', '${reportData.endDate}')">
+                <button class="btn btn-primary" onclick="exportWeeklyReport('${secJs(reportData.startDate)}', '${secJs(reportData.endDate)}')">
                     <i class="fas fa-download"></i> Exportar Reporte Semanal
                 </button>
             </div>
@@ -1917,8 +1917,8 @@ function displayMonthlyReport(reportData, format) {
     const weeklySalesHTML = Object.entries(reportData.weeklySales || {})
         .map(([week, data]) => `
             <tr>
-                <td>${week}</td>
-                <td>${data.orders}</td>
+                <td>${secHtml(week)}</td>
+                <td>${secHtml(data.orders)}</td>
                 <td>$${data.revenue.toFixed(2)}</td>
                 <td>$${data.orders > 0 ? (data.revenue / data.orders).toFixed(2) : '0.00'}</td>
             </tr>
@@ -1928,10 +1928,10 @@ function displayMonthlyReport(reportData, format) {
         <div class="monthly-report">
             <div class="report-header">
                 <h3>📅 Reporte Mensual</h3>
-                <div class="report-period">${reportData.startDate} - ${reportData.endDate}</div>
+                <div class="report-period">${secHtml(reportData.startDate)} - ${secHtml(reportData.endDate)}</div>
                 <div class="report-summary">
                     <div class="summary-item">
-                        <span class="summary-value">${reportData.totalOrders}</span>
+                        <span class="summary-value">${secHtml(reportData.totalOrders)}</span>
                         <span class="summary-label">Órdenes Totales</span>
                     </div>
                     <div class="summary-item">
@@ -1963,7 +1963,7 @@ function displayMonthlyReport(reportData, format) {
             </div>
             
             <div class="report-actions">
-                <button class="btn btn-primary" onclick="exportMonthlyReport('${reportData.startDate}', '${reportData.endDate}')">
+                <button class="btn btn-primary" onclick="exportMonthlyReport('${secJs(reportData.startDate)}', '${secJs(reportData.endDate)}')">
                     <i class="fas fa-download"></i> Exportar Reporte Mensual
                 </button>
             </div>
@@ -2222,16 +2222,16 @@ function generateSalesReportHTML(reportData) {
     const statusItems = Object.entries(reportData.summary.ordersByStatus || {})
         .map(([status, count]) => `
             <div class="status-item">
-                <span class="status-name">${getStatusText(status)}</span>
-                <span class="status-count">${count} órdenes</span>
+                <span class="status-name">${secHtml(getStatusText(status))}</span>
+                <span class="status-count">${secHtml(count)} órdenes</span>
             </div>
         `).join('');
     
     const dailySalesItems = Object.entries(reportData.dailySales || {})
         .map(([date, data]) => `
             <tr>
-                <td>${formatDateForDisplay(date)}</td>
-                <td>${data.orders}</td>
+                <td>${secHtml(formatDateForDisplay(date))}</td>
+                <td>${secHtml(data.orders)}</td>
                 <td>$${data.revenue.toFixed(2)}</td>
             </tr>
         `).join('');
@@ -2241,7 +2241,7 @@ function generateSalesReportHTML(reportData) {
             <div class="report-header">
                 <h3>📊 Reporte de Ventas</h3>
                 <div class="report-period">
-                    Período: ${reportData.period.start} - ${reportData.period.end}
+                    Período: ${secHtml(reportData.period.start)} - ${secHtml(reportData.period.end)}
                 </div>
                 <div class="report-generated">
                     Generado: ${new Date(reportData.generatedAt).toLocaleString()}
@@ -2252,7 +2252,7 @@ function generateSalesReportHTML(reportData) {
                 <h4>Resumen General</h4>
                 <div class="summary-cards">
                     <div class="summary-card">
-                        <div class="summary-value">${reportData.summary.totalOrders}</div>
+                        <div class="summary-value">${secHtml(reportData.summary.totalOrders)}</div>
                         <div class="summary-label">Total Órdenes</div>
                     </div>
                     <div class="summary-card">
@@ -2312,8 +2312,8 @@ function displayProductsReport(productsData, format) {
     const productsHTML = productsData.map((product, index) => `
         <tr>
             <td>${index + 1}</td>
-            <td>${product.name}</td>
-            <td>${product.sales}</td>
+            <td>${secHtml(product.name)}</td>
+            <td>${secHtml(product.sales)}</td>
             <td>$${product.revenue.toFixed(2)}</td>
         </tr>
     `).join('');
@@ -2360,8 +2360,8 @@ function displayCustomersReport(customersData, format) {
     const customersHTML = customersData.map((customer, index) => `
         <tr>
             <td>${index + 1}</td>
-            <td>${customer.name}</td>
-            <td>${customer.orders}</td>
+            <td>${secHtml(customer.name)}</td>
+            <td>${secHtml(customer.orders)}</td>
             <td>$${customer.total.toFixed(2)}</td>
             <td>${new Date(customer.lastOrder).toLocaleDateString()}</td>
         </tr>
@@ -2818,10 +2818,10 @@ function showSampleOrderDetails(orderId) {
             <div class="detail-section">
                 <h4>Acciones Rápidas</h4>
                 <div class="quick-actions">
-                    <button class="btn btn-primary" onclick="updateOrderStatusQuick(${orderId}, 'preparing')">
+                    <button class="btn btn-primary" onclick="updateOrderStatusQuick(${secArg(orderId)}, 'preparing')">
                         <i class="fas fa-truck"></i> Marcar como Despachado
                     </button>
-                    <button class="btn btn-danger" onclick="cancelOrder(${orderId})">
+                    <button class="btn btn-danger" onclick="cancelOrder(${secArg(orderId)})">
                         <i class="fas fa-times"></i> Cancelar Orden
                     </button>
                 </div>
@@ -2900,8 +2900,8 @@ function showOrderDetailsModal(order) {
 
     const itemsHtml = order.items.map(item => `
         <div class="order-detail-item">
-            <div class="item-name">${item.product_name}</div>
-            <div class="item-quantity">${item.quantity} x $${item.price.toFixed(2)}</div>
+            <div class="item-name">${secHtml(item.product_name)}</div>
+            <div class="item-quantity">${secHtml(item.quantity)} x $${item.price.toFixed(2)}</div>
             <div class="item-subtotal">$${(item.quantity * item.price).toFixed(2)}</div>
         </div>
     `).join('');
@@ -2910,10 +2910,10 @@ function showOrderDetailsModal(order) {
         <div class="order-details">
             <div class="detail-section">
                 <h4>Información del Cliente</h4>
-                <p><strong>Nombre:</strong> ${order.customer_name}</p>
-                <p><strong>Teléfono:</strong> ${order.customer_phone}</p>
-                <p><strong>Dirección:</strong> ${order.delivery_address}</p>
-                ${order.table_number ? `<p><strong>Mesa:</strong> ${order.table_number}</p>` : ''}
+                <p><strong>Nombre:</strong> ${secHtml(order.customer_name)}</p>
+                <p><strong>Teléfono:</strong> ${secHtml(order.customer_phone)}</p>
+                <p><strong>Dirección:</strong> ${secHtml(order.delivery_address)}</p>
+                ${order.table_number ? `<p><strong>Mesa:</strong> ${secHtml(order.table_number)}</p>` : ''}
             </div>
             
             <div class="detail-section">
@@ -2928,9 +2928,9 @@ function showOrderDetailsModal(order) {
             
             <div class="detail-section">
                 <h4>Información de Estado</h4>
-                <p><strong>Método:</strong> ${order.payment_method}</p>
-                <p><strong>Estado:</strong> <span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></p>
-                <p><strong>Creado por:</strong> ${order.created_by_name || 'Sistema'}</p>
+                <p><strong>Método:</strong> ${secHtml(order.payment_method)}</p>
+                <p><strong>Estado:</strong> <span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></p>
+                <p><strong>Creado por:</strong> ${secHtml(order.created_by_name) || 'Sistema'}</p>
                 <p><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleString()}</p>
             </div>
 
@@ -2938,25 +2938,25 @@ function showOrderDetailsModal(order) {
                 <h4>Acciones Rápidas</h4>
                 <div class="quick-actions">
                     ${order.status === 'pending' ? `
-                    <button class="btn btn-primary" onclick="updateOrderStatusQuick(${order.id}, 'preparing')">
+                    <button class="btn btn-primary" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'preparing')">
                         <i class="fas fa-truck"></i> Marcar como Despachado
                     </button>
                     ` : ''}
                     
                     ${order.status === 'preparing' ? `
-                    <button class="btn btn-success" onclick="updateOrderStatusQuick(${order.id}, 'ready')">
+                    <button class="btn btn-success" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'ready')">
                         <i class="fas fa-wrench"></i> Marcar como Instalado
                     </button>
                     ` : ''}
                     
                     ${order.status === 'ready' ? `
-                    <button class="btn btn-success" onclick="updateOrderStatusQuick(${order.id}, 'sold')">
+                    <button class="btn btn-success" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'sold')">
                         <i class="fas fa-dollar-sign"></i> Marcar como Vendido
                     </button>
                     ` : ''}
                     
                     ${order.status !== 'sold' && order.status !== 'delivered' && order.status !== 'cancelled' ? `
-                    <button class="btn btn-danger" onclick="cancelOrder(${order.id})">
+                    <button class="btn btn-danger" onclick="cancelOrder(${secArg(order.id)})">
                         <i class="fas fa-times"></i> Cancelar Orden
                     </button>
                     ` : ''}
@@ -2992,8 +2992,8 @@ function showNotification(message, type = 'info') {
     notification.className = `notification notification-${type}`;
     notification.innerHTML = `
         <div class="notification-content">
-            <i class="fas fa-${getNotificationIcon(type)}"></i>
-            <span>${message}</span>
+            <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
+            <span>${secHtml(message)}</span>
         </div>
         <button class="notification-close" onclick="this.parentElement.remove()">
             <i class="fas fa-times"></i>
@@ -3111,21 +3111,21 @@ function renderFilteredProducts(products) {
         productCard.className = 'product-card';
         productCard.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
-                <div class="product-badge ${getStockBadgeClass(product.stock)}">
-                    ${getStockBadgeText(product.stock)}
+                <img src="${secHtml(getProductImage(product))}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
+                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">
+                    ${secHtml(getStockBadgeText(product.stock))}
                 </div>
             </div>
             <div class="product-info">
-                <h3 class="product-name">${product.name}</h3>
-                <p class="product-description">${product.description || 'Sin descripción'}</p>
+                <h3 class="product-name">${secHtml(product.name)}</h3>
+                <p class="product-description">${secHtml(product.description) || 'Sin descripción'}</p>
                 <div class="product-details">
                     <span class="product-price">$${typeof product.price === 'number' ? product.price.toFixed(2) : '0.00'}</span>
-                    <span class="product-category">${product.category || 'General'}</span>
+                    <span class="product-category">${secHtml(product.category) || 'General'}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${product.stock || 0}</span>
-                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
                 </div>

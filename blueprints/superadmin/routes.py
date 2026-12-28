@@ -1,11 +1,19 @@
 from flask import Blueprint, render_template, jsonify, request
 from models.base import db, Client, User, BusinessType
 from sqlalchemy.orm import joinedload
-from werkzeug.security import generate_password_hash
+from security import hash_password as generate_password_hash
 from datetime import datetime, timedelta
 import traceback
 
+from security import is_superadmin, password_error
+
 superadmin_bp = Blueprint('superadmin', __name__, template_folder='../../templates/superadmin')
+
+@superadmin_bp.before_request
+def require_superadmin():
+    """Todo el blueprint es exclusivo del superadmin."""
+    if not is_superadmin():
+        return jsonify({'success': False, 'error': 'No autorizado'}), 403
 
 @superadmin_bp.route('/')
 def superadmin():
@@ -213,7 +221,6 @@ def api_users():
         elif request.method == 'POST':
             print("🆕 Ejecutando api_users (POST)...")
             data = request.get_json()
-            print(f"📦 Datos recibidos: {data}")
             
             # Validar campos requeridos
             required_fields = ['full_name', 'email', 'role']
@@ -237,13 +244,10 @@ def api_users():
             if client_id == '':
                 client_id = None
             
-            # Hashear contraseña si se proporciona
-            password_hash = None
-            if data.get('password'):
-                password_hash = generate_password_hash(data['password'])
-            else:
-                # CORREGIDO: Contraseña por defecto si no se proporciona
-                password_hash = generate_password_hash('temp123')
+            error = password_error(data.get('password'))
+            if error:
+                return jsonify({'success': False, 'error': error}), 400
+            password_hash = generate_password_hash(data['password'])
             
             # CORREGIDO: Crear nuevo usuario con username
             new_user = User(
@@ -370,6 +374,10 @@ def api_user_detail(user_id):
             
             # Actualizar contraseña si se proporciona
             if data.get('password'):
+                error = password_error(data['password'])
+                if error:
+                    db.session.rollback()
+                    return jsonify({'success': False, 'error': error}), 400
                 user.password_hash = generate_password_hash(data['password'])
             
             user.updated_at = datetime.utcnow()

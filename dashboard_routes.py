@@ -1,7 +1,8 @@
 # dashboard_routes.py - APIs específicas para el dashboard
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from flask_login import login_required, current_user
 from sqlalchemy import text
+from security import is_superadmin
 import json
 from datetime import datetime, timedelta
 
@@ -43,18 +44,58 @@ def is_general_admin():
     user_department = get_user_department(current_user.id)
     return user_department == 'GeneralAdmin'
 
+def allowed_client_ids():
+    """
+    Empresas que el usuario puede consultar.
+    - None: todas (solo superadmin)
+    - GeneralAdmin: la suya y aquellas donde figura como propietario (owner_names)
+    - Resto: solo la suya
+    """
+    if not hasattr(g, '_allowed_client_ids'):
+        if is_superadmin():
+            g._allowed_client_ids = None
+        else:
+            ids = {current_user.client_id} if current_user.client_id else set()
+            nombre = (current_user.full_name or '').strip()
+            if is_general_admin() and len(nombre) >= 5:
+                rows = get_db().session.execute(
+                    text("SELECT id FROM clients WHERE POSITION(LOWER(:nombre) IN LOWER(owner_names)) > 0"),
+                    {'nombre': nombre}
+                ).fetchall()
+                ids.update(row[0] for row in rows)
+            g._allowed_client_ids = ids
+    return g._allowed_client_ids
+
 def check_permissions(client_id):
     """Verificar permisos para acceder a datos de un cliente específico"""
-    # Si es GeneralAdmin, puede acceder a todo
-    if is_general_admin():
-        return True
-    
-    # Usuario regular: solo puede acceder a su propio cliente
-    if hasattr(current_user, 'client_id') and current_user.client_id == client_id:
-        return True
-    
-    return False
-    
+    ids = allowed_client_ids()
+    return ids is None or client_id in ids
+
+def client_filter(params, column='client_id', requested=None):
+    """
+    Devuelve ' AND ...' que limita la consulta a las empresas permitidas y, si se
+    indica, a la solicitada. `column` es una constante del código.
+    """
+    if requested and requested != 'all':
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+            return ' AND 1=0'
+        if not check_permissions(requested):
+            return ' AND 1=0'
+        params['scope_id'] = requested
+        return f' AND {column} = :scope_id'
+    ids = allowed_client_ids()
+    if ids is None:
+        return ''
+    if not ids:
+        return ' AND 1=0'
+    names = []
+    for n, value in enumerate(sorted(ids)):
+        params[f'scope_{n}'] = value
+        names.append(f':scope_{n}')
+    return f" AND {column} IN ({', '.join(names)})"
+
 # =============================================================================
 # RUTAS PRINCIPALES DEL DASHBOARD
 # =============================================================================
@@ -100,18 +141,10 @@ def get_dashboard_orders():
         """
         params = {}
         
-        # Si el usuario NO es GeneralAdmin, solo puede ver órdenes de su cliente
-        if not is_general_admin():
-            if hasattr(current_user, 'client_id') and current_user.client_id:
-                client_id = current_user.client_id
-                query += " AND client_id = :client_id"
-                params['client_id'] = client_id
-                print(f"  🔒 Usuario no es GeneralAdmin, filtrando por su client_id: {client_id}")
-        # Si el usuario ES GeneralAdmin y se especificó un client_id, filtrar por él
-        elif client_id and client_id != 'all':
-            query += " AND client_id = :client_id"
-            params['client_id'] = client_id
-            print(f"  🔍 GeneralAdmin filtrando por client_id: {client_id}")
+        # Los usuarios normales consultan siempre su propia empresa
+        if not is_general_admin() and not is_superadmin():
+            client_id = current_user.client_id
+        query += client_filter(params, requested=client_id)
         
         # Filtrar por fecha
         if start_date and end_date:
@@ -233,18 +266,10 @@ def get_dashboard_products():
         """
         params = {}
         
-        # Si el usuario NO es GeneralAdmin, solo puede ver productos de su cliente
-        if not is_general_admin():
-            if hasattr(current_user, 'client_id') and current_user.client_id:
-                client_id = current_user.client_id
-                query += " AND client_id = :client_id"
-                params['client_id'] = client_id
-                print(f"  🔒 Usuario no es GeneralAdmin, filtrando por su client_id: {client_id}")
-        # Si el usuario ES GeneralAdmin y se especificó un client_id, filtrar por él
-        elif client_id and client_id != 'all':
-            query += " AND client_id = :client_id"
-            params['client_id'] = client_id
-            print(f"  🔍 GeneralAdmin filtrando por client_id: {client_id}")
+        # Los usuarios normales consultan siempre su propia empresa
+        if not is_general_admin() and not is_superadmin():
+            client_id = current_user.client_id
+        query += client_filter(params, requested=client_id)
         
         query += " ORDER BY name"
         
@@ -345,9 +370,9 @@ def get_dashboard_summary():
         orders_params = {}
         
         # Aplicar filtros
-        if client_id and client_id != 'all':
-            orders_query += " AND client_id = :client_id"
-            orders_params['client_id'] = client_id
+        if not is_general_admin() and not is_superadmin():
+            client_id = current_user.client_id
+        orders_query += client_filter(orders_params, requested=client_id)
         
         if start_date and end_date:
             orders_query += " AND DATE(created_at) BETWEEN :start_date AND :end_date"
@@ -374,9 +399,7 @@ def get_dashboard_summary():
         """
         products_params = {}
         
-        if client_id and client_id != 'all':
-            products_query += " AND client_id = :client_id"
-            products_params['client_id'] = client_id
+        products_query += client_filter(products_params, requested=client_id)
         
         products_result = db.session.execute(text(products_query), products_params).fetchone()
         
@@ -462,17 +485,16 @@ def get_clients_by_owner():
                 'message': 'Se requiere el parámetro owner_names'
             }), 400
         
-        query = text("""
+        params = {'owner_pattern': f'%{owner_names}%'}
+        query = text(f"""
             SELECT id, business_name, ruc, email, phone, owner_names, 
                    created_at, is_active
             FROM clients 
-            WHERE owner_names LIKE :owner_pattern
+            WHERE owner_names LIKE :owner_pattern{client_filter(params, 'id')}
             ORDER BY business_name
         """)
         
-        clients = db.session.execute(query, {
-            'owner_pattern': f'%{owner_names}%'
-        }).fetchall()
+        clients = db.session.execute(query, params).fetchall()
         
         clients_list = []
         for client in clients:
@@ -600,7 +622,7 @@ def get_client_by_id(client_id):
         db = get_db()  # ← Obtener db al inicio de cada función
         
         # Verificar permisos: GeneralAdmin puede ver todos, otros solo su propio cliente
-        if not is_general_admin() and getattr(current_user, 'client_id', None) != client_id:
+        if not check_permissions(client_id):
             return jsonify({
                 'success': False,
                 'message': 'No autorizado para ver este cliente'
@@ -934,48 +956,53 @@ def get_consolidated_analytics():
             'period': 'last_30_days'
         }
         
+        # Solo las empresas que este usuario puede consultar
+        scope = {}
+        scope_client = client_filter(scope)
+        scope_clients = client_filter(scope, 'id')
+        
         # 1. Total de clientes
         total_clients = db.session.execute(
-            text("SELECT COUNT(*) FROM clients WHERE is_active = TRUE")
+            text("SELECT COUNT(*) FROM clients WHERE is_active = TRUE" + scope_clients), scope
         ).scalar()
         analytics['total_clients'] = total_clients or 0
         
         # 2. Total de usuarios activos
         total_users = db.session.execute(
-            text("SELECT COUNT(*) FROM users WHERE is_active = TRUE AND is_blocked = FALSE")
+            text("SELECT COUNT(*) FROM users WHERE is_active = TRUE AND is_blocked = FALSE" + scope_client), scope
         ).scalar()
         analytics['total_active_users'] = total_users or 0
         
         # 3. Total de órdenes en los últimos 30 días
         thirty_days_ago = (datetime.now() - timedelta(days=30)).date()
         total_orders_30d = db.session.execute(
-            text("SELECT COUNT(*) FROM orders WHERE DATE(created_at) >= :since_date"),
-            {'since_date': thirty_days_ago}
+            text("SELECT COUNT(*) FROM orders WHERE DATE(created_at) >= :since_date" + scope_client),
+            {'since_date': thirty_days_ago, **scope}
         ).scalar()
         analytics['total_orders_30d'] = total_orders_30d or 0
         
         # 4. Total de ventas en los últimos 30 días
         total_sales_30d = db.session.execute(
-            text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) >= :since_date AND status = 'completed'"),
-            {'since_date': thirty_days_ago}
+            text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) >= :since_date AND status = 'completed'" + scope_client),
+            {'since_date': thirty_days_ago, **scope}
         ).scalar()
         analytics['total_sales_30d'] = float(total_sales_30d) if total_sales_30d else 0.0
         
         # 5. Clientes nuevos en los últimos 30 días
         new_clients_30d = db.session.execute(
-            text("SELECT COUNT(*) FROM clients WHERE DATE(created_at) >= :since_date"),
-            {'since_date': thirty_days_ago}
+            text("SELECT COUNT(*) FROM clients WHERE DATE(created_at) >= :since_date" + scope_clients),
+            {'since_date': thirty_days_ago, **scope}
         ).scalar()
         analytics['new_clients_30d'] = new_clients_30d or 0
         
         # 6. Distribución de órdenes por estado
         try:
-            orders_by_status = db.session.execute(text("""
+            orders_by_status = db.session.execute(text(f"""
                 SELECT status, COUNT(*) as count 
                 FROM orders 
-                WHERE DATE(created_at) >= :since_date
+                WHERE DATE(created_at) >= :since_date{scope_client}
                 GROUP BY status
-            """), {'since_date': thirty_days_ago}).fetchall()
+            """), {'since_date': thirty_days_ago, **scope}).fetchall()
             
             analytics['orders_by_status'] = [
                 {'status': status[0] or 'unknown', 'count': status[1]}
@@ -986,15 +1013,15 @@ def get_consolidated_analytics():
         
         # 7. Top 5 clientes por ventas
         try:
-            top_clients = db.session.execute(text("""
+            top_clients = db.session.execute(text(f"""
                 SELECT c.id, c.business_name, COALESCE(SUM(o.total), 0) as total_sales
                 FROM clients c
                 LEFT JOIN orders o ON c.id = o.client_id AND o.status = 'completed' AND DATE(o.created_at) >= :since_date
-                WHERE c.is_active = TRUE
+                WHERE c.is_active = TRUE{client_filter(scope, 'c.id')}
                 GROUP BY c.id, c.business_name
                 ORDER BY total_sales DESC
                 LIMIT 5
-            """), {'since_date': thirty_days_ago}).fetchall()
+            """), {'since_date': thirty_days_ago, **scope}).fetchall()
             
             analytics['top_clients'] = [
                 {
@@ -1192,19 +1219,23 @@ def get_sales_stats():
             'generated_at': datetime.now().isoformat()
         }
         
-        # Si el usuario es GeneralAdmin, ver todas las ventas del día
-        if is_general_admin():
+        # GeneralAdmin y superadmin: ventas de las empresas que pueden consultar
+        multi = is_general_admin() or is_superadmin()
+        scope = {}
+        scope_sql = client_filter(scope)
+        
+        if multi:
             # Total de ventas del día
             today_sales = db.session.execute(
-                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :today AND status = 'completed'"),
-                {'today': today}
+                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :today AND status = 'completed'" + scope_sql),
+                {'today': today, **scope}
             ).scalar()
             stats['total_sales_today'] = float(today_sales) if today_sales else 0.0
             
             # Total de órdenes del día
             today_orders = db.session.execute(
-                text("SELECT COUNT(*) FROM orders WHERE DATE(created_at) = :today"),
-                {'today': today}
+                text("SELECT COUNT(*) FROM orders WHERE DATE(created_at) = :today" + scope_sql),
+                {'today': today, **scope}
             ).scalar()
             stats['total_orders_today'] = today_orders or 0
             
@@ -1216,8 +1247,8 @@ def get_sales_stats():
             
             # Clientes con órdenes hoy
             clients_with_orders = db.session.execute(
-                text("SELECT COUNT(DISTINCT client_id) FROM orders WHERE DATE(created_at) = :today"),
-                {'today': today}
+                text("SELECT COUNT(DISTINCT client_id) FROM orders WHERE DATE(created_at) = :today" + scope_sql),
+                {'today': today, **scope}
             ).scalar()
             stats['active_clients_today'] = clients_with_orders or 0
             
@@ -1273,10 +1304,10 @@ def get_sales_stats():
         # Comparación con ayer (si hay datos)
         yesterday = (datetime.now() - timedelta(days=1)).date()
         
-        if is_general_admin():
+        if multi:
             yesterday_sales = db.session.execute(
-                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :yesterday AND status = 'completed'"),
-                {'yesterday': yesterday}
+                text("SELECT COALESCE(SUM(total), 0) FROM orders WHERE DATE(created_at) = :yesterday AND status = 'completed'" + scope_sql),
+                {'yesterday': yesterday, **scope}
             ).scalar()
         else:
             client_id = getattr(current_user, 'client_id', None)
@@ -1313,45 +1344,6 @@ def get_sales_stats():
             'error': f'Error obteniendo estadísticas: {str(e)}'
         }), 500
 
-@dashboard_bp.route('/debug/test-client-products/<int:client_id>', methods=['GET'])
-@login_required
-def test_client_products(client_id):
-    """Endpoint de prueba para productos del cliente"""
-    try:
-        db = get_db()
-        
-        # Prueba 1: Verificar que la tabla existe
-        table_check = db.session.execute(
-            text("SHOW TABLES LIKE 'products'")
-        ).fetchone()
-        
-        # Prueba 2: Contar productos del cliente
-        count_query = text("SELECT COUNT(*) FROM products WHERE client_id = :client_id")
-        count_result = db.session.execute(count_query, {'client_id': client_id}).fetchone()
-        
-        # Prueba 3: Obtener algunos productos
-        sample_query = text("SELECT id, name, category FROM products WHERE client_id = :client_id LIMIT 5")
-        sample_results = db.session.execute(sample_query, {'client_id': client_id}).fetchall()
-        
-        return jsonify({
-            'success': True,
-            'client_id': client_id,
-            'table_exists': table_check is not None,
-            'product_count': count_result[0] if count_result else 0,
-            'sample_products': [
-                {'id': row[0], 'name': row[1], 'category': row[2]}
-                for row in sample_results
-            ]
-        })
-        
-    except Exception as e:
-        import traceback
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        }), 500
-
 @dashboard_bp.route('/products/critical', methods=['GET'])
 @login_required
 def get_critical_stock_products():
@@ -1362,19 +1354,21 @@ def get_critical_stock_products():
         # Umbral de stock crítico (puede ser parametrizado)
         critical_threshold = request.args.get('threshold', 10, type=int)
         
-        # Si el usuario es GeneralAdmin, ver productos de todos los clientes
-        if is_general_admin():
-            query = text("""
-                SELECT p.id, p.name, p.stock, p.min_stock, p.price, 
+        # GeneralAdmin y superadmin: productos de las empresas que pueden consultar
+        if is_general_admin() or is_superadmin():
+            params = {'threshold': critical_threshold}
+            scope_sql = client_filter(params, 'p.client_id', request.args.get('client_id'))
+            query = text(f"""
+                SELECT p.id, p.name, p.code, p.stock, p.min_stock, p.price, 
                        c.business_name as client_name, c.id as client_id
                 FROM products p
                 JOIN clients c ON p.client_id = c.id
-                WHERE p.stock <= :threshold
+                WHERE p.stock <= :threshold{scope_sql}
                 ORDER BY p.stock ASC, c.business_name
                 LIMIT 50
             """)
             
-            products = db.session.execute(query, {'threshold': critical_threshold}).fetchall()
+            products = db.session.execute(query, params).fetchall()
         else:
             # Usuario regular: solo productos de su cliente
             client_id = getattr(current_user, 'client_id', None)

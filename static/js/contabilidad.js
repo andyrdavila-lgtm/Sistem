@@ -779,26 +779,26 @@ document.addEventListener('DOMContentLoaded', function() {
             const estaVencida = vencimiento && vencimiento < hoy;
             
             fila.innerHTML = `
-                <td><strong>${cuenta.numero_orden}</strong></td>
-                <td>${cuenta.proveedor}</td>
-                <td>${formatearMoneda(cuenta.total)}</td>
+                <td><strong>${secHtml(cuenta.numero_orden)}</strong></td>
+                <td>${secHtml(cuenta.proveedor)}</td>
+                <td>${secHtml(formatearMoneda(cuenta.total))}</td>
                 <td>
-                    <span class="${getOrdenEstadoClass(cuenta.estado)}">
-                        ${getOrdenEstadoText(cuenta.estado)}
+                    <span class="${secHtml(getOrdenEstadoClass(cuenta.estado))}">
+                        ${secHtml(getOrdenEstadoText(cuenta.estado))}
                     </span>
                 </td>
                 <td>
                     <span class="${estaVencida ? 'out-of-stock' : 'normal-stock'}">
-                        ${fechaVencimiento}
+                        ${secHtml(fechaVencimiento)}
                         ${estaVencida ? ' ⚠️' : ''}
                     </span>
                 </td>
-                <td>${cuenta.observaciones || ''}</td>
+                <td>${secHtml(cuenta.observaciones) || ''}</td>
                 <td>
-                    <button class="action-btn success" onclick="pagarOrden(${cuenta.id})" title="Marcar como pagada">
+                    <button class="action-btn success" onclick="pagarOrden(${secArg(cuenta.id)})" title="Marcar como pagada">
                         <i class="fas fa-money-bill-wave"></i> Pagar
                     </button>
-                    <button class="action-btn primary" onclick="verDetalleOrden(${cuenta.id})" title="Ver detalles">
+                    <button class="action-btn primary" onclick="verDetalleOrden(${secArg(cuenta.id)})" title="Ver detalles">
                         <i class="fas fa-eye"></i> Ver
                     </button>
                 </td>
@@ -1223,23 +1223,23 @@ document.addEventListener('DOMContentLoaded', function() {
             const esDeOrdenes = movimiento.detalles?.fuente === 'ordenes_sistema';
             
             fila.innerHTML = `
-                <td>${formatearFecha(movimiento.fecha)}</td>
-                <td>${movimiento.descripcion} ${esDeOrdenes ? '📦' : ''}</td>
-                <td>${movimiento.cuenta_debito || '-'}</td>
-                <td>${movimiento.cuenta_credito || '-'}</td>
-                <td>${formatearMoneda(movimiento.monto)}</td>
-                <td><span class="type-badge ${movimiento.tipo}">${movimiento.tipo === 'income' ? 'Ingreso' : movimiento.tipo === 'expense' ? 'Egreso' : 'Transferencia'}</span></td>
+                <td>${secHtml(formatearFecha(movimiento.fecha))}</td>
+                <td>${secHtml(movimiento.descripcion)} ${esDeOrdenes ? '📦' : ''}</td>
+                <td>${secHtml(movimiento.cuenta_debito) || '-'}</td>
+                <td>${secHtml(movimiento.cuenta_credito) || '-'}</td>
+                <td>${secHtml(formatearMoneda(movimiento.monto))}</td>
+                <td><span class="type-badge ${secHtml(movimiento.tipo)}">${movimiento.tipo === 'income' ? 'Ingreso' : movimiento.tipo === 'expense' ? 'Egreso' : 'Transferencia'}</span></td>
                 <td>
-                    <span class="status-badge ${movimiento.estado}">
+                    <span class="status-badge ${secHtml(movimiento.estado)}">
                         ${movimiento.estado === 'completed' ? 'Completado' : 'Pendiente'}
                         ${esDeOrdenes ? ' (Desde Órdenes)' : ''}
                     </span>
                 </td>
                 <td>
-                    <button class="action-btn primary" onclick="editarMovimiento(${movimiento.id})">
+                    <button class="action-btn primary" onclick="editarMovimiento(${secArg(movimiento.id)})">
                         <i class="fas fa-edit"></i> Editar
                     </button>
-                    <button class="action-btn danger" onclick="eliminarMovimiento(${movimiento.id})">
+                    <button class="action-btn danger" onclick="eliminarMovimiento(${secArg(movimiento.id)})">
                         <i class="fas fa-trash"></i> Eliminar
                     </button>
                 </td>

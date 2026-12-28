@@ -3,7 +3,7 @@ from flask_login import login_required, current_user
 from models.base import db, Client, User, BusinessType
 from sqlalchemy.orm import joinedload
 from sqlalchemy import text, func
-from werkzeug.security import generate_password_hash
+from security import hash_password as generate_password_hash
 from datetime import datetime, timedelta
 import traceback
 
@@ -55,8 +55,8 @@ def restrict_dashboard_to_admins():
                 
     except Exception as e:
         print(f"❌ Error en before_request del dashboard: {e}")
-        # En caso de error, permitir el acceso para evitar bucles de redirección
-        return None
+        # Ante un error se deniega el acceso; auth.no_access es pública, no hay bucle
+        return redirect(url_for('auth.no_access'))
 
 @dashboard_bp.route('/')
 @dashboard_bp.route('/dashboard')
@@ -253,48 +253,3 @@ def api_health():
             'error': str(e),
             'timestamp': datetime.utcnow().isoformat()
         }), 500
-
-# Ruta adicional para diagnóstico del dashboard
-@dashboard_bp.route('/debug/dashboard')
-@login_required
-def debug_dashboard():
-    """Página de diagnóstico del dashboard"""
-    if current_user.role not in ['superadmin', 'admin']:
-        return jsonify({'error': 'No autorizado'}), 403
-        
-    try:
-        diagnostic = {
-            'current_user': {
-                'id': current_user.id,
-                'username': current_user.username,
-                'role': current_user.role,
-                'client_id': getattr(current_user, 'client_id', None),
-                'is_authenticated': current_user.is_authenticated
-            },
-            'session': dict(session),
-            'g_modules': hasattr(g, 'modules'),
-            'g_modules_type': type(getattr(g, 'modules', None)),
-            'g_modules_length': len(getattr(g, 'modules', [])),
-            'database_connected': False,
-            'queries_working': False
-        }
-        
-        # Verificar base de datos
-        try:
-            db.session.execute(text('SELECT 1'))
-            diagnostic['database_connected'] = True
-            
-            # Verificar consultas básicas
-            user_count = db.session.query(User).count()
-            client_count = db.session.query(Client).count()
-            diagnostic['queries_working'] = True
-            diagnostic['user_count'] = user_count
-            diagnostic['client_count'] = client_count
-            
-        except Exception as db_error:
-            diagnostic['database_error'] = str(db_error)
-            
-        return jsonify(diagnostic)
-        
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500

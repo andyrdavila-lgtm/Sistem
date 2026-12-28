@@ -1,5 +1,6 @@
 import sys
 import os
+import secrets
 import urllib.parse
 from flask import Flask
 
@@ -60,13 +61,14 @@ def reset_database():
                 last_name='Administrador',
                 role='superadmin'
             )
-            superadmin.set_password('admin123')
+            admin_password = os.environ.get('SEED_ADMIN_PASSWORD') or secrets.token_urlsafe(12)
+            superadmin.set_password(admin_password)
             db.session.add(superadmin)
             
             db.session.commit()
             
             print("✅ Base de datos resetada correctamente")
-            print("👤 Superadmin creado: superadmin / admin123")
+            print(f"👤 Superadmin creado: superadmin / {admin_password}")
             
         except Exception as e:
             db.session.rollback()
@@ -75,4 +77,5 @@ def reset_database():
             traceback.print_exc()
 
 if __name__ == '__main__':
-    reset_database()
+    if input('Esto BORRA todos los datos. Escribe BORRAR para continuar: ') == 'BORRAR':
+        reset_database()

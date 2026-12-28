@@ -129,18 +129,18 @@ class UserModulesManager {
             '<span class="badge bg-success">Activo</span>';
 
         col.innerHTML = `
-            <div class="card user-card h-100" data-user-id="${user.id}">
+            <div class="card user-card h-100" data-user-id="${secHtml(user.id)}">
                 <div class="card-body">
-                    <h6 class="card-title">${user.full_name || 'Sin nombre'}</h6>
-                    <p class="card-text small text-muted mb-1">${user.email}</p>
+                    <h6 class="card-title">${secHtml(user.full_name) || 'Sin nombre'}</h6>
+                    <p class="card-text small text-muted mb-1">${secHtml(user.email)}</p>
                     <p class="card-text small mb-1">
-                        <strong>Rol:</strong> ${user.role}
+                        <strong>Rol:</strong> ${secHtml(user.role)}
                     </p>
                     <p class="card-text small mb-2">
                         <strong>Estado:</strong> ${statusBadge}
                     </p>
                     <button class="btn btn-primary btn-sm select-user-btn" 
-                            onclick="userModulesManager.selectUser(${user.id})">
+                            onclick="userModulesManager.selectUser(${secArg(user.id)})">
                         Seleccionar
                     </button>
                 </div>
@@ -203,8 +203,8 @@ class UserModulesManager {
         // Actualizar información del usuario seleccionado
         if (userInfo && this.currentUser) {
             userInfo.innerHTML = `
-                <h5>Módulos de: ${this.currentUser.full_name}</h5>
-                <p class="text-muted">${this.currentUser.email}</p>
+                <h5>Módulos de: ${secHtml(this.currentUser.full_name)}</h5>
+                <p class="text-muted">${secHtml(this.currentUser.email)}</p>
             `;
         }
 
@@ -254,7 +254,7 @@ class UserModulesManager {
         section.innerHTML = `
             <div class="category-header mb-3">
                 <h6 class="category-title text-uppercase text-muted fw-bold">
-                    <i class="fas fa-folder me-2"></i>${categoryTitle}
+                    <i class="fas fa-folder me-2"></i>${secHtml(categoryTitle)}
                 </h6>
                 <hr>
             </div>
@@ -292,19 +292,19 @@ class UserModulesManager {
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <h6 class="card-title mb-0">
-                                <i class="${module.icon} me-2"></i>
-                                ${module.display_name}
+                                <i class="${secHtml(module.icon)} me-2"></i>
+                                ${secHtml(module.display_name)}
                             </h6>
                             ${isCore ? '<span class="badge bg-primary">Core</span>' : ''}
                         </div>
                         
                         <p class="card-text small text-muted mb-2">
-                            ${module.description}
+                            ${secHtml(module.description)}
                         </p>
                         
                         <div class="module-meta small mb-3">
-                            <span class="badge bg-secondary">${module.price_tier}</span>
-                            <span class="badge bg-info">${module.category}</span>
+                            <span class="badge bg-secondary">${secHtml(module.price_tier)}</span>
+                            <span class="badge bg-info">${secHtml(module.category)}</span>
                         </div>
 
                         <div class="module-actions">
@@ -313,8 +313,8 @@ class UserModulesManager {
                                     <input class="form-check-input module-toggle" 
                                            type="checkbox" 
                                            ${isActive ? 'checked' : ''}
-                                           data-module-id="${module.id}"
-                                           onchange="userModulesManager.toggleModule(${module.id}, this.checked)">
+                                           data-module-id="${secHtml(module.id)}"
+                                           onchange="userModulesManager.toggleModule(${secArg(module.id)}, this.checked)">
                                     <label class="form-check-label small">
                                         ${isActive ? 'Activado' : 'Desactivado'}
                                     </label>

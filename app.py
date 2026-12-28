@@ -30,15 +30,20 @@ from cryptography import x509
 from cryptography.hazmat.primitives.serialization import pkcs12
 from functools import wraps
 from flask import jsonify, request
-from flask_jwt_extended import JWTManager, jwt_required, get_jwt_identity
 import time
 from sqlalchemy import text
 from flask import jsonify, request
 from datetime import datetime
 import random
 from dashboard_routes import dashboard_bp
+from security import (
+    CLIENT_ADMIN_ROLES, belongs_to_client, init_security, is_superadmin,
+    login_limiter, parse_untrusted_xml, password_error, safe_xml_parser,
+)
 from flask_login import current_user
 import re
+from html import escape as html_escape
+from werkzeug.utils import secure_filename
 
 # Agregar después de las importaciones existentes
 try:
@@ -96,10 +101,6 @@ else:
 # ✅ AHORA SÍ CONFIGURAR (app YA EXISTE)
 app.config['STATIC_FOLDER'] = 'static'
 app.config['STATIC_URL_PATH'] = '/static'
-app.config['JWT_SECRET_KEY'] = 'tu-clave-secreta-muy-segura-aqui'  # Cambia esto!
-app.config['JWT_ACCESS_TOKEN_EXPIRES'] = 3600  # 1 hora en segundos
-
-jwt = JWTManager(app)
 
 # =============================================================================
 # CONFIGURACIÓN ULTRA ROBUSTA - POSTGRESQL EN RAILWAY
@@ -147,8 +148,9 @@ SQLALCHEMY_DATABASE_URI = get_database_config()
 
 # ✅ CONFIGURAR (después de crear app)
 app.config['SQLALCHEMY_DATABASE_URI'] = SQLALCHEMY_DATABASE_URI
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'mi-clave-secreta-muy-segura-sistemacom-2025')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Los errores SQL no deben escribir hashes ni datos personales en los logs
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'hide_parameters': True}
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
 app.config['DEBUG'] = False
 
@@ -176,6 +178,10 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'auth.login'
 login_manager.session_protection = "strong"
+
+# Autenticación por defecto, aislamiento entre empresas, CSRF, cookies y cabeceras.
+# Debe registrarse antes que cualquier otro before_request.
+init_security(app, production=IS_RAILWAY)
 
 app.register_blueprint(dashboard_bp)
 
@@ -697,7 +703,7 @@ class FirmaXadesSRI:
             print("📁 Procesando XML para firma XAdES Ecuador...")
             
             # Parsear XML manteniendo formato
-            parser = etree.XMLParser(remove_blank_text=False, strip_cdata=False)
+            parser = safe_xml_parser(remove_blank_text=False, strip_cdata=False)
             root = etree.fromstring(xml_original, parser=parser)
             
             # CORRECCIÓN: Usar 'id' en minúscula
@@ -1539,161 +1545,7 @@ def convert_units(quantity, from_unit_id, to_unit_id):
     # Convertir de base a unidad destino
     return base_qty / to_unit.conversion_factor
     
-@app.route('/api/debug/ensure-client-modules-table-postgres', methods=['POST'])
-def ensure_client_modules_table_postgres():
-    """Asegurar que la tabla client_modules existe con tipos PostgreSQL"""
-    try:
-        from sqlalchemy import text
-        
-        create_table_query = """
-        DO $$ 
-        BEGIN 
-            IF NOT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'client_modules') THEN
-                CREATE TABLE client_modules (
-                    id SERIAL PRIMARY KEY,
-                    client_id INTEGER NOT NULL REFERENCES clients(id),
-                    module_name VARCHAR(255) NOT NULL,
-                    is_active BOOLEAN DEFAULT TRUE,
-                    granted_at TIMESTAMP DEFAULT NOW()
-                );
-                
-                CREATE UNIQUE INDEX idx_client_modules_unique ON client_modules (client_id, module_name);
-            END IF;
-        END $$;
-        """
-        
-        db.session.execute(text(create_table_query))
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Tabla client_modules verificada/creada para PostgreSQL'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-@app.route('/api/debug/fix-sequence-definitive', methods=['POST'])
-def fix_sequence_definitive():
-    """Solución definitiva para el problema de la secuencia"""
-    try:
-        from sqlalchemy import text
-        
-        # 1. Primero, obtener el máximo ID actual de la tabla
-        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM user_modules"))
-        max_id = max_id_result.scalar()
-        
-        print(f"🔍 Máximo ID encontrado en user_modules: {max_id}")
-        
-        # 2. Verificar si la secuencia existe
-        sequence_exists = db.session.execute(text("""
-            SELECT EXISTS (
-                SELECT 1 FROM pg_sequences 
-                WHERE schemaname = 'public' 
-                AND sequencename = 'user_modules_id_seq'
-            )
-        """)).scalar()
-        
-        print(f"🔍 ¿Secuencia existe?: {sequence_exists}")
-        
-        if not sequence_exists:
-            # Crear la secuencia si no existe
-            db.session.execute(text("CREATE SEQUENCE user_modules_id_seq START WITH :start_val"))
-            db.session.commit()
-            print("✅ Secuencia user_modules_id_seq creada")
-        
-        # 3. Usar setval de manera segura - esta es la clave
-        db.session.execute(text("SELECT setval('user_modules_id_seq', :new_val, true)"), {
-            'new_val': max_id + 1
-        })
-        db.session.commit()
-        
-        # 4. Verificar que quedó correcto
-        next_val_result = db.session.execute(text("SELECT nextval('user_modules_id_seq')"))
-        next_val = next_val_result.scalar()
-        
-        # Revertir el nextval para no consumir un ID
-        db.session.execute(text("SELECT setval('user_modules_id_seq', :current_val, false)"), {
-            'current_val': next_val - 1
-        })
-        db.session.commit()
-        
-        print(f"✅ Secuencia reparada. Próximo ID: {next_val}")
-        
-        return jsonify({
-            'success': True,
-            'message': f'Problema de secuencia resuelto. Máximo ID: {max_id}, Próximo ID: {next_val}',
-            'max_id': max_id,
-            'next_id': next_val
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en fix_sequence_definitive: {str(e)}")
-        import traceback
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        }), 500
 
-@app.route('/api/debug/current-state')
-def current_state():
-    """Ver el estado actual de user_modules y la secuencia"""
-    try:
-        from sqlalchemy import text
-        
-        # Datos de user_modules
-        modules_result = db.session.execute(text("""
-            SELECT id, user_id, module_name, is_active, assigned_at 
-            FROM user_modules 
-            ORDER BY id
-        """))
-        modules = [dict(row._mapping) for row in modules_result]
-        
-        # Estado de la secuencia
-        try:
-            seq_result = db.session.execute(text("""
-                SELECT 
-                    sequencename,
-                    last_value,
-                    start_value,
-                    increment_by
-                FROM pg_sequences 
-                WHERE sequencename = 'user_modules_id_seq'
-            """))
-            sequence_info = dict(seq_result.fetchone()._mapping) if seq_result else None
-        except:
-            sequence_info = None
-        
-        # Próximo ID que se generará
-        try:
-            next_id_result = db.session.execute(text("SELECT nextval('user_modules_id_seq')"))
-            next_id = next_id_result.scalar()
-            # Revertir el nextval
-            db.session.execute(text("SELECT setval('user_modules_id_seq', :val, false)"), {
-                'val': next_id - 1
-            })
-            db.session.commit()
-        except:
-            next_id = "Error"
-        
-        return jsonify({
-            'success': True,
-            'modules': modules,
-            'sequence_info': sequence_info,
-            'next_expected_id': next_id,
-            'total_modules': len(modules)
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 # =============================================================================
 # FUNCIÓN USER LOADER PARA FLASK-LOGIN
@@ -1701,11 +1553,14 @@ def current_state():
 
 @login_manager.user_loader
 def load_user(user_id):
-    """Cargar usuario para Flask-Login"""
+    """Cargar usuario para Flask-Login. Bloqueados e inactivos pierden la sesión."""
     try:
-        return User.query.get(int(user_id))
-    except:
+        user = db.session.get(User, int(user_id))
+    except (TypeError, ValueError):
         return None
+    if user is None or user.is_blocked or not user.is_active:
+        return None
+    return user
 
 # =============================================================================
 # FUNCIONES DE MÓDULOS MEJORADAS
@@ -2010,79 +1865,6 @@ def cuarenta_admin_page():
     """Panel de administración para sortear parejas y generar cruces."""
     return render_template('cuarenta_admin.html')
 
-@app.route('/api/debug/full-table-diagnosis')
-def full_table_diagnosis():
-    """Diagnóstico completo de la base de datos - VERSIÓN CORREGIDA"""
-    try:
-        from sqlalchemy import text, inspect
-        
-        # Verificar si la tabla existe
-        inspector = inspect(db.engine)
-        table_exists = inspector.has_table('users')
-        
-        if not table_exists:
-            return jsonify({
-                'success': False,
-                'error': 'La tabla users no existe'
-            }), 500
-        
-        # ✅ CORREGIDO: Obtener estructura de columnas sin consultas problemáticas
-        columns = []
-        for column in inspector.get_columns('users'):
-            column_info = {
-                'name': column['name'],
-                'type': str(column['type']),
-                'nullable': column['nullable'],
-                'primary_key': column.get('primary_key', False)
-            }
-            
-            # Manejar el valor por defecto de manera segura
-            if column.get('default') is not None:
-                try:
-                    column_info['default'] = str(column['default'])
-                except:
-                    column_info['default'] = 'N/A'
-            else:
-                column_info['default'] = 'NULL'
-                
-            columns.append(column_info)
-        
-        # ✅ CORREGIDO: Consulta segura para datos de ejemplo
-        sample_data = []
-        try:
-            sample_users = db.session.execute(text("SELECT id, username, email, is_active, is_blocked FROM users LIMIT 5")).fetchall()
-            for user in sample_users:
-                sample_data.append({
-                    'id': user[0],
-                    'username': user[1],
-                    'email': user[2],
-                    'is_active': user[3],
-                    'is_blocked': user[4]
-                })
-        except Exception as e:
-            sample_data = f"Error al obtener datos: {str(e)}"
-        
-        # ✅ CORREGIDO: Contar usuarios de manera segura
-        try:
-            total_users = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
-        except:
-            total_users = "Error al contar"
-        
-        return jsonify({
-            'success': True,
-            'table_exists': table_exists,
-            'columns': columns,
-            'sample_data': sample_data,
-            'total_users': total_users
-        })
-        
-    except Exception as e:
-        import traceback
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        }), 500
 
 @app.route('/api/facturacion/diagnostico-conectividad-simple', methods=['GET'])
 def diagnostico_conectividad_simple():
@@ -2090,7 +1872,7 @@ def diagnostico_conectividad_simple():
     import requests
     try:
         url = 'https://cel.sri.gob.ec'
-        response = requests.get(url, timeout=10, verify=False)
+        response = requests.get(url, timeout=10)
         return jsonify({
             'success': True,
             'status_code': response.status_code,
@@ -2104,727 +1886,21 @@ def diagnostico_conectividad_simple():
         })
 
 
-@app.route('/api/debug/test-complete-flow')
-def test_complete_flow():
-    """Probar flujo completo de login y redirección"""
-    return '''
-    <html>
-    <head>
-        <title>Prueba Flujo Germancoop</title>
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-        <style>
-            body { font-family: Arial; padding: 20px; }
-            .step { margin: 20px 0; padding: 10px; border-left: 4px solid #ccc; }
-            .success { border-color: green; background: #e8f5e8; }
-            .error { border-color: red; background: #ffebee; }
-            .running { border-color: orange; background: #fff3e0; }
-            button { margin: 5px; padding: 10px 15px; }
-            #results { margin-top: 20px; }
-        </style>
-    </head>
-    <body>
-        <h1>Prueba Flujo Germancoop</h1>
-        
-        <div class="step" id="step1">
-            <h3>Paso 1: Verificar usuario germancoop</h3>
-            <button onclick="testStep1()">Ejecutar</button>
-            <div id="result1"></div>
-        </div>
-        
-        <div class="step" id="step2">
-            <h3>Paso 2: Simular login</h3>
-            <button onclick="testStep2()">Ejecutar</button>
-            <div id="result2"></div>
-        </div>
-        
-        <div class="step" id="step3">
-            <h3>Paso 3: Acceder a dashboard</h3>
-            <button onclick="testStep3()">Ir a /</button>
-            <button onclick="testStep4()">Forzar dashboard</button>
-            <div id="result3"></div>
-        </div>
-        
-        <script>
-            function testStep1() {
-                $('#step1').addClass('running');
-                $.get('/api/debug/detailed-germancoop-diagnostic', function(data) {
-                    $('#result1').html('<pre>' + JSON.stringify(data, null, 2) + '</pre>');
-                    $('#step1').removeClass('running').addClass(data.success ? 'success' : 'error');
-                });
-            }
-            
-            function testStep2() {
-                $('#step2').addClass('running');
-                $.get('/api/debug/simulate-germancoop-login', function(data) {
-                    $('#result2').html('<pre>' + JSON.stringify(data, null, 2) + '</pre>');
-                    $('#step2').removeClass('running').addClass(data.success ? 'success' : 'error');
-                    if(data.success) {
-                        alert('Login simulado. Ahora prueba acceder al dashboard.');
-                    }
-                });
-            }
-            
-            function testStep3() {
-                window.location.href = '/';
-            }
-            
-            function testStep4() {
-                window.location.href = '/debug/force-dashboard';
-            }
-        </script>
-    </body>
-    </html>
-    '''
 
-@app.route('/api/debug/complete-table-fix', methods=['POST'])
-def complete_table_fix():
-    """Reparación completa de la tabla users"""
-    try:
-        from sqlalchemy import text
-        
-        # 1. Obtener el máximo ID actual
-        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
-        max_id = max_id_result.scalar()
-        next_id = max_id + 1
-        
-        print(f"🔧 Iniciando reparación. Máximo ID: {max_id}, Siguiente ID: {next_id}")
-        
-        # 2. Eliminar secuencia existente si hay problemas
-        db.session.execute(text("DROP SEQUENCE IF EXISTS users_id_seq CASCADE"))
-        
-        # 3. Crear nueva secuencia
-        db.session.execute(text(f"""
-            CREATE SEQUENCE users_id_seq 
-            START WITH {next_id}
-            INCREMENT BY 1
-            NO MINVALUE
-            NO MAXVALUE
-            CACHE 1
-        """))
-        
-        # 4. Asignar secuencia como DEFAULT para la columna id
-        db.session.execute(text("""
-            ALTER TABLE users 
-            ALTER COLUMN id SET DEFAULT nextval('users_id_seq'::regclass)
-        """))
-        
-        # 5. Propiedad de la secuencia a la tabla
-        db.session.execute(text("ALTER SEQUENCE users_id_seq OWNED BY users.id"))
-        
-        db.session.commit()
-        
-        # 6. Verificar la reparación
-        check_result = db.session.execute(text("""
-            SELECT column_default 
-            FROM information_schema.columns 
-            WHERE table_name = 'users' AND column_name = 'id'
-        """))
-        column_default = check_result.scalar()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Tabla reparada completamente. Siguiente ID: {next_id}',
-            'max_id': max_id,
-            'next_id': next_id,
-            'column_default': column_default,
-            'sequence_created': True
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en reparación completa: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/superadmin/users-auto-fix', methods=['POST'])
-def superadmin_create_user_auto_fix():
-    """Crear usuario con reparación automática de secuencia si es necesario"""
-    try:
-        data = request.get_json()
-        print(f"🎯 Creando usuario con reparación automática: {data}")
         
-        # Validaciones básicas
-        if not data:
-            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
-        
-        required_fields = ['email', 'full_name', 'role']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
-        
-        # Verificar si el email ya existe
-        existing_user = User.query.filter_by(email=data['email']).first()
-        if existing_user:
-            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
-        
-        # Hashear contraseña
-        from werkzeug.security import generate_password_hash
-        password = data.get('password', 'Temp123456')
-        password_hash = generate_password_hash(password)
-        
-        # Procesar client_id
-        client_id = data.get('client_id')
-        if client_id in ['', None, 'null']:
-            client_id = None
-        else:
-            try:
-                client_id = int(client_id)
-            except (ValueError, TypeError):
-                client_id = None
-        
-        # PRIMERO: Verificar si necesitamos reparar la secuencia
-        from sqlalchemy import text
-        try:
-            # Intentar obtener el próximo ID de la secuencia
-            next_id_result = db.session.execute(text("SELECT nextval('users_id_seq')"))
-            next_id = next_id_result.scalar()
-            db.session.execute(text(f"SELECT setval('users_id_seq', {next_id - 1})"))  # Revertir
-            sequence_ok = True
-        except:
-            sequence_ok = False
-        
-        if not sequence_ok:
-            print("🔄 Reparando secuencia automáticamente...")
-            # Reparar la secuencia
-            max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
-            max_id = max_id_result.scalar()
-            next_id = max_id + 1
-            
-            db.session.execute(text("DROP SEQUENCE IF EXISTS users_id_seq CASCADE"))
-            db.session.execute(text(f"CREATE SEQUENCE users_id_seq START WITH {next_id}"))
-            db.session.execute(text("ALTER TABLE users ALTER COLUMN id SET DEFAULT nextval('users_id_seq')"))
-        
-        # AHORA: Insertar el usuario
-        query = text("""
-            INSERT INTO users (
-                username, email, password_hash, full_name, phone, role, 
-                is_active, is_blocked, created_at, updated_at, client_id, 
-                department, name, address
-            ) VALUES (
-                :username, :email, :password_hash, :full_name, :phone, :role,
-                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
-                :department, :name, :address
-            ) RETURNING id
-        """)
-        
-        result = db.session.execute(query, {
-            'username': data.get('username', data['email']),
-            'email': data['email'],
-            'password_hash': password_hash,
-            'full_name': data['full_name'],
-            'phone': data.get('phone', ''),
-            'role': data['role'],
-            'is_active': data.get('is_active', True),
-            'is_blocked': data.get('is_blocked', False),
-            'created_at': datetime.now(),
-            'updated_at': datetime.now(),
-            'client_id': client_id,
-            'department': data.get('department', ''),
-            'name': data.get('name', data['full_name']),
-            'address': data.get('address', '')
-        })
-        
-        user_id = result.scalar()
-        db.session.commit()
-        
-        print(f"✅ Usuario creado exitosamente - ID: {user_id}")
-        
-        return jsonify({
-            'success': True, 
-            'message': 'Usuario creado correctamente',
-            'user_id': user_id,
-            'sequence_repaired': not sequence_ok
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en creación con auto-reparación: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False, 
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
-        
-@app.route('/api/debug/fix-user-sequence')
-def debug_fix_user_sequence():
-    """Endpoint para verificar y reparar la secuencia de ID de usuarios"""
-    try:
-        from sqlalchemy import text
-        
-        # Verificar la secuencia actual
-        result = db.session.execute(text("SELECT nextval('users_id_seq')"))
-        current_seq = result.scalar()
-        
-        # Obtener el máximo ID actual en la tabla
-        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
-        max_id = max_id_result.scalar()
-        
-        # Si la secuencia está detrás del máximo ID, resetearla
-        if current_seq <= max_id:
-            db.session.execute(text(f"SELECT setval('users_id_seq', {max_id + 1})"))
-            db.session.commit()
-            return jsonify({
-                'success': True,
-                'message': f'Secuencia reparada. Máximo ID: {max_id}, Nueva secuencia: {max_id + 1}',
-                'previous_sequence': current_seq,
-                'new_sequence': max_id + 1
-            })
-        else:
-            return jsonify({
-                'success': True,
-                'message': f'Secuencia correcta. Máximo ID: {max_id}, Secuencia actual: {current_seq}',
-                'max_id': max_id,
-                'current_sequence': current_seq
-            })
-            
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'message': 'Error verificando secuencia. Puede que la tabla no tenga secuencia autoincremental.'
-        }), 500
-@app.route('/api/debug/fix-user-modules-table', methods=['POST'])
-def fix_user_modules_table():
-    """Reparar la tabla user_modules para PostgreSQL"""
-    try:
-        from sqlalchemy import text, inspect
-        
-        print("🔧 Reparando tabla user_modules para PostgreSQL...")
-        
-        inspector = inspect(db.engine)
-        
-        # Verificar si la tabla existe
-        if 'user_modules' not in inspector.get_table_names():
-            create_table_query = """
-            CREATE TABLE user_modules (
-                id SERIAL PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id),
-                module_name VARCHAR(255) NOT NULL,
-                is_active BOOLEAN DEFAULT TRUE,
-                granted_at TIMESTAMP DEFAULT NOW(),
-                UNIQUE(user_id, module_name)
-            )
-            """
-            db.session.execute(text(create_table_query))
-            print("✅ Tabla user_modules creada")
-        else:
-            # Verificar y corregir tipos de datos
-            columns = [col['name'] for col in inspector.get_columns('user_modules')]
-            
-            # Si existe la columna is_active pero no es booleano, corregirla
-            if 'is_active' in columns:
-                # Verificar el tipo de dato actual
-                column_type_check = db.session.execute(text("""
-                    SELECT data_type 
-                    FROM information_schema.columns 
-                    WHERE table_name = 'user_modules' AND column_name = 'is_active'
-                """)).scalar()
-                
-                if column_type_check != 'boolean':
-                    # Convertir a booleano
-                    db.session.execute(text("""
-                        ALTER TABLE user_modules 
-                        ALTER COLUMN is_active TYPE BOOLEAN 
-                        USING CASE WHEN is_active = 1 THEN TRUE ELSE FALSE END
-                    """))
-                    print("✅ Columna is_active convertida a BOOLEAN")
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Tabla user_modules verificada/reparada para PostgreSQL'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/check-user-modules-structure')
-def check_user_modules_structure():
-    """Verificar la estructura de la tabla user_modules"""
-    try:
-        from sqlalchemy import text, inspect
-        
-        inspector = inspect(db.engine)
-        
-        # Verificar si la tabla existe
-        table_exists = 'user_modules' in inspector.get_table_names()
-        
-        if not table_exists:
-            return jsonify({
-                'success': False,
-                'message': 'La tabla user_modules no existe'
-            })
-        
-        # Obtener información de columnas
-        columns = []
-        for column in inspector.get_columns('user_modules'):
-            columns.append({
-                'name': column['name'],
-                'type': str(column['type']),
-                'nullable': column['nullable'],
-                'default': column.get('default', 'N/A')
-            })
-        
-        # Verificar algunos datos de ejemplo
-        sample_data = db.session.execute(text("SELECT * FROM user_modules LIMIT 5")).fetchall()
-        
-        return jsonify({
-            'success': True,
-            'table_exists': table_exists,
-            'columns': columns,
-            'sample_data_count': len(sample_data),
-            'sample_data': [dict(row._mapping) for row in sample_data] if sample_data else []
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/reset-transaction', methods=['POST'])
-def reset_transaction():
-    """Resetear la transacción si está en estado abortado"""
-    try:
-        db.session.rollback()
-        # Probar una consulta simple
-        db.session.execute(text("SELECT 1"))
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Transacción reseteada correctamente'
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/fix-user-id-sequence')
-def debug_fix_user_id_sequence():
-    """Diagnóstico y reparación completa de la secuencia de IDs"""
-    try:
-        from sqlalchemy import text
-        
-        # 1. Verificar si existe la secuencia
-        result = db.session.execute(text("""
-            SELECT sequence_name 
-            FROM information_schema.sequences 
-            WHERE sequence_name = 'users_id_seq'
-        """))
-        sequence_exists = result.fetchone() is not None
-        
-        if not sequence_exists:
-            # 2. Crear la secuencia si no existe
-            db.session.execute(text("CREATE SEQUENCE users_id_seq START 1"))
-            print("✅ Secuencia users_id_seq creada")
-        
-        # 3. Obtener el máximo ID actual
-        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users"))
-        max_id = max_id_result.scalar()
-        
-        # 4. Configurar la secuencia para que empiece desde max_id + 1
-        db.session.execute(text(f"SELECT setval('users_id_seq', {max_id + 1}, false)"))
-        
-        # 5. Asignar la secuencia como valor por defecto para la columna id
-        db.session.execute(text("""
-            ALTER TABLE users 
-            ALTER COLUMN id SET DEFAULT nextval('users_id_seq')
-        """))
-        
-        db.session.commit()
-        
-        # 6. Verificar la configuración
-        check_result = db.session.execute(text("""
-            SELECT column_default 
-            FROM information_schema.columns 
-            WHERE table_name = 'users' AND column_name = 'id'
-        """))
-        column_default = check_result.scalar()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Secuencia configurada correctamente. Máximo ID actual: {max_id}',
-            'sequence_created': not sequence_exists,
-            'max_id': max_id,
-            'next_id': max_id + 1,
-            'column_default': column_default
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'message': 'Error configurando la secuencia'
-        }), 500
 
-@app.route('/api/superadmin/users-native', methods=['POST'])
-def superadmin_create_user_native():
-    """Endpoint usando SQL nativo que EVITA completamente el ORM"""
-    try:
-        data = request.get_json()
-        print(f"🎯 Creando usuario con SQL nativo: {data}")
-        
-        # Validaciones básicas
-        if not data:
-            return jsonify({'success': False, 'message': 'No se recibieron datos'}), 400
-        
-        required_fields = ['email', 'full_name', 'role']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'success': False, 'message': f'Campo requerido faltante: {field}'}), 400
-        
-        # Verificar si el email ya existe
-        existing_user = User.query.filter_by(email=data['email']).first()
-        if existing_user:
-            return jsonify({'success': False, 'message': 'El email ya está registrado'}), 400
-        
-        # Hashear contraseña
-        from werkzeug.security import generate_password_hash
-        password = data.get('password', 'Temp123456')
-        password_hash = generate_password_hash(password)
-        
-        # Procesar client_id
-        client_id = data.get('client_id')
-        if client_id in ['', None, 'null']:
-            client_id = None
-        else:
-            try:
-                client_id = int(client_id)
-            except (ValueError, TypeError):
-                client_id = None
-        
-        # Usar SQL nativo para la inserción
-        from sqlalchemy import text
-        from datetime import datetime
-        
-        # ✅ QUERY CORREGIDA: No incluir el campo id, dejar que la secuencia lo genere
-        query = text("""
-            INSERT INTO users (
-                username, email, password_hash, full_name, phone, role, 
-                is_active, is_blocked, created_at, updated_at, client_id, 
-                department, name, address
-            ) VALUES (
-                :username, :email, :password_hash, :full_name, :phone, :role,
-                :is_active, :is_blocked, :created_at, :updated_at, :client_id,
-                :department, :name, :address
-            ) RETURNING id
-        """)
-        
-        result = db.session.execute(query, {
-            'username': data.get('username', data['email']),
-            'email': data['email'],
-            'password_hash': password_hash,
-            'full_name': data['full_name'],
-            'phone': data.get('phone', ''),
-            'role': data['role'],
-            'is_active': data.get('is_active', True),
-            'is_blocked': data.get('is_blocked', False),
-            'created_at': datetime.now(),
-            'updated_at': datetime.now(),
-            'client_id': client_id,
-            'department': data.get('department', ''),
-            'name': data.get('name', data['full_name']),
-            'address': data.get('address', '')
-        })
-        
-        user_id = result.scalar()
-        db.session.commit()
-        
-        print(f"✅ Usuario creado exitosamente con SQL nativo - ID: {user_id}")
-        
-        return jsonify({
-            'success': True, 
-            'message': 'Usuario creado correctamente',
-            'user_id': user_id
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en creación nativa: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'success': False, 
-            'message': f'Error interno del servidor: {str(e)}'
-        }), 500
 
-@app.route('/api/debug/database-info')
-def debug_database_info():
-    """Información completa de la base de datos"""
-    import sqlalchemy
-    
-    db_info = {
-        'sqlalchemy_version': sqlalchemy.__version__,
-        'database_uri': str(app.config.get('SQLALCHEMY_DATABASE_URI', 'No configurado')),
-        'database_driver': app.config.get('SQLALCHEMY_DATABASE_URI', '').split('://')[0] if '://' in str(app.config.get('SQLALCHEMY_DATABASE_URI', '')) else 'Desconocido',
-        'environment': {
-            'RAILWAY_ENVIRONMENT': os.environ.get('RAILWAY_ENVIRONMENT'),
-            'DATABASE_URL_exists': bool(os.environ.get('DATABASE_URL')),
-            'PORT': os.environ.get('PORT')
-        }
-    }
-    
-    # Intentar conexión
-    try:
-        with app.app_context():
-            db.session.execute('SELECT 1')
-            db_info['connection_test'] = '✅ CONEXIÓN EXITOSA'
-            db_info['database_type'] = 'PostgreSQL'
-    except Exception as e:
-        db_info['connection_test'] = f'❌ ERROR: {str(e)}'
-        db_info['database_type'] = 'Error al conectar'
-    
-    return jsonify(db_info)
 
-@app.route('/api/debug/reset-database', methods=['POST'])
-def reset_database():
-    """Resetear base de datos (SOLO PARA DESARROLLO)"""
-    try:
-        with app.app_context():
-            # Eliminar todas las tablas
-            db.drop_all()
-            print("🗑️ Tablas eliminadas")
-            
-            # Crear todas las tablas
-            db.create_all()
-            print("✅ Tablas creadas")
-            
-            # Crear tablas de compras
-            crear_tablas_compras_automatico()
-            
-            return jsonify({
-                'success': True,
-                'message': 'Base de datos reseteada exitosamente'
-            })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/table-structure')
-def debug_table_structure():
-    """Verificación completa de la estructura de la tabla users"""
-    try:
-        from sqlalchemy import text
-        
-        # 1. Información de la tabla
-        table_info = db.session.execute(text("""
-            SELECT 
-                column_name, 
-                data_type, 
-                is_nullable,
-                column_default,
-                character_maximum_length
-            FROM information_schema.columns 
-            WHERE table_name = 'users'
-            ORDER BY ordinal_position
-        """)).fetchall()
-        
-        # 2. Verificar restricciones de la tabla
-        constraints = db.session.execute(text("""
-            SELECT 
-                constraint_name,
-                constraint_type
-            FROM information_schema.table_constraints
-            WHERE table_name = 'users'
-        """)).fetchall()
-        
-        # 3. Verificar secuencias
-        sequences = db.session.execute(text("""
-            SELECT sequence_name, last_value
-            FROM information_schema.sequences 
-            WHERE sequence_name LIKE '%users%'
-        """)).fetchall()
-        
-        # 4. Contar usuarios existentes
-        user_count = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
-        max_id = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM users")).scalar()
-        
-        return jsonify({
-            'success': True,
-            'table_columns': [
-                {
-                    'name': col[0],
-                    'type': col[1],
-                    'nullable': col[2],
-                    'default': col[3],
-                    'max_length': col[4]
-                } for col in table_info
-            ],
-            'constraints': [{'name': c[0], 'type': c[1]} for c in constraints],
-            'sequences': [{'name': s[0], 'last_value': s[1]} for s in sequences],
-            'stats': {
-                'user_count': user_count,
-                'max_id': max_id
-            }
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 @app.route('/health')
 def health_check():
     """Health check endpoint"""
-    import os
-    return jsonify({
-        'status': 'running',
-        'templates_exist': os.path.exists(TEMPLATE_DIR),
-        'static_exist': os.path.exists('static'),
-        'template_files': os.listdir(TEMPLATE_DIR) if os.path.exists(TEMPLATE_DIR) else [],
-        'static_files': os.listdir('static') if os.path.exists('static') else []
-    })
-
-@app.route('/test-template')
-def test_template():
-    """Test template rendering"""
-    try:
-        return render_template('index.html')
-    except Exception as e:
-        return f"Template Error: {str(e)}", 500
-
-@app.route('/api/diagnostic/database')
-def diagnostic_database():
-    """Diagnóstico completo de la base de datos"""
-    try:
-        # Verificar conexión
-        db.session.execute('SELECT 1')
-        
-        # Obtener información de la base de datos
-        from sqlalchemy import inspect
-        inspector = inspect(db.engine)
-        tables = inspector.get_table_names()
-        
-        return jsonify({
-            'success': True,
-            'database_type': 'PostgreSQL',
-            'tables_exist': len(tables) > 0,
-            'tables_count': len(tables),
-            'tables_list': tables,
-            'connection_string': str(app.config['SQLALCHEMY_DATABASE_URI'])[:50] + '...' if app.config['SQLALCHEMY_DATABASE_URI'] else 'Not set'
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'database_type': 'Unknown',
-            'connection_string': str(app.config.get('SQLALCHEMY_DATABASE_URI', 'Not set'))
-        }), 500
+    return jsonify({'status': 'running'})
 
         
 @app.route('/api/facturacion/validar-produccion', methods=['GET'])
@@ -3981,7 +3057,7 @@ def verificar_estado_bd_real():
         if diagnostic['tabla_facturas_existe']:
             try:
                 # Contar facturas existentes
-                count = db.session.execute(text("SELECT COUNT(*) FROM facturas")).scalar()
+                count = db.session.execute(text("SELECT COUNT(*) FROM facturas WHERE client_id = :client_id"), {'client_id': current_user.client_id}).scalar()
                 diagnostic['total_facturas'] = count
                 
                 # Verificar estructura de columnas
@@ -4187,7 +3263,7 @@ def guardar_factura_ultra_robusta():
                 facturas_dir = os.path.join(os.path.dirname(__file__), 'facturas_emergencia')
                 os.makedirs(facturas_dir, exist_ok=True)
                 
-                archivo_factura = os.path.join(facturas_dir, f"{clave_acceso}.json")
+                archivo_factura = os.path.join(facturas_dir, f"{secure_filename(clave_acceso)}.json")
                 
                 datos_guardar = {
                     'clave_acceso': clave_acceso,
@@ -5005,103 +4081,6 @@ def obtener_configuracion_firma_digital():
             'message': f'Error obteniendo configuración: {str(e)}'
         }), 500
         
-@app.route('/api/debug/prueba-inicializacion-corregida', methods=['GET'])
-@login_required
-def prueba_inicializacion_corregida():
-    """Prueba de que la corrección funciona - VERSIÓN CORREGIDA"""
-    try:
-        print("🚀 EJECUTANDO PRUEBA DE INICIALIZACIÓN CORREGIDA...")
-        
-        resultados = []
-        
-        # Prueba 1: Inicialización básica
-        try:
-            servicio1 = ServicioSRIReal(ambiente='pruebas')
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=pruebas',
-                'estado': '✅ EXITOSA',
-                'ambiente': servicio1.ambiente,
-                'error': None
-            })
-        except Exception as e:
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=pruebas',
-                'estado': '❌ FALLIDA',
-                'ambiente': None,
-                'error': str(e)
-            })
-        
-        # Prueba 2: Inicialización con código numérico
-        try:
-            servicio2 = ServicioSRIReal(ambiente='1')
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=1',
-                'estado': '✅ EXITOSA', 
-                'ambiente': servicio2.ambiente,
-                'error': None
-            })
-        except Exception as e:
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=1',
-                'estado': '❌ FALLIDA',
-                'ambiente': None,
-                'error': str(e)
-            })
-        
-        # Prueba 3: Inicialización producción
-        try:
-            servicio3 = ServicioSRIReal(ambiente='produccion')
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=produccion',
-                'estado': '✅ EXITOSA',
-                'ambiente': servicio3.ambiente,
-                'error': None
-            })
-        except Exception as e:
-            resultados.append({
-                'prueba': 'Inicialización con ambiente=produccion',
-                'estado': '❌ FALLIDA',
-                'ambiente': None,
-                'error': str(e)
-            })
-        
-        # Prueba 4: SRICompleto
-        try:
-            sri_completo = SRICompleto(ambiente='1')
-            resultados.append({
-                'prueba': 'Inicialización SRICompleto con ambiente=1',
-                'estado': '✅ EXITOSA',
-                'ambiente': sri_completo.ambiente,
-                'error': None
-            })
-        except Exception as e:
-            resultados.append({
-                'prueba': 'Inicialización SRICompleto con ambiente=1',
-                'estado': '❌ FALLIDA',
-                'ambiente': None,
-                'error': str(e)
-            })
-        
-        # Verificar si todas las pruebas pasaron
-        pruebas_exitosas = sum(1 for r in resultados if r['estado'] == '✅ EXITOSA')
-        todas_exitosas = pruebas_exitosas == len(resultados)
-        
-        return jsonify({
-            'success': True,
-            'correccion_verificada': todas_exitosas,
-            'mensaje': f'✅ {pruebas_exitosas}/{len(resultados)} pruebas exitosas' if todas_exitosas else f'❌ {pruebas_exitosas}/{len(resultados)} pruebas exitosas',
-            'resultados': resultados,
-            'timestamp': datetime.utcnow().isoformat()
-        })
-        
-    except Exception as e:
-        print(f"❌ Error en prueba de inicialización: {str(e)}")
-        return jsonify({
-            'success': False,
-            'correccion_verificada': False,
-            'error': f'Error en prueba: {str(e)}',
-            'timestamp': datetime.utcnow().isoformat()
-        }), 500
         
 # =============================================================================
 # ENDPOINTS DE DIAGNÓSTICO Y CORRECCIÓN PARA FACTURACIÓN SRI
@@ -5133,7 +4112,7 @@ def debug_proceso_completo():
                 # Verificar estructura básica del XML
                 import xml.etree.ElementTree as ET
                 try:
-                    root = ET.fromstring(xml_content)
+                    root = parse_untrusted_xml(xml_content)
                     diagnostico['paso_1_verificacion_xml']['estructura_valida'] = True
                     diagnostico['paso_1_verificacion_xml']['elemento_raiz'] = root.tag
                     diagnostico['paso_1_verificacion_xml']['longitud_xml'] = len(xml_content)
@@ -5492,7 +4471,7 @@ def proceso_completo_produccion_corregido():
         # Validaciones básicas
         try:
             import xml.etree.ElementTree as ET
-            root = ET.fromstring(xml_content)
+            root = parse_untrusted_xml(xml_content)
             
             # Verificar que tenga claveAcceso
             clave_elem = root.find('.//{*}claveAcceso')
@@ -5627,7 +4606,7 @@ def estrategia_insercion_completa(datos):
         
         # Extraer datos del XML para la inserción
         import xml.etree.ElementTree as ET
-        root = ET.fromstring(datos['xml_content'])
+        root = parse_untrusted_xml(datos['xml_content'])
         
         info_tributaria = root.find('.//{*}infoTributaria')
         establecimiento = info_tributaria.find('{*}estab').text if info_tributaria is not None else '001'
@@ -6040,7 +5019,7 @@ def crear_factura_temporal_corregida(data):
             facturas_dir = os.path.join(os.path.dirname(__file__), 'facturas_emergencia')
             os.makedirs(facturas_dir, exist_ok=True)
             
-            archivo_factura = os.path.join(facturas_dir, f"{data['clave_acceso']}.json")
+            archivo_factura = os.path.join(facturas_dir, f"{secure_filename(data['clave_acceso'])}.json")
             
             datos_guardar = {
                 'clave_acceso': data['clave_acceso'],
@@ -6235,8 +5214,8 @@ def verificar_estado_factura(clave_acceso):
         
         if 'facturas' in inspector.get_table_names():
             factura = db.session.execute(
-                text("SELECT estado_sri, numero_autorizacion FROM facturas WHERE clave_acceso = :clave_acceso"),
-                {'clave_acceso': clave_acceso}
+                text("SELECT estado_sri, numero_autorizacion FROM facturas WHERE clave_acceso = :clave_acceso AND client_id = :client_id"),
+                {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}
             ).fetchone()
             
             if factura:
@@ -6900,11 +5879,12 @@ def corregir_fecha_factura(clave_acceso):
                 UPDATE facturas 
                 SET fecha_emision = :fecha_emision, 
                     updated_at = NOW()
-                WHERE clave_acceso = :clave_acceso
+                WHERE clave_acceso = :clave_acceso AND client_id = :client_id
             """),
             {
                 'fecha_emision': fecha_ecuador,
-                'clave_acceso': clave_acceso
+                'clave_acceso': clave_acceso,
+                'client_id': current_user.client_id
             }
         )
         
@@ -7304,7 +6284,8 @@ def proceso_completo_mejorado():
     try:
         data = request.get_json()
         xml_content = data.get('xml_content')
-        p12_path = data.get('p12_path', 'certificado.p12')
+        # La ruta del certificado la fija el servidor, nunca la petición.
+        p12_path = os.environ.get('SRI_P12_PATH', 'certificado.p12')
         p12_password = data.get('p12_password', '')
         ambiente = data.get('ambiente', '1')  # 1: Pruebas, 2: Producción
         
@@ -7852,7 +6833,7 @@ def diagnostico_conectividad():
         for nombre, url in endpoints.items():
             try:
                 # Probar con requests primero
-                response = requests.get(url, timeout=10, verify=False)
+                response = requests.get(url, timeout=10)
                 diagnostic['conectividad_directa'][nombre] = {
                     'status_code': response.status_code,
                     'exito': response.status_code == 200
@@ -7947,7 +6928,7 @@ def validar_xml():
         # Validación básica del XML
         try:
             import xml.etree.ElementTree as ET
-            root = ET.fromstring(xml_content)
+            root = parse_untrusted_xml(xml_content)
             
             # Verificar elementos requeridos
             required_elements = ['infoTributaria', 'infoFactura', 'detalles']
@@ -8354,7 +7335,7 @@ def test_raw_request():
         url_pruebas = 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline'
         
         print("🔍 Enviando petición RAW al SRI...")
-        response = requests.post(url_pruebas, data=soap_xml, headers=headers, timeout=30, verify=False)
+        response = requests.post(url_pruebas, data=soap_xml, headers=headers, timeout=30)
         
         resultado = {
             'status_code': response.status_code,
@@ -8544,6 +7525,7 @@ def update_order_delivery_status(order_id):
         return jsonify({'success': False, 'message': 'Error interno del servidor'}), 500
         
 @app.route('/api/orders/<int:order_id>', methods=['GET', 'PUT'])
+@login_required
 def order_detail_api(order_id):
     try:
         if request.method == 'GET':
@@ -8683,6 +7665,7 @@ def order_detail_api(order_id):
         }), 500
 
 @app.route('/api/orders/<int:order_id>', methods=['DELETE'])
+@login_required
 def delete_order_api(order_id):
     try:
         print(f"🗑️ Eliminando orden: {order_id}")
@@ -8723,6 +7706,7 @@ def delete_order_api(order_id):
         }), 500
 
 @app.route('/api/orders/<int:order_id>', methods=['PUT'])
+@login_required
 def update_order_api(order_id):
     try:
         data = request.get_json()
@@ -8794,43 +7778,6 @@ def update_order_api(order_id):
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
 
-@app.route('/api/debug/order-structure')
-def debug_order_structure():
-    """Diagnóstico de la estructura de órdenes"""
-    try:
-        # Verificar tablas relacionadas con órdenes
-        tables = ['orders', 'order_items', 'users', 'products']
-        structure = {}
-        
-        for table in tables:
-            try:
-                result = db.session.execute(text(f"""
-                    SELECT column_name, data_type, is_nullable
-                    FROM information_schema.columns 
-                    WHERE table_name = '{table}'
-                    ORDER BY ordinal_position
-                """))
-                columns = [dict(row._mapping) for row in result]
-                structure[table] = {
-                    'exists': True,
-                    'columns': columns
-                }
-            except Exception as e:
-                structure[table] = {
-                    'exists': False,
-                    'error': str(e)
-                }
-        
-        return jsonify({
-            'success': True,
-            'structure': structure
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 @app.route('/api/orders', methods=['POST'])
 @login_required
@@ -8854,19 +7801,17 @@ def create_order():
             total = sum(item.get('price', 0) * item.get('quantity', 1) for item in data['items'])
         
         # Obtener ID del usuario actual
-        user_id = getattr(g, 'user', None)
-        created_by = user_id.id if user_id and hasattr(user_id, 'id') else 1
+        created_by = current_user.id
         
-        # ✅ OBTENER EL CLIENT_ID DEL JSON (ENVIADO DESDE EL FRONTEND)
-        client_id = data.get('client_id')
+        # La empresa sale de la sesión; solo el superadmin puede indicar otra
+        client_id = data.get('client_id') if is_superadmin() else current_user.client_id
         if not client_id:
-            # Si no se envía, intentar obtener del usuario o usar 1 por defecto
-            if user_id and hasattr(user_id, 'client_id'):
-                client_id = user_id.client_id
-            else:
-                client_id = 1  # Valor por defecto
-                
-        print(f"🏢 Usando client_id: {client_id} (enviado: {data.get('client_id')})")
+            return jsonify({'success': False, 'message': 'Usuario sin empresa asignada'}), 400
+        
+        for item in data.get('items') or []:
+            producto = Product.query.filter_by(id=item.get('product_id'), client_id=client_id).first()
+            if not producto or float(item.get('quantity', 1)) <= 0:
+                return jsonify({'success': False, 'message': 'Producto o cantidad no válidos'}), 400
         
         # ✅ ACTUALIZAR LA CONSULTA SQL PARA INCLUIR CLIENT_ID
         order_insert_query = text("""
@@ -9275,89 +8220,7 @@ def test_conectividad_directa():
             'message': f'Error en test de conectividad directa: {str(e)}'
         }), 500
 
-@app.route('/api/debug/zeep-test', methods=['GET'])
-def debug_zeep_test():
-    """Diagnóstico específico de Zeep"""
-    try:
-        from zeep import Client
-        from zeep.transports import Transport
-        from requests import Session
         
-        print("🔧 Probando Zeep directamente...")
-        
-        # Probar diferentes formas de crear el cliente
-        test_url = 'https://celcer.sri.gob.ec/comprobantes-electronicos-ws/AutorizacionComprobantesOffline?wsdl'
-        
-        session = Session()
-        transport = Transport(session=session)
-        
-        # Probar forma 1
-        try:
-            client1 = Client(test_url)
-            forma1 = "✅ OK"
-        except Exception as e1:
-            forma1 = f"❌ Error: {e1}"
-        
-        # Probar forma 2
-        try:
-            client2 = Client(wsdl=test_url)
-            forma2 = "✅ OK" 
-        except Exception as e2:
-            forma2 = f"❌ Error: {e2}"
-        
-        # Probar forma 3
-        try:
-            client3 = Client(wsdl=test_url, transport=transport)
-            forma3 = "✅ OK"
-        except Exception as e3:
-            forma3 = f"❌ Error: {e3}"
-        
-        return jsonify({
-            'success': True,
-            'zeep_version': '4.2.1',  # Cambiar según lo instalado
-            'test_results': {
-                'Client(url)': forma1,
-                'Client(wsdl=url)': forma2,
-                'Client(wsdl=url, transport=transport)': forma3
-            },
-            'recommendation': 'Usar la forma que funcione en los resultados'
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': f'Error general: {str(e)}'
-        }), 500
-        
-@app.route('/api/debug/sri-methods', methods=['GET'])
-def debug_sri_methods():
-    """Diagnóstico inmediato de los métodos SRI"""
-    try:
-        # Crear instancia y verificar métodos
-        sri_service = ServicioSRIReal()
-        
-        # Listar todos los métodos disponibles
-        methods = [method for method in dir(sri_service) if not method.startswith('_')]
-        
-        # Verificar métodos específicos
-        required_methods = ['autorizacion_comprobante', 'validar_comprobante', 'consultar_comprobante']
-        missing_methods = [m for m in required_methods if m not in methods]
-        
-        return jsonify({
-            'success': True,
-            'all_methods': methods,
-            'required_methods': required_methods,
-            'missing_methods': missing_methods,
-            'has_autorizacion_comprobante': 'autorizacion_comprobante' in methods,
-            'class_module': str(type(sri_service)),
-            'timestamp': datetime.utcnow().isoformat()
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        }), 500
 
 # =============================================================================
 # ENDPOINTS PARA DESCARGA DE PDF Y ARCHIVOS - VERSIÓN CORREGIDA
@@ -9524,10 +8387,10 @@ def obtener_detalle_factura(clave_acceso):
                 fd.precio_unitario, fd.descuento, fd.subtotal, fd.iva, fd.total as detalle_total
             FROM facturas f
             LEFT JOIN factura_detalles fd ON f.id = fd.factura_id
-            WHERE f.clave_acceso = :clave_acceso
+            WHERE f.clave_acceso = :clave_acceso AND f.client_id = :client_id
         """)
         
-        result = db.session.execute(query, {'clave_acceso': clave_acceso}).fetchall()
+        result = db.session.execute(query, {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}).fetchall()
         
         if not result:
             return jsonify({
@@ -9607,65 +8470,6 @@ def obtener_detalle_factura(clave_acceso):
             'error': f'Error al obtener factura: {str(e)}'
         }), 500
         
-@app.route('/api/facturacion/debug-factura/<string:clave_acceso>', methods=['GET'])
-@login_required
-def debug_factura(clave_acceso):
-    """Diagnóstico completo de una factura"""
-    try:
-        from sqlalchemy import text
-        
-        print(f"🔍 DIAGNÓSTICO COMPLETO PARA: {clave_acceso}")
-        
-        # 1. Verificar factura en la base de datos
-        factura = db.session.execute(
-            text("""
-                SELECT id, clave_acceso, numero_factura, estado_sri, 
-                       xml_generado, LEN(ISNULL(xml_generado, '')) as xml_length,
-                       fecha_emision, cliente_razon_social, total
-                FROM facturas 
-                WHERE clave_acceso = :clave_acceso
-            """),
-            {'clave_acceso': clave_acceso}
-        ).fetchone()
-        
-        if not factura:
-            return jsonify({
-                'success': False,
-                'error': 'Factura no encontrada en la base de datos'
-            }), 404
-        
-        # 2. Información detallada
-        diagnostico = {
-            'factura': {
-                'id': factura[0],
-                'clave_acceso': factura[1],
-                'numero_factura': factura[2],
-                'estado_sri': factura[3],
-                'xml_length': factura[5],
-                'fecha_emision': factura[6].isoformat() if factura[6] else None,
-                'cliente_razon_social': factura[7],
-                'total': float(factura[8]) if factura[8] else 0
-            },
-            'xml_info': {
-                'esta_vacio': not factura[4] or factura[4].strip() == '',
-                'es_xml_prueba': 'Factura generada en modo pruebas' in str(factura[4]) if factura[4] else False,
-                'primeros_200_caracteres': factura[4][:200] + '...' if factura[4] else None
-            }
-        }
-        
-        print(f"📊 DIAGNÓSTICO: {diagnostico}")
-        
-        return jsonify({
-            'success': True,
-            'diagnostico': diagnostico
-        })
-        
-    except Exception as e:
-        print(f"❌ Error en diagnóstico: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
         
 @app.route('/api/facturacion/exportar', methods=['GET'])
 @login_required
@@ -9692,52 +8496,6 @@ def exportar_facturas():
             'error': f'Error exportando facturas: {str(e)}'
         }), 500
 
-@app.route('/api/debug/my-modules')
-@login_required
-def debug_my_modules():
-    """Endpoint para diagnosticar los módulos del usuario actual"""
-    try:
-        user_id = current_user.id
-        client_id = current_user.client_id
-        
-        print(f"🔍 Diagnóstico de módulos para usuario {user_id}, cliente {client_id}")
-        
-        # Obtener módulos usando la función corregida
-        user_modules = get_user_modules_fixed(user_id, client_id)
-        
-        # Información detallada de cada módulo
-        modules_info = []
-        for module in user_modules:
-            modules_info.append({
-                'id': module.get('id'),
-                'name': module.get('name'),
-                'display_name': module.get('display_name'),
-                'route': module.get('route'),
-                'is_active': module.get('is_active', False),
-                'is_core': module.get('is_core', False),
-                'category': module.get('category')
-            })
-        
-        return jsonify({
-            'success': True,
-            'user': {
-                'id': user_id,
-                'username': current_user.username,
-                'role': current_user.role,
-                'client_id': client_id
-            },
-            'modules': modules_info,
-            'total_modules': len(user_modules),
-            'active_modules': len([m for m in user_modules if m.get('is_active', False)]),
-            'modules_with_route': len([m for m in user_modules if m.get('route')])
-        })
-        
-    except Exception as e:
-        print(f"❌ Error en diagnóstico: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 # Ruta para cuando el usuario no tiene acceso
 @app.route('/no-access')
@@ -9777,7 +8535,7 @@ def before_request():
     g.tenant = None
     g.modules = []
     
-    if 'user_id' in session:
+    if current_user.is_authenticated and 'user_id' in session:
         try:
             g.user = db.session.get(User, session['user_id'])
             
@@ -9900,11 +8658,6 @@ def fix_module_assignments():
             'message': f'Error en reparación: {str(e)}'
         }), 500                
 
-@login_manager.user_loader
-def load_user(user_id):
-    """Callback para cargar el usuario desde la sesión"""
-    return db.session.get(User, int(user_id))
-
 # Importar blueprints
 try:
     from blueprints.auth.routes import auth_bp
@@ -9930,6 +8683,20 @@ app.register_blueprint(superadmin_bp, url_prefix='/superadmin')
 app.register_blueprint(modules_bp)
 
 print("✅ Blueprints cargados correctamente")
+
+def reparar_secuencia_user_modules():
+    """Ajustar la secuencia de user_modules al último id usado."""
+    try:
+        db.session.execute(text(
+            "SELECT setval(pg_get_serial_sequence('user_modules', 'id'), "
+            "(SELECT COALESCE(MAX(id), 0) + 1 FROM user_modules), false)"
+        ))
+        db.session.commit()
+        return True
+    except Exception as e:
+        db.session.rollback()
+        app.logger.error('No se pudo ajustar la secuencia: %s', e)
+        return False
 
 # =============================================
 # DECORATOR PARA VERIFICAR SUPERADMIN
@@ -10150,10 +8917,10 @@ def assign_module_robust(user_id):
                 print("🔄 Error de duplicado detectado, reparando secuencia...")
                 db.session.rollback()
                 
-                # Llamar al endpoint de reparación
-                repair_response = fix_sequence_definitive()
+                # Ajustar la secuencia y reintentar
+                sequence_ok = reparar_secuencia_user_modules()
                 
-                if not repair_response[0].get('success', False):
+                if not sequence_ok:
                     return jsonify({
                         'success': False,
                         'message': 'No se pudo reparar la secuencia automáticamente'
@@ -10566,7 +9333,6 @@ def superadmin_users():
 def superadmin_create_user():
     try:
         data = request.get_json()
-        print(f"📦 Datos recibidos para crear usuario: {data}")
         
         # Validar que hay datos JSON
         if not data:
@@ -10640,12 +9406,15 @@ def superadmin_create_user():
                 client_id = None
         
         # Generar contraseña segura
-        from werkzeug.security import generate_password_hash
+        from security import hash_password as generate_password_hash
         import secrets
         import string
         
         password = data.get('password')
         if password:
+            error = password_error(password)
+            if error:
+                return jsonify({'success': False, 'message': error}), 400
             password_hash = generate_password_hash(password)
         else:
             alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
@@ -10829,19 +9598,29 @@ def auth_login():
         if not email or not password:
             return jsonify({'success': False, 'message': 'Email y contraseña requeridos'}), 400
 
+        if login_limiter.blocked(email):
+            return jsonify({'success': False, 'message': 'Demasiados intentos. Intenta de nuevo en 15 minutos.'}), 429
+
         user = User.query.filter_by(email=email).first()
 
         if not user or not check_password_hash(user.password_hash, password):
+            login_limiter.failed(email)
             return jsonify({'success': False, 'message': 'Credenciales inválidas'}), 401
 
-        if not user.is_active:
-            return jsonify({'success': False, 'message': 'Usuario inactivo'}), 401
+        if user.is_blocked or not user.is_active:
+            return jsonify({'success': False, 'message': 'Usuario inactivo o bloqueado'}), 401
+        if user.client_id is None and user.role != 'superadmin':
+            return jsonify({'success': False, 'message': 'El usuario no tiene un cliente asignado'}), 401
+        login_limiter.succeeded(email)
 
         from flask_login import login_user
         login_user(user, remember=data.get('remember', False))
         
         # 🔥 NUEVA LÍNEA: Hacer la sesión permanente
         session.permanent = True
+        session['user_id'] = user.id
+        session['client_id'] = user.client_id
+        session['user_role'] = user.role
 
         return jsonify({
             'success': True,
@@ -10864,248 +9643,14 @@ def auth_logout():
     """Cerrar sesión"""
     try:
         from flask_login import logout_user
+        session.clear()
         logout_user()
         return jsonify({'success': True, 'message': 'Logout exitoso'})
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)}), 500
 
-@app.route('/api/debug/fix-users-table-postgres', methods=['POST'])
-def fix_users_table_postgres():
-    """Reparar la tabla users para PostgreSQL"""
-    try:
-        from sqlalchemy import text
-        
-        print("🔧 Reparando tabla users para PostgreSQL...")
-        
-        # Verificar y corregir tipos booleanos
-        repairs = []
-        
-        # 1. Verificar si las columnas booleanas están correctas
-        boolean_columns = ['is_active', 'is_blocked']
-        
-        for column in boolean_columns:
-            # Verificar el tipo actual
-            type_check = db.session.execute(text(f"""
-                SELECT data_type 
-                FROM information_schema.columns 
-                WHERE table_name = 'users' AND column_name = '{column}'
-            """)).scalar()
-            
-            if type_check != 'boolean':
-                # Convertir a booleano
-                db.session.execute(text(f"""
-                    ALTER TABLE users 
-                    ALTER COLUMN {column} TYPE BOOLEAN 
-                    USING CASE WHEN {column} = 1 THEN TRUE ELSE FALSE END
-                """))
-                repairs.append(f"✅ Columna {column} convertida a BOOLEAN")
-            else:
-                repairs.append(f"✅ Columna {column} ya es BOOLEAN")
-        
-        # 2. Asegurar que client_id pueda ser NULL
-        db.session.execute(text("""
-            ALTER TABLE users 
-            ALTER COLUMN client_id DROP NOT NULL
-        """))
-        repairs.append("✅ Columna client_id ahora permite NULL")
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Tabla users reparada para PostgreSQL',
-            'repairs': repairs
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/simple-check')
-def simple_check():
-    """Diagnóstico simple de la base de datos"""
-    try:
-        from sqlalchemy import text
         
-        # 1. Verificar si la tabla users existe
-        table_exists = db.session.execute(text("""
-            SELECT EXISTS (
-                SELECT FROM information_schema.tables 
-                WHERE table_name = 'users'
-            )
-        """)).scalar()
-        
-        if not table_exists:
-            return jsonify({
-                'success': False,
-                'error': 'La tabla users no existe'
-            }), 404
-        
-        # 2. Verificar estructura básica
-        result = db.session.execute(text("SELECT COUNT(*) as count FROM users")).scalar()
-        
-        return jsonify({
-            'success': True,
-            'table_exists': table_exists,
-            'user_count': result,
-            'message': 'Conexión a la base de datos exitosa'
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'message': 'Error en la conexión a la base de datos'
-        }), 500
-@app.route('/api/superadmin/create_user_fixed', methods=['POST'])
-def create_user_fixed():
-    """Crear usuario con manejo robusto de errores"""
-    try:
-        data = request.get_json()
-        print(f"📝 Datos recibidos: {data}")  # Para debug
-        
-        # Validaciones básicas
-        required_fields = ['username', 'email', 'password']
-        for field in required_fields:
-            if field not in data or not data[field]:
-                return jsonify({
-                    'success': False,
-                    'error': f'El campo {field} es requerido'
-                }), 400
-        
-        # Verificar si el usuario ya existe
-        existing_user = User.query.filter(
-            (User.username == data['username']) | 
-            (User.email == data['email'])
-        ).first()
-        
-        if existing_user:
-            return jsonify({
-                'success': False,
-                'error': 'El usuario o email ya existen'
-            }), 400
-        
-        # Crear usuario - con ID manual si se proporciona
-        user_data = {
-            'username': data['username'],
-            'email': data['email'],
-            'password_hash': generate_password_hash(data['password']),
-            'full_name': data.get('full_name', ''),
-            'phone': data.get('phone', ''),
-            'role': data.get('role', 'user'),
-            'is_active': data.get('is_active', True),
-            'is_blocked': data.get('is_blocked', False),
-            'client_id': data.get('client_id'),
-            'department': data.get('department', ''),
-            'name': data.get('name', ''),
-            'address': data.get('address', '')
-        }
-        
-        # Si se proporciona ID manual
-        if 'id' in data and data['id'] is not None:
-            user_id = data['id']
-            # Verificar si el ID manual ya existe
-            if User.query.get(user_id):
-                return jsonify({
-                    'success': False,
-                    'error': f'El ID {user_id} ya está en uso'
-                }), 400
-            user_data['id'] = user_id
-        
-        new_user = User(**user_data)
-        db.session.add(new_user)
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Usuario creado exitosamente',
-            'user_id': new_user.id,
-            'user': {
-                'id': new_user.id,
-                'username': new_user.username,
-                'email': new_user.email,
-                'role': new_user.role
-            }
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error en create_user_fixed: {str(e)}")  # Log para debug
-        return jsonify({
-            'success': False,
-            'error': f'Error del servidor: {str(e)}'
-        }), 500
-@app.route('/api/debug/sequence-status')
-def sequence_status():
-    """Verificar el estado de las secuencias"""
-    try:
-        from sqlalchemy import text
-        
-        # Verificar todas las secuencias relacionadas con users
-        sequences = db.session.execute(text("""
-            SELECT 
-                sequence_name,
-                last_value,
-                start_value,
-                increment_by
-            FROM information_schema.sequences 
-            WHERE sequence_name LIKE '%user%'
-        """)).fetchall()
-        
-        # Verificar la estructura de la tabla users
-        table_info = db.session.execute(text("""
-            SELECT 
-                column_name,
-                data_type,
-                is_nullable,
-                column_default
-            FROM information_schema.columns 
-            WHERE table_name = 'users'
-            ORDER BY ordinal_position
-        """)).fetchall()
-        
-        return jsonify({
-            'success': True,
-            'sequences': [dict(seq) for seq in sequences],
-            'table_structure': [dict(col) for col in table_info]
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-        
-@app.route('/api/debug/check-user-model')
-def debug_check_user_model():
-    """Verificar que el modelo coincide con la BD"""
-    from sqlalchemy import inspect
-    
-    inspector = inspect(db.engine)
-    columns = inspector.get_columns('users')
-    
-    db_columns = {}
-    for col in columns:
-        db_columns[col['name']] = {
-            'type': str(col['type']),
-            'nullable': col['nullable']
-        }
-    
-    model_columns = {}
-    for column in User.__table__.columns:
-        model_columns[column.name] = {
-            'type': str(column.type),
-            'nullable': column.nullable
-        }
-    
-    return jsonify({
-        'database_columns': db_columns,
-        'model_columns': model_columns,
-        'match': db_columns == model_columns
-    })
         
 # En app.py - agregar esta función de contexto
 @app.context_processor
@@ -12207,14 +10752,6 @@ def flexible_migrate_all_clients():
         }), 500
                    
 # Verificar módulos existentes
-@app.route('/api/debug/modules', methods=['GET'])
-def debug_modules():
-    try:
-        result = db.session.execute(text("SELECT id, name, route FROM modules"))
-        modules = [dict(row._mapping) for row in result]
-        return jsonify({'modules': modules})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
     
 @app.route('/api/superadmin/debug-client-modules-structure', methods=['GET'])
 @superadmin_required
@@ -12314,99 +10851,7 @@ def handle_client_module_assignment(client_id, module_id):
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
         
-@app.route('/api/debug/client-module-assignment/<int:client_id>/<int:module_id>')
-@login_required
-def debug_client_module_assignment(client_id, module_id):
-    """Diagnóstico de asignación de módulos"""
-    try:
-        from sqlalchemy import text
-        
-        print(f"🔍 Diagnóstico para cliente {client_id}, módulo {module_id}")
-        
-        # Verificar si el cliente existe
-        client_check = db.session.execute(
-            text("SELECT id, business_name FROM clients WHERE id = :client_id"),
-            {'client_id': client_id}
-        ).fetchone()
-        
-        # Verificar si el módulo existe
-        module_check = db.session.execute(
-            text("SELECT id, name, is_core FROM modules WHERE id = :module_id"),
-            {'module_id': module_id}
-        ).fetchone()
-        
-        # Verificar asignación actual
-        assignment_check = db.session.execute(
-            text("""
-                SELECT id, is_active 
-                FROM client_modules 
-                WHERE client_id = :client_id AND module_name = (
-                    SELECT name FROM modules WHERE id = :module_id
-                )
-            """),
-            {'client_id': client_id, 'module_id': module_id}
-        ).fetchone()
-        
-        return jsonify({
-            'success': True,
-            'diagnostic': {
-                'client_exists': bool(client_check),
-                'client_info': {
-                    'id': client_check[0] if client_check else None,
-                    'name': client_check[1] if client_check else None
-                },
-                'module_exists': bool(module_check),
-                'module_info': {
-                    'id': module_check[0] if module_check else None,
-                    'name': module_check[1] if module_check else None,
-                    'is_core': module_check[2] if module_check else None
-                },
-                'current_assignment': {
-                    'exists': bool(assignment_check),
-                    'id': assignment_check[0] if assignment_check else None,
-                    'is_active': assignment_check[1] if assignment_check else None
-                }
-            }
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
-@app.route('/api/debug/ensure-client-modules-table', methods=['POST'])
-def ensure_client_modules_table():
-    """Asegurar que la tabla client_modules existe"""
-    try:
-        from sqlalchemy import text
-        
-        create_table_query = """
-        IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='client_modules' AND xtype='U')
-        CREATE TABLE client_modules (
-            id INT PRIMARY KEY IDENTITY(1,1),
-            client_id INT NOT NULL,
-            module_name NVARCHAR(255) NOT NULL,
-            is_active BIT DEFAULT 1,
-            granted_at DATETIME2 DEFAULT NOW(),
-            FOREIGN KEY (client_id) REFERENCES clients(id)
-        )
-        """
-        
-        db.session.execute(text(create_table_query))
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Tabla client_modules verificada/creada'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 # Función para inicializar módulos core (completa)
 def initialize_core_modules_for_client(client_id):
@@ -14054,56 +12499,6 @@ def superadmin_system_status():
 # =============================================
 # RUTAS PARA MÓDULO DE PRODUCTOS
 # =============================================
-@app.route('/api/debug/products-structure', methods=['GET'])
-@login_required
-def debug_products_structure():
-    """Diagnóstico de la estructura de las tablas de productos"""
-    try:
-        from sqlalchemy import inspect, text
-        
-        inspector = inspect(db.engine)
-        
-        # Verificar qué tablas existen
-        tables = inspector.get_table_names()
-        products_tables = [t for t in tables if 'product' in t.lower()]
-        
-        # Obtener estructura de las tablas relevantes
-        tables_structure = {}
-        for table in products_tables:
-            columns = inspector.get_columns(table)
-            tables_structure[table] = [
-                {
-                    'name': col['name'],
-                    'type': str(col['type']),
-                    'nullable': col['nullable']
-                } for col in columns
-            ]
-        
-        # Verificar datos de ejemplo
-        sample_data = {}
-        if 'products' in tables:
-            try:
-                sample_products = db.session.execute(text("SELECT LIMIT 3 * FROM products")).fetchall()
-                sample_data['products'] = [dict(row._mapping) for row in sample_products]
-            except Exception as e:
-                sample_data['products'] = f"Error: {str(e)}"
-        
-        if 'product_categories' in tables:
-            try:
-                sample_categories = db.session.execute(text("SELECT LIMIT 3 * FROM product_categories")).fetchall()
-                sample_data['categories'] = [dict(row._mapping) for row in sample_categories]
-            except Exception as e:
-                sample_data['categories'] = f"Error: {str(e)}"
-        
-        return jsonify({
-            'success': True,
-            'products_tables': products_tables,
-            'structure': tables_structure,
-            'sample_data': sample_data
-        })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
     
 # =============================================
 # RUTAS PARA GESTIÓN DE ÓRDENES
@@ -14278,50 +12673,6 @@ def order_detail_api2(order_id):
             'message': f'Error interno del servidor: {str(e)}'
         }), 500        
         
-@app.route('/api/debug/tables')
-def debug_tables():
-    """Endpoint para diagnosticar la estructura de tablas"""
-    try:
-        # Verificar existencia de tablas
-        tables = ['orders', 'order_items', 'products', 'users']
-        table_info = {}
-        
-        for table in tables:
-            try:
-                result = db.session.execute(text(f"SELECT COUNT(*) as count FROM {table}"))
-                count = result.scalar()
-                
-                # Obtener estructura de columnas
-                columns_result = db.session.execute(text(f"""
-                    SELECT column_name, data_type, is_nullable, column_default
-                    FROM information_schema.columns 
-                    WHERE table_name = '{table}'
-                    ORDER BY ordinal_position
-                """))
-                columns = [dict(row._mapping) for row in columns_result]
-                
-                table_info[table] = {
-                    'exists': True,
-                    'row_count': count,
-                    'columns': columns
-                }
-            except Exception as e:
-                table_info[table] = {
-                    'exists': False,
-                    'error': str(e)
-                }
-        
-        return jsonify({
-            'success': True,
-            'tables': table_info,
-            'timestamp': datetime.now().isoformat()
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
         
 # =============================================
 # RUTAS PARA FACTURACIÓN ELECTRÓNICA SRI
@@ -14365,24 +12716,6 @@ def agregar_columna_ruc():
             'success': False,
             'message': f'Error agregando columnas: {str(e)}'
         }), 500
-@app.route('/api/debug/check-imports')
-def check_imports():
-    """Verificar que todas las importaciones estén disponibles"""
-    try:
-        from sqlalchemy import text
-        return jsonify({
-            'success': True,
-            'message': 'Importaciones OK',
-            'imports': {
-                'text': 'available',
-                'db': 'available' if 'db' in globals() else 'missing'
-            }
-        })
-    except ImportError as e:
-        return jsonify({
-            'success': False,
-            'message': f'Error de importación: {str(e)}'
-        }), 500
         
 @app.route('/api/facturacion/actualizar-estado-autorizado', methods=['POST'])
 @login_required
@@ -14404,14 +12737,15 @@ def actualizar_estado_autorizado():
                 numero_autorizacion = :numero_autorizacion,
                 fecha_autorizacion = :fecha_autorizacion,
                 updated_at = NOW()
-            WHERE clave_acceso = :clave_acceso
+            WHERE clave_acceso = :clave_acceso AND client_id = :client_id
         """)
         
         result = db.session.execute(query, {
             'estado': estado,
             'numero_autorizacion': numero_autorizacion,
             'fecha_autorizacion': fecha_autorizacion,
-            'clave_acceso': clave_acceso
+            'clave_acceso': clave_acceso,
+            'client_id': current_user.client_id
         })
         
         db.session.commit()
@@ -14591,133 +12925,7 @@ def actualizar_datos_emisor():
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
 
-@app.route('/api/debug/detailed-germancoop-diagnostic')
-def detailed_germancoop_diagnostic():
-    """Diagnóstico completo del problema de germancoop"""
-    try:
-        from sqlalchemy import text
-        import json
-        
-        # 1. Información del usuario germancoop
-        user_info = db.session.execute(text("""
-            SELECT id, username, email, role, client_id, is_active, is_blocked, 
-                   created_at, last_login 
-            FROM users 
-            WHERE id = 34 OR username = 'germancoop'
-        """)).fetchone()
-        
-        # 2. Información del cliente 7
-        client_info = db.session.execute(text("""
-            SELECT id, business_name, is_active, ambiente_sri, 
-                   establecimiento, punto_emision
-            FROM clients 
-            WHERE id = 7
-        """)).fetchone()
-        
-        # 3. Verificar si hay usuarios en la sesión
-        session_data = {
-            'session_keys': list(session.keys()),
-            '_user_id': session.get('_user_id'),
-            '_fresh': session.get('_fresh'),
-            '_id': session.get('_id')
-        }
-        
-        # 4. Información de Flask-Login
-        flask_login_info = {
-            'current_user': str(current_user) if current_user else 'None',
-            'is_authenticated': current_user.is_authenticated if current_user else False,
-            'is_active': current_user.is_active if current_user else False,
-            'is_anonymous': current_user.is_anonymous if current_user else True
-        }
-        
-        # 5. Verificar módulos disponibles para germancoop
-        modules = []
-        if user_info and client_info:
-            modules = get_user_modules_fixed(user_info[0], user_info[4])  # user_id, client_id
-        
-        return jsonify({
-            'success': True,
-            'user_info': {
-                'id': user_info[0] if user_info else None,
-                'username': user_info[1] if user_info else None,
-                'email': user_info[2] if user_info else None,
-                'role': user_info[3] if user_info else None,
-                'client_id': user_info[4] if user_info else None,
-                'is_active': user_info[5] if user_info else None,
-                'is_blocked': user_info[6] if user_info else None,
-                'created_at': str(user_info[7]) if user_info else None,
-                'last_login': str(user_info[8]) if user_info and user_info[8] else None
-            } if user_info else None,
-            'client_info': {
-                'id': client_info[0] if client_info else None,
-                'business_name': client_info[1] if client_info else None,
-                'is_active': client_info[2] if client_info else None,
-                'ambiente_sri': client_info[3] if client_info else None,
-                'establecimiento': client_info[4] if client_info else None,
-                'punto_emision': client_info[5] if client_info else None
-            } if client_info else None,
-            'session_info': session_data,
-            'flask_login_info': flask_login_info,
-            'user_modules_count': len(modules) if modules else 0,
-            'user_modules': modules[:5] if modules else [],  # Primeros 5 módulos
-            'diagnosis': 'El cliente 7 existe y está activo. El problema puede estar en la autenticación.'
-        })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
 
-@app.route('/api/debug/simulate-germancoop-login')
-def simulate_germancoop_login():
-    """Simular el login de germancoop para diagnóstico"""
-    try:
-        from flask_login import login_user
-        from werkzeug.security import check_password_hash
-        from sqlalchemy import text
-        
-        # Buscar usuario germancoop
-        user_data = db.session.execute(text("""
-            SELECT id, username, password_hash, role, client_id, is_active
-            FROM users 
-            WHERE username = 'germancoop' 
-            OR email = 'germancoop@famili.com'
-        """)).fetchone()
-        
-        if not user_data:
-            return jsonify({'success': False, 'message': 'Usuario no encontrado'})
-        
-        # Crear objeto User
-        user = User.query.get(user_data[0])
-        
-        if not user:
-            return jsonify({'success': False, 'message': 'No se pudo crear objeto User'})
-        
-        # Simular login
-        login_user(user, remember=True)
-        
-        # Actualizar last_login
-        db.session.execute(text("""
-            UPDATE users 
-            SET last_login = NOW() 
-            WHERE id = :user_id
-        """), {'user_id': user_data[0]})
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Login simulado exitoso',
-            'user_logged_in': {
-                'id': user.id,
-                'username': user.username,
-                'role': user.role,
-                'client_id': user.client_id,
-                'is_authenticated': user.is_authenticated,
-                'is_active': user.is_active
-            },
-            'next_step': 'Ahora accede a / para ver si redirige al dashboard'
-        })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 
         
@@ -14903,42 +13111,6 @@ def diagnosticar_tabla_clients():
             'error': f'Error en diagnóstico: {str(e)}'
         }), 500
 
-@app.route('/api/finanzas/debug/clientes', methods=['GET'])
-@login_required_json
-def debug_clientes():
-    """Endpoint de depuración para ver clientes"""
-    try:
-        from sqlalchemy import text
-        from app import db
-        
-        client_id = current_user.client_id
-        
-        # Obtener todos los clientes del usuario actual
-        result = db.session.execute(
-            text("SELECT id, nombre, identificacion FROM clientes WHERE client_id = :client_id ORDER BY id"),
-            {'client_id': client_id}
-        ).fetchall()
-        
-        clientes = []
-        for row in result:
-            clientes.append({
-                'id': row[0],
-                'nombre': row[1],
-                'identificacion': row[2]
-            })
-        
-        return jsonify({
-            'success': True,
-            'client_id': client_id,
-            'total_clientes': len(clientes),
-            'clientes': clientes
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'message': f'Error: {str(e)}'
-        }), 500
         
 @app.route('/api/facturacion/estadisticas-reales', methods=['GET'])
 @login_required
@@ -16063,76 +14235,9 @@ def get_recipes():
             'message': 'Error interno del servidor'
         }), 500
         
-@app.route('/api/debug/recipes-detail', methods=['GET'])
-@login_required
-def debug_recipes_detail():
-    """Endpoint para diagnóstico completo"""
-    try:
-        # 1. Verificar recetas existentes
-        count_query = text("""
-            SELECT COUNT(*) as total_recipes FROM recipes
-        """)
-        count_result = db.session.execute(count_query).fetchone()
-        
-        # 2. Verificar productos únicos en recetas
-        products_query = text("""
-            SELECT DISTINCT r.product_id, p.name, p.category
-            FROM recipes r
-            LEFT JOIN products p ON r.product_id = p.id
-            LIMIT 10
-        """)
-        products_result = db.session.execute(products_query)
-        
-        # 3. Verificar ingredientes únicos
-        ingredients_query = text("""
-            SELECT DISTINCT r.ingredient_id, p.name, p.category
-            FROM recipes r
-            LEFT JOIN products p ON r.ingredient_id = p.id
-            LIMIT 10
-        """)
-        ingredients_result = db.session.execute(ingredients_query)
-        
-        # 4. Ejemplo de receta completa
-        example_query = text("""
-            SELECT r.product_id, p1.name as product_name, 
-                   r.ingredient_id, p2.name as ingredient_name, 
-                   r.quantity, r.unit
-            FROM recipes r
-            LEFT JOIN products p1 ON r.product_id = p1.id
-            LEFT JOIN products p2 ON r.ingredient_id = p2.id
-            LIMIT 5
-        """)
-        example_result = db.session.execute(example_query)
-        
-        return jsonify({
-            'success': True,
-            'debug_info': {
-                'total_recipes': count_result[0] if count_result else 0,
-                'sample_products': [
-                    {'product_id': row[0], 'name': row[1], 'category': row[2]}
-                    for row in products_result
-                ],
-                'sample_ingredients': [
-                    {'ingredient_id': row[0], 'name': row[1], 'category': row[2]}
-                    for row in ingredients_result
-                ],
-                'sample_recipe_data': [
-                    {
-                        'product_id': row[0],
-                        'product_name': row[1],
-                        'ingredient_id': row[2],
-                        'ingredient_name': row[3],
-                        'quantity': float(row[4]) if row[4] else 0,
-                        'unit': row[5]
-                    }
-                    for row in example_result
-                ]
-            }
-        })
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/facturacion/enviar-email', methods=['POST'])
+@login_required
 def enviar_factura_email():
     """Enviar factura por email usando Resend API"""
     try:
@@ -16172,9 +14277,9 @@ def enviar_factura_email():
                        estado_sri, numero_autorizacion, subtotal, iva,
                        cliente_identificacion, cliente_direccion, cliente_telefono
                 FROM facturas
-                WHERE clave_acceso = :clave_acceso
+                WHERE clave_acceso = :clave_acceso AND client_id = :client_id
             """),
-            {'clave_acceso': clave_acceso}
+            {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}
         ).fetchone()
         
         if not factura:
@@ -16183,13 +14288,12 @@ def enviar_factura_email():
         print(f"✅ Factura encontrada: {factura[1]}")
         
         # 3. CONFIGURACIÓN RESEND API
-        # Tu API Key: re_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD
-        RESEND_API_KEY = os.environ.get('RESEND_API_KEY', 're_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD')
+        RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
         
         if not RESEND_API_KEY.startswith('re_'):
             return jsonify({
                 'success': False,
-                'error': 'API Key de Resend inválida',
+                'error': 'El envío de correos no está configurado',
                 'solution': 'Configura RESEND_API_KEY en Railway Variables con tu clave real'
             }), 500
         
@@ -16232,20 +14336,20 @@ def enviar_factura_email():
             </div>
             
             <div class="content">
-                <p>Estimado/a <strong>{nombre_cliente or 'Cliente'}</strong>,</p>
+                <p>Estimado/a <strong>{html_escape(str(nombre_cliente or 'Cliente'))}</strong>,</p>
                 
                 <p>Adjunto encontrará su factura electrónica con los siguientes detalles:</p>
                 
                 <div class="details">
                     <h3>📋 Detalles de la Factura</h3>
-                    <p><strong>Número:</strong> {factura[1] or 'N/A'}</p>
-                    <p><strong>Clave de Acceso:</strong> <code>{clave_acceso}</code></p>
-                    <p><strong>Estado:</strong> {estado}</p>
+                    <p><strong>Número:</strong> {html_escape(str(factura[1] or 'N/A'))}</p>
+                    <p><strong>Clave de Acceso:</strong> <code>{html_escape(clave_acceso)}</code></p>
+                    <p><strong>Estado:</strong> {html_escape(str(estado))}</p>
                     <p><strong>Fecha de emisión:</strong> {fecha_str}</p>
                     <p><strong>Subtotal:</strong> ${subtotal:.2f}</p>
                     <p><strong>IVA:</strong> ${iva:.2f}</p>
                     <p><strong>Total:</strong> ${total:.2f}</p>
-                    {f'<p><strong>Número de autorización:</strong> {factura[8]}</p>' if estado == 'AUTORIZADO' and factura[8] else ''}
+                    {f'<p><strong>Número de autorización:</strong> {html_escape(str(factura[8]))}</p>' if estado == 'AUTORIZADO' and factura[8] else ''}
                 </div>
                 
                 <div class="warning">
@@ -16381,8 +14485,7 @@ def enviar_factura_email():
                     return jsonify({
                         'success': False,
                         'error': 'API Key de Resend inválida o no autorizada',
-                        'solution': 'Verifica tu API Key en https://resend.com/api-keys',
-                        'debug': 'Tu API Key parece ser: re_4csvnr9H_5XkS3ctf1SGoqUZU32G9dExD'
+                        'solution': 'Verifica tu API Key en https://resend.com/api-keys'
                     }), 500
                 
                 elif "domain" in error_msg.lower():
@@ -16581,117 +14684,6 @@ def create_recipe():
             'error': str(e)
         }), 500
         
-@app.route('/api/debug/recipes', methods=['GET'])
-@login_required
-def debug_recipes():
-    """Endpoint para depurar problemas con recetas"""
-    try:
-        # Verificar estructura de las tablas
-        # Tabla recipes
-        recipes_columns_query = text("""
-            SELECT column_name, data_type, is_nullable 
-            FROM information_schema.columns 
-            WHERE table_name = 'recipes'
-            ORDER BY ordinal_position
-        """)
-        
-        recipes_columns_result = db.session.execute(recipes_columns_query)
-        recipes_columns = []
-        for row in recipes_columns_result:
-            recipes_columns.append({
-                'name': row[0],
-                'type': row[1],
-                'nullable': row[2]
-            })
-        
-        # Tabla products
-        products_columns_query = text("""
-            SELECT column_name, data_type, is_nullable 
-            FROM information_schema.columns 
-            WHERE table_name = 'products'
-            ORDER BY ordinal_position
-        """)
-        
-        products_columns_result = db.session.execute(products_columns_query)
-        products_columns = []
-        for row in products_columns_result:
-            products_columns.append({
-                'name': row[0],
-                'type': row[1],
-                'nullable': row[2]
-            })
-        
-        # Contar recetas
-        count_query = text("""
-            SELECT COUNT(DISTINCT r.product_id) 
-            FROM recipes r
-            JOIN products p ON r.product_id = p.id
-            WHERE p.is_raw_material = false OR p.is_raw_material IS NULL
-        """)
-        count_result = db.session.execute(count_query).fetchone()
-        recipe_count = count_result[0] if count_result else 0
-        
-        # Contar materias primas
-        raw_materials_query = text("""
-            SELECT COUNT(*) FROM products 
-            WHERE is_raw_material = true 
-            OR category ILIKE '%materia prima%'
-            OR category ILIKE '%raw material%'
-        """)
-        raw_materials_result = db.session.execute(raw_materials_query).fetchone()
-        raw_materials_count = raw_materials_result[0] if raw_materials_result else 0
-        
-        # Verificar algunos datos de ejemplo
-        sample_recipes_query = text("""
-            SELECT r.product_id, p.name, COUNT(*) as ingredient_count
-            FROM recipes r
-            JOIN products p ON r.product_id = p.id
-            GROUP BY r.product_id, p.name
-            LIMIT 5
-        """)
-        sample_recipes_result = db.session.execute(sample_recipes_query)
-        sample_recipes = []
-        for row in sample_recipes_result:
-            sample_recipes.append({
-                'product_id': row[0],
-                'product_name': row[1],
-                'ingredient_count': row[2]
-            })
-        
-        return jsonify({
-            'success': True,
-            'debug_info': {
-                'database_structure': {
-                    'table_names': {
-                        'products': 'products (not productos)',
-                        'recipes': 'recipes'
-                    },
-                    'column_names_in_english': True
-                },
-                'tables': {
-                    'recipes': {
-                        'name': 'recipes',
-                        'type': 'relación producto-ingrediente',
-                        'columns': recipes_columns
-                    },
-                    'products': {
-                        'name': 'products',
-                        'type': 'productos y materias primas',
-                        'columns': products_columns
-                    }
-                },
-                'counts': {
-                    'recipes': recipe_count,
-                    'raw_materials': raw_materials_count,
-                    'sample_recipes': sample_recipes
-                }
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
         
 @app.route('/api/recipes/<int:recipe_id>', methods=['PUT'])
 @login_required
@@ -16830,19 +14822,33 @@ def delete_recipe(recipe_id):
         db.session.rollback()
         return jsonify({'success': False, 'message': str(e)}), 500
         
+def _cantidad_positiva(valor, permite_cero=False):
+    """Decimal finito y positivo, o None si el valor no es válido."""
+    try:
+        cantidad = Decimal(str(valor))
+    except ArithmeticError:
+        return None
+    if not cantidad.is_finite() or cantidad < 0 or (cantidad == 0 and not permite_cero):
+        return None
+    return cantidad
+
 @app.route('/api/sales/process-recipe', methods=['POST'])
+@login_required
 def process_recipe_sale():
-    data = request.json
+    data = request.get_json()
+    client_id = current_user.client_id
     product_id = data.get('product_id')
     recipe_id = data.get('recipe_id')
-    quantity = data.get('quantity', 1)
+    quantity = _cantidad_positiva(data.get('quantity', 1))
+    if quantity is None:
+        return jsonify({'success': False, 'message': 'Cantidad inválida'}), 400
     
     # Buscar receta
     if recipe_id:
-        recipe = Recipe.query.get(recipe_id)
+        recipe = Recipe.query.filter_by(id=recipe_id, client_id=client_id).first()
     else:
         # Buscar por producto
-        recipe = Recipe.query.filter_by(product_id=product_id).first()
+        recipe = Recipe.query.filter_by(product_id=product_id, client_id=client_id).first()
     
     if not recipe:
         return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
@@ -16851,10 +14857,14 @@ def process_recipe_sale():
     
     # Verificar stock y descontar
     for ingredient in recipe.ingredients:
-        product = Product.query.get(ingredient.ingredient_id)
+        product = Product.query.filter_by(id=ingredient.ingredient_id, client_id=client_id).first()
+        if not product:
+            db.session.rollback()
+            return jsonify({'success': False, 'message': 'Ingrediente no encontrado'}), 404
         required_quantity = ingredient.quantity * quantity
         
         if product.stock < required_quantity:
+            db.session.rollback()
             return jsonify({
                 'success': False,
                 'message': f'Stock insuficiente de {product.name}',
@@ -16878,7 +14888,7 @@ def process_recipe_sale():
             new_quantity=product.stock,
             reason=f'Venta de {recipe.name} - {quantity} unidades',
             recipe_id=recipe.id,
-            user_id=data.get('user_id', 1)  # Obtener del usuario autenticado
+            user_id=current_user.id
         )
         db.session.add(history)
         
@@ -16897,14 +14907,17 @@ def process_recipe_sale():
     })
 
 @app.route('/api/inventory/adjust', methods=['POST'])
+@login_required
 def adjust_inventory():
-    data = request.json
+    data = request.get_json()
     product_id = data.get('product_id')
     adjustment_type = data.get('adjustment_type')
-    quantity = data.get('quantity')
+    quantity = _cantidad_positiva(data.get('quantity'), permite_cero=True)
+    if quantity is None or adjustment_type not in ('add', 'remove', 'set'):
+        return jsonify({'success': False, 'message': 'Ajuste inválido'}), 400
     reason = data.get('reason')
     
-    product = Product.query.get(product_id)
+    product = Product.query.filter_by(id=product_id, client_id=current_user.client_id).first()
     if not product:
         return jsonify({'success': False, 'message': 'Producto no encontrado'}), 404
     
@@ -16928,7 +14941,7 @@ def adjust_inventory():
         previous_quantity=previous_stock,
         new_quantity=new_stock,
         reason=reason,
-        user_id=data.get('user_id', 1)
+        user_id=current_user.id
     )
     db.session.add(history)
     
@@ -17314,119 +15327,7 @@ def verificar_estructura_tablas():
             'error': str(e)
         }), 500
 
-@app.route('/api/debug/clients-structure', methods=['GET'])
-@login_required
-def debug_clients_structure():
-    """Diagnóstico de la estructura de la tabla clients"""
-    try:
-        from sqlalchemy import inspect, text
         
-        inspector = inspect(db.engine)
-        
-        if 'clients' not in inspector.get_table_names():
-            return jsonify({
-                'success': False,
-                'message': 'La tabla clients no existe'
-            })
-        
-        # Obtener columnas reales
-        columns = inspector.get_columns('clients')
-        column_info = []
-        for column in columns:
-            column_info.append({
-                'name': column['name'],
-                'type': str(column['type']),
-                'nullable': column['nullable']
-            })
-        
-        # Obtener datos de ejemplo
-        sample_data = db.session.execute(text("SELECT LIMIT 3 * FROM clients")).fetchall()
-        sample_processed = []
-        for row in sample_data:
-            sample_processed.append(dict(row._mapping))
-        
-        return jsonify({
-            'success': True,
-            'columns': column_info,
-            'sample_data': sample_processed
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-        
-@app.route('/api/debug/create-sales-tables', methods=['POST'])
-@login_required
-def create_sales_tables():
-    """Crear tablas necesarias para el módulo de ventas"""
-    try:
-        from sqlalchemy import text
-        
-        print("🔧 Creando tablas de ventas...")
-        
-        # Verificar si las tablas ya existen
-        inspector = inspect(db.engine)
-        tables_created = []
-        
-        # Crear tabla orders si no existe
-        if 'orders' not in inspector.get_table_names():
-            create_orders_table = text("""
-                CREATE TABLE orders (
-                    id INT PRIMARY KEY IDENTITY(1,1),
-                    customer_name NVARCHAR(255) NOT NULL,
-                    customer_phone NVARCHAR(50) NOT NULL,
-                    delivery_address NVARCHAR(MAX) NOT NULL,
-                    table_number NVARCHAR(50),
-                    payment_method NVARCHAR(100) NOT NULL,
-                    total DECIMAL(10,2) NOT NULL,
-                    status NVARCHAR(50) DEFAULT 'pending',
-                    created_by INT NOT NULL,
-                    client_id INT NOT NULL,
-                    created_at DATETIME2 DEFAULT NOW(),
-                    updated_at DATETIME2 DEFAULT NOW(),
-                    FOREIGN KEY (created_by) REFERENCES users(id),
-                    FOREIGN KEY (client_id) REFERENCES clients(id)
-                )
-            """)
-            db.session.execute(create_orders_table)
-            tables_created.append('orders')
-            print("✅ Tabla 'orders' creada")
-        
-        # Crear tabla order_items si no existe
-        if 'order_items' not in inspector.get_table_names():
-            create_order_items_table = text("""
-                CREATE TABLE order_items (
-                    id INT PRIMARY KEY IDENTITY(1,1),
-                    order_id INT NOT NULL,
-                    product_id INT NOT NULL,
-                    quantity INT NOT NULL,
-                    price DECIMAL(10,2) NOT NULL,
-                    created_at DATETIME2 DEFAULT NOW(),
-                    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-                    FOREIGN KEY (product_id) REFERENCES products(id)
-                )
-            """)
-            db.session.execute(create_order_items_table)
-            tables_created.append('order_items')
-            print("✅ Tabla 'order_items' creada")
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Tablas creadas: {", ".join(tables_created) if tables_created else "Todas las tablas ya existían"}',
-            'tables_created': tables_created
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error creando tablas: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error creando tablas: {str(e)}'
-        }), 500 
     
 # =============================================
 # RUTAS PARA MÓDULO DE VENTAS
@@ -17512,42 +15413,6 @@ def sales_stats_api():
         })
         
 # En tu app.py o routes.py
-@app.route('/api/sales/popular-products')
-def get_popular_product():
-    try:
-        # Ejemplo de consulta SQL
-        query = """
-        SELECT 
-            p.name as product_name,
-            SUM(oi.quantity) as total_sold
-        FROM order_items oi
-        JOIN products p ON oi.product_id = p.id
-        JOIN orders o ON oi.order_id = o.id
-        WHERE o.status != 'cancelled'
-        GROUP BY p.id, p.name
-        ORDER BY total_sold DESC
-        LIMIT 5
-        """
-        
-        # Ejecutar consulta y retornar resultados
-        popular_products = db.execute(query).fetchall()
-        
-        result = [
-            {'name': row['product_name'], 'sales': row['total_sold']}
-            for row in popular_products
-        ]
-        
-        return jsonify({
-            'success': True,
-            'popularProducts': result
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'message': f'Error: {str(e)}'
-        }), 500
-
 @app.route('/api/sales/popular-products', methods=['GET'])
 @login_required
 def get_popular_products():
@@ -18946,6 +16811,15 @@ def client_admin_users():
                     print(f"❌ Campo requerido faltante o vacío: {field}")
                     return jsonify({'error': f'Campo requerido faltante: {field}'}), 400
             
+            # Un admin de empresa no puede crear superadmins ni accesos a otras empresas
+            role = data.get('role') or 'user'
+            department = data.get('department') or ''
+            if role not in CLIENT_ADMIN_ROLES or department.strip().lower() == 'generaladmin':
+                return jsonify({'success': False, 'message': 'No puede asignar ese rol o departamento'}), 403
+            error = password_error(data['password'])
+            if error:
+                return jsonify({'success': False, 'message': error}), 400
+            
             # Verificar si el usuario ya existe
             existing_user = User.query.filter_by(email=data['email']).first()
             if existing_user:
@@ -18957,7 +16831,7 @@ def client_admin_users():
             # Hashear contraseña si se proporciona
             password_hash = None
             if data.get('password'):
-                from werkzeug.security import generate_password_hash
+                from security import hash_password as generate_password_hash
                 password_hash = generate_password_hash(data['password'])
             
             # Crear nuevo usuario - SIEMPRE asignar al cliente del admin
@@ -18965,13 +16839,13 @@ def client_admin_users():
                 username=data['email'],  # Usar email como username
                 email=data['email'],
                 password_hash=password_hash,
-                full_name=data['full_name'],
-                role=data['role'],
+                full_name=data.get('full_name') or data['name'],
+                role=role,
                 is_active=data.get('is_active', True),
                 is_blocked=data.get('is_blocked', False),
                 client_id=client_id,  # IMPORTANTE: Asignar al mismo cliente
                 phone=data.get('phone', ''),
-                department=data.get('department', ''),
+                department=department,
                 created_at=datetime.utcnow(),
                 updated_at=datetime.utcnow()
             )
@@ -19106,8 +16980,26 @@ def client_admin_update_user(user_id):
         if not user:
             return jsonify({'success': False, 'message': 'Usuario no encontrado'}), 404
         
+        # Superadmins, otros administradores y GeneralAdmin solo los edita el superadmin
+        if user.id != current_user.id and (
+                user.role in ('superadmin', 'admin') or user.department == 'GeneralAdmin'):
+            return jsonify({'success': False, 'message': 'No puede modificar este usuario'}), 403
+        
         data = request.get_json()
-        print(f"📦 Datos para actualizar usuario {user_id}: {data}")
+        if data.get('role', user.role) not in CLIENT_ADMIN_ROLES | {user.role} \
+                or (data.get('department') != user.department
+                    and str(data.get('department') or '').strip().lower() == 'generaladmin') \
+                or (user.department == 'GeneralAdmin' and 'full_name' in data
+                    and data['full_name'] != user.full_name):
+            return jsonify({'success': False, 'message': 'No puede asignar ese rol, departamento o nombre'}), 403
+        if data.get('password'):
+            error = password_error(data['password'])
+            if error:
+                return jsonify({'success': False, 'message': error}), 400
+        if data.get('email') and User.query.filter(
+                User.id != user.id,
+                (User.email == data['email']) | (User.username == data['email'])).first():
+            return jsonify({'success': False, 'message': 'Ya existe un usuario con este email'}), 400
         
         # Actualizar campos permitidos
         if 'full_name' in data:
@@ -19117,7 +17009,7 @@ def client_admin_update_user(user_id):
             user.username = data['email']  # Actualizar username también
         if 'role' in data:
             # Verificar que no se está intentando crear otro admin sin permisos
-            if data['role'] == 'admin' and current_user.role != 'superadmin':
+            if data['role'] == 'admin' and user.role != 'admin':
                 return jsonify({
                     'success': False, 
                     'message': 'No puede crear usuarios administradores'
@@ -19134,7 +17026,7 @@ def client_admin_update_user(user_id):
         
         # Actualizar contraseña si se proporciona
         if data.get('password'):
-            from werkzeug.security import generate_password_hash
+            from security import hash_password as generate_password_hash
             user.password_hash = generate_password_hash(data['password'])
         
         user.updated_at = datetime.utcnow()
@@ -19515,7 +17407,7 @@ def get_client_modules_for_admin(client_id):
 # =============================================================================
 
 @app.route('/api/superadmin/users/<int:user_id>/block', methods=['POST'])
-@login_required
+@superadmin_required
 def block_user(user_id):
     """Bloquear un usuario específico"""
     try:
@@ -19602,81 +17494,11 @@ def assign_module_to_user(user_id):
             'message': f'Error al asignar módulo: {str(e)}'
         }), 500
 
-@app.route('/api/debug/fix-user-modules-sequence')
-def fix_user_modules_sequence():
-    """Corregir la secuencia de la tabla user_modules"""
-    try:
-        from sqlalchemy import text
-        
-        # Obtener el máximo ID actual
-        max_id_result = db.session.execute(text("SELECT COALESCE(MAX(id), 0) FROM user_modules"))
-        max_id = max_id_result.scalar()
-        
-        # Resetear la secuencia al máximo ID + 1
-        db.session.execute(text(f"SELECT setval('user_modules_id_seq', {max_id + 1})"))
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': f'Secuencia resetada a {max_id + 1}'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-@app.route('/api/debug/user-modules-structure')
-def debug_user_modules_structure():
-    """Verificar la estructura de la tabla user_modules"""
-    try:
-        from sqlalchemy import text
-        
-        # Verificar columnas
-        columns_result = db.session.execute(text("""
-            SELECT 
-                column_name,
-                data_type,
-                is_nullable,
-                column_default
-            FROM information_schema.columns
-            WHERE table_schema = 'public' 
-            AND table_name = 'user_modules'
-            ORDER BY ordinal_position;
-        """))
-        
-        columns = []
-        for col in columns_result:
-            columns.append({
-                'name': col[0],
-                'type': col[1],
-                'nullable': col[2] == 'YES',
-                'default': col[3] if col[3] else 'NULL'
-            })
-        
-        # Verificar datos existentes
-        modules_result = db.session.execute(text("SELECT * FROM user_modules ORDER BY id"))
-        modules_data = []
-        for module in modules_result:
-            modules_data.append(dict(module._mapping))
-        
-        return jsonify({
-            'success': True,
-            'columns': columns,
-            'existing_modules': modules_data
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 
 
 @app.route('/api/superadmin/users/<int:user_id>/unblock', methods=['POST'])
-@login_required
+@superadmin_required
 def unblock_user(user_id):
     """Desbloquear un usuario específico"""
     try:
@@ -19715,7 +17537,7 @@ def unblock_user(user_id):
         }), 500
 
 @app.route('/api/superadmin/users/<int:user_id>/toggle-block', methods=['POST'])
-@login_required
+@superadmin_required
 def toggle_block_user(user_id):
     """Alternar estado de bloqueo de usuario"""
     try:
@@ -19764,7 +17586,7 @@ def toggle_block_user(user_id):
         }), 500
 
 @app.route('/api/superadmin/users/bulk-block', methods=['POST'])
-@login_required
+@superadmin_required
 def bulk_block_users():
     """Bloquear/desbloquear múltiples usuarios"""
     try:
@@ -20221,158 +18043,7 @@ def initialize_user_permissions():
             'success': False,
             'message': f'Error: {str(e)}'
         }), 500
-@app.route('/api/debug/users-table-structure')
-def debug_users_table_structure():
-    """Verificar la estructura de la tabla users - VERSIÓN CORREGIDA"""
-    try:
-        from sqlalchemy import text, inspect
         
-        inspector = inspect(db.engine)
-        
-        # ✅ CORREGIDO: Solo obtener columnas básicas
-        columns = []
-        for column in inspector.get_columns('users'):
-            column_info = {
-                'name': column['name'],
-                'type': str(column['type']),
-                'nullable': column['nullable'],
-                'primary_key': column.get('primary_key', False)
-            }
-            
-            # Manejar default de manera segura
-            if column.get('default') is not None:
-                try:
-                    column_info['default'] = str(column['default'])
-                except:
-                    column_info['default'] = 'N/A'
-            else:
-                column_info['default'] = 'NULL'
-                
-            columns.append(column_info)
-        
-        # ✅ CORREGIDO: Consultas más simples para constraints e índices
-        try:
-            constraints = db.session.execute(text("""
-                SELECT 
-                    conname as constraint_name,
-                    contype as constraint_type
-                FROM pg_constraint 
-                WHERE conrelid = 'users'::regclass
-            """)).fetchall()
-            constraints_list = [dict(c._mapping) for c in constraints]
-        except:
-            constraints_list = "Error al obtener constraints"
-        
-        try:
-            indexes = db.session.execute(text("""
-                SELECT 
-                    indexname,
-                    indexdef
-                FROM pg_indexes 
-                WHERE tablename = 'users'
-            """)).fetchall()
-            indexes_list = [dict(i._mapping) for i in indexes]
-        except:
-            indexes_list = "Error al obtener índices"
-        
-        return jsonify({
-            'success': True,
-            'columns': columns,
-            'constraints': constraints_list,
-            'indexes': indexes_list
-        })
-        
-    except Exception as e:
-        import traceback
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'traceback': traceback.format_exc()
-        }), 500
-@app.route('/api/debug/simple-diagnosis')
-def simple_diagnosis():
-    """Diagnóstico simple y seguro"""
-    try:
-        from sqlalchemy import text
-        
-        # 1. Verificar existencia de tabla
-        result = db.session.execute(text("""
-            SELECT EXISTS (
-                SELECT FROM information_schema.tables 
-                WHERE table_schema = 'public' 
-                AND table_name = 'users'
-            );
-        """))
-        table_exists = result.scalar()
-        
-        if not table_exists:
-            return jsonify({
-                'success': False,
-                'error': 'Tabla users no existe'
-            })
-        
-        # 2. Obtener columnas básicas
-        columns_result = db.session.execute(text("""
-            SELECT 
-                column_name,
-                data_type,
-                is_nullable,
-                column_default
-            FROM information_schema.columns
-            WHERE table_schema = 'public' 
-            AND table_name = 'users'
-            ORDER BY ordinal_position;
-        """))
-        
-        columns = []
-        for col in columns_result:
-            columns.append({
-                'name': col[0],
-                'type': col[1],
-                'nullable': col[2] == 'YES',
-                'default': col[3] if col[3] else 'NULL'
-            })
-        
-        # 3. Verificar algunos datos
-        count_result = db.session.execute(text("SELECT COUNT(*) FROM users"))
-        user_count = count_result.scalar()
-        
-        return jsonify({
-            'success': True,
-            'table_exists': table_exists,
-            'user_count': user_count,
-            'columns': columns
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-        
-@app.route('/api/debug/test-connection')
-def test_connection():
-    """Probar conexión básica a la base de datos"""
-    try:
-        # Probar conexión básica
-        result = db.session.execute(text("SELECT version()"))
-        db_version = result.scalar()
-        
-        # Probar consulta simple a users
-        user_count = db.session.execute(text("SELECT COUNT(*) FROM users")).scalar()
-        
-        return jsonify({
-            'success': True,
-            'database_version': db_version,
-            'user_count': user_count,
-            'message': 'Conexión a la base de datos exitosa'
-        })
-        
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500   
         
 
 @app.route('/api/client-admin/user-permissions-diagnostic', methods=['GET'])
@@ -20523,28 +18194,9 @@ def client_admin_user_module_status(user_id, module_id):
             'message': f'Error interno del servidor: {str(e)}'
         }), 500
                 
-@app.route('/api/facturacion/debug/user', methods=['GET'])
-@login_required
-def debug_current_user():
-    """Depurar información del usuario actual"""
-    try:
-        return jsonify({
-            'success': True,
-            'user': {
-                'id': current_user.id,
-                'username': current_user.username,
-                'client_id': current_user.client_id,
-                'email': current_user.email
-            }
-        })
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'message': str(e)
-        }), 500
         
 @app.route('/api/client-admin/user-modules/<int:user_id>/assign-modules', methods=['POST'])
-@login_required
+@client_admin_required
 def assign_initial_modules(user_id):
     try:
         data = request.get_json()
@@ -20929,7 +18581,7 @@ def calcular_mora_automatica():
     """Calcular mora automáticamente para todos los préstamos"""
     try:
         from models.base import calcular_mora_automatica
-        success = calcular_mora_automatica()
+        success = calcular_mora_automatica(None if is_superadmin() else current_user.client_id)
         
         if success:
             return jsonify({
@@ -21646,109 +19298,6 @@ def finanzas_prestamos():
         traceback.print_exc()
         return jsonify({'success': False, 'message': str(e), 'prestamos': []}), 500
         
-@app.route('/api/finanzas/init-test-data', methods=['POST'])
-@login_required_json
-def init_finanzas_test_data():
-    """Inicializar datos de prueba para el módulo de finanzas"""
-    try:
-        client_id = current_user.client_id
-        
-        if not client_id:
-            return jsonify({'success': False, 'message': 'Usuario no tiene cliente asignado'})
-
-        from sqlalchemy import inspect, text
-        inspector = inspect(db.engine)
-        
-        # Verificar y crear tabla loans si no existe
-        if 'loans' not in inspector.get_table_names():
-            create_loans_table = text("""
-                CREATE TABLE loans (
-                    id INT PRIMARY KEY IDENTITY(1,1),
-                    client_id INT NOT NULL,
-                    customer_id INT NOT NULL,
-                    loan_number NVARCHAR(50) NOT NULL,
-                    disbursement_date DATE NOT NULL,
-                    original_amount DECIMAL(15,2) NOT NULL,
-                    outstanding_balance DECIMAL(15,2) NOT NULL,
-                    status NVARCHAR(50) DEFAULT 'active',
-                    next_due_date DATE,
-                    term_months INT DEFAULT 12,
-                    cuotas_pagadas INT DEFAULT 0,
-                    interest_rate DECIMAL(5,2) DEFAULT 0,
-                    created_at DATETIME2 DEFAULT NOW()
-                )
-            """)
-            db.session.execute(create_loans_table)
-            print("✅ Tabla loans creada")
-
-        # Insertar datos de prueba
-        test_loans = [
-            {
-                'loan_number': 'P-2024001',
-                'customer_id': 1,
-                'disbursement_date': '2024-01-15',
-                'original_amount': 5000.00,
-                'outstanding_balance': 3500.00,
-                'status': 'Al día',
-                'next_due_date': '2024-12-15',
-                'term_months': 12,
-                'cuotas_pagadas': 5
-            },
-            {
-                'loan_number': 'P-2024002', 
-                'customer_id': 2,
-                'disbursement_date': '2024-02-20',
-                'original_amount': 3000.00,
-                'outstanding_balance': 2500.00,
-                'status': 'Al día',
-                'next_due_date': '2024-11-20',
-                'term_months': 10,
-                'cuotas_pagadas': 2
-            },
-            {
-                'loan_number': 'P-2024003',
-                'customer_id': 3,
-                'disbursement_date': '2024-03-10',
-                'original_amount': 7000.00,
-                'outstanding_balance': 7000.00,
-                'status': 'Al día',
-                'next_due_date': '2024-09-10',
-                'term_months': 6,
-                'cuotas_pagadas': 0
-            }
-        ]
-
-        for loan_data in test_loans:
-            insert_query = text("""
-                INSERT INTO loans (
-                    client_id, customer_id, loan_number, disbursement_date,
-                    original_amount, outstanding_balance, status, next_due_date,
-                    term_months, cuotas_pagadas
-                ) VALUES (
-                    :client_id, :customer_id, :loan_number, :disbursement_date,
-                    :original_amount, :outstanding_balance, :status, :next_due_date,
-                    :term_months, :cuotas_pagadas
-                )
-            """)
-            
-            loan_data['client_id'] = client_id
-            db.session.execute(insert_query, loan_data)
-
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'message': 'Datos de prueba de préstamos inicializados correctamente',
-            'prestamos_creados': len(test_loans)
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        print(f"❌ Error inicializando datos de prueba: {str(e)}")
-        return jsonify({
-            'success': False,
-            'message': f'Error inicializando datos: {str(e)}'
-        }), 500
 
 @app.route('/api/finanzas/clientes', methods=['GET'])
 @login_required_json
@@ -22252,8 +19801,7 @@ def health_status():
     except Exception as e:
         return jsonify({
             'status': 'unhealthy', 
-            'database': 'disconnected',
-            'error': str(e)
+            'database': 'disconnected'
         }), 500
     
 @app.route('/api/finanzas/prestamos/activos', methods=['GET'])
@@ -22424,49 +19972,6 @@ def finanzas_registrar_ahorro():
 # =============================================
 # RUTAS PARA MÓDULO DE PRODUCTOS
 # =============================================
-@app.route('/api/debug/inventory-adjustments-structure', methods=['GET'])
-@login_required
-def debug_inventory_adjustments_structure():
-    """Diagnóstico de la estructura de inventory_adjustments"""
-    try:
-        from sqlalchemy import inspect, text
-        
-        inspector = inspect(db.engine)
-        table_exists = 'inventory_adjustments' in inspector.get_table_names()
-        
-        if not table_exists:
-            return jsonify({
-                'success': True,
-                'table_exists': False,
-                'message': 'La tabla inventory_adjustments no existe'
-            })
-        
-        # Obtener estructura de la tabla
-        columns = inspector.get_columns('inventory_adjustments')
-        column_info = []
-        for column in columns:
-            column_info.append({
-                'name': column['name'],
-                'type': str(column['type']),
-                'nullable': column['nullable']
-            })
-        
-        # Verificar datos de ejemplo
-        try:
-            sample_data = db.session.execute(text("SELECT LIMIT 3 * FROM inventory_adjustments")).fetchall()
-            sample_records = [dict(row._mapping) for row in sample_data]
-        except Exception as e:
-            sample_records = f"Error al obtener datos: {str(e)}"
-        
-        return jsonify({
-            'success': True,
-            'table_exists': True,
-            'columns': column_info,
-            'sample_data': sample_records
-        })
-        
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
 @app.route('/api/products/categories', methods=['GET'])
 @login_required
 def get_product_categories():
@@ -23394,10 +20899,10 @@ def descargar_xml(clave_acceso):
         query = text("""
             SELECT xml_firmado, xml_generado, numero_factura 
             FROM facturas 
-            WHERE clave_acceso = :clave_acceso
+            WHERE clave_acceso = :clave_acceso AND client_id = :client_id
         """)
         
-        result = db.session.execute(query, {'clave_acceso': clave_acceso}).fetchone()
+        result = db.session.execute(query, {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}).fetchone()
         
         if not result:
             return jsonify({
@@ -23459,9 +20964,9 @@ def descargar_pdf_factura(clave_acceso):
                     c.nombre_comercial as emisor_nombre_comercial
                 FROM facturas f
                 LEFT JOIN clients c ON f.client_id = c.id
-                WHERE f.clave_acceso = :clave_acceso
+                WHERE f.clave_acceso = :clave_acceso AND f.client_id = :client_id
             """),
-            {'clave_acceso': clave_acceso}
+            {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}
         ).fetchone()
 
         if not factura:
@@ -23611,7 +21116,7 @@ def _generar_pdf_weasyprint(datos_pdf, clave_acceso):
         """
 
         # Renderizar HTML
-        template = jinja2.Template(html_template)
+        template = jinja2.Environment(autoescape=True).from_string(html_template)
         html_content = template.render(
             **datos_pdf,
             fecha_generacion=datetime.now().strftime('%d/%m/%Y %H:%M:%S')
@@ -23692,7 +21197,7 @@ def _generar_pdf_pdfkit(datos_pdf, clave_acceso):
         </html>
         """
 
-        template = jinja2.Template(html_template)
+        template = jinja2.Environment(autoescape=True).from_string(html_template)
         html_content = template.render(**datos_pdf)
 
         # Configurar opciones para PDF
@@ -23832,7 +21337,7 @@ def _generar_html_imprimible(datos_pdf, clave_acceso):
     </html>
     """
 
-    template = jinja2.Template(html_template)
+    template = jinja2.Environment(autoescape=True).from_string(html_template)
     html_content = template.render(
         **datos_pdf,
         fecha_generacion=datetime.now().strftime('%d/%m/%Y %H:%M:%S')
@@ -23862,8 +21367,8 @@ def diagnosticar_pdf(clave_acceso):
         # Verificar si existe la factura
         try:
             factura = db.session.execute(
-                text("SELECT * FROM facturas WHERE clave_acceso = :clave_acceso"),
-                {'clave_acceso': clave_acceso}
+                text("SELECT * FROM facturas WHERE clave_acceso = :clave_acceso AND client_id = :client_id"),
+                {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}
             ).fetchone()
             
             if factura:
@@ -23996,10 +21501,10 @@ def verificar_xml_disponible(clave_acceso):
         query = text("""
             SELECT xml_firmado, xml_generado, numero_factura 
             FROM facturas 
-            WHERE clave_acceso = :clave_acceso
+            WHERE clave_acceso = :clave_acceso AND client_id = :client_id
         """)
         
-        result = db.session.execute(query, {'clave_acceso': clave_acceso}).fetchone()
+        result = db.session.execute(query, {'clave_acceso': clave_acceso, 'client_id': current_user.client_id}).fetchone()
         
         if not result:
             return jsonify({
@@ -24568,48 +22073,6 @@ def ventas():
     except Exception as e:
         print(f"❌ Error en ruta /ventas: {str(e)}")
         return render_template('ventascat.html', is_admin=False)
-@app.route('/api/debug/fix-admin-permissions', methods=['POST'])
-@login_required
-def fix_admin_permissions():
-    """Forzar la corrección de permisos admin"""
-    try:
-        user_id = current_user.id
-        
-        # 1. Verificar estado actual
-        from sqlalchemy import text
-        query = text("SELECT department FROM users WHERE id = :user_id")
-        result = db.session.execute(query, {'user_id': user_id}).fetchone()
-        
-        current_department = result[0] if result else None
-        
-        # 2. Si no es admin, actualizar (SOLO PARA PRUEBAS)
-        if current_department != 'admin':
-            update_query = text("UPDATE users SET department = 'admin' WHERE id = :user_id")
-            db.session.execute(update_query, {'user_id': user_id})
-            db.session.commit()
-            action = "actualizado a admin"
-        else:
-            action = "ya era admin"
-        
-        # 3. Verificar nuevo estado
-        new_result = db.session.execute(query, {'user_id': user_id}).fetchone()
-        new_department = new_result[0] if new_result else None
-        
-        return jsonify({
-            'success': True,
-            'message': f'Permisos admin {action}',
-            'user_id': user_id,
-            'old_department': current_department,
-            'new_department': new_department,
-            'is_admin_now': new_department == 'admin'
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': f'Error corrigiendo permisos: {str(e)}'
-        }), 500
 # En app.py, después de las rutas pero antes del final del archivo
 
 @app.context_processor
@@ -24622,17 +22085,6 @@ def utility_processor():
         is_user_admin_corrected=is_user_admin_corrected,
         is_user_admin=is_user_admin
     )
-@app.route('/debug/admin-status')
-@login_required
-def debug_admin_status():
-    """Endpoint para verificar el estado de admin"""
-    return jsonify({
-        'user_id': current_user.id,
-        'is_admin_function': is_user_admin(),
-        'is_admin_corrected': is_user_admin_corrected() if 'is_user_admin_corrected' in globals() else 'function_not_found',
-        'user_department': get_user_department(current_user.id),
-        'is_authenticated': current_user.is_authenticated
-    })
 
 
 # =============================================================================
@@ -24726,6 +22178,7 @@ def get_products_compras():
             'error': f'Error obteniendo productos: {str(e)}'
         }), 500
 @app.route('/api/contabilidad/sincronizar-productos', methods=['POST'])
+@login_required
 def sincronizar_productos_contabilidad():
     try:
         # Obtener datos de productos para contabilidad
@@ -24755,6 +22208,7 @@ def sincronizar_productos_contabilidad():
         }), 500
 
 @app.route('/api/productos/valor-inventario')
+@login_required
 def obtener_valor_inventario():
     try:
         productos = Producto.query.all()
@@ -24779,6 +22233,7 @@ def obtener_valor_inventario():
         }), 500
 
 @app.route('/api/contabilidad/sincronizar-ventas', methods=['POST'])
+@login_required
 def sincronizar_ventas_contabilidad():
     try:
         # Obtener ventas del período actual (ejemplo: último mes)
@@ -24814,6 +22269,7 @@ def sincronizar_ventas_contabilidad():
         }), 500
 
 @app.route('/api/ventas/datos-contabilidad')
+@login_required
 def obtener_datos_ventas_contabilidad():
     try:
         from datetime import datetime, timedelta
@@ -25162,7 +22618,6 @@ def crear_orden_compra():
         client_id = current_user.client_id
         user_id = current_user.id
 
-        print(f"📦 Datos recibidos para crear orden: {data}")
 
         # Validar datos requeridos
         if not data.get('proveedor_id'):
@@ -25175,6 +22630,9 @@ def crear_orden_compra():
         from sqlalchemy import text
         from datetime import datetime
 
+        if not belongs_to_client('proveedores', 'id', data['proveedor_id']):
+            return jsonify({'success': False, 'message': 'Proveedor no encontrado'}), 404
+        
         # Generar número de orden
         count_query = text("SELECT COUNT(*) FROM ordenes_compra WHERE client_id = :client_id")
         count_result = db.session.execute(count_query, {'client_id': client_id}).scalar()
@@ -26336,7 +23794,10 @@ def superadmin_user_detail(user_id):
             if 'department' in data:
                 user.department = data['department']
             if 'password' in data and data['password']:
-                from werkzeug.security import generate_password_hash
+                error = password_error(data['password'])
+                if error:
+                    return jsonify({'success': False, 'message': error}), 400
+                from security import hash_password as generate_password_hash
                 user.password_hash = generate_password_hash(data['password'])
             
             user.updated_at = datetime.utcnow()
@@ -26489,21 +23950,6 @@ def convert_units_api():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 400
 
-@app.route('/api/debug/fix-recipes-table', methods=['POST'])
-def fix_recipes_table():
-    try:
-        from sqlalchemy import text
-        inspector = inspect(db.engine)
-        columns = [col['name'] for col in inspector.get_columns('recipes')]
-        if 'product_id' not in columns:
-            db.session.execute(text("ALTER TABLE recipes ADD COLUMN product_id INTEGER REFERENCES products(id)"))
-            db.session.commit()
-            return jsonify({'success': True, 'message': 'Columna product_id agregada a recipes'})
-        else:
-            return jsonify({'success': True, 'message': 'La columna product_id ya existe'})
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/api/products/<int:product_id>/stock', methods=['PUT'])
 @login_required
@@ -26817,53 +24263,7 @@ def sincronizar_cuentas_por_pagar():
             'message': f'Error sincronizando cuentas por pagar: {str(e)}'
         }), 500
 
-@app.route('/api/debug/check-materials-units', methods=['GET'])
-@login_required
-def check_materials_units():
-    client_id = current_user.client_id
-    materials = Product.query.filter_by(client_id=client_id, is_raw_material=True).all()
-    result = []
-    for m in materials:
-        unit = UnitOfMeasure.query.get(m.unit_id)
-        result.append({
-            'id': m.id,
-            'name': m.name,
-            'unit_id': m.unit_id,
-            'unit_name': unit.name if unit else '❌ NO DEFINIDA',
-            'unit_category': unit.category if unit else 'N/A'
-        })
-    return jsonify({'success': True, 'materials': result})
 
-@app.route('/api/debug/recipe/<int:recipe_id>', methods=['GET'])
-@login_required
-def debug_recipe(recipe_id):
-    recipe = Recipe.query.get(recipe_id)
-    if not recipe or recipe.client_id != current_user.client_id:
-        return jsonify({'success': False, 'message': 'Receta no encontrada'}), 404
-
-    ingredients = []
-    for ing in recipe.ingredients:
-        ingredients.append({
-            'id': ing.id,
-            'ingredient_id': ing.ingredient_id,
-            'ingredient_name': ing.ingredient.name if ing.ingredient else '?',
-            'quantity': float(ing.quantity),
-            'unit_id': ing.unit_id,
-            'unit_symbol': ing.unit.symbol if ing.unit else '?',
-            'unit_category': ing.unit.category if ing.unit else '?',
-            'notes': ing.notes
-        })
-
-    return jsonify({
-        'success': True,
-        'recipe': {
-            'id': recipe.id,
-            'name': recipe.name,
-            'product_id': recipe.product_id,
-            'client_id': recipe.client_id,
-            'ingredients': ingredients
-        }
-    })
         
 # =============================================================================
 # INICIALIZACIÓN DE LA APLICACIÓN
@@ -26888,4 +24288,4 @@ if __name__ == '__main__':
     
     # Ejecutar la aplicación
     port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=True)
+    app.run(host='0.0.0.0', port=port, debug=False)

@@ -568,7 +568,7 @@ class FacturacionSRI {
                             <div class="form-group">
                                 <label>RUC *</label>
                                 <input type="text" class="form-control" id="ruc-emisor" 
-                                       value="${this.datosEmisor?.ruc || ''}" required
+                                       value="${secHtml(this.datosEmisor?.ruc) || ''}" required
                                        pattern="[0-9]{13}" title="El RUC debe tener 13 dígitos">
                                 <small class="form-text">RUC de la empresa (13 dígitos)</small>
                             </div>
@@ -576,26 +576,26 @@ class FacturacionSRI {
                             <div class="form-group">
                                 <label>Razón Social *</label>
                                 <input type="text" class="form-control" id="razon-social-emisor" 
-                                       value="${this.datosEmisor?.razonSocial || ''}" required>
+                                       value="${secHtml(this.datosEmisor?.razonSocial) || ''}" required>
                             </div>
                             
                             <div class="form-group">
                                 <label>Dirección Matriz *</label>
                                 <input type="text" class="form-control" id="direccion-matriz" 
-                                       value="${this.datosEmisor?.direccionMatriz || ''}" required>
+                                       value="${secHtml(this.datosEmisor?.direccionMatriz) || ''}" required>
                             </div>
                             
                             <div class="form-group">
                                 <label>Dirección Establecimiento</label>
                                 <input type="text" class="form-control" id="direccion-establecimiento" 
-                                       value="${this.datosEmisor?.dirEstablecimiento || ''}">
+                                       value="${secHtml(this.datosEmisor?.dirEstablecimiento) || ''}">
                                 <small class="form-text">Si es diferente a la dirección matriz</small>
                             </div>
 
                             <div class="form-group">
                                 <label>Establecimiento</label>
                                 <input type="text" class="form-control" id="establecimiento" 
-                                       value="${this.datosEmisor?.codigoEstablecimiento || '001'}" 
+                                       value="${secHtml(this.datosEmisor?.codigoEstablecimiento) || '001'}" 
                                        pattern="[0-9]{3}" title="3 dígitos">
                                 <small class="form-text">Código de establecimiento (3 dígitos)</small>
                             </div>
@@ -603,7 +603,7 @@ class FacturacionSRI {
                             <div class="form-group">
                                 <label>Punto de Emisión</label>
                                 <input type="text" class="form-control" id="punto-emision" 
-                                       value="${this.datosEmisor?.codPuntoEmision || '001'}" 
+                                       value="${secHtml(this.datosEmisor?.codPuntoEmision) || '001'}" 
                                        pattern="[0-9]{3}" title="3 dígitos">
                                 <small class="form-text">Código de punto de emisión (3 dígitos)</small>
                             </div>
@@ -611,13 +611,13 @@ class FacturacionSRI {
                             <div class="form-group">
                                 <label>Teléfono *</label>
                                 <input type="text" class="form-control" id="telefono-emisor" 
-                                       value="${this.datosEmisor?.telefonoConvencional || ''}" required>
+                                       value="${secHtml(this.datosEmisor?.telefonoConvencional) || ''}" required>
                             </div>
                             
                             <div class="form-group">
                                 <label>Email *</label>
                                 <input type="email" class="form-control" id="email-emisor" 
-                                       value="${this.datosEmisor?.correo || ''}" required>
+                                       value="${secHtml(this.datosEmisor?.correo) || ''}" required>
                             </div>
 
                             <div class="form-group">
@@ -1273,13 +1273,13 @@ generarListaPedidosHTML(pedidos) {
 
     return pedidos.map(pedido => `
         <tr>
-            <td><strong>#${pedido.id}</strong></td>
-            <td>${pedido.customer_name || 'N/A'}</td>
-            <td>${pedido.customer_phone || 'N/A'}</td>
-            <td>${pedido.delivery_address || 'N/A'}</td>
+            <td><strong>#${secHtml(pedido.id)}</strong></td>
+            <td>${secHtml(pedido.customer_name) || 'N/A'}</td>
+            <td>${secHtml(pedido.customer_phone) || 'N/A'}</td>
+            <td>${secHtml(pedido.delivery_address) || 'N/A'}</td>
             <td>
-                <span class="status-badge status-${pedido.status?.toLowerCase() || 'pendiente'}">
-                    ${pedido.status || 'N/A'}
+                <span class="status-badge status-${secHtml(pedido.status?.toLowerCase()) || 'pendiente'}">
+                    ${secHtml(pedido.status) || 'N/A'}
                 </span>
             </td>
             <td>${pedido.items ? pedido.items.length : 0} items</td>
@@ -1287,7 +1287,7 @@ generarListaPedidosHTML(pedidos) {
             <td>${pedido.created_at ? new Date(pedido.created_at).toLocaleDateString() : 'N/A'}</td>
             <td>
                 <button class="btn btn-primary btn-sm" 
-                        onclick="facturacionSRI.seleccionarPedidoParaFacturar(${pedido.id})">
+                        onclick="facturacionSRI.seleccionarPedidoParaFacturar(${secArg(pedido.id)})">
                     <i class="fas fa-file-invoice"></i> Facturar
                 </button>
             </td>
@@ -1402,7 +1402,7 @@ generarListaPedidosHTML(pedidos) {
             <div class="modal-overlay active" id="modal-facturacion-completa">
                 <div class="modal" style="max-width: 1200px;">
                     <div class="modal-header">
-                        <h3><i class="fas fa-file-invoice-dollar"></i> Facturación - Pedido #${this.pedidoSeleccionado.id}</h3>
+                        <h3><i class="fas fa-file-invoice-dollar"></i> Facturación - Pedido #${secHtml(this.pedidoSeleccionado.id)}</h3>
                         <button type="button" class="modal-close" onclick="facturacionSRI.cerrarModalFacturacionCompleta()">
                             <i class="fas fa-times"></i>
                         </button>
@@ -1435,7 +1435,7 @@ generarListaPedidosHTML(pedidos) {
                                     <div class="form-group">
                                         <label>Razón Social / Nombre *</label>
                                         <input type="text" class="form-control" id="razon-social" 
-                                               value="${this.pedidoSeleccionado.customer_name || ''}" required>
+                                               value="${secHtml(this.pedidoSeleccionado.customer_name) || ''}" required>
                                     </div>
                                 </div>
                                 <div style="flex: 1;">
@@ -1443,12 +1443,12 @@ generarListaPedidosHTML(pedidos) {
                                     <div class="form-group">
                                         <label>Dirección *</label>
                                         <input type="text" class="form-control" id="direccion-cliente" 
-                                               value="${this.pedidoSeleccionado.delivery_address || ''}" required>
+                                               value="${secHtml(this.pedidoSeleccionado.delivery_address) || ''}" required>
                                     </div>
                                     <div class="form-group">
                                         <label>Teléfono *</label>
                                         <input type="text" class="form-control" id="telefono-cliente" 
-                                               value="${this.pedidoSeleccionado.customer_phone || ''}" required>
+                                               value="${secHtml(this.pedidoSeleccionado.customer_phone) || ''}" required>
                                     </div>
                                     <div class="form-group">
                                         <label>Email</label>
@@ -1475,7 +1475,7 @@ generarListaPedidosHTML(pedidos) {
                                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
                                     <div>
                                         <strong>Cliente:</strong><br>
-                                        ${this.pedidoSeleccionado.customer_name || 'N/A'}
+                                        ${secHtml(this.pedidoSeleccionado.customer_name) || 'N/A'}
                                     </div>
                                     <div>
                                         <strong>Total Pedido:</strong><br>
@@ -2534,7 +2534,7 @@ generarListaPedidosHTML(pedidos) {
                             <div class="diagnostic-grid">
                                 <div class="diagnostic-item">
                                     <label>Clave de Acceso:</label>
-                                    <span class="clave-acceso">${claveAcceso}</span>
+                                    <span class="clave-acceso">${secHtml(claveAcceso)}</span>
                                 </div>
                                 <div class="diagnostic-item">
                                     <label>En Base de Datos:</label>
@@ -2542,14 +2542,14 @@ generarListaPedidosHTML(pedidos) {
                                 </div>
                                 <div class="diagnostic-item">
                                     <label>Estado SRI:</label>
-                                    <span class="status-badge status-${estadoSRI?.estado?.toLowerCase() || 'desconocido'}">
-                                        ${estadoSRI?.estado || 'NO VERIFICADO'}
+                                    <span class="status-badge status-${secHtml(estadoSRI?.estado?.toLowerCase()) || 'desconocido'}">
+                                        ${secHtml(estadoSRI?.estado) || 'NO VERIFICADO'}
                                     </span>
                                 </div>
                                 ${estadoSRI?.numero_autorizacion ? `
                                 <div class="diagnostic-item">
                                     <label>N° Autorización:</label>
-                                    <span>${estadoSRI.numero_autorizacion}</span>
+                                    <span>${secHtml(estadoSRI.numero_autorizacion)}</span>
                                 </div>
                                 ` : ''}
                             </div>
@@ -2561,11 +2561,11 @@ generarListaPedidosHTML(pedidos) {
                             <div class="diagnostic-grid">
                                 <div class="diagnostic-item">
                                     <label>N° Factura:</label>
-                                    <span>${datosBD.factura?.numero_factura || 'N/A'}</span>
+                                    <span>${secHtml(datosBD.factura?.numero_factura) || 'N/A'}</span>
                                 </div>
                                 <div class="diagnostic-item">
                                     <label>Cliente:</label>
-                                    <span>${datosBD.factura?.cliente_razon_social || 'N/A'}</span>
+                                    <span>${secHtml(datosBD.factura?.cliente_razon_social) || 'N/A'}</span>
                                 </div>
                                 <div class="diagnostic-item">
                                     <label>Total:</label>
@@ -2582,14 +2582,14 @@ generarListaPedidosHTML(pedidos) {
                         <div class="diagnostic-section">
                             <h4>Acciones</h4>
                             <div class="action-buttons">
-                                <button class="btn btn-primary" onclick="facturacionSRI.verificarEstadoRealSRI('${claveAcceso}')">
+                                <button class="btn btn-primary" onclick="facturacionSRI.verificarEstadoRealSRI('${secJs(claveAcceso)}')">
                                     <i class="fas fa-sync"></i> Re-verificar SRI
                                 </button>
-                                <button class="btn btn-info" onclick="facturacionSRI.descargarXML('${claveAcceso}')">
+                                <button class="btn btn-info" onclick="facturacionSRI.descargarXML('${secJs(claveAcceso)}')">
                                     <i class="fas fa-code"></i> Descargar XML
                                 </button>
                                 ${estadoSRI?.estado === 'AUTORIZADO' ? `
-                                <button class="btn btn-success" onclick="facturacionSRI.descargarPDF('${claveAcceso}')">
+                                <button class="btn btn-success" onclick="facturacionSRI.descargarPDF('${secJs(claveAcceso)}')">
                                     <i class="fas fa-download"></i> Descargar PDF
                                 </button>
                                 ` : ''}
@@ -4097,11 +4097,11 @@ generarListaPedidosHTML(pedidos) {
                                 </div>
                                 <div class="diagnostic-item">
                                     <label>Total Facturas:</label>
-                                    <span>${diagnostico.total_facturas}</span>
+                                    <span>${secHtml(diagnostico.total_facturas)}</span>
                                 </div>
                                 <div class="diagnostic-item ${diagnostico.test_insercion === 'EXITOSO' ? 'success' : 'error'}">
                                     <label>Test Inserción:</label>
-                                    <span>${diagnostico.test_insercion}</span>
+                                    <span>${secHtml(diagnostico.test_insercion)}</span>
                                 </div>
                             </div>
                         </div>
@@ -4113,7 +4113,7 @@ generarListaPedidosHTML(pedidos) {
                                 ${diagnostico.problemas.map(problema => `
                                     <div class="problem-item">
                                         <i class="fas fa-exclamation-triangle"></i>
-                                        <span>${problema}</span>
+                                        <span>${secHtml(problema)}</span>
                                     </div>
                                 `).join('')}
                             </div>
@@ -4131,7 +4131,7 @@ generarListaPedidosHTML(pedidos) {
                             <h4>Columnas de la Tabla</h4>
                             <div class="columns-list">
                                 ${diagnostico.columnas ? diagnostico.columnas.map(col => `
-                                    <span class="column-tag">${col}</span>
+                                    <span class="column-tag">${secHtml(col)}</span>
                                 `).join('') : 'No disponible'}
                             </div>
                         </div>
@@ -4674,40 +4674,40 @@ generarListaPedidosHTML(pedidos) {
 
         tbody.innerHTML = facturas.map(factura => `
             <tr>
-                <td><strong>${factura.numero_factura || 'N/A'}</strong></td>
-                <td>${factura.cliente_razon_social || 'N/A'}</td>
+                <td><strong>${secHtml(factura.numero_factura) || 'N/A'}</strong></td>
+                <td>${secHtml(factura.cliente_razon_social) || 'N/A'}</td>
                 <td>${factura.fecha_emision ? new Date(factura.fecha_emision).toLocaleDateString() : 'N/A'}</td>
                 <td>$${(factura.subtotal || 0).toFixed(2)}</td>
                 <td>$${(factura.iva || 0).toFixed(2)}</td>
                 <td>$${(factura.total || 0).toFixed(2)}</td>
                 <td>
-                    <span class="status-badge status-${(factura.estado_sri || 'PENDIENTE').toLowerCase()}">
-                        ${factura.estado_sri || 'PENDIENTE'}
+                    <span class="status-badge status-${secHtml((factura.estado_sri || 'PENDIENTE').toLowerCase())}">
+                        ${secHtml(factura.estado_sri) || 'PENDIENTE'}
                     </span>
                 </td>
                 <td>
-                    <small class="clave-acceso">${factura.clave_acceso || 'N/A'}</small>
+                    <small class="clave-acceso">${secHtml(factura.clave_acceso) || 'N/A'}</small>
                 </td>
                 <td>
-                    <button class="action-btn primary" onclick="facturacionSRI.verFacturaCompleta('${factura.clave_acceso}')">
+                    <button class="action-btn primary" onclick="facturacionSRI.verFacturaCompleta('${secJs(factura.clave_acceso)}')">
                         <i class="fas fa-eye"></i> Ver
                     </button>
                     ${factura.xml_firmado ? 
-                        `<button class="action-btn info" onclick="facturacionSRI.descargarXML('${factura.clave_acceso}')">
+                        `<button class="action-btn info" onclick="facturacionSRI.descargarXML('${secJs(factura.clave_acceso)}')">
                             <i class="fas fa-code"></i> XML
                         </button>` : 
                         ''
                     }
                     ${factura.estado_sri === 'AUTORIZADO' ? 
-                        `<button class="action-btn success" onclick="facturacionSRI.descargarPDF('${factura.clave_acceso}')">
+                        `<button class="action-btn success" onclick="facturacionSRI.descargarPDF('${secJs(factura.clave_acceso)}')">
                             <i class="fas fa-download"></i> PDF
                         </button>` :
-                        `<button class="action-btn danger" onclick="facturacionSRI.consultarEstado('${factura.clave_acceso}')">
+                        `<button class="action-btn danger" onclick="facturacionSRI.consultarEstado('${secJs(factura.clave_acceso)}')">
                             <i class="fas fa-sync"></i> Consultar
                         </button>`
                     }
                     <!-- AGREGAR BOTÓN DE CORREO -->
-                    <button class="action-btn warning" onclick="facturacionSRI.enviarCorreoRapido('${factura.clave_acceso}')" title="Enviar por correo">
+                    <button class="action-btn warning" onclick="facturacionSRI.enviarCorreoRapido('${secJs(factura.clave_acceso)}')" title="Enviar por correo">
                         <i class="fas fa-envelope"></i> Correo
                     </button>
                 </td>
@@ -4724,7 +4724,7 @@ generarListaPedidosHTML(pedidos) {
                         <div class="empty-state error">
                             <i class="fas fa-exclamation-triangle"></i>
                             <p>Error al cargar el historial</p>
-                            <small>${error.message}</small>
+                            <small>${secHtml(error.message)}</small>
                             <div class="mt-3">
                                 <button class="btn btn-primary" onclick="facturacionSRI.cargarHistorialFacturas()">
                                     <i class="fas fa-redo"></i> Reintentar
@@ -4874,7 +4874,7 @@ generarListaPedidosHTML(pedidos) {
                             El servidor de facturación no está disponible temporalmente
                         </div>
                         <div class="factura-info">
-                            <p><strong>Clave de Acceso:</strong> ${claveAcceso}</p>
+                            <p><strong>Clave de Acceso:</strong> ${secHtml(claveAcceso)}</p>
                             <p><strong>Estado:</strong> No disponible</p>
                             <p><strong>Mensaje:</strong> Intente nuevamente en unos minutos</p>
                         </div>
@@ -4919,11 +4919,11 @@ generarListaPedidosHTML(pedidos) {
                                 <div class="factura-info-grid">
                                     <div class="info-item">
                                         <label>Número de Factura:</label>
-                                        <span>${datosFactura.factura.numero_factura || 'N/A'}</span>
+                                        <span>${secHtml(datosFactura.factura.numero_factura) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Clave de Acceso:</label>
-                                        <span class="clave-acceso">${datosFactura.factura.clave_acceso || 'N/A'}</span>
+                                        <span class="clave-acceso">${secHtml(datosFactura.factura.clave_acceso) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Fecha de Emisión:</label>
@@ -4931,8 +4931,8 @@ generarListaPedidosHTML(pedidos) {
                                     </div>
                                     <div class="info-item">
                                         <label>Estado SRI:</label>
-                                        <span class="status-badge status-${(datosFactura.factura.estado_sri || 'PENDIENTE').toLowerCase()}">
-                                            ${datosFactura.factura.estado_sri || 'PENDIENTE'}
+                                        <span class="status-badge status-${secHtml((datosFactura.factura.estado_sri || 'PENDIENTE').toLowerCase())}">
+                                            ${secHtml(datosFactura.factura.estado_sri) || 'PENDIENTE'}
                                         </span>
                                     </div>
                                 </div>
@@ -4944,19 +4944,19 @@ generarListaPedidosHTML(pedidos) {
                                 <div class="factura-info-grid">
                                     <div class="info-item">
                                         <label>Razón Social:</label>
-                                        <span>${this.datosEmisor?.razonSocial || datosFactura.factura.emisor.razon_social || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor?.razonSocial) || secHtml(datosFactura.factura.emisor.razon_social) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>RUC:</label>
-                                        <span>${this.datosEmisor?.ruc || datosFactura.factura.emisor.ruc || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor?.ruc) || secHtml(datosFactura.factura.emisor.ruc) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Dirección:</label>
-                                        <span>${this.datosEmisor?.direccionMatriz || datosFactura.factura.emisor.direccion || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor?.direccionMatriz) || secHtml(datosFactura.factura.emisor.direccion) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Teléfono:</label>
-                                        <span>${this.datosEmisor?.telefonoConvencional || datosFactura.factura.emisor.telefono || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor?.telefonoConvencional) || secHtml(datosFactura.factura.emisor.telefono) || 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
@@ -4966,19 +4966,19 @@ generarListaPedidosHTML(pedidos) {
                                 <div class="factura-info-grid">
                                     <div class="info-item">
                                         <label>Razón Social:</label>
-                                        <span>${this.datosEmisor.razonSocial || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor.razonSocial) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>RUC:</label>
-                                        <span>${this.datosEmisor.ruc || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor.ruc) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Dirección:</label>
-                                        <span>${this.datosEmisor.direccionMatriz || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor.direccionMatriz) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Teléfono:</label>
-                                        <span>${this.datosEmisor.telefonoConvencional || 'N/A'}</span>
+                                        <span>${secHtml(this.datosEmisor.telefonoConvencional) || 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
@@ -4990,19 +4990,19 @@ generarListaPedidosHTML(pedidos) {
                                 <div class="factura-info-grid">
                                     <div class="info-item">
                                         <label>Razón Social:</label>
-                                        <span>${datosFactura.factura.cliente.razon_social || 'N/A'}</span>
+                                        <span>${secHtml(datosFactura.factura.cliente.razon_social) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Identificación:</label>
-                                        <span>${datosFactura.factura.cliente.identificacion || 'N/A'}</span>
+                                        <span>${secHtml(datosFactura.factura.cliente.identificacion) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Dirección:</label>
-                                        <span>${datosFactura.factura.cliente.direccion || 'N/A'}</span>
+                                        <span>${secHtml(datosFactura.factura.cliente.direccion) || 'N/A'}</span>
                                     </div>
                                     <div class="info-item">
                                         <label>Teléfono:</label>
-                                        <span>${datosFactura.factura.cliente.telefono || 'N/A'}</span>
+                                        <span>${secHtml(datosFactura.factura.cliente.telefono) || 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
@@ -5028,9 +5028,9 @@ generarListaPedidosHTML(pedidos) {
                                         <tbody>
                                             ${datosFactura.detalles.map(detalle => `
                                                 <tr>
-                                                    <td>${detalle.codigo_principal || 'N/A'}</td>
-                                                    <td>${detalle.descripcion || 'N/A'}</td>
-                                                    <td>${detalle.cantidad || '0'}</td>
+                                                    <td>${secHtml(detalle.codigo_principal) || 'N/A'}</td>
+                                                    <td>${secHtml(detalle.descripcion) || 'N/A'}</td>
+                                                    <td>${secHtml(detalle.cantidad) || '0'}</td>
                                                     <td>$${(detalle.precio_unitario || 0).toFixed(2)}</td>
                                                     <td>$${(detalle.descuento || 0).toFixed(2)}</td>
                                                     <td>$${(detalle.subtotal || 0).toFixed(2)}</td>
@@ -5052,7 +5052,7 @@ generarListaPedidosHTML(pedidos) {
                                         <span>$${(datosFactura.factura.totales.subtotal || 0).toFixed(2)}</span>
                                     </div>
                                     <div class="total-item">
-                                        <label>IVA ${this.impuestoSeleccionado.porcentaje}%:</label>
+                                        <label>IVA ${secHtml(this.impuestoSeleccionado.porcentaje)}%:</label>
                                         <span>$${(datosFactura.factura.totales.iva || 0).toFixed(2)}</span>
                                     </div>
                                     <div class="total-item total-final">
@@ -5070,11 +5070,11 @@ generarListaPedidosHTML(pedidos) {
                             <i class="fas fa-times"></i> Cerrar
                         </button>
                         <button type="button" class="btn btn-info" 
-                                onclick="facturacionSRI.descargarXML('${datosFactura.factura.clave_acceso}')">
+                                onclick="facturacionSRI.descargarXML('${secJs(datosFactura.factura.clave_acceso)}')">
                             <i class="fas fa-code"></i> Descargar XML
                         </button>
                         <button type="button" class="btn btn-primary" 
-                                onclick="facturacionSRI.descargarPDF('${datosFactura.factura.clave_acceso}')">
+                                onclick="facturacionSRI.descargarPDF('${secJs(datosFactura.factura.clave_acceso)}')">
                             <i class="fas fa-download"></i> Descargar PDF
                         </button>
                     </div>
@@ -5476,8 +5476,8 @@ generarListaPedidosHTML(pedidos) {
         notification.className = `notification notification-${tipo}`;
         notification.innerHTML = `
             <div class="notification-content">
-                <i class="fas fa-${this.getIconoNotificacion(tipo)}"></i>
-                <span>${mensaje}</span>
+                <i class="fas fa-${secHtml(this.getIconoNotificacion(tipo))}"></i>
+                <span>${secHtml(mensaje)}</span>
                 <button class="notification-close" onclick="this.parentElement.parentElement.remove()">
                     <i class="fas fa-times"></i>
                 </button>
@@ -5695,7 +5695,7 @@ generarListaPedidosHTML(pedidos) {
                             <input type="text" 
                                    class="form-control" 
                                    id="email-cliente-correo" 
-                                   value="${emailExistente || ''}"
+                                   value="${secHtml(emailExistente) || ''}"
                                    placeholder="cliente@ejemplo.com, otro@ejemplo.com">
                             <small class="form-text">Puede ingresar múltiples correos separados por comas</small>
                         </div>
@@ -5705,7 +5705,7 @@ generarListaPedidosHTML(pedidos) {
                             <input type="text" 
                                    class="form-control" 
                                    id="nombre-cliente-correo" 
-                                   value="${nombreCliente || ''}"
+                                   value="${secHtml(nombreCliente) || ''}"
                                    placeholder="Nombre del cliente">
                         </div>
                         
@@ -5732,7 +5732,7 @@ generarListaPedidosHTML(pedidos) {
                             <i class="fas fa-times"></i> Cancelar
                         </button>
                         <button type="button" class="btn btn-primary" 
-                                onclick="facturacionSRI.confirmarEnvioCorreo('${claveAcceso}')">
+                                onclick="facturacionSRI.confirmarEnvioCorreo('${secJs(claveAcceso)}')">
                             <i class="fas fa-paper-plane"></i> Enviar Factura
                         </button>
                     </div>

@@ -1081,7 +1081,7 @@
                 html += `
                     <div style="margin-bottom: 40px; page-break-inside: avoid;">
                         <h2 style="color: #2c3e50; font-size: 24px; border-bottom: 2px solid #667eea; padding-bottom: 8px; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px;">
-                            ${category}
+                            ${secHtml(category)}
                         </h2>
                         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 25px;">
                 `;
@@ -1094,16 +1094,16 @@
                     html += `
                         <div style="background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
                             <div style="height: 200px; overflow: hidden;">
-                                <img src="${imageUrl}" alt="${product.name}" style="width: 100%; height: 100%; object-fit: cover;">
+                                <img src="${secHtml(imageUrl)}" alt="${secHtml(product.name)}" style="width: 100%; height: 100%; object-fit: cover;">
                             </div>
                             <div style="padding: 20px;">
                                 <h3 style="margin: 0 0 10px 0; color: #2c3e50; font-size: 18px; font-weight: bold;">
-                                    ${product.name}
+                                    ${secHtml(product.name)}
                                     ${!isAvailable ? '<span style="color: #e74c3c; font-size: 12px;"> (Agotado)</span>' : ''}
                                 </h3>
-                                ${product.description ? `<p style="margin: 0 0 15px 0; color: #7f8c8d; font-size: 14px; line-height: 1.5;">${product.description}</p>` : ''}
+                                ${product.description ? `<p style="margin: 0 0 15px 0; color: #7f8c8d; font-size: 14px; line-height: 1.5;">${secHtml(product.description)}</p>` : ''}
                                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                                    <span style="font-weight: bold; color: #27ae60; font-size: 18px;">${price}</span>
+                                    <span style="font-weight: bold; color: #27ae60; font-size: 18px;">${secHtml(price)}</span>
                                     ${!isAvailable ? '<span style="color: #e74c3c; font-size: 12px; font-style: italic;">No disponible</span>' : 
                                     '<span style="color: #27ae60; font-size: 12px; font-style: italic;">Disponible</span>'}
                                 </div>

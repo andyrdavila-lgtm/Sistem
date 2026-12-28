@@ -227,6 +227,7 @@
             }
         }
     </style>
+    <script src="{{ url_for('static', filename='js/security.js') }}"></script>
 </head>
 <body>
     <div class="menu-container">
@@ -322,18 +323,18 @@
                 section.innerHTML = `
                     <h2 class="category-title">
                         <i class="fas fa-utensils"></i>
-                        ${category}
+                        ${secHtml(category)}
                     </h2>
                     <div class="products-grid">
                         ${productsByCategory[category].map(product => `
-                            <div class="product-card" data-category="${category}">
+                            <div class="product-card" data-category="${secHtml(category)}">
                                 <div class="product-header">
-                                    <h3 class="product-name">${product.name}</h3>
+                                    <h3 class="product-name">${secHtml(product.name)}</h3>
                                     <span class="product-price">$${(product.price || 0).toFixed(2)}</span>
                                 </div>
-                                ${product.description ? `<p class="product-description">${product.description}</p>` : ''}
+                                ${product.description ? `<p class="product-description">${secHtml(product.description)}</p>` : ''}
                                 <div class="product-details">
-                                    <span class="product-category">${category}</span>
+                                    <span class="product-category">${secHtml(category)}</span>
                                     <div class="availability ${product.stock > 0 ? 'available' : 'unavailable'}">
                                         <i class="fas ${product.stock > 0 ? 'fa-check' : 'fa-times'}"></i>
                                         ${product.stock > 0 ? 'Disponible' : 'Agotado'}
@@ -377,7 +378,7 @@
             menuContent.innerHTML = `
                 <div class="empty-state">
                     <i class="fas fa-exclamation-triangle" style="font-size: 3rem; color: #e74c3c; margin-bottom: 20px;"></i>
-                    <h3>${message}</h3>
+                    <h3>${secHtml(message)}</h3>
                     <p>Por favor, intenta recargar la página</p>
                 </div>
             `;

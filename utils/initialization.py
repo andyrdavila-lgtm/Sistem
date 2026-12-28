@@ -1,11 +1,12 @@
 import sys
 import os
+import secrets
 
 # Agregar el directorio raíz al path de Python
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models.base import db, BusinessType, Client, User
-from werkzeug.security import generate_password_hash
+from security import hash_password as generate_password_hash
 from datetime import datetime, timedelta
 
 def initialize_system_data():
@@ -61,10 +62,12 @@ def create_demo_users():
             db.session.commit()
             
             # Crear usuario superadmin
+            admin_password = os.environ.get('SEED_ADMIN_PASSWORD') or secrets.token_urlsafe(12)
+            print(f"🔑 Contraseña inicial de superadmin: {admin_password}")
             superadmin_user = User(
                 username='superadmin',
                 email='superadmin@sistemacom.com',
-                password_hash=generate_password_hash('admin123'),
+                password_hash=generate_password_hash(admin_password),
                 full_name='Super Administrador',
                 role='superadmin',
                 client_id=superadmin_client.id
@@ -87,10 +90,12 @@ def create_demo_users():
             db.session.commit()
             
             # Crear usuario demo
+            demo_password = secrets.token_urlsafe(12)
+            print(f"🔑 Contraseña inicial de demo: {demo_password}")
             demo_user = User(
                 username='demo',
                 email='demo@empresa.com',
-                password_hash=generate_password_hash('demo123'),
+                password_hash=generate_password_hash(demo_password),
                 full_name='Usuario Demo',
                 role='owner',
                 client_id=demo_client.id

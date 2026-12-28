@@ -868,9 +868,9 @@ function renderClientesAsignados() {
         }
         
         div.innerHTML = `
-            <div class="cliente-nombre">${cliente.business_name}</div>
-            <div class="cliente-estado">${cliente.estado}</div>
-            <div class="cliente-tipo">${cliente.tipo}</div>
+            <div class="cliente-nombre">${secHtml(cliente.business_name)}</div>
+            <div class="cliente-estado">${secHtml(cliente.estado)}</div>
+            <div class="cliente-tipo">${secHtml(cliente.tipo)}</div>
         `;
         
         div.addEventListener('click', () => {
@@ -986,16 +986,16 @@ function renderActividadReciente() {
         const tiempo = actividad.created_at ? formatTimeAgo(actividad.created_at) : 'Reciente';
         
         item.innerHTML = `
-            <div class="activity-icon ${color}">
-                <i class="${icono}"></i>
+            <div class="activity-icon ${secHtml(color)}">
+                <i class="${secHtml(icono)}"></i>
             </div>
             <div class="activity-content">
-                <div class="activity-title">${actividad.description}</div>
+                <div class="activity-title">${secHtml(actividad.description)}</div>
                 <div class="activity-details">
-                    ${actividad.customer_name ? `Cliente: ${actividad.customer_name}` : ''}
-                    ${actividad.total ? ` - Monto: $${actividad.total}` : ''}
+                    ${actividad.customer_name ? secHtml(`Cliente: ${actividad.customer_name}`) : ''}
+                    ${actividad.total ? secHtml(` - Monto: $${actividad.total}`) : ''}
                 </div>
-                <div class="activity-time">${tiempo}</div>
+                <div class="activity-time">${secHtml(tiempo)}</div>
             </div>
         `;
         contenedor.appendChild(item);
@@ -1071,10 +1071,10 @@ function renderAlertas() {
         item.className = `alert-item ${alerta.tipo}`;
         
         item.innerHTML = `
-            <i class="${alerta.icono}"></i>
+            <i class="${secHtml(alerta.icono)}"></i>
             <div class="alert-content">
-                <span class="alert-message">${alerta.mensaje}</span>
-                ${alerta.detalles ? `<small class="alert-details">${alerta.detalles}</small>` : ''}
+                <span class="alert-message">${secHtml(alerta.mensaje)}</span>
+                ${alerta.detalles ? `<small class="alert-details">${secHtml(alerta.detalles)}</small>` : ''}
             </div>
         `;
         contenedor.appendChild(item);
@@ -1203,9 +1203,9 @@ function renderGraficaVentas(container, datos) {
         <div class="chart-header">
             <div>
                 <h4>Ventas del Período</h4>
-                <div class="chart-subtitle">${infoFiltro}</div>
+                <div class="chart-subtitle">${secHtml(infoFiltro)}</div>
             </div>
-            <div class="chart-date">${rangoFechas}</div>
+            <div class="chart-date">${secHtml(rangoFechas)}</div>
         </div>
         <div class="chart-bars-container">
             ${datos.map(cliente => {
@@ -1214,14 +1214,14 @@ function renderGraficaVentas(container, datos) {
                 return `
                     <div class="chart-bar-row">
                         <div class="bar-label">
-                            <span class="client-name">${cliente.nombre.substring(0, 25)}${cliente.nombre.length > 25 ? '...' : ''}</span>
+                            <span class="client-name">${secHtml(cliente.nombre.substring(0, 25))}${cliente.nombre.length > 25 ? '...' : ''}</span>
                             <span class="bar-value">$${cliente.ventas.toFixed(2)}</span>
                         </div>
                         <div class="bar-container">
-                            <div class="bar-fill" style="width: ${porcentaje}%"></div>
+                            <div class="bar-fill" style="width: ${secHtml(porcentaje)}%"></div>
                         </div>
                         <div class="bar-details">
-                            <small>${cliente.ordenes || 0} órdenes</small>
+                            <small>${secHtml(cliente.ordenes) || 0} órdenes</small>
                         </div>
                     </div>
                 `;
@@ -2042,8 +2042,8 @@ function showNotification(message, type = 'info') {
     notification.className = `notification notification-${type}`;
     notification.innerHTML = `
         <div class="notification-content">
-            <i class="fas fa-${getNotificationIcon(type)}"></i>
-            <span>${message}</span>
+            <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
+            <span>${secHtml(message)}</span>
         </div>
         <button class="notification-close" onclick="this.parentElement.remove()">
             <i class="fas fa-times"></i>

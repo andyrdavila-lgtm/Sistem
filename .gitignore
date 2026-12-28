@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Secretos y certificados
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Datos locales
+*.db
+*.sqlite3
+facturas_emergencia/
+respuesta_recepcion_*.xml
+respuesta_autorizacion_*.xml
+debug_sri_response.xml

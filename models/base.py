@@ -1,6 +1,6 @@
 # models/base.py
 from flask_sqlalchemy import SQLAlchemy
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash
 from datetime import datetime, timedelta
 from sqlalchemy import text, inspect
 import logging
@@ -163,7 +163,7 @@ def validate_and_repair_database():
         logger.error(f"❌ Error en validación de base de datos: {str(e)}")
         return False
 
-def calcular_mora_automatica():
+def calcular_mora_automatica(client_id=None):
     """Función para calcular mora automáticamente para todos los préstamos vencidos"""
     try:
         hoy = datetime.utcnow().date()
@@ -171,7 +171,10 @@ def calcular_mora_automatica():
             Loan.next_due_date < hoy,
             Loan.status.in_(['Al día', 'active', 'Al dia']),
             Loan.outstanding_balance > 0
-        ).all()
+        )
+        if client_id is not None:
+            prestamos_vencidos = prestamos_vencidos.filter(Loan.client_id == client_id)
+        prestamos_vencidos = prestamos_vencidos.all()
         
         for prestamo in prestamos_vencidos:
             calcular_mora_prestamo(prestamo.id)
@@ -369,7 +372,7 @@ class User(db.Model):
         return str(self.id)
     
     def set_password(self, password):
-        from werkzeug.security import generate_password_hash
+        from security import hash_password as generate_password_hash
         self.password_hash = generate_password_hash(password)
     
     def check_password(self, password):

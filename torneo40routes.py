@@ -188,7 +188,7 @@ def resultados():
 
 
 # --------------------------------------------------------------------------
-# Rutas de administración (acceso directo sin token)
+# Rutas de administración (security.py exige rol superadmin)
 # --------------------------------------------------------------------------
 
 @torneo_bp.post("/admin/torneo")

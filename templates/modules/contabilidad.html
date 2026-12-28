@@ -824,7 +824,7 @@
                 max-width: 300px;
                 font-weight: 500;
             `;
-            notification.innerHTML = `<i class="fas fa-${tipo === 'success' ? 'check' : 'exclamation-triangle'}"></i> ${mensaje}`;
+            notification.innerHTML = `<i class="fas fa-${tipo === 'success' ? 'check' : 'exclamation-triangle'}"></i> ${secHtml(mensaje)}`;
             document.body.appendChild(notification);
             
             setTimeout(() => {

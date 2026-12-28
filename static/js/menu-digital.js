@@ -264,8 +264,8 @@ function createProductCard(product) {
 
     card.innerHTML = `
         <div class="product-image">
-            <img src="${imageUrl}" alt="${product.name}" onerror="this.src='${getPlaceholderImage()}'">
-            ${badges.join('')}
+            <img src="${secHtml(imageUrl)}" alt="${secHtml(product.name)}" onerror="this.src='${secJs(getPlaceholderImage())}'">
+            ${secHtml(badges.join(''))}
         </div>
         <div class="product-info">
             <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -277,7 +277,7 @@ function createProductCard(product) {
             
             <div class="product-details">
                 <span class="product-category">${escapeHtml(categoryName)}</span>
-                <span class="product-id">#${productId}</span>
+                <span class="product-id">#${secHtml(productId)}</span>
             </div>
             
             <div class="product-inventory">
@@ -285,17 +285,17 @@ function createProductCard(product) {
                     <span class="stock-badge ${product.stock > 0 ? 'in-stock' : 'out-of-stock'}">
                         ${product.stock > 0 ? 'En Stock' : 'Agotado'}
                     </span>
-                    <span class="stock-count">${product.stock || 0} unidades</span>
+                    <span class="stock-count">${secHtml(product.stock) || 0} unidades</span>
                 </div>
                 ${product.stock <= (product.min_stock || 5) && product.stock > 0 ? 
                     '<div class="stock-warning">⚠️ Stock bajo</div>' : ''}
             </div>
         </div>
         <div class="product-actions">
-            <button class="action-btn primary" onclick="editProduct(${productId})" title="Editar producto">
+            <button class="action-btn primary" onclick="editProduct(${secArg(productId)})" title="Editar producto">
                 <i class="fas fa-edit"></i> Editar
             </button>
-            <button class="action-btn info" onclick="adjustStock(${productId})" title="Ajustar stock">
+            <button class="action-btn info" onclick="adjustStock(${secArg(productId)})" title="Ajustar stock">
                 <i class="fas fa-box"></i> Stock
             </button>
         </div>
@@ -347,14 +347,14 @@ function renderCategoriesManagement() {
             <div class="category-header">
                 <h4 class="category-name">${escapeHtml(category.name)}</h4>
                 <div class="category-actions">
-                    <button class="category-action-btn delete" onclick="deleteCategory(${categoryId}, '${escapeHtml(category.name).replace(/'/g, "\\'")}')" title="Eliminar categoría">
+                    <button class="category-action-btn delete" onclick="deleteCategory(${secArg(categoryId)}, '${secJs(category.name)}')" title="Eliminar categoría">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
             </div>
             <p class="category-description">${escapeHtml(category.description || 'Sin descripción')}</p>
             <div class="category-stats">
-                <span class="product-count">${productCount} productos</span>
+                <span class="product-count">${secHtml(productCount)} productos</span>
                 <span class="category-badge ${isActive ? 'active' : 'inactive'}">
                     ${isActive ? 'Activa' : 'Inactiva'}
                 </span>
@@ -393,7 +393,7 @@ function updateSidebarCategories() {
         
         item.innerHTML = `
             <div class="reminder-text">${escapeHtml(category.name)}</div>
-            <small>${productCount} producto${productCount !== 1 ? 's' : ''}</small>
+            <small>${secHtml(productCount)} producto${productCount !== 1 ? 's' : ''}</small>
         `;
         
         // Agregar evento de clic para filtrar
@@ -775,8 +775,8 @@ function showNotification(message, type) {
     notification.className = `notification ${type}`;
     notification.innerHTML = `
         <div class="notification-content">
-            <i class="fas fa-${getNotificationIcon(type)}"></i>
-            <span>${message}</span>
+            <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
+            <span>${secHtml(message)}</span>
         </div>
     `;
     notification.style.cssText = `
@@ -1012,7 +1012,7 @@ function showLoadingState(message) {
             box-shadow: 0 5px 15px rgba(0,0,0,0.2);
         ">
             <i class="fas fa-spinner fa-spin fa-2x" style="color: #26658C; margin-bottom: 15px;"></i>
-            <p style="margin: 0; color: #333;">${message}</p>
+            <p style="margin: 0; color: #333;">${secHtml(message)}</p>
         </div>
     `;
     loading.style.cssText = `
@@ -1149,7 +1149,7 @@ window.generateQRCode = function() {
                 qrContainer.querySelector('#qrcode').innerHTML = `
                     <div style="padding: 40px; background: #f8f9fa; border-radius: 8px;">
                         <p>URL del menú:</p>
-                        <p><strong>${menuUrl}</strong></p>
+                        <p><strong>${secHtml(menuUrl)}</strong></p>
                         <p><small>La librería QRCode no está disponible</small></p>
                     </div>
                 `;

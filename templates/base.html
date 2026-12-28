@@ -39,6 +39,7 @@
         }
     </style>
     {% endblock %}
+    <script src="{{ url_for('static', filename='js/security.js') }}"></script>
 </head>
 <body>
     <!-- Overlay para cerrar menú -->
@@ -202,13 +203,13 @@
             notification.className = `notification notification-${type}`;
             notification.innerHTML = `
                 <div class="notification-content">
-                    <i class="fas fa-${getNotificationIcon(type)}"></i>
-                    <span>${message}</span>
+                    <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
+                    <span>${secHtml(message)}</span>
                 </div>
                 <button class="notification-close" onclick="this.parentElement.remove()">
                     <i class="fas fa-times"></i>
                 </button>
-                <div class="notification-progress" style="animation-duration: ${duration}ms"></div>
+                <div class="notification-progress" style="animation-duration: ${secHtml(duration)}ms"></div>
             `;
             
             document.body.appendChild(notification);

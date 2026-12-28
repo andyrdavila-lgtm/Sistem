@@ -802,14 +802,14 @@ function cargarTablaMovimientos() {
         const montoFormateado = formatearMoneda(montoMostrar);
         return `
         <tr>
-            <td>${formatearFecha(mov.fecha)}</td>
-            <td>${mov.cliente || 'N/A'}</td>
-            <td><span class="badge badge-${getBadgeType(mov.tipo)}">${formatearTipoMovimiento(mov.tipo)}</span></td>
-            <td>${mov.concepto || 'Sin descripción'}</td>
-            <td class="${signo === '-' ? 'negative' : 'positive'}">${signo}${montoFormateado}</td>
-            <td>${formatearMoneda(Math.abs(mov.saldo || 0))}</td>
-            <td><span class="badge badge-${getBadgeType(mov.estado)}">${mov.estado}</span></td>
-            <td><button class="action-btn" onclick="verDetalleMovimiento(${mov.id})" title="Ver detalle"><i class="fas fa-eye"></i></button></td>
+            <td>${secHtml(formatearFecha(mov.fecha))}</td>
+            <td>${secHtml(mov.cliente) || 'N/A'}</td>
+            <td><span class="badge badge-${secHtml(getBadgeType(mov.tipo))}">${secHtml(formatearTipoMovimiento(mov.tipo))}</span></td>
+            <td>${secHtml(mov.concepto) || 'Sin descripción'}</td>
+            <td class="${signo === '-' ? 'negative' : 'positive'}">${secHtml(signo)}${secHtml(montoFormateado)}</td>
+            <td>${secHtml(formatearMoneda(Math.abs(mov.saldo || 0)))}</td>
+            <td><span class="badge badge-${secHtml(getBadgeType(mov.estado))}">${secHtml(mov.estado)}</span></td>
+            <td><button class="action-btn" onclick="verDetalleMovimiento(${secArg(mov.id)})" title="Ver detalle"><i class="fas fa-eye"></i></button></td>
         </tr>
         `;
     }).join('');
@@ -837,18 +837,18 @@ function cargarTablaAhorros() {
         const esActiva = estado.toLowerCase() === 'active' || estado.toLowerCase() === 'activo';
         return `
         <tr>
-            <td>${ahorro.cuenta || 'N/A'}</td>
-            <td>${ahorro.cliente || 'N/A'}</td>
-            <td>${formatearFecha(ahorro.fechaApertura)}</td>
-            <td>${formatearMoneda(saldo)}</td>
-            <td>${formatearMoneda(ahorro.interesAcumulado || 0)}</td>
-            <td><span class="badge badge-${estadoClass}">${estado}</span></td>
+            <td>${secHtml(ahorro.cuenta) || 'N/A'}</td>
+            <td>${secHtml(ahorro.cliente) || 'N/A'}</td>
+            <td>${secHtml(formatearFecha(ahorro.fechaApertura))}</td>
+            <td>${secHtml(formatearMoneda(saldo))}</td>
+            <td>${secHtml(formatearMoneda(ahorro.interesAcumulado || 0))}</td>
+            <td><span class="badge badge-${secHtml(estadoClass)}">${secHtml(estado)}</span></td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verHistorialAhorro(${ahorro.id})" title="Ver historial"><i class="fas fa-history"></i></button>
+                    <button class="action-btn" onclick="verHistorialAhorro(${secArg(ahorro.id)})" title="Ver historial"><i class="fas fa-history"></i></button>
                     ${esActiva && saldo > 0 ? `
-                    <button class="action-btn success" onclick="abrirDepositoAhorro(${ahorro.id})" title="Depositar"><i class="fas fa-plus-circle"></i></button>
-                    <button class="action-btn warning" onclick="abrirRetiroAhorro(${ahorro.id})" title="Retirar"><i class="fas fa-money-bill-wave"></i></button>
+                    <button class="action-btn success" onclick="abrirDepositoAhorro(${secArg(ahorro.id)})" title="Depositar"><i class="fas fa-plus-circle"></i></button>
+                    <button class="action-btn warning" onclick="abrirRetiroAhorro(${secArg(ahorro.id)})" title="Retirar"><i class="fas fa-money-bill-wave"></i></button>
                     ` : ''}
                 </div>
             </td>
@@ -928,30 +928,30 @@ function cargarTablaPrestamos() {
 
         return `
         <tr>
-            <td>${prestamo.prestamo || 'N/A'}</td>
-            <td>${prestamo.cliente || 'N/A'}</td>
-            <td>${formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso)}</td>
-            <td>${formatearMoneda(prestamo.montoOriginal)}</td>
+            <td>${secHtml(prestamo.prestamo) || 'N/A'}</td>
+            <td>${secHtml(prestamo.cliente) || 'N/A'}</td>
+            <td>${secHtml(formatearFecha(prestamo.disbursement_date || prestamo.fechaDesembolso))}</td>
+            <td>${secHtml(formatearMoneda(prestamo.montoOriginal))}</td>
             <td>
-                <strong>${formatearMoneda(prestamo.saldoPendiente)}</strong>
-                ${tieneMora ? `<div class="mora-detalle"><small class="text-danger"><i class="fas fa-exclamation-triangle"></i> Mora: ${diasMora} días</small></div>` : ''}
+                <strong>${secHtml(formatearMoneda(prestamo.saldoPendiente))}</strong>
+                ${tieneMora ? `<div class="mora-detalle"><small class="text-danger"><i class="fas fa-exclamation-triangle"></i> Mora: ${secHtml(diasMora)} días</small></div>` : ''}
             </td>
-            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? `${diasMora} días` : '0'}</td>
+            <td class="${tieneMora ? 'text-danger font-weight-bold' : ''}">${tieneMora ? secHtml(`${diasMora} días`) : '0'}</td>
             <td>
                 <div class="cuotas-progress">
-                    <span class="cuotas-text">${cuotasPagadas} de ${plazoTotal} ${etiquetaPlazo}</span>
-                    <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${porcentaje}%"></div></div>
-                    <div class="cuotas-porcentaje">${porcentaje}%</div>
+                    <span class="cuotas-text">${secHtml(cuotasPagadas)} de ${secHtml(plazoTotal)} ${secHtml(etiquetaPlazo)}</span>
+                    <div class="progress-bar"><div class="progress-fill ${secHtml(claseProgreso)}" style="width: ${secHtml(porcentaje)}%"></div></div>
+                    <div class="cuotas-porcentaje">${secHtml(porcentaje)}%</div>
                 </div>
             </td>
-            <td>${prestamo.estado === 'Pagado' ? 'N/A' : formatearFecha(prestamo.proximoVencimiento)}</td>
-            <td><span class="badge badge-${getBadgeType(prestamo.estado)}">${prestamo.estado}</span></td>
+            <td>${prestamo.estado === 'Pagado' ? 'N/A' : secHtml(formatearFecha(prestamo.proximoVencimiento))}</td>
+            <td><span class="badge badge-${secHtml(getBadgeType(prestamo.estado))}">${secHtml(prestamo.estado)}</span></td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetallePrestamo(${prestamo.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn success" onclick="registrarPagoPrestamo(${prestamo.id})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
-                    <button class="action-btn warning" onclick="perdonarInteres(${prestamo.id})" title="Perdonar interés/capital"><i class="fas fa-hand-holding-heart"></i></button>
-                    <button class="action-btn warning" onclick="abrirRefinanciamiento(${prestamo.id})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
+                    <button class="action-btn" onclick="verDetallePrestamo(${secArg(prestamo.id)})" title="Ver detalle"><i class="fas fa-eye"></i></button>
+                    <button class="action-btn success" onclick="registrarPagoPrestamo(${secArg(prestamo.id)})" title="Registrar pago"><i class="fas fa-money-check"></i></button>
+                    <button class="action-btn warning" onclick="perdonarInteres(${secArg(prestamo.id)})" title="Perdonar interés/capital"><i class="fas fa-hand-holding-heart"></i></button>
+                    <button class="action-btn warning" onclick="abrirRefinanciamiento(${secArg(prestamo.id)})" title="Refinanciar"><i class="fas fa-sync-alt"></i></button>
                 </div>
             </td>
         </tr>
@@ -974,18 +974,18 @@ function cargarTablaClientes() {
     }
     tbody.innerHTML = clientesFiltrados.map(cliente => `
         <tr>
-            <td>${cliente.id}</td>
-            <td>${cliente.nombre}</td>
-            <td>${cliente.identificacion}</td>
-            <td>${cliente.telefono || ''}</td>
-            <td>${cliente.email || ''}</td>
-            <td>${formatearMoneda(cliente.ahorroTotal)}</td>
-            <td>${cliente.prestamosActivos || 0}</td>
-            <td><span class="badge badge-success">${cliente.estado}</span></td>
+            <td>${secHtml(cliente.id)}</td>
+            <td>${secHtml(cliente.nombre)}</td>
+            <td>${secHtml(cliente.identificacion)}</td>
+            <td>${secHtml(cliente.telefono) || ''}</td>
+            <td>${secHtml(cliente.email) || ''}</td>
+            <td>${secHtml(formatearMoneda(cliente.ahorroTotal))}</td>
+            <td>${secHtml(cliente.prestamosActivos) || 0}</td>
+            <td><span class="badge badge-success">${secHtml(cliente.estado)}</span></td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetalleCliente(${cliente.id})" title="Ver detalle"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn" onclick="editarCliente(${cliente.id})" title="Editar"><i class="fas fa-edit"></i></button>
+                    <button class="action-btn" onclick="verDetalleCliente(${secArg(cliente.id)})" title="Ver detalle"><i class="fas fa-eye"></i></button>
+                    <button class="action-btn" onclick="editarCliente(${secArg(cliente.id)})" title="Editar"><i class="fas fa-edit"></i></button>
                 </div>
             </td>
         </tr>
@@ -1670,11 +1670,11 @@ function verHistorialAhorro(id) {
     } else {
         tbody.innerHTML = movimientosAhorro.map(m => `
             <tr>
-                <td>${formatearFecha(m.fecha)}</td>
-                <td>${formatearTipoMovimiento(m.tipo)}</td>
-                <td>${m.concepto || '-'}</td>
-                <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${formatearMoneda(m.monto)}</td>
-                <td>${formatearMoneda(m.saldo || 0)}</td>
+                <td>${secHtml(formatearFecha(m.fecha))}</td>
+                <td>${secHtml(formatearTipoMovimiento(m.tipo))}</td>
+                <td>${secHtml(m.concepto) || '-'}</td>
+                <td class="${m.monto > 0 ? 'positive' : 'negative'}">${m.monto > 0 ? '+' : ''}${secHtml(formatearMoneda(m.monto))}</td>
+                <td>${secHtml(formatearMoneda(m.saldo || 0))}</td>
             </tr>
         `).join('');
     }
@@ -1825,17 +1825,17 @@ async function perdonarInteres(loanId) {
                     </div>
                     <div class="modal-body">
                         <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
-                            <p><strong>Préstamo:</strong> ${prestamo.prestamo}</p>
-                            <p><strong>Cliente:</strong> ${prestamo.cliente}</p>
-                            <p><strong>Capital pendiente:</strong> ${formatearMoneda(prestamo.saldoPendiente)}</p>
-                            <p><strong>Total a pagar sin condonación:</strong> ${formatearMoneda(totalDeuda)}</p>
+                            <p><strong>Préstamo:</strong> ${secHtml(prestamo.prestamo)}</p>
+                            <p><strong>Cliente:</strong> ${secHtml(prestamo.cliente)}</p>
+                            <p><strong>Capital pendiente:</strong> ${secHtml(formatearMoneda(prestamo.saldoPendiente))}</p>
+                            <p><strong>Total a pagar sin condonación:</strong> ${secHtml(formatearMoneda(totalDeuda))}</p>
                         </div>
                         <div class="form-group">
                             <label for="montoPerdonar" class="form-label">Monto a perdonar (puede incluir capital)</label>
                             <input type="number" id="montoPerdonar" class="form-input" step="0.01" 
                                    value="${totalDeuda.toFixed(2)}" 
                                    min="0" max="${totalDeuda.toFixed(2)}">
-                            <small class="text-muted">Ingrese cualquier valor hasta ${formatearMoneda(totalDeuda)}. Se aplicará primero a intereses, luego a capital.</small>
+                            <small class="text-muted">Ingrese cualquier valor hasta ${secHtml(formatearMoneda(totalDeuda))}. Se aplicará primero a intereses, luego a capital.</small>
                         </div>
                         <div class="form-group">
                             <label for="nuevoTotalPagar" class="form-label">Nuevo total a pagar después de la condonación</label>
@@ -1849,7 +1849,7 @@ async function perdonarInteres(loanId) {
                     </div>
                     <div class="modal-footer">
                         <button class="btn btn-secondary" onclick="cerrarPerdonInteres()">Cancelar</button>
-                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${loanId})">Aplicar Condonación</button>
+                        <button class="btn btn-success" onclick="confirmarPerdonInteres(${secArg(loanId)})">Aplicar Condonación</button>
                     </div>
                 </div>
             </div>
@@ -1930,7 +1930,7 @@ async function confirmarPerdonInteres(loanId) {
 function mostrarNotificacion(mensaje, tipo = 'info') {
     const notification = document.createElement('div');
     notification.className = `notification notification-${tipo}`;
-    notification.innerHTML = `<div class="notification-content"><span>${mensaje}</span><button class="notification-close">&times;</button></div>`;
+    notification.innerHTML = `<div class="notification-content"><span>${secHtml(mensaje)}</span><button class="notification-close">&times;</button></div>`;
     notification.style.cssText = `position: fixed; top: 20px; right: 20px; padding: 15px 20px; border-radius: 5px; color: white; z-index: 10000; min-width: 300px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); animation: slideIn 0.3s ease-out;`;
     const colors = { success: '#28a745', error: '#dc3545', info: '#17a2b8', warning: '#ffc107' };
     notification.style.backgroundColor = colors[tipo] || colors.info;
@@ -1981,7 +1981,7 @@ async function cargarProximosVencimientos() {
             container.innerHTML = '<div class="reminder-item"><div class="reminder-text">No hay vencimientos próximos</div></div>';
             return;
         }
-        container.innerHTML = vencimientos.map(v => `<div class="reminder-item"><div class="reminder-date">${formatearFechaCorta(v.fecha)}</div><div class="reminder-text">${v.prestamo} - ${v.cliente}</div></div>`).join('');
+        container.innerHTML = vencimientos.map(v => `<div class="reminder-item"><div class="reminder-date">${secHtml(formatearFechaCorta(v.fecha))}</div><div class="reminder-text">${secHtml(v.prestamo)} - ${secHtml(v.cliente)}</div></div>`).join('');
     } catch (error) {
         logDebug('❌ Error cargando vencimientos:', error);
     }
@@ -2172,26 +2172,26 @@ function cargarTablaCampanias() {
         const claseProgreso = progreso < 30 ? 'bajo' : progreso < 70 ? 'medio' : 'alto';
         return `
         <tr>
-            <td>${c.nombre}</td>
-            <td>${c.descripcion || ''}</td>
-            <td>${formatearMoneda(c.meta_monto)}</td>
-            <td>${formatearMoneda(c.total_aportes)}</td>
+            <td>${secHtml(c.nombre)}</td>
+            <td>${secHtml(c.descripcion) || ''}</td>
+            <td>${secHtml(formatearMoneda(c.meta_monto))}</td>
+            <td>${secHtml(formatearMoneda(c.total_aportes))}</td>
             <td>
                 <div class="cuotas-progress">
-                    <span class="cuotas-text">${progreso}%</span>
-                    <div class="progress-bar"><div class="progress-fill ${claseProgreso}" style="width: ${progreso}%"></div></div>
+                    <span class="cuotas-text">${secHtml(progreso)}%</span>
+                    <div class="progress-bar"><div class="progress-fill ${secHtml(claseProgreso)}" style="width: ${secHtml(progreso)}%"></div></div>
                 </div>
             </td>
-            <td>${formatearFecha(c.fecha_inicio)}</td>
-            <td>${c.fecha_fin ? formatearFecha(c.fecha_fin) : 'N/A'}</td>
-            <td><span class="badge badge-${getBadgeType(c.estado)}">${c.estado}</span></td>
+            <td>${secHtml(formatearFecha(c.fecha_inicio))}</td>
+            <td>${c.fecha_fin ? secHtml(formatearFecha(c.fecha_fin)) : 'N/A'}</td>
+            <td><span class="badge badge-${secHtml(getBadgeType(c.estado))}">${secHtml(c.estado)}</span></td>
             <td>
                 <div class="action-btn-group">
-                    <button class="action-btn" onclick="verDetalleCampania(${c.id})" title="Ver detalles"><i class="fas fa-eye"></i></button>
-                    <button class="action-btn success" onclick="abrirModalAporte(${c.id}, '${c.nombre}')" title="Registrar aporte"><i class="fas fa-donate"></i></button>
-                    <button class="action-btn info" onclick="mostrarCompromisos(${c.id})" title="Gestionar compromisos"><i class="fas fa-tasks"></i></button>
+                    <button class="action-btn" onclick="verDetalleCampania(${secArg(c.id)})" title="Ver detalles"><i class="fas fa-eye"></i></button>
+                    <button class="action-btn success" onclick="abrirModalAporte(${secArg(c.id)}, '${secJs(c.nombre)}')" title="Registrar aporte"><i class="fas fa-donate"></i></button>
+                    <button class="action-btn info" onclick="mostrarCompromisos(${secArg(c.id)})" title="Gestionar compromisos"><i class="fas fa-tasks"></i></button>
                     ${c.estado === 'activa' ? `
-                    <button class="action-btn warning" onclick="finalizarCampania(${c.id})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
+                    <button class="action-btn warning" onclick="finalizarCampania(${secArg(c.id)})" title="Finalizar campaña"><i class="fas fa-check-circle"></i></button>
                     ` : ''}
                 </div>
             </td>
@@ -2220,13 +2220,13 @@ async function mostrarCompromisos(campaniaId) {
                 } else {
                     tbody.innerHTML = compromisosActuales.map(c => `
                         <tr>
-                            <td>${c.cliente}</td>
-                            <td>${formatearMoneda(c.monto)}</td>
+                            <td>${secHtml(c.cliente)}</td>
+                            <td>${secHtml(formatearMoneda(c.monto))}</td>
                             <td><span class="badge badge-${c.pagado ? 'success' : 'warning'}">${c.pagado ? 'Pagado' : 'Pendiente'}</span></td>
-                            <td>${c.fecha_compromiso ? formatearFecha(c.fecha_compromiso) : '-'}</td>
+                            <td>${c.fecha_compromiso ? secHtml(formatearFecha(c.fecha_compromiso)) : '-'}</td>
                             <td>
                                 ${!c.pagado ? `
-                                    <button class="action-btn success" onclick="marcarCompromisoPagado(${c.id}, ${campaniaId})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
+                                    <button class="action-btn success" onclick="marcarCompromisoPagado(${secArg(c.id)}, ${secArg(campaniaId)})" title="Marcar como pagado"><i class="fas fa-check"></i></button>
                                 ` : ''}
                             </td>
                         </tr>
@@ -2388,11 +2388,11 @@ async function verDetalleCampania(id) {
         } else {
             tbody.innerHTML = campania.aportes.map(a => `
                 <tr>
-                    <td>${a.cliente}</td>
-                    <td>${formatearMoneda(a.monto)}</td>
-                    <td>${formatearFecha(a.fecha)}</td>
-                    <td>${a.metodo || '-'}</td>
-                    <td>${a.descripcion || '-'}</td>
+                    <td>${secHtml(a.cliente)}</td>
+                    <td>${secHtml(formatearMoneda(a.monto))}</td>
+                    <td>${secHtml(formatearFecha(a.fecha))}</td>
+                    <td>${secHtml(a.metodo) || '-'}</td>
+                    <td>${secHtml(a.descripcion) || '-'}</td>
                 </tr>
             `).join('');
         }

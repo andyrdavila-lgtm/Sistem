@@ -576,14 +576,14 @@ function loadUserModules(userId, skipCache = false) {
             } else {
                 console.error('❌ Error en la respuesta:', data.message);
                 if (grid) {
-                    grid.innerHTML = `<div class="alert alert-danger">Error: ${data.message}</div>`;
+                    grid.innerHTML = `<div class="alert alert-danger">Error: ${secHtml(data.message)}</div>`;
                 }
             }
         })
         .catch(error => {
             console.error('❌ Error en fetch:', error);
             if (grid) {
-                grid.innerHTML = `<div class="alert alert-danger">Error de conexión: ${error.message}</div>`;
+                grid.innerHTML = `<div class="alert alert-danger">Error de conexión: ${secHtml(error.message)}</div>`;
             }
         });
 }
@@ -615,36 +615,36 @@ function renderUserModules(modules, container) {
                 const isCore = module.is_core;
 
                 html += `
-                    <div class="user-module-card ${statusClass}" data-module-id="${module.id}">
+                    <div class="user-module-card ${secHtml(statusClass)}" data-module-id="${secHtml(module.id)}">
                         <div class="user-module-header">
                             <div class="user-module-icon">
-                                <i class="${module.icon || 'fas fa-cube'}" data-fallback="📦"></i>
+                                <i class="${secHtml(module.icon) || 'fas fa-cube'}" data-fallback="📦"></i>
                             </div>
-                            <h5 class="user-module-title">${module.display_name || module.name}</h5>
+                            <h5 class="user-module-title">${secHtml(module.display_name) || secHtml(module.name)}</h5>
                             ${!module.is_assigned_to_user ? '<span class="assignment-badge">No Asignado</span>' : ''}
                         </div>
                         <div class="user-module-description">
-                            ${module.description || 'Sin descripción'}
+                            ${secHtml(module.description) || 'Sin descripción'}
                         </div>
                         <div class="user-module-meta">
-                            <span class="module-category">${module.category || 'General'}</span>
-                            <span class="module-tier ${module.price_tier || 'basic'}">${module.price_tier || 'basic'}</span>
+                            <span class="module-category">${secHtml(module.category) || 'General'}</span>
+                            <span class="module-tier ${secHtml(module.price_tier) || 'basic'}">${secHtml(module.price_tier) || 'basic'}</span>
                         </div>
                         <div class="user-module-actions">
-                            <span class="user-module-status status-${statusClass}">
-                                ${module.is_assigned_to_user ? statusText : 'No Asignado'} 
+                            <span class="user-module-status status-${secHtml(statusClass)}">
+                                ${module.is_assigned_to_user ? secHtml(statusText) : 'No Asignado'} 
                                 ${isCore ? '(Core)' : ''}
                             </span>
                             <div class="action-buttons">
                                 ${!module.is_assigned_to_user ? `
-                                    <button class="btn-assign" onclick="assignSingleModule(${module.id}, event)">
+                                    <button class="btn-assign" onclick="assignSingleModule(${secArg(module.id)}, event)">
                                         <i class="fas fa-plus"></i> Asignar
                                     </button>
                                 ` : `
                                     <button class="toggle-btn" 
-                                            onclick="toggleUserModule(${module.id}, ${!isActive}, event)"
+                                            onclick="toggleUserModule(${secArg(module.id)}, ${!isActive}, event)"
                                             ${isCore ? 'disabled title="Módulo core no se puede desactivar"' : ''}>
-                                        ${toggleText}
+                                        ${secHtml(toggleText)}
                                     </button>
                                 `}
                             </div>
@@ -660,7 +660,7 @@ function renderUserModules(modules, container) {
                 <div class="alert alert-warning">
                     <h4>⚠️ Usuario sin módulos asignados</h4>
                     <p>Este usuario no tiene módulos asignados. No puede activar/desactivar módulos hasta que se le asignen.</p>
-                    <button class="btn btn-primary" onclick="assignAllModulesToUser(${appState.currentUserId})">
+                    <button class="btn btn-primary" onclick="assignAllModulesToUser(${secArg(appState.currentUserId)})">
                         <i class="fas fa-plus"></i> Asignar Todos los Módulos del Cliente
                     </button>
                 </div>
@@ -672,7 +672,7 @@ function renderUserModules(modules, container) {
 
     } catch (error) {
         console.error('❌ Error al renderizar módulos:', error);
-        container.innerHTML = `<div class="alert alert-danger">Error al mostrar módulos: ${error.message}</div>`;
+        container.innerHTML = `<div class="alert alert-danger">Error al mostrar módulos: ${secHtml(error.message)}</div>`;
     }
 }
 
@@ -782,7 +782,7 @@ async function loadUsersData() {
         console.error('❌ Error cargando usuarios:', error);
         showNotification('Error al cargar usuarios: ' + error.message, 'error');
         document.getElementById('users-table-body').innerHTML = 
-            `<tr><td colspan="7" class="error-message">${error.message}</td></tr>`;
+            `<tr><td colspan="7" class="error-message">${secHtml(error.message)}</td></tr>`;
     }
 }
 
@@ -810,7 +810,7 @@ function updateUserStats(users) {
     const statsElement = document.getElementById('user-stats');
     if (statsElement) {
         statsElement.innerHTML = `
-            <small>Total: ${totalUsers} | Activos: ${activeUsers} | Bloqueados: ${blockedUsers}</small>
+            <small>Total: ${secHtml(totalUsers)} | Activos: ${secHtml(activeUsers)} | Bloqueados: ${secHtml(blockedUsers)}</small>
         `;
     }
 }
@@ -837,47 +837,47 @@ function renderUsersTable(users) {
     
     tbody.innerHTML = users.map(user => `
         <tr>
-            <td>${user.id}</td>
+            <td>${secHtml(user.id)}</td>
             <td>
                 <div class="user-info">
                     <div class="user-avatar">
                         <i class="fas fa-user"></i>
                     </div>
                     <div class="user-details">
-                        <strong>${user.full_name || 'N/A'}</strong>
-                        ${user.department ? `<div class="user-position">${user.department}</div>` : ''}
+                        <strong>${secHtml(user.full_name) || 'N/A'}</strong>
+                        ${user.department ? `<div class="user-position">${secHtml(user.department)}</div>` : ''}
                     </div>
                 </div>
             </td>
-            <td>${user.email || 'N/A'}</td>
+            <td>${secHtml(user.email) || 'N/A'}</td>
             <td>
-                <span class="badge badge-${getRoleBadgeClass(user.role)}">
-                    ${getRoleDisplayName(user.role)}
+                <span class="badge badge-${secHtml(getRoleBadgeClass(user.role))}">
+                    ${secHtml(getRoleDisplayName(user.role))}
                 </span>
             </td>
             <td>
-                <span class="status-badge status-${getUserStatus(user)}">
-                    <i class="fas ${getUserStatusIcon(user)}"></i>
-                    ${getUserStatusText(user)}
+                <span class="status-badge status-${secHtml(getUserStatus(user))}">
+                    <i class="fas ${secHtml(getUserStatusIcon(user))}"></i>
+                    ${secHtml(getUserStatusText(user))}
                 </span>
             </td>
             <td>
                 <div class="last-access">
-                    ${formatDateTime(user.last_login) || 'Nunca'}
-                    ${user.last_login ? `<div class="access-time">${formatRelativeTime(user.last_login)}</div>` : ''}
+                    ${secHtml(formatDateTime(user.last_login)) || 'Nunca'}
+                    ${user.last_login ? `<div class="access-time">${secHtml(formatRelativeTime(user.last_login))}</div>` : ''}
                 </div>
             </td>
             <td>
                 <div class="action-buttons">
-                    <button class="btn btn-sm btn-info" onclick="manageUserModules(${user.id})" title="Gestionar módulos">
+                    <button class="btn btn-sm btn-info" onclick="manageUserModules(${secArg(user.id)})" title="Gestionar módulos">
                         <i class="fas fa-cubes"></i>
                     </button>
-                    <button class="btn btn-sm btn-secondary" onclick="editUser(${user.id})" title="Editar usuario">
+                    <button class="btn btn-sm btn-secondary" onclick="editUser(${secArg(user.id)})" title="Editar usuario">
                         <i class="fas fa-edit"></i>
                     </button>
                     ${user.role !== 'admin' ? `
                         <button class="btn btn-sm ${user.is_blocked ? 'btn-success' : 'btn-warning'}" 
-                                onclick="toggleUserAccess(${user.id})" 
+                                onclick="toggleUserAccess(${secArg(user.id)})" 
                                 title="${user.is_blocked ? 'Activar usuario' : 'Pausar usuario'}">
                             <i class="fas ${user.is_blocked ? 'fa-play' : 'fa-pause'}"></i>
                         </button>
@@ -1300,8 +1300,8 @@ function showNotification(message, type = 'info') {
     notification.className = `notification notification-${type}`;
     notification.innerHTML = `
         <div class="notification-content">
-            <i class="fas fa-${getNotificationIcon(type)}"></i>
-            <span>${message}</span>
+            <i class="fas fa-${secHtml(getNotificationIcon(type))}"></i>
+            <span>${secHtml(message)}</span>
         </div>
         <button class="notification-close" onclick="this.parentElement.remove()">
             <i class="fas fa-times"></i>
@@ -1536,13 +1536,13 @@ function updateRecentActivity(activities) {
     if (activities && activities.length > 0) {
         activityList.innerHTML = activities.map(activity => `
             <div class="activity-item">
-                <div class="activity-icon ${activity.icon_class || 'primary'}">
-                    <i class="fas fa-${activity.icon || 'circle'}"></i>
+                <div class="activity-icon ${secHtml(activity.icon_class) || 'primary'}">
+                    <i class="fas fa-${secHtml(activity.icon) || 'circle'}"></i>
                 </div>
                 <div class="activity-content">
-                    <div class="activity-title">${activity.title}</div>
-                    <div class="activity-details">${activity.details}</div>
-                    <div class="activity-time">${activity.time_formatted || 'Reciente'}</div>
+                    <div class="activity-title">${secHtml(activity.title)}</div>
+                    <div class="activity-details">${secHtml(activity.details)}</div>
+                    <div class="activity-time">${secHtml(activity.time_formatted) || 'Reciente'}</div>
                 </div>
             </div>
         `).join('');
@@ -1557,11 +1557,11 @@ function updateSystemStatus(statusItems) {
     
     if (statusItems && statusItems.length > 0) {
         statusContainer.innerHTML = statusItems.map(item => `
-            <div class="status-item ${item.status}">
+            <div class="status-item ${secHtml(item.status)}">
                 <div class="status-indicator"></div>
                 <div class="status-info">
-                    <div class="status-name">${item.name}</div>
-                    <div class="status-details">${item.details}</div>
+                    <div class="status-name">${secHtml(item.name)}</div>
+                    <div class="status-details">${secHtml(item.details)}</div>
                 </div>
             </div>
         `).join('');

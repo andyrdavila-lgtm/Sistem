@@ -482,35 +482,35 @@ function createCatalogProductCard(product) {
 
     card.innerHTML = `
         <div class="product-image-container" style="position: relative; height: 250px; overflow: hidden; border-radius: 8px 8px 0 0;">
-            <img src="${imageUrl}" alt="${product.name}" class="product-image" loading="lazy" 
+            <img src="${secHtml(imageUrl)}" alt="${secHtml(product.name)}" class="product-image" loading="lazy" 
                  style="width: 100%; height: 100%; object-fit: cover;">
             <div class="product-badges" style="position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 5px;">
-                ${badges.join('')}
+                ${secHtml(badges.join(''))}
             </div>
         </div>
         <div class="product-info" style="padding: 20px;">
             <h3 class="product-name" style="margin: 0 0 10px 0; font-size: 18px; color: #2c3e50; font-weight: 600;">
-                ${product.name}
+                ${secHtml(product.name)}
             </h3>
             <p class="product-description" style="margin: 0 0 15px 0; color: #7f8c8d; font-size: 14px; line-height: 1.5;">
-                ${product.description || 'Descripción no disponible'}
+                ${secHtml(product.description) || 'Descripción no disponible'}
             </p>
             <div class="product-price" style="font-size: 24px; color: #27ae60; font-weight: bold; margin-bottom: 10px;">
                 $${displayPrice.toFixed(2)}
             </div>
             <div class="product-meta" style="display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; color: #95a5a6;">
-                <span class="product-category"><i class="fas fa-tag"></i> ${categoryName}</span>
-                <span class="product-id">#${productId}</span>
+                <span class="product-category"><i class="fas fa-tag"></i> ${secHtml(categoryName)}</span>
+                <span class="product-id">#${secHtml(productId)}</span>
             </div>
             <div class="product-stock" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid #ecf0f1;">
                 <span class="stock-label" style="font-weight: 600; color: ${isAvailable ? '#27ae60' : '#e74c3c'};">
                     ${isAvailable ? '✓ Disponible' : '✗ Agotado'}
                 </span>
                 <span class="stock-quantity" style="color: #7f8c8d; font-size: 14px;">
-                    ${stock} unidades
+                    ${secHtml(stock)} unidades
                 </span>
             </div>
-            <button onclick="adjustStock(${productId})" class="btn-adjust-stock" 
+            <button onclick="adjustStock(${secArg(productId)})" class="btn-adjust-stock" 
                     style="width: 100%; padding: 10px; margin-top: 10px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; transition: background 0.3s;">
                 <i class="fas fa-edit"></i> Editar Stock
             </button>
@@ -667,9 +667,9 @@ function updateSidebarCategories() {
         
         item.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px;">
-                <strong style="color: #2c3e50;">${category.name}</strong>
+                <strong style="color: #2c3e50;">${secHtml(category.name)}</strong>
                 <span style="font-size: 0.9em; color: #7f8c8d;">
-                    ${productCount} producto${productCount !== 1 ? 's' : ''}
+                    ${secHtml(productCount)} producto${productCount !== 1 ? 's' : ''}
                 </span>
             </div>
         `;
@@ -735,8 +735,8 @@ function showNotification(message, type = 'info') {
     };
 
     notification.innerHTML = `
-        <i class="fas fa-${icons[type] || 'info-circle'}"></i>
-        <span>${message}</span>
+        <i class="fas fa-${secHtml(icons[type]) || 'info-circle'}"></i>
+        <span>${secHtml(message)}</span>
     `;
     
     notification.style.cssText = `

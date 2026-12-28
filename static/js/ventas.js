@@ -423,7 +423,7 @@ function renderCategories() {
         const productCount = currentSalesState.products.filter(p => p.category === category.name).length;
         const card = document.createElement('div');
         card.className = `category-card ${currentSalesState.selectedCategory === category.id ? 'active' : ''}`;
-        card.innerHTML = `<div class="category-header"><h3 class="category-name">${escapeHtml(category.name)}</h3><span class="product-count">${productCount}</span></div><p class="category-description">${escapeHtml(category.description || 'Sin descripción')}</p>`;
+        card.innerHTML = `<div class="category-header"><h3 class="category-name">${escapeHtml(category.name)}</h3><span class="product-count">${secHtml(productCount)}</span></div><p class="category-description">${escapeHtml(category.description || 'Sin descripción')}</p>`;
         card.addEventListener('click', () => selectCategory(category.id));
         categoriesGrid.appendChild(card);
     });
@@ -460,8 +460,8 @@ function renderProducts(categoryId = null) {
         card.className = 'product-card';
         card.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${getPlaceholderImage()}'">
-                <div class="product-badge ${getStockBadgeClass(product.stock)}">${getStockBadgeText(product.stock)}</div>
+                <img src="${secHtml(getProductImage(product))}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${secJs(getPlaceholderImage())}'">
+                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">${secHtml(getStockBadgeText(product.stock))}</div>
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -471,8 +471,8 @@ function renderProducts(categoryId = null) {
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${product.stock || 0}</span>
-                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
                 </div>
@@ -503,11 +503,11 @@ function renderOrderSummary() {
             </div>
             <div class="order-item-controls">
                 <div class="quantity-control">
-                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity - 1})">-</button>
-                    <input type="number" class="quantity-input" value="${item.quantity}" min="1" onchange="updateOrderItemQuantity(${item.product.id}, parseInt(this.value))">
-                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${item.product.id}, ${item.quantity + 1})">+</button>
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${secArg(item.product.id)}, ${item.quantity - 1})">-</button>
+                    <input type="number" class="quantity-input" value="${secHtml(item.quantity)}" min="1" onchange="updateOrderItemQuantity(${secArg(item.product.id)}, parseInt(this.value))">
+                    <button class="quantity-btn" onclick="updateOrderItemQuantity(${secArg(item.product.id)}, ${item.quantity + 1})">+</button>
                 </div>
-                <button class="remove-item" onclick="removeOrderItem(${item.product.id})"><i class="fas fa-trash"></i></button>
+                <button class="remove-item" onclick="removeOrderItem(${secArg(item.product.id)})"><i class="fas fa-trash"></i></button>
             </div>
         `;
         orderItemsList.appendChild(row);
@@ -531,21 +531,21 @@ function renderRecentOrders() {
         activeOrders.forEach(order => {
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><strong>#${order.id}</strong></td>
+                <td><strong>#${secHtml(order.id)}</strong></td>
                 <td>${escapeHtml(order.customer_name)}</td>
-                <td>${order.table_number || 'N/A'}</td>
+                <td>${secHtml(order.table_number) || 'N/A'}</td>
                 <td>${order.items ? order.items.length : 0} items</td>
                 <td><strong>$${(order.total || 0).toFixed(2)}</strong></td>
-                <td><span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></td>
-                <td>${getTimeElapsed(order.created_at)}</td>
+                <td><span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></td>
+                <td>${secHtml(getTimeElapsed(order.created_at))}</td>
                 <td>
                     <div class="order-actions">
-                        <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${order.id})" title="Ver detalles"><i class="fas fa-eye"></i></button>
-                        ${order.status === 'pending' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'preparing')" title="En preparación"><i class="fas fa-utensils"></i></button>` : ''}
-                        ${order.status === 'preparing' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'ready')" title="Marcar como Listo"><i class="fas fa-check"></i></button>` : ''}
-                        ${order.status === 'ready' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${order.id}, 'sold')" title="Marcar como Vendido"><i class="fas fa-check"></i></button>` : ''}
-                        <button class="btn btn-sm btn-outline" onclick="printOrder(${order.id})" title="Imprimir Pedido"><i class="fas fa-print"></i></button>
-                        <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${order.id})" title="Cancelar"><i class="fas fa-times"></i></button>
+                        <button class="btn btn-sm btn-outline" onclick="viewOrderDetails(${secArg(order.id)})" title="Ver detalles"><i class="fas fa-eye"></i></button>
+                        ${order.status === 'pending' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'preparing')" title="En preparación"><i class="fas fa-utensils"></i></button>` : ''}
+                        ${order.status === 'preparing' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'ready')" title="Marcar como Listo"><i class="fas fa-check"></i></button>` : ''}
+                        ${order.status === 'ready' ? `<button class="btn btn-sm btn-outline" onclick="updateOrderStatusQuick(${secArg(order.id)}, 'sold')" title="Marcar como Vendido"><i class="fas fa-check"></i></button>` : ''}
+                        <button class="btn btn-sm btn-outline" onclick="printOrder(${secArg(order.id)})" title="Imprimir Pedido"><i class="fas fa-print"></i></button>
+                        <button class="btn btn-sm btn-outline btn-danger" onclick="cancelOrder(${secArg(order.id)})" title="Cancelar"><i class="fas fa-times"></i></button>
                     </div>
                 </td>
             `;
@@ -823,8 +823,8 @@ function renderFilteredProducts(products) {
         card.className = 'product-card';
         card.innerHTML = `
             <div class="product-image">
-                <img src="${getProductImage(product)}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${getPlaceholderImage()}'">
-                <div class="product-badge ${getStockBadgeClass(product.stock)}">${getStockBadgeText(product.stock)}</div>
+                <img src="${secHtml(getProductImage(product))}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null; this.src='${secJs(getPlaceholderImage())}'">
+                <div class="product-badge ${secHtml(getStockBadgeClass(product.stock))}">${secHtml(getStockBadgeText(product.stock))}</div>
             </div>
             <div class="product-info">
                 <h3 class="product-name">${escapeHtml(product.name)}</h3>
@@ -834,8 +834,8 @@ function renderFilteredProducts(products) {
                     <span class="product-category">${escapeHtml(product.category || 'General')}</span>
                 </div>
                 <div class="product-stock">
-                    <span>Stock: ${product.stock || 0}</span>
-                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${product.id})" ${!isAvailable ? 'disabled' : ''}>
+                    <span>Stock: ${secHtml(product.stock) || 0}</span>
+                    <button class="btn btn-primary btn-sm" onclick="addProductToOrder(${secArg(product.id)})" ${!isAvailable ? 'disabled' : ''}>
                         <i class="fas fa-plus"></i> ${isAvailable ? 'Agregar' : 'Sin Stock'}
                     </button>
                 </div>
@@ -891,13 +891,13 @@ async function cancelOrder(orderId) {
 function showOrderDetailsModal(order) {
     const modalContent = document.getElementById('order-details-content');
     if (!modalContent) return;
-    const itemsHtml = order.items.map(item => `<div class="order-detail-item"><div class="item-name">${escapeHtml(item.product_name)}</div><div class="item-quantity">${item.quantity} x $${item.price.toFixed(2)}</div><div class="item-subtotal">$${(item.quantity * item.price).toFixed(2)}</div></div>`).join('');
+    const itemsHtml = order.items.map(item => `<div class="order-detail-item"><div class="item-name">${escapeHtml(item.product_name)}</div><div class="item-quantity">${secHtml(item.quantity)} x $${item.price.toFixed(2)}</div><div class="item-subtotal">$${(item.quantity * item.price).toFixed(2)}</div></div>`).join('');
     modalContent.innerHTML = `
         <div class="order-details">
-            <div class="detail-section"><h4>Cliente</h4><p><strong>Nombre:</strong> ${escapeHtml(order.customer_name)}</p><p><strong>Teléfono:</strong> ${escapeHtml(order.customer_phone)}</p><p><strong>Dirección:</strong> ${escapeHtml(order.delivery_address)}</p>${order.table_number ? `<p><strong>Mesa:</strong> ${order.table_number}</p>` : ''}</div>
+            <div class="detail-section"><h4>Cliente</h4><p><strong>Nombre:</strong> ${escapeHtml(order.customer_name)}</p><p><strong>Teléfono:</strong> ${escapeHtml(order.customer_phone)}</p><p><strong>Dirección:</strong> ${escapeHtml(order.delivery_address)}</p>${order.table_number ? `<p><strong>Mesa:</strong> ${secHtml(order.table_number)}</p>` : ''}</div>
             <div class="detail-section"><h4>Pedido</h4><div class="order-items-details">${itemsHtml}</div><div class="order-total-detail"><strong>Total: $${order.total.toFixed(2)}</strong></div></div>
-            <div class="detail-section"><h4>Pago</h4><p><strong>Método:</strong> ${order.payment_method}</p><p><strong>Estado:</strong> <span class="order-status-badge status-${order.status}">${getStatusText(order.status)}</span></p><p><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleString()}</p></div>
-            <div class="detail-actions"><button class="btn btn-primary" onclick="printOrder(${order.id})"><i class="fas fa-print"></i> Imprimir</button><button class="btn btn-outline" onclick="closeModal('order-details-modal')">Cerrar</button></div>
+            <div class="detail-section"><h4>Pago</h4><p><strong>Método:</strong> ${secHtml(order.payment_method)}</p><p><strong>Estado:</strong> <span class="order-status-badge status-${secHtml(order.status)}">${secHtml(getStatusText(order.status))}</span></p><p><strong>Fecha:</strong> ${new Date(order.created_at).toLocaleString()}</p></div>
+            <div class="detail-actions"><button class="btn btn-primary" onclick="printOrder(${secArg(order.id)})"><i class="fas fa-print"></i> Imprimir</button><button class="btn btn-outline" onclick="closeModal('order-details-modal')">Cerrar</button></div>
         </div>
     `;
     const modal = document.getElementById('order-details-modal');
@@ -913,7 +913,7 @@ async function printOrder(orderId) {
         if (result.success) {
             const order = result.order;
             const printWindow = window.open('', '_blank');
-            const printContent = `<!DOCTYPE html><html><head><title>Pedido #${order.id}</title><style>body{font-family:'Courier New',monospace;margin:0;padding:20px;max-width:80mm}.ticket{width:100%}.header{text-align:center;border-bottom:2px dashed #000;margin-bottom:15px}.info-section{margin:10px 0;border-bottom:1px dashed #ccc}.items-table{width:100%;border-collapse:collapse;margin:15px 0}.total-section{margin-top:15px;border-top:2px dashed #000;text-align:right}.footer{text-align:center;margin-top:20px;font-size:12px}@media print{body{margin:0;padding:10px}}</style></head><body><div class="ticket"><div class="header"><h1>RESTAURANTE</h1><h2>COMPROBANTE DE VENTA</h2></div><div class="info-section"><div>Pedido #: ${order.id}</div><div>Fecha: ${new Date(order.created_at).toLocaleString()}</div><div>Cliente: ${order.customer_name}</div><div>Teléfono: ${order.customer_phone}</div>${order.table_number ? `<div>Mesa: ${order.table_number}</div>` : ''}</div><table class="items-table"><thead><tr><th>Cant</th><th>Producto</th><th style="text-align:right">Total</th></tr></thead><tbody>${order.items.map(item => `<tr><td>${item.quantity}</td><td>${item.product_name}</td><td style="text-align:right">$${(item.quantity * item.price).toFixed(2)}</td></tr>`).join('')}</tbody></table><div class="total-section"><div>Total: <strong>$${order.total.toFixed(2)}</strong></div><div>Pago: ${order.payment_method}</div></div><div class="footer"><p>¡Gracias por su preferencia!</p></div></div><script>window.onload=function(){setTimeout(()=>{window.print();},500)};<\/script></body></html>`;
+            const printContent = `<!DOCTYPE html><html><head><title>Pedido #${secHtml(order.id)}</title><style>body{font-family:'Courier New',monospace;margin:0;padding:20px;max-width:80mm}.ticket{width:100%}.header{text-align:center;border-bottom:2px dashed #000;margin-bottom:15px}.info-section{margin:10px 0;border-bottom:1px dashed #ccc}.items-table{width:100%;border-collapse:collapse;margin:15px 0}.total-section{margin-top:15px;border-top:2px dashed #000;text-align:right}.footer{text-align:center;margin-top:20px;font-size:12px}@media print{body{margin:0;padding:10px}}</style></head><body><div class="ticket"><div class="header"><h1>RESTAURANTE</h1><h2>COMPROBANTE DE VENTA</h2></div><div class="info-section"><div>Pedido #: ${secHtml(order.id)}</div><div>Fecha: ${new Date(order.created_at).toLocaleString()}</div><div>Cliente: ${secHtml(order.customer_name)}</div><div>Teléfono: ${secHtml(order.customer_phone)}</div>${order.table_number ? `<div>Mesa: ${secHtml(order.table_number)}</div>` : ''}</div><table class="items-table"><thead><tr><th>Cant</th><th>Producto</th><th style="text-align:right">Total</th></tr></thead><tbody>${order.items.map(item => `<tr><td>${secHtml(item.quantity)}</td><td>${secHtml(item.product_name)}</td><td style="text-align:right">$${(item.quantity * item.price).toFixed(2)}</td></tr>`).join('')}</tbody></table><div class="total-section"><div>Total: <strong>$${order.total.toFixed(2)}</strong></div><div>Pago: ${secHtml(order.payment_method)}</div></div><div class="footer"><p>¡Gracias por su preferencia!</p></div></div><script>window.onload=function(){setTimeout(()=>{window.print();},500)};<\/script></body></html>`;
             printWindow.document.write(printContent);
             printWindow.document.close();
         }
@@ -945,7 +945,7 @@ function showNotification(message, type = 'info') {
     }
     const notif = document.createElement('div');
     notif.className = `notification notification-${type}`;
-    notif.innerHTML = `<div class="notification-content"><i class="fas fa-${getNotificationIcon(type)}"></i><span>${message}</span></div><button class="notification-close" onclick="this.parentElement.remove()"><i class="fas fa-times"></i></button>`;
+    notif.innerHTML = `<div class="notification-content"><i class="fas fa-${secHtml(getNotificationIcon(type))}"></i><span>${secHtml(message)}</span></div><button class="notification-close" onclick="this.parentElement.remove()"><i class="fas fa-times"></i></button>`;
     container.appendChild(notif);
     setTimeout(() => { if (notif.parentElement) notif.remove(); }, 5000);
 }

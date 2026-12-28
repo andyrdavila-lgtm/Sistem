@@ -88,16 +88,16 @@ class CalendarioAplicacion {
         ].filter(Boolean).join(' ');
 
         return `
-            <div class="${clases}" 
+            <div class="${secHtml(clases)}" 
                  data-date="${fecha.toISOString()}"
-                 data-weekday="${nombreDia}"
+                 data-weekday="${secHtml(nombreDia)}"
                  onclick="calendario.seleccionarDia('${fecha.toISOString()}')">
-                <div class="day-number">${numeroDia}</div>
+                <div class="day-number">${secHtml(numeroDia)}</div>
                 <div class="day-events">
                     ${eventosDia.slice(0, 2).map(evento => `
-                        <div class="event-preview ${evento.tipo}" 
-                             onclick="event.stopPropagation(); calendario.mostrarDetallesEvento(${evento.id})">
-                            ${evento.titulo}
+                        <div class="event-preview ${secHtml(evento.tipo)}" 
+                             onclick="event.stopPropagation(); calendario.mostrarDetallesEvento(${secArg(evento.id)})">
+                            ${secHtml(evento.titulo)}
                         </div>
                     `).join('')}
                     ${eventosDia.length > 2 ? `
@@ -181,7 +181,7 @@ class CalendarioAplicacion {
         if (fecha) {
             const opciones = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
             const fechaFormateada = fecha.toLocaleDateString('es-ES', opciones);
-            titulo.innerHTML = `<i class="fas fa-calendar-plus"></i> Nuevo Evento - ${fechaFormateada}`;
+            titulo.innerHTML = `<i class="fas fa-calendar-plus"></i> Nuevo Evento - ${secHtml(fechaFormateada)}`;
         } else {
             titulo.innerHTML = `<i class="fas fa-calendar-plus"></i> Nuevo Evento`;
         }
@@ -208,25 +208,25 @@ class CalendarioAplicacion {
 
         cuerpoModal.innerHTML = `
             <div class="event-detail-content">
-                <h4 class="event-detail-title">${evento.titulo}</h4>
+                <h4 class="event-detail-title">${secHtml(evento.titulo)}</h4>
                 <div class="event-detail-info">
                     <div class="detail-item">
                         <i class="fas fa-calendar"></i>
-                        <span><strong>Fecha:</strong> ${fechaEvento}</span>
+                        <span><strong>Fecha:</strong> ${secHtml(fechaEvento)}</span>
                     </div>
                     <div class="detail-item">
                         <i class="fas fa-tag"></i>
-                        <span><strong>Tipo:</strong> ${this.obtenerNombreTipoEvento(evento.tipo)}</span>
+                        <span><strong>Tipo:</strong> ${secHtml(this.obtenerNombreTipoEvento(evento.tipo))}</span>
                     </div>
                     <div class="detail-item">
                         <i class="fas fa-user"></i>
-                        <span><strong>Creado por:</strong> ${evento.creador}</span>
+                        <span><strong>Creado por:</strong> ${secHtml(evento.creador)}</span>
                     </div>
                 </div>
                 ${evento.descripcion ? `
                     <div class="event-detail-description">
                         <strong>Descripción:</strong><br>
-                        ${evento.descripcion}
+                        ${secHtml(evento.descripcion)}
                     </div>
                 ` : ''}
             </div>
@@ -329,8 +329,8 @@ class CalendarioAplicacion {
         }
 
         const html = eventosProximos.map(evento => `
-            <div class="upcoming-event" onclick="calendario.mostrarDetallesEvento(${evento.id})">
-                <div class="upcoming-event-title">${evento.titulo}</div>
+            <div class="upcoming-event" onclick="calendario.mostrarDetallesEvento(${secArg(evento.id)})">
+                <div class="upcoming-event-title">${secHtml(evento.titulo)}</div>
                 <div class="upcoming-event-date">
                     ${new Date(evento.fecha).toLocaleDateString('es-ES')}
                 </div>
@@ -507,8 +507,8 @@ class CalendarioAplicacion {
         notificacion.className = `notification notification-${tipo}`;
         notificacion.innerHTML = `
             <div class="notification-content">
-                <i class="fas fa-${this.obtenerIconoNotificacion(tipo)}"></i>
-                <span>${mensaje}</span>
+                <i class="fas fa-${secHtml(this.obtenerIconoNotificacion(tipo))}"></i>
+                <span>${secHtml(mensaje)}</span>
             </div>
             <button class="notification-close" onclick="this.parentElement.remove()">
                 <i class="fas fa-times"></i>

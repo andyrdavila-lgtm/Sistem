@@ -1,5 +1,8 @@
+import os
+import secrets
+
 from models.base import db, BusinessType, Client, User, Module, ClientModule, UserModule
-from werkzeug.security import generate_password_hash
+from security import hash_password as generate_password_hash
 from datetime import datetime, timedelta
 
 def initialize_system():
@@ -113,10 +116,12 @@ def initialize_system():
         print("Módulos asignados al cliente ejemplo")
         
         # Crear usuario owner (Andre)
+        owner_password = secrets.token_urlsafe(12)
+        print(f"🔑 Contraseña inicial de andre: {owner_password}")
         owner_user = User(
             username='andre',
             email='andre@restaurante.com',
-            password_hash=generate_password_hash('andre123'),
+            password_hash=generate_password_hash(owner_password),
             full_name='Andre García',
             phone='+1234567890',
             role='owner',
@@ -126,15 +131,16 @@ def initialize_system():
         
         # Crear empleados de ejemplo
         employees_data = [
-            {'username': 'maria', 'email': 'maria@restaurante.com', 'password': 'maria123', 
+            {'username': 'maria', 'email': 'maria@restaurante.com', 'password': secrets.token_urlsafe(12), 
              'full_name': 'Maria López', 'role': 'manager'},
-            {'username': 'carlos', 'email': 'carlos@restaurante.com', 'password': 'carlos123', 
+            {'username': 'carlos', 'email': 'carlos@restaurante.com', 'password': secrets.token_urlsafe(12), 
              'full_name': 'Carlos Ruiz', 'role': 'employee'},
-            {'username': 'lucia', 'email': 'lucia@restaurante.com', 'password': 'lucia123', 
+            {'username': 'lucia', 'email': 'lucia@restaurante.com', 'password': secrets.token_urlsafe(12), 
              'full_name': 'Lucía Mendoza', 'role': 'employee'},
         ]
         
         for emp_data in employees_data:
+            print(f"🔑 Contraseña inicial de {emp_data['username']}: {emp_data['password']}")
             employee = User(
                 username=emp_data['username'],
                 email=emp_data['email'],
@@ -186,10 +192,12 @@ def initialize_system():
     
     superadmin_user = User.query.filter_by(username='admin').first()
     if not superadmin_user:
+        admin_password = os.environ.get('SEED_ADMIN_PASSWORD') or secrets.token_urlsafe(12)
+        print(f"🔑 Contraseña inicial de admin: {admin_password}")
         superadmin_user = User(
             username='admin',
             email='admin@ayd.com',
-            password_hash=generate_password_hash('admin123'),
+            password_hash=generate_password_hash(admin_password),
             full_name='Super Administrador',
             role='superadmin',
             client_id=superadmin_client.id

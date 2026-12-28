@@ -1,5 +1,6 @@
 from signxml import XMLSigner, XMLVerifier
 from lxml import etree
+from security import safe_xml_parser
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography import x509
@@ -53,7 +54,7 @@ class FirmaXadesSRI:
             print("📁 Cargando XML para firma con signxml...")
             
             # Parsear el XML
-            root = etree.fromstring(xml_data)
+            root = etree.fromstring(xml_data, parser=safe_xml_parser())
             
             # Asegurar que el elemento raíz tenga Id="comprobante"
             root.set('Id', 'comprobante')
@@ -111,7 +112,7 @@ class FirmaXadesSRI:
             print("📁 Procesando XML para firma XAdES Ecuador...")
             
             # Parsear XML manteniendo formato
-            parser = etree.XMLParser(remove_blank_text=False, strip_cdata=False)
+            parser = safe_xml_parser(remove_blank_text=False, strip_cdata=False)
             root = etree.fromstring(xml_original, parser=parser)
             
             # Asegurar ID del comprobante
@@ -273,7 +274,7 @@ def verificar_firma_detallada(xml_firmado):
     Verificación DETALLADA de la estructura de firma para SRI
     """
     try:
-        parser = etree.XMLParser(remove_blank_text=False)
+        parser = safe_xml_parser(remove_blank_text=False)
         root = etree.fromstring(xml_firmado.encode() if isinstance(xml_firmado, str) else xml_firmado, parser=parser)
         
         namespaces = {

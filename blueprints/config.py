@@ -2,8 +2,8 @@ import os
 from datetime import timedelta
 
 # Configuración básica
-SECRET_KEY = os.environ.get('SECRET_KEY') or 'mi-clave-secreta-muy-segura'
-DEBUG = True
+SECRET_KEY = os.environ.get('SECRET_KEY')
+DEBUG = False
 
 # Configuración de base de datos
 basedir = os.path.abspath(os.path.dirname(__file__))

@@ -3,6 +3,7 @@ from flask import Blueprint, render_template, request, flash, redirect, url_for,
 from models.base import db, User
 from werkzeug.security import check_password_hash
 from datetime import datetime
+from security import login_limiter, password_error
 from flask_login import login_user, logout_user, login_required, current_user
 
 # Blueprint
@@ -22,9 +23,14 @@ def login():
         password = request.form.get('password')
         remember_me = bool(request.form.get('remember'))
 
+        if login_limiter.blocked(username):
+            flash('Demasiados intentos. Intenta de nuevo en 15 minutos.', 'error')
+            return render_template('login.html'), 429
+
         user = User.query.filter_by(username=username).first()
 
-        if user and check_password_hash(user.password_hash, password):
+        if user and check_password_hash(user.password_hash, password or ''):
+            login_limiter.succeeded(username)
             if user.is_blocked:
                 flash('Usuario bloqueado. Contacte al administrador.', 'error')
                 return render_template('login.html')
@@ -56,6 +62,7 @@ def login():
                 return redirect(url_for('dashboard.dashboard'))
 
         else:
+            login_limiter.failed(username)
             flash('Usuario o contraseña incorrectos', 'error')
 
     return render_template('login.html')
@@ -104,13 +111,16 @@ def change_password():
         new_password = request.form.get('new_password')
         confirm_password = request.form.get('confirm_password')
         
-        if not check_password_hash(current_user.password_hash, current_password):
+        error = password_error(new_password)
+        if not check_password_hash(current_user.password_hash, current_password or ''):
             flash('La contraseña actual es incorrecta', 'error')
+        elif error:
+            flash(error, 'error')
         elif new_password != confirm_password:
             flash('Las nuevas contraseñas no coinciden', 'error')
         else:
             # Actualizar contraseña (necesitarías implementar set_password_hash)
-            from werkzeug.security import generate_password_hash
+            from security import hash_password as generate_password_hash
             current_user.password_hash = generate_password_hash(new_password)
             db.session.commit()
             flash('Contraseña actualizada correctamente', 'success')

@@ -7,6 +7,7 @@ import datetime
 import requests
 import xml.etree.ElementTree as ET
 from lxml import etree
+from security import safe_xml_parser
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography import x509
@@ -268,7 +269,7 @@ class FirmaXadesSRI:
             print("📁 Procesando XML para firma XAdES Ecuador...")
             
             # Parsear XML manteniendo formato
-            parser = etree.XMLParser(remove_blank_text=False, strip_cdata=False)
+            parser = safe_xml_parser(remove_blank_text=False, strip_cdata=False)
             root = etree.fromstring(xml_original, parser=parser)
             
             # CORRECCIÓN: Usar 'id' en minúscula
@@ -630,7 +631,7 @@ class SRICompleto:
                 contenido = f.read()
             
             # Intentar parsear el XML
-            etree.fromstring(contenido)
+            etree.fromstring(contenido, parser=safe_xml_parser())
             print("✅ Archivo XML válido")
             return True
             
@@ -644,7 +645,7 @@ class SRICompleto:
             with open(xml_path, 'rb') as f:
                 xml_content = f.read()
             
-            root = etree.fromstring(xml_content)
+            root = etree.fromstring(xml_content, parser=safe_xml_parser())
             
             namespaces = {
                 'ds': 'http://www.w3.org/2000/09/xmldsig#',
@@ -689,7 +690,7 @@ class SRICompleto:
             with open(xml_path, 'rb') as f:
                 xml_content = f.read()
             
-            root = etree.fromstring(xml_content)
+            root = etree.fromstring(xml_content, parser=safe_xml_parser())
             
             # Buscar infoTributaria
             info_trib = root.find('.//{*}infoTributaria')
@@ -1077,7 +1078,7 @@ def verificar_firma_xades(xml_firmado):
     Verificación COMPLETA de la estructura de firma XAdES
     """
     try:
-        parser = etree.XMLParser(remove_blank_text=False)
+        parser = safe_xml_parser(remove_blank_text=False)
         root = etree.fromstring(xml_firmado.encode() if isinstance(xml_firmado, str) else xml_firmado, parser=parser)
         
         namespaces = {

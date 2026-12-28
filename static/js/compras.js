@@ -318,8 +318,8 @@ async function loadProximasEntregas() {
                 const item = document.createElement('div');
                 item.className = 'reminder-item';
                 item.innerHTML = `
-                    <div class="reminder-date">${formatearFechaRelativa(entrega.fecha_entrega)}</div>
-                    <div class="reminder-text">${entrega.numero_orden} - ${entrega.proveedor_nombre}</div>
+                    <div class="reminder-date">${secHtml(formatearFechaRelativa(entrega.fecha_entrega))}</div>
+                    <div class="reminder-text">${secHtml(entrega.numero_orden)} - ${secHtml(entrega.proveedor_nombre)}</div>
                 `;
                 container.appendChild(item);
             });
@@ -348,8 +348,8 @@ async function loadProximasEntregasFallback() {
                 const item = document.createElement('div');
                 item.className = 'reminder-item';
                 item.innerHTML = `
-                    <div class="reminder-date">${formatearFechaRelativa(orden.fecha_entrega)}</div>
-                    <div class="reminder-text">${orden.numero_orden} - ${orden.proveedor}</div>
+                    <div class="reminder-date">${secHtml(formatearFechaRelativa(orden.fecha_entrega))}</div>
+                    <div class="reminder-text">${secHtml(orden.numero_orden)} - ${secHtml(orden.proveedor)}</div>
                 `;
                 container.appendChild(item);
             });
@@ -588,22 +588,22 @@ function renderProveedoresTable(proveedores) {
     proveedores.forEach(proveedor => {
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${proveedor.id}</td>
-            <td><strong>${proveedor.nombre}</strong></td>
-            <td>${proveedor.contacto}</td>
-            <td>${proveedor.telefono}</td>
-            <td>${proveedor.email}</td>
-            <td>${proveedor.productos}</td>
+            <td>${secHtml(proveedor.id)}</td>
+            <td><strong>${secHtml(proveedor.nombre)}</strong></td>
+            <td>${secHtml(proveedor.contacto)}</td>
+            <td>${secHtml(proveedor.telefono)}</td>
+            <td>${secHtml(proveedor.email)}</td>
+            <td>${secHtml(proveedor.productos)}</td>
             <td>
                 <span class="${proveedor.estado === 'activo' ? 'normal-stock' : 'out-of-stock'}">
                     ${proveedor.estado === 'activo' ? 'Activo' : 'Inactivo'}
                 </span>
             </td>
             <td>
-                <button class="action-btn primary" onclick="editarProveedor(${proveedor.id})">
+                <button class="action-btn primary" onclick="editarProveedor(${secArg(proveedor.id)})">
                     <i class="fas fa-edit"></i> Editar
                 </button>
-                <button class="action-btn danger" onclick="eliminarProveedor(${proveedor.id})">
+                <button class="action-btn danger" onclick="eliminarProveedor(${secArg(proveedor.id)})">
                     <i class="fas fa-trash"></i> Eliminar
                 </button>
             </td>
@@ -666,32 +666,32 @@ function renderOrdenesTable(ordenes) {
         const puedeCancelar = orden.estado === 'pendiente';
         
         row.innerHTML = `
-            <td><strong>${orden.numero_orden}</strong></td>
-            <td>${orden.proveedor}</td>
+            <td><strong>${secHtml(orden.numero_orden)}</strong></td>
+            <td>${secHtml(orden.proveedor)}</td>
             <td>${new Date(orden.fecha).toLocaleDateString()}</td>
             <td>$${orden.total?.toFixed(2) || '0.00'}</td>
             <td>
-                <span class="${getOrdenEstadoClass(orden.estado)}">
-                    ${getOrdenEstadoText(orden.estado)}
+                <span class="${secHtml(getOrdenEstadoClass(orden.estado))}">
+                    ${secHtml(getOrdenEstadoText(orden.estado))}
                 </span>
             </td>
             <td>${orden.fecha_entrega ? new Date(orden.fecha_entrega).toLocaleDateString() : 'N/A'}</td>
             <td>
-                <button class="action-btn primary" onclick="verOrden(${orden.id})">
+                <button class="action-btn primary" onclick="verOrden(${secArg(orden.id)})">
                     <i class="fas fa-eye"></i> Ver
                 </button>
                 ${puedePagar ? `
-                <button class="action-btn success" onclick="marcarComoPagado(${orden.id})">
+                <button class="action-btn success" onclick="marcarComoPagado(${secArg(orden.id)})">
                     <i class="fas fa-money-bill-wave"></i> Pagado
                 </button>
                 ` : ''}
                 ${puedeRecibir ? `
-                <button class="action-btn warning" onclick="marcarComoRecibido(${orden.id})">
+                <button class="action-btn warning" onclick="marcarComoRecibido(${secArg(orden.id)})">
                     <i class="fas fa-truck-loading"></i> Recibido
                 </button>
                 ` : ''}
                 ${puedeCancelar ? `
-                <button class="action-btn danger" onclick="cancelarOrden(${orden.id})">
+                <button class="action-btn danger" onclick="cancelarOrden(${secArg(orden.id)})">
                     <i class="fas fa-times"></i> Cancelar
                 </button>
                 ` : ''}
@@ -767,19 +767,19 @@ function renderProductosComprasTable(productos) {
         
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${producto.sku || producto.codigo || 'N/A'}</td>
-            <td><strong>${producto.name}</strong></td>
-            <td>${producto.category || 'General'}</td>
-            <td>${unitSymbol}</td>
+            <td>${secHtml(producto.sku) || secHtml(producto.codigo) || 'N/A'}</td>
+            <td><strong>${secHtml(producto.name)}</strong></td>
+            <td>${secHtml(producto.category) || 'General'}</td>
+            <td>${secHtml(unitSymbol)}</td>
             <td>$${producto.price?.toFixed(2) || '0.00'}</td>
-            <td>${producto.stock || 0}</td>
+            <td>${secHtml(producto.stock) || 0}</td>
             <td>
                 <span class="${producto.is_active !== false ? 'normal-stock' : 'out-of-stock'}">
                     ${producto.is_active !== false ? 'Activo' : 'Inactivo'}
                 </span>
             </td>
             <td>
-                <button class="action-btn primary" onclick="seleccionarProducto(${producto.id})">
+                <button class="action-btn primary" onclick="seleccionarProducto(${secArg(producto.id)})">
                     <i class="fas fa-cart-plus"></i> Comprar
                 </button>
             </td>
@@ -840,19 +840,19 @@ function renderHistorialTable(historial) {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${new Date(item.fecha).toLocaleDateString()}</td>
-            <td>${item.proveedor}</td>
-            <td><strong>${item.orden_id}</strong></td>
-            <td>${item.producto}</td>
-            <td>${item.cantidad}</td>
+            <td>${secHtml(item.proveedor)}</td>
+            <td><strong>${secHtml(item.orden_id)}</strong></td>
+            <td>${secHtml(item.producto)}</td>
+            <td>${secHtml(item.cantidad)}</td>
             <td>$${item.precio_unitario?.toFixed(2) || '0.00'}</td>
             <td>$${item.total?.toFixed(2) || '0.00'}</td>
             <td>
-                <span class="${getOrdenEstadoClass(item.estado)}">
-                    ${getOrdenEstadoText(item.estado)}
+                <span class="${secHtml(getOrdenEstadoClass(item.estado))}">
+                    ${secHtml(getOrdenEstadoText(item.estado))}
                 </span>
             </td>
             <td>
-                <button class="action-btn primary" onclick="verDetalleCompra(${item.id})">
+                <button class="action-btn primary" onclick="verDetalleCompra(${secArg(item.id)})">
                     <i class="fas fa-search"></i> Detalle
                 </button>
             </td>

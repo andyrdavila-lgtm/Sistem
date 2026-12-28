@@ -99,10 +99,10 @@
                             <div class="form-check mb-0">
                                 <input class="form-check-input category-checkbox" 
                                        type="checkbox" 
-                                       id="category-${category.replace(/\s+/g, '-')}"
-                                       data-category="${category}">
-                                <label class="form-check-label fw-bold" for="category-${category.replace(/\s+/g, '-')}">
-                                    ${category} <span class="badge bg-secondary ms-2">${products.length}</span>
+                                       id="category-${secHtml(category.replace(/\s+/g, '-'))}"
+                                       data-category="${secHtml(category)}">
+                                <label class="form-check-label fw-bold" for="category-${secHtml(category.replace(/\s+/g, '-'))}">
+                                    ${secHtml(category)} <span class="badge bg-secondary ms-2">${products.length}</span>
                                 </label>
                             </div>
                         </div>
@@ -119,13 +119,13 @@
                                 <div class="form-check mb-1">
                                     <input class="form-check-input product-checkbox" 
                                            type="checkbox" 
-                                           value="${productId}"
-                                           id="product-${productId}"
-                                           data-category="${category}"
+                                           value="${secHtml(productId)}"
+                                           id="product-${secHtml(productId)}"
+                                           data-category="${secHtml(category)}"
                                            ${isAvailable ? '' : 'disabled'}>
-                                    <label class="form-check-label w-100" for="product-${productId}">
+                                    <label class="form-check-label w-100" for="product-${secHtml(productId)}">
                                         <div class="product-info-compact">
-                                            <div class="product-name small fw-bold mb-1">${product.name}</div>
+                                            <div class="product-name small fw-bold mb-1">${secHtml(product.name)}</div>
                                             <div class="d-flex justify-content-between align-items-center">
                                                 <span class="product-price small text-success fw-bold">
                                                     $${(product.price || 0).toFixed(2)}
@@ -470,7 +470,7 @@
         }
         
         .page-preview-container {
-            transform: scale(${this.pageScale});
+            transform: scale(${secHtml(this.pageScale)});
             transform-origin: center center;
             transition: transform 0.3s ease;
             position: relative;
@@ -734,8 +734,8 @@
                     
                     <div class="form-range-container mb-3">
                         <label class="form-label d-block mb-2">Tamaño de fuente</label>
-                        <input type="range" class="form-range" id="fontSize" min="8" max="16" step="0.5" value="${this.fontSize}">
-                        <span class="form-range-value" id="fontSizeValue">${this.fontSize}</span>
+                        <input type="range" class="form-range" id="fontSize" min="8" max="16" step="0.5" value="${secHtml(this.fontSize)}">
+                        <span class="form-range-value" id="fontSizeValue">${secHtml(this.fontSize)}</span>
                     </div>
                     
                     <div class="mb-3">
@@ -749,8 +749,8 @@
                     
                     <div class="form-range-container mb-3">
                         <label class="form-label d-block mb-2">Espaciado entre líneas</label>
-                        <input type="range" class="form-range" id="lineHeight" min="2" max="8" step="0.5" value="${this.lineHeight}">
-                        <span class="form-range-value" id="lineHeightValue">${this.lineHeight}</span>
+                        <input type="range" class="form-range" id="lineHeight" min="2" max="8" step="0.5" value="${secHtml(this.lineHeight)}">
+                        <span class="form-range-value" id="lineHeightValue">${secHtml(this.lineHeight)}</span>
                     </div>
                 </div>
                 
@@ -761,25 +761,25 @@
                     <div class="mb-3">
                         <label class="form-label d-flex align-items-center justify-content-between">
                             <span>Color del texto</span>
-                            <span class="color-preview" id="textColorPreview" style="background: ${this.textColor};"></span>
+                            <span class="color-preview" id="textColorPreview" style="background: ${secHtml(this.textColor)};"></span>
                         </label>
-                        <input type="color" class="form-control form-control-color" id="textColor" value="${this.textColor}">
+                        <input type="color" class="form-control form-control-color" id="textColor" value="${secHtml(this.textColor)}">
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label d-flex align-items-center justify-content-between">
                             <span>Encabezados</span>
-                            <span class="color-preview" id="headerColorPreview" style="background: ${this.headerColor};"></span>
+                            <span class="color-preview" id="headerColorPreview" style="background: ${secHtml(this.headerColor)};"></span>
                         </label>
-                        <input type="color" class="form-control form-control-color" id="headerColor" value="${this.headerColor}">
+                        <input type="color" class="form-control form-control-color" id="headerColor" value="${secHtml(this.headerColor)}">
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label d-flex align-items-center justify-content-between">
                             <span>Precios</span>
-                            <span class="color-preview" id="priceColorPreview" style="background: ${this.priceColor};"></span>
+                            <span class="color-preview" id="priceColorPreview" style="background: ${secHtml(this.priceColor)};"></span>
                         </label>
-                        <input type="color" class="form-control form-control-color" id="priceColor" value="${this.priceColor}">
+                        <input type="color" class="form-control form-control-color" id="priceColor" value="${secHtml(this.priceColor)}">
                     </div>
                 </div>
                 
@@ -789,8 +789,8 @@
                     
                     <div class="form-range-container mb-3">
                         <label class="form-label d-block mb-2">Distancia del precio</label>
-                        <input type="range" class="form-range" id="priceSpacing" min="20" max="100" value="${this.priceSpacing}">
-                        <span class="form-range-value" id="priceSpacingValue">${this.priceSpacing}mm</span>
+                        <input type="range" class="form-range" id="priceSpacing" min="20" max="100" value="${secHtml(this.priceSpacing)}">
+                        <span class="form-range-value" id="priceSpacingValue">${secHtml(this.priceSpacing)}mm</span>
                     </div>
                     <div class="form-text">
                         Distancia desde el borde derecho del área de texto donde aparecen los precios
@@ -874,10 +874,10 @@
                         
                         <!-- Área de texto (arrastrable y redimensionable) -->
                         <div class="text-area-overlay" id="textAreaOverlay"
-                             style="left: ${this.textArea.x}mm; 
-                                    top: ${this.textArea.y}mm; 
-                                    width: ${this.textArea.width}mm; 
-                                    height: ${this.textArea.height}mm;">
+                             style="left: ${secHtml(this.textArea.x)}mm; 
+                                    top: ${secHtml(this.textArea.y)}mm; 
+                                    width: ${secHtml(this.textArea.width)}mm; 
+                                    height: ${secHtml(this.textArea.height)}mm;">
                             
                             <!-- Manijas de redimensionamiento -->
                             <div class="resize-handle resize-nw"></div>
@@ -1340,7 +1340,7 @@
 
             Object.keys(productsByCategory).forEach(category => {
                 if (this.showCategoryHeaders) {
-                    html += `<div class="category-header-preview" style="margin-bottom: ${this.lineHeight}mm; color: ${this.headerColor}; font-weight: bold; font-size: ${parseFloat(this.fontSize) + 1}px;">${category}</div>`;
+                    html += `<div class="category-header-preview" style="margin-bottom: ${secHtml(this.lineHeight)}mm; color: ${secHtml(this.headerColor)}; font-weight: bold; font-size: ${parseFloat(this.fontSize) + 1}px;">${secHtml(category)}</div>`;
                 }
                 
                 productsByCategory[category].forEach(product => {
@@ -1348,14 +1348,14 @@
                     const maxNameWidth = `calc(100% - ${this.priceSpacing}mm - 10px)`;
                     
                     html += `
-                        <div class="product-item-preview" style="position: relative; min-height: ${this.lineHeight}mm; margin-bottom: 1px;">
-                            <div class="product-name-preview" style="position: absolute; left: 0; width: ${maxNameWidth}; word-wrap: break-word; font-size: ${this.fontSize}px; line-height: ${this.lineHeight}mm;">
-                                ${product.name}
+                        <div class="product-item-preview" style="position: relative; min-height: ${secHtml(this.lineHeight)}mm; margin-bottom: 1px;">
+                            <div class="product-name-preview" style="position: absolute; left: 0; width: ${secHtml(maxNameWidth)}; word-wrap: break-word; font-size: ${secHtml(this.fontSize)}px; line-height: ${secHtml(this.lineHeight)}mm;">
+                                ${secHtml(product.name)}
                             </div>
                     `;
                     
                     if (this.includePrices) {
-                        html += `<div class="product-price-preview" style="position: absolute; right: 0; width: ${this.priceSpacing}mm; text-align: right; font-weight: bold; font-size: ${this.fontSize}px; line-height: ${this.lineHeight}mm; color: ${this.priceColor};">$${price}</div>`;
+                        html += `<div class="product-price-preview" style="position: absolute; right: 0; width: ${secHtml(this.priceSpacing)}mm; text-align: right; font-weight: bold; font-size: ${secHtml(this.fontSize)}px; line-height: ${secHtml(this.lineHeight)}mm; color: ${secHtml(this.priceColor)};">$${secHtml(price)}</div>`;
                     }
                     
                     html += `</div>`;
@@ -1551,7 +1551,7 @@
                 <div class="text-center p-5">
                     <div class="alert alert-warning">
                         <i class="fas fa-exclamation-triangle fa-2x mb-3"></i>
-                        <h5>${message}</h5>
+                        <h5>${secHtml(message)}</h5>
                         <p class="mb-0">Por favor, agrega productos primero.</p>
                     </div>
                 </div>
@@ -1566,7 +1566,7 @@
             loadingDiv.innerHTML = `
                 <div class="pdf-loading-content">
                     <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;"></div>
-                    <p class="mt-3 fs-5">${message}</p>
+                    <p class="mt-3 fs-5">${secHtml(message)}</p>
                 </div>
             `;
             

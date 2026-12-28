@@ -220,8 +220,8 @@ class UserPermissionsManager {
         section.innerHTML = `
             <div class="category-header mb-3">
                 <h6 class="category-title text-uppercase text-muted fw-bold">
-                    <i class="fas fa-folder me-2"></i>${categoryTitle}
-                    <span class="badge bg-secondary ms-2">${activeCount}/${modules.length} activos</span>
+                    <i class="fas fa-folder me-2"></i>${secHtml(categoryTitle)}
+                    <span class="badge bg-secondary ms-2">${secHtml(activeCount)}/${modules.length} activos</span>
                 </h6>
                 <hr class="mt-2">
             </div>
@@ -271,19 +271,19 @@ class UserPermissionsManager {
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <h6 class="card-title mb-0">
-                                <i class="${module.icon} me-2"></i>
-                                ${module.display_name}
+                                <i class="${secHtml(module.icon)} me-2"></i>
+                                ${secHtml(module.display_name)}
                             </h6>
                             ${statusBadge}
                         </div>
                         
                         <p class="card-text small text-muted mb-2">
-                            ${module.description}
+                            ${secHtml(module.description)}
                         </p>
                         
                         <div class="module-meta small mb-3">
-                            <span class="badge bg-light text-dark border">${module.price_tier}</span>
-                            <span class="badge bg-info text-white">${module.category}</span>
+                            <span class="badge bg-light text-dark border">${secHtml(module.price_tier)}</span>
+                            <span class="badge bg-info text-white">${secHtml(module.category)}</span>
                         </div>
 
                         <div class="module-actions">
@@ -291,29 +291,29 @@ class UserPermissionsManager {
                                 <div class="btn-group w-100" role="group">
                                     ${!isAssigned ? `
                                         <button type="button" class="btn btn-success btn-sm" 
-                                                onclick="userPermissionsManager.assignModule(${module.id})">
+                                                onclick="userPermissionsManager.assignModule(${secArg(module.id)})">
                                             <i class="fas fa-plus me-1"></i>Asignar
                                         </button>
                                     ` : ''}
                                     
                                     ${isAssigned && !isActive ? `
                                         <button type="button" class="btn btn-warning btn-sm" 
-                                                onclick="userPermissionsManager.activateModule(${module.id})">
+                                                onclick="userPermissionsManager.activateModule(${secArg(module.id)})">
                                             <i class="fas fa-play me-1"></i>Activar
                                         </button>
                                         <button type="button" class="btn btn-danger btn-sm" 
-                                                onclick="userPermissionsManager.unassignModule(${module.id})">
+                                                onclick="userPermissionsManager.unassignModule(${secArg(module.id)})">
                                             <i class="fas fa-times me-1"></i>Quitar
                                         </button>
                                     ` : ''}
                                     
                                     ${isActive ? `
                                         <button type="button" class="btn btn-warning btn-sm" 
-                                                onclick="userPermissionsManager.deactivateModule(${module.id})">
+                                                onclick="userPermissionsManager.deactivateModule(${secArg(module.id)})">
                                             <i class="fas fa-pause me-1"></i>Pausar
                                         </button>
                                         <button type="button" class="btn btn-danger btn-sm" 
-                                                onclick="userPermissionsManager.unassignModule(${module.id})">
+                                                onclick="userPermissionsManager.unassignModule(${secArg(module.id)})">
                                             <i class="fas fa-times me-1"></i>Quitar
                                         </button>
                                     ` : ''}

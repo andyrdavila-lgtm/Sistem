@@ -4,6 +4,7 @@ from models.base import db, Module, Client, User
 from datetime import datetime, timedelta
 import sys
 import os
+import secrets
 
 # Agregar el directorio actual al path para imports
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -91,12 +92,14 @@ def initialize_system_data():
         if not superadmin_user:
             print("👑 Creando usuario superadmin...")
             
-            from werkzeug.security import generate_password_hash
+            from security import hash_password as generate_password_hash
             
+            # Contraseña aleatoria (o SEED_ADMIN_PASSWORD); se muestra una sola vez
+            admin_password = os.environ.get('SEED_ADMIN_PASSWORD') or secrets.token_urlsafe(12)
             superadmin_user = User(
                 username='superadmin',
                 email='superadmin@sistema.com',
-                password_hash=generate_password_hash('admin123'),
+                password_hash=generate_password_hash(admin_password),
                 full_name='Super Administrador',
                 role='superadmin',
                 is_active=True,
@@ -108,7 +111,7 @@ def initialize_system_data():
             db.session.commit()
             print("✅ Usuario superadmin creado exitosamente")
             print("   📧 Email: superadmin@sistema.com")
-            print("   🔑 Contraseña: admin123")
+            print(f"   🔑 Contraseña inicial: {admin_password}")
         
         print("🎉 Inicialización del sistema completada")
         return True

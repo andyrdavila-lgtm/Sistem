@@ -467,37 +467,37 @@ function createProductRow(product) {
     row.innerHTML = `
         <td>
             <div class="product-image">
-                <img src="${imageUrl}" 
-                     alt="${productName}" 
+                <img src="${secHtml(imageUrl)}" 
+                     alt="${secHtml(productName)}" 
                      class="product-img"
-                     onerror="this.src='${fallbackImage}'">
+                     onerror="this.src='${secJs(fallbackImage)}'">
             </div>
         </td>
         <td>
-            <span class="product-name">${productName}</span>
-            ${productDescription ? `<small class="product-description">${productDescription}</small>` : ''}
-            ${product.sku ? `<br><small class="text-muted">SKU: ${product.sku}</small>` : ''}
+            <span class="product-name">${secHtml(productName)}</span>
+            ${productDescription ? `<small class="product-description">${secHtml(productDescription)}</small>` : ''}
+            ${product.sku ? `<br><small class="text-muted">SKU: ${secHtml(product.sku)}</small>` : ''}
         </td>
         <td>
             <span class="product-price">$${productPrice.toFixed(2)}</span>
         </td>
         <td>
-            <span class="product-stock">${productStock} ${productUnit}</span>
+            <span class="product-stock">${secHtml(productStock)} ${secHtml(productUnit)}</span>
         </td>
         <td>
-            <span class="product-min-stock">${productMinStock}</span>
+            <span class="product-min-stock">${secHtml(productMinStock)}</span>
         </td>
         <td>
-            <span class="product-category">${productCategory}</span>
+            <span class="product-category">${secHtml(productCategory)}</span>
         </td>
         <td>
-            <span class="${stockClass}">${stockStatus}</span>
+            <span class="${secHtml(stockClass)}">${secHtml(stockStatus)}</span>
         </td>
         <td>
-            <button class="action-btn primary" onclick="editProduct(${product.id})">
+            <button class="action-btn primary" onclick="editProduct(${secArg(product.id)})">
                 <i class="fas fa-edit"></i> Editar
             </button>
-            <button class="action-btn danger" onclick="deleteProduct(${product.id})">
+            <button class="action-btn danger" onclick="deleteProduct(${secArg(product.id)})">
                 <i class="fas fa-trash"></i> Eliminar
             </button>
         </td>
@@ -624,15 +624,15 @@ function renderCategoriesTable(categories) {
         
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td><strong>${category.name || 'Sin nombre'}</strong></td>
-            <td class="hidden-mobile">${category.description || 'Sin descripción'}</td>
-            <td class="hidden-mobile">${category.product_count || 0} productos</td>
+            <td><strong>${secHtml(category.name) || 'Sin nombre'}</strong></td>
+            <td class="hidden-mobile">${secHtml(category.description) || 'Sin descripción'}</td>
+            <td class="hidden-mobile">${secHtml(category.product_count) || 0} productos</td>
             <td>
                 <div class="action-buttons">
-                    <button class="action-btn primary" onclick="editCategory(${category.id})">
+                    <button class="action-btn primary" onclick="editCategory(${secArg(category.id)})">
                         <i class="fas fa-edit"></i> <span class="btn-text">Editar</span>
                     </button>
-                    <button class="action-btn danger" onclick="deleteCategory(${category.id})">
+                    <button class="action-btn danger" onclick="deleteCategory(${secArg(category.id)})">
                         <i class="fas fa-trash"></i> <span class="btn-text">Eliminar</span>
                     </button>
                 </div>
@@ -982,16 +982,16 @@ function renderInventoryHistory(history) {
         const adjustTypeText = getAdjustTypeText(record.adjustment_type);
         
         row.innerHTML = `
-            <td style="white-space: nowrap;">${fecha}</td>
-            <td><strong>${record.product_name || 'Producto desconocido'}</strong></td>
+            <td style="white-space: nowrap;">${secHtml(fecha)}</td>
+            <td><strong>${secHtml(record.product_name) || 'Producto desconocido'}</strong></td>
             <td>
-                <span class="${adjustTypeClass}" style="padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500;">
-                    ${adjustTypeText}
+                <span class="${secHtml(adjustTypeClass)}" style="padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500;">
+                    ${secHtml(adjustTypeText)}
                 </span>
             </td>
-            <td style="text-align: center; font-weight: bold;">${record.quantity || 0}</td>
-            <td>${record.reason || 'Sin razón especificada'}</td>
-            <td style="color: #666;">${record.created_by_name || 'Sistema'}</td>
+            <td style="text-align: center; font-weight: bold;">${secHtml(record.quantity) || 0}</td>
+            <td>${secHtml(record.reason) || 'Sin razón especificada'}</td>
+            <td style="color: #666;">${secHtml(record.created_by_name) || 'Sistema'}</td>
         `;
         
         tbody.appendChild(row);
@@ -1422,12 +1422,12 @@ function syncMobileSidebar() {
         if (stock === 0) {
             const alert = document.createElement('div');
             alert.className = 'mobile-alert-item out';
-            alert.innerHTML = `<strong>${productName}</strong> - Sin stock`;
+            alert.innerHTML = `<strong>${secHtml(productName)}</strong> - Sin stock`;
             mobileAlertsContainer.appendChild(alert);
         } else if (stock > 0 && stock <= minStock) {
             const alert = document.createElement('div');
             alert.className = 'mobile-alert-item low';
-            alert.innerHTML = `<strong>${productName}</strong> - Stock bajo: ${stock} unidades`;
+            alert.innerHTML = `<strong>${secHtml(productName)}</strong> - Stock bajo: ${secHtml(stock)} unidades`;
             mobileAlertsContainer.appendChild(alert);
         }
     });
